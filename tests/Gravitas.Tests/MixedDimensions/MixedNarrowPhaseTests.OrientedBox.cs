@@ -140,7 +140,7 @@ public sealed partial class MixedNarrowPhaseTests
             ? Fixed64.MaxValue - (Fixed64)8
             : Fixed64.MinValue;
         Fixed64 maxX = positiveFace
-            ? Fixed64.MaxValue
+            ? Fixed64.MaxValue.Floor()
             : Fixed64.MinValue + (Fixed64)8;
         context.World.TryAddGrid(
             new GridConfiguration(

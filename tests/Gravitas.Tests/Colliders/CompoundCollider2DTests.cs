@@ -484,7 +484,7 @@ public sealed class CompoundCollider2DTests
                     (Fixed64)(-4),
                     (Fixed64)(-4)),
                 new Vector3d(
-                    Fixed64.MaxValue,
+                    Fixed64.MaxValue.Floor(),
                     (Fixed64)4,
                     (Fixed64)4)),
             out _).Should().BeTrue();
@@ -562,7 +562,7 @@ public sealed class CompoundCollider2DTests
                     (Fixed64)(-2),
                     (Fixed64)(-2)),
                 new Vector3d(
-                    Fixed64.MaxValue,
+                    Fixed64.MaxValue.Floor(),
                     (Fixed64)2,
                     (Fixed64)2)),
             out _).Should().BeTrue();

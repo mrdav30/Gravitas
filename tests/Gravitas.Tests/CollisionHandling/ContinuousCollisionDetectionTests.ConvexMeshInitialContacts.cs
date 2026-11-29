@@ -6,6 +6,7 @@ using Gravitas.Queries;
 using Gravitas.Support;
 using Gravitas.Tests.Support;
 using GridForge.Configuration;
+using GridForge.Grids.Topology;
 using SwiftCollections;
 using Xunit;
 
@@ -457,8 +458,10 @@ public sealed partial class ContinuousCollisionDetectionTests
         using PhysicsScenarioBuilder scenario = CreateCcdScenario();
         scenario.Context.World.TryAddGrid(new GridConfiguration(
             new Vector3d(Fixed64.MaxValue - (Fixed64)12, (Fixed64)(-4), (Fixed64)(-4)),
-            new Vector3d(Fixed64.MaxValue, (Fixed64)8, (Fixed64)4)), out _).Should().BeTrue();
+            new Vector3d(ScalarFaceGrid.LastCenter, (Fixed64)8, (Fixed64)4),
+            topologyMetrics: GridTopologyMetrics.Rectangular(ScalarFaceGrid.CellWidth, Fixed64.One, Fixed64.One)), out _).Should().BeTrue();
         Vector3d sourceStart = new(Fixed64.MaxValue - Fixed64.Quarter, Fixed64.Zero, Fixed64.Zero);
+        scenario.Context.World.TryGetGrid(sourceStart, out _).Should().BeTrue();
         var target = new LSSphereCollider { Radius = Fixed64.One };
         scenario.InitializeStaticCollider(target,
             new Vector3d(Fixed64.MaxValue - Fixed64.Half, Fixed64.Zero, Fixed64.Zero));

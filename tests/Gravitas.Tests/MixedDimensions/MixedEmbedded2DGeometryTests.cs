@@ -262,7 +262,7 @@ public sealed class MixedEmbedded2DGeometryTests
                     (Fixed64)(-4),
                     (Fixed64)(-4)),
                 new Vector3d(
-                    Fixed64.MaxValue,
+                    Fixed64.MaxValue.Floor(),
                     (Fixed64)4,
                     (Fixed64)4)),
             out _).Should().BeTrue();
@@ -364,7 +364,7 @@ public sealed class MixedEmbedded2DGeometryTests
                     (Fixed64)(-4)),
                 new Vector3d(
                     (Fixed64)4,
-                    Fixed64.MaxValue,
+                    Fixed64.MaxValue.Floor(),
                     (Fixed64)4)),
             out _).Should().BeTrue();
         Fixed64 slabCenterY =
@@ -419,7 +419,7 @@ public sealed class MixedEmbedded2DGeometryTests
                 new Vector3d(
                     (Fixed64)4,
                     positiveSlab
-                        ? Fixed64.MaxValue
+                        ? Fixed64.MaxValue.Floor()
                         : Fixed64.MinValue + (Fixed64)8,
                     (Fixed64)4)),
             out _).Should().BeTrue();
@@ -628,7 +628,7 @@ public sealed class MixedEmbedded2DGeometryTests
                     (Fixed64)(-4)),
                 new Vector3d(
                     positive
-                        ? Fixed64.MaxValue
+                        ? Fixed64.MaxValue.Floor()
                         : Fixed64.MinValue + (Fixed64)8,
                     (Fixed64)4,
                     (Fixed64)4)),

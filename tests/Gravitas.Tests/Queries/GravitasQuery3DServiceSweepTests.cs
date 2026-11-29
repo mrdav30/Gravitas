@@ -136,7 +136,7 @@ public sealed class GravitasQuery3DServiceSweepTests
                     (Fixed64)(-4),
                     (Fixed64)(-4)),
                 new Vector3d(
-                    Fixed64.MaxValue,
+                    Fixed64.MaxValue.Floor(),
                     (Fixed64)4,
                     (Fixed64)4)),
             out _).Should().BeTrue();
@@ -1968,7 +1968,7 @@ public sealed class GravitasQuery3DServiceSweepTests
                     (Fixed64)(-4),
                     (Fixed64)(-4)),
                 new Vector3d(
-                    Fixed64.MaxValue,
+                    Fixed64.MaxValue.Floor(),
                     (Fixed64)4,
                     (Fixed64)4)),
             out _).Should().BeTrue();

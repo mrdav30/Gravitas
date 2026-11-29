@@ -716,7 +716,7 @@ public sealed class JoinedStaticSurfaceTests
         if (limits)
             Assert.True(scene.Context.World.TryAddGrid(new GridConfiguration(
                 new(Fixed64.MaxValue - (Fixed64)64, (Fixed64)(-16), (Fixed64)(-16)),
-                new(Fixed64.MaxValue, (Fixed64)16, (Fixed64)16)), out _));
+                new(Fixed64.MaxValue.Floor(), (Fixed64)16, (Fixed64)16)), out _));
         var left = Floor(scene, -8, 0, false);
         left.Position += origin;
         var right = new LSMeshCollider(new[] { new Vector3d(-2, 0, 0), new(2, 0, 0), new(-2, 0, 8), new(2, 0, 8) },

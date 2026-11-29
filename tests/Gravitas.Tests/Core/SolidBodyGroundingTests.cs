@@ -5,6 +5,7 @@ using Gravitas.Colliders;
 using Gravitas.Support;
 using Gravitas.Tests.Support;
 using GridForge.Configuration;
+using GridForge.Grids.Topology;
 using Xunit;
 
 namespace Gravitas.Tests.Core;
@@ -319,10 +320,12 @@ public sealed class SolidBodyGroundingTests
                     (Fixed64)(-8),
                     (Fixed64)(-8)),
                 new Vector3d(
-                    Fixed64.MaxValue,
+                    ScalarFaceGrid.LastCenter,
                     (Fixed64)8,
-                    (Fixed64)8)),
+                    (Fixed64)8),
+                topologyMetrics: GridTopologyMetrics.Rectangular(ScalarFaceGrid.CellWidth, Fixed64.One, Fixed64.One)),
             out _).Should().BeTrue();
+        context.World.TryGetGrid(new Vector3d(x, Fixed64.Zero, Fixed64.Zero), out _).Should().BeTrue();
         // Isolate witness materialization from discrete penetration response; queries retain their ground mask.
         context.ApplySettings(new PhysicsSettings(context.FrameRate,
             new[,] { { true, false }, { false, true } }, PhysicsLayerMask.FromLayer(1)));

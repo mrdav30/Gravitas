@@ -893,7 +893,7 @@ public sealed class GravitasQuery3DServiceConeTests
         Fixed64 centerX = Fixed64.MaxValue - (Fixed64)4;
         scenario.Context.World.TryAddGrid(new GridConfiguration(
             new Vector3d(Fixed64.MaxValue - (Fixed64)8, (Fixed64)(-4), (Fixed64)(-4)),
-            new Vector3d(Fixed64.MaxValue, (Fixed64)4, (Fixed64)4)), out _).Should().BeTrue();
+            new Vector3d(Fixed64.MaxValue.Floor(), (Fixed64)4, (Fixed64)4)), out _).Should().BeTrue();
         mesh.InitializeWithNoBody(new TestMatterAgent(scenario.Context,
             new FixedTransform(new Vector3d(centerX, Fixed64.Zero, Fixed64.Zero), FixedQuaternion.Identity, Vector3d.One)));
         var apex = new Vector3d(centerX + (Fixed64)2, Fixed64.Half, Fixed64.Zero);

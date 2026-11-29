@@ -336,7 +336,8 @@ public sealed class StaticSurfaceContinuousCollisionProjectionTests
         Fixed64 x = maximum ? Fixed64.MaxValue - Fixed64.Two : Fixed64.MinValue + Fixed64.Two;
         var center = new Vector3d(x, Fixed64.Zero, Fixed64.Zero);
         FixedBoundBox grid = FixedBoundBox.FromCenterAndScopeClippedToDomain(center, new(16, 8, 8));
-        Assert.True(scene.Context.World.TryAddGrid(new GridConfiguration(grid.Min, grid.Max), out _));
+        Vector3d lastCenter = new(grid.Max.X.Floor(), grid.Max.Y, grid.Max.Z);
+        Assert.True(scene.Context.World.TryAddGrid(new GridConfiguration(grid.Min, lastCenter), out _));
         var target = new LSAABBoxCollider2D(new Vector2d(2, 2))
         { MixedHalfThicknessOverride = Fixed64.One, Material = PhysicsMaterial.Frictionless };
         target.InitializeWithNoBody(new TestMatterAgent(scene.Context,

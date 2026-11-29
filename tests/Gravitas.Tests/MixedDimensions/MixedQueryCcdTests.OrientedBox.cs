@@ -4,6 +4,7 @@ using Gravitas.Colliders;
 using Gravitas.Queries;
 using Gravitas.Tests.Support;
 using GridForge.Configuration;
+using GridForge.Grids.Topology;
 using Xunit;
 
 namespace Gravitas.Tests.MixedDimensions;
@@ -110,13 +111,15 @@ public sealed partial class MixedQueryCcdTests
         Fixed64 minX = positiveFace
             ? Fixed64.MaxValue - (Fixed64)8
             : Fixed64.MinValue;
+        Fixed64 cellWidth = positiveFace ? ScalarFaceGrid.CellWidth : Fixed64.One;
         Fixed64 maxX = positiveFace
-            ? Fixed64.MaxValue
+            ? ScalarFaceGrid.LastCenter
             : Fixed64.MinValue + (Fixed64)8;
         context.World.TryAddGrid(
             new GridConfiguration(
                 new Vector3d(minX, (Fixed64)(-4), (Fixed64)(-4)),
-                new Vector3d(maxX, (Fixed64)4, (Fixed64)4)),
+                new Vector3d(maxX, (Fixed64)4, (Fixed64)4),
+                topologyMetrics: GridTopologyMetrics.Rectangular(cellWidth, Fixed64.One, Fixed64.One)),
             out _).Should().BeTrue();
         return context;
     }

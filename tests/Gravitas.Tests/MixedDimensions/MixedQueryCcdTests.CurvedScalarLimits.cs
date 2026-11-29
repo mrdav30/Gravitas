@@ -120,12 +120,13 @@ public sealed partial class MixedQueryCcdTests
         context.Environment.Gravity = context.Environment.AirDensity = context.Environment.DampingFactor = Fixed64.Zero;
         Fixed64 sign = upperLimit ? Fixed64.One : -Fixed64.One;
         Fixed64 edge = upperLimit ? Fixed64.MaxValue : Fixed64.MinValue;
+        Fixed64 cellWidth = upperLimit ? ScalarFaceGrid.CellWidth : Fixed64.Two;
         Fixed64 minX = upperLimit ? edge - (Fixed64)2 : edge;
-        Fixed64 maxX = upperLimit ? edge : edge + (Fixed64)2;
+        Fixed64 maxX = upperLimit ? ScalarFaceGrid.LastCenter : edge + (Fixed64)2;
         context.World.TryAddGrid(new GridConfiguration(
             new Vector3d(minX, -Fixed64.One, -Fixed64.One),
             new Vector3d(maxX, Fixed64.One, Fixed64.One),
-            topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)2)), out _).Should().BeTrue();
+            topologyMetrics: GridTopologyMetrics.Rectangular(cellWidth, Fixed64.Two, Fixed64.Two)), out _).Should().BeTrue();
         Vector2d center = Vector2d.Right * (edge - sign * Fixed64.FromFraction(1, 100));
         Vector2d start = Vector2d.Right * (edge - sign * Fixed64.FromFraction(1, 20));
         LSCollider target = CreateScalarLimitCurvedTarget(context, shape, false, sign, center);

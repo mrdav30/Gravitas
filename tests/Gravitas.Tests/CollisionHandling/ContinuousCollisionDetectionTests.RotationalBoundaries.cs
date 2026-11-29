@@ -7,6 +7,7 @@ using Gravitas.CollisionHandling;
 using Gravitas.Materials;
 using Gravitas.Tests.Support;
 using GridForge.Configuration;
+using GridForge.Grids.Topology;
 using Xunit;
 
 namespace Gravitas.Tests.CollisionHandlingTests;
@@ -598,9 +599,10 @@ public sealed partial class ContinuousCollisionDetectionTests
                     (Fixed64)(-4),
                     (Fixed64)(-4)),
                 new Vector3d(
-                    Fixed64.MaxValue,
+                    ScalarFaceGrid.LastCenter,
                     (Fixed64)4,
-                    (Fixed64)4)),
+                    (Fixed64)4),
+                topologyMetrics: GridTopologyMetrics.Rectangular(ScalarFaceGrid.CellWidth, Fixed64.One, Fixed64.One)),
             out _).Should().BeTrue();
         Vector3d center = new(
             Fixed64.MaxValue - Fixed64.FromFraction(1, 8),

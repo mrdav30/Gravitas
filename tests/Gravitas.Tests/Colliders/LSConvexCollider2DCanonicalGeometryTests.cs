@@ -94,7 +94,7 @@ public sealed class LSConvexCollider2DCanonicalGeometryTests
             ? Fixed64.MaxValue - (Fixed64)4
             : Fixed64.MinValue;
         Fixed64 maxX = positiveFace
-            ? Fixed64.MaxValue
+            ? Fixed64.MaxValue.Floor()
             : Fixed64.MinValue + (Fixed64)4;
         context.World.TryAddGrid(
             new GridConfiguration(

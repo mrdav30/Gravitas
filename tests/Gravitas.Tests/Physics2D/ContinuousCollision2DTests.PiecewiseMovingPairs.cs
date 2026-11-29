@@ -24,7 +24,7 @@ public sealed partial class ContinuousCollision2DTests
         context.World.TryAddGrid(
                 new GridConfiguration(
                     new Vector3d(targetX - (Fixed64)16, Fixed64.Zero, (Fixed64)(-4)),
-                    new Vector3d(Fixed64.MaxValue, Fixed64.Zero, (Fixed64)4)),
+                    new Vector3d(Fixed64.MaxValue.Floor(), Fixed64.Zero, (Fixed64)4)),
                 out _)
             .Should()
             .BeTrue();

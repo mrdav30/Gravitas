@@ -5,6 +5,7 @@ using Gravitas.CollisionHandling;
 using Gravitas.Support;
 using Gravitas.Tests.Support;
 using GridForge.Configuration;
+using GridForge.Grids.Topology;
 using Xunit;
 
 namespace Gravitas.Tests;
@@ -230,7 +231,8 @@ public sealed class StaticSurface2DRecoveryTests
         using var context = Physics2DTestWorld.CreateContext();
         Assert.True(context.World.TryAddGrid(new GridConfiguration(
             new(Fixed64.MaxValue - (Fixed64)16, Fixed64.Zero, (Fixed64)(-8)),
-            new(Fixed64.MaxValue, Fixed64.Zero, (Fixed64)8)), out _));
+            new(ScalarFaceGrid.LastCenter, Fixed64.Zero, (Fixed64)8),
+            topologyMetrics: GridTopologyMetrics.Rectangular(ScalarFaceGrid.CellWidth, Fixed64.One, Fixed64.One)), out _));
         var mover = new LSCircleCollider2D(Fixed64.Quarter) { LocalOffset = -Vector2d.Right };
         var body = new SolidBody2D(new TestMatterAgent(context), mover) { Mass = Fixed64.One };
         body.Initialize(new(Fixed64.MaxValue - Fixed64.Quarter, Fixed64.Zero));

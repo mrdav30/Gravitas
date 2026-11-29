@@ -305,7 +305,7 @@ public sealed class ColliderSurfaceDomainTests
                     (Fixed64)(-4),
                     (Fixed64)(-4)),
                 new Vector3d(
-                    Fixed64.MaxValue,
+                    Fixed64.MaxValue.Floor(),
                     (Fixed64)4,
                     (Fixed64)4)),
             out _).Should().BeTrue();
