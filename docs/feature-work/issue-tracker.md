@@ -5,7 +5,7 @@ resolutions or documented investigation closures.
 
 ## Tracker Rules
 
-- Issue IDs use `GRV-Issue-NNN`. The next available ID is `GRV-Issue-159`.
+- Issue IDs use `GRV-Issue-NNN`. The next available ID is `GRV-Issue-160`.
 - Assign an ID when an issue enters this tracker and preserve it through
   closure; never delete or reuse it. Check Git history before advancing or
   repairing the counter. Unknown historical IDs stay reserved rather than
@@ -55,8 +55,35 @@ resolutions or documented investigation closures.
 
 ### Ordered Queue
 
-No active ordered issues. Remaining measured performance costs are tracked
-in the benchmark backlog.
+#### GRV-Issue-159 — Positive scalar-face fixtures request unrepresentable grid centers
+
+**Confirmed 2026-11-28, medium priority.** Nine collider and mixed-dimension
+cases stop in setup when their unit rectangular grids specify
+`Fixed64.MaxValue` as the upper X or Y center. That coordinate is one raw unit
+below 2,147,483,648. Snapping up to the next whole-unit center would exceed
+`Fixed64`, so `GridWorld.TryAddGrid` returns false before the test reaches the
+surface or closest-anchor assertion.
+
+**Reproduce.** Use local develop Gravitas `7702d822c94c`, GridForge
+`1d394c1ca344`, FixedMathSharp `8fdf889322f1`, SwiftCollections
+`4d22e574c8de` and Chronicler `0281469ecc40`. From Gravitas, run
+`dotnet test tests/Gravitas.Tests/Gravitas.Tests.csproj -c Release -p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true -p:BuildInParallel=false -m:1 --filter "FullyQualifiedName~ColliderSurfaceDomainTests|FullyQualifiedName~GetClosestPoint_WithFarCompound|FullyQualifiedName~ClosestEmbeddedAnchor"`.
+Affected cases are the four positive-face closest-point cases in
+[ColliderSurfaceDomainTests](../../tests/Gravitas.Tests/Colliders/ColliderSurfaceDomainTests.cs),
+the far-compound closest-part case in
+[CompoundCollider2DTests](../../tests/Gravitas.Tests/Colliders/CompoundCollider2DTests.cs),
+and the positive far-circle, far-compound, positive center-difference/slab-face
+and scalar-face slab cases in
+[MixedEmbedded2DGeometryTests](../../tests/Gravitas.Tests/MixedDimensions/MixedEmbedded2DGeometryTests.cs).
+The GF-Issue-020/horizontal-hex GridForge candidate and the committed uniform-axis
+baseline produced the same nine failures, assertion text and first Gravitas
+stack locations when only the GridForge assembly was swapped.
+
+**Next action.** Give the fixture grids exactly representable outer centers
+while preserving the intended collider poses, physical endpoints and closest
+point/anchor assertions at the scalar face. Verify that registration succeeds
+and all nine cases reach their geometry assertions in local Release and
+ReleaseLean.
 
 ## Resolved Issues
 
