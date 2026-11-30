@@ -194,7 +194,7 @@ public sealed class GravitasCollisionService
         PhysicsMobilityType kind)
     {
         GridWorld world = _context.World;
-        GridTracer.GetCoveredVoxelsInto(
+        ResidentGridTracer.GetCoveredVoxelsInto(
             world,
             collider.BoundsMin,
             collider.BoundsMax,

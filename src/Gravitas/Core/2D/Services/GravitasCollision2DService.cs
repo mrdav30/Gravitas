@@ -415,7 +415,7 @@ public sealed class GravitasCollision2DService
         SwiftList<PhysicsPartition2D> partitions)
     {
         GridWorld world = _context.World;
-        GridTracer.GetCoveredVoxelsInto(
+        ResidentGridTracer.GetCoveredVoxelsInto(
             world,
             coverageMin,
             coverageMax,
@@ -434,7 +434,7 @@ public sealed class GravitasCollision2DService
         PhysicsMobilityType kind)
     {
         GridWorld world = _context.World;
-        GridTracer.GetCoveredVoxelsInto(
+        ResidentGridTracer.GetCoveredVoxelsInto(
             world,
             coverageMin,
             coverageMax,

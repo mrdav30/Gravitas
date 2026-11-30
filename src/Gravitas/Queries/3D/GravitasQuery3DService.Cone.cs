@@ -114,7 +114,7 @@ public sealed partial class GravitasQuery3DService
         GetConeQueryBounds(origin, baseCenter, direction, endRadius, out Vector3d min, out Vector3d max);
         try
         {
-            GridTracer.GetCoveredVoxelsInto(_context.World, min, max, _coveredVoxels, _traceScratch);
+            ResidentGridTracer.GetCoveredVoxelsInto(_context.World, min, max, _coveredVoxels, _traceScratch);
             for (int i = 0; i < _coveredVoxels.Count; i++)
             {
                 Voxel voxel = _coveredVoxels[i];
@@ -150,7 +150,7 @@ public sealed partial class GravitasQuery3DService
         GetConeQueryBounds(origin, baseCenter, direction, endRadius, out Vector3d min, out Vector3d max);
         try
         {
-            GridTracer.GetCoveredVoxelsInto(_context.World, min, max, _coveredVoxels, _traceScratch);
+            ResidentGridTracer.GetCoveredVoxelsInto(_context.World, min, max, _coveredVoxels, _traceScratch);
             for (int i = 0; i < _coveredVoxels.Count; i++)
             {
                 Voxel voxel = _coveredVoxels[i];

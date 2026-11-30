@@ -488,7 +488,7 @@ internal sealed partial class GravitasMixedCollisionService
         PhysicsMobilityType kind)
     {
         GridWorld world = _context.World;
-        GridTracer.GetCoveredVoxelsInto(
+        ResidentGridTracer.GetCoveredVoxelsInto(
             world,
             coverageMin,
             coverageMax,
@@ -526,7 +526,7 @@ internal sealed partial class GravitasMixedCollisionService
         PhysicsMobilityType kind)
     {
         GridWorld world = _context.World;
-        GridTracer.GetCoveredVoxelsInto(
+        ResidentGridTracer.GetCoveredVoxelsInto(
             world,
             coverageMin,
             coverageMax,
@@ -564,7 +564,7 @@ internal sealed partial class GravitasMixedCollisionService
         Vector3d queryMax,
         SwiftList<PhysicsMixedPartition> partitions)
     {
-        GridTracer.GetCoveredVoxelsInto(
+        ResidentGridTracer.GetCoveredVoxelsInto(
             _context.World,
             queryMin,
             queryMax,

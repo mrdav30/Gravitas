@@ -4,6 +4,13 @@ The broad phase decides which collider pairs are worth checking. Gravitas
 uses GridForge voxels as a spatial index. A pair can share a voxel even when
 its shapes are separated, so candidates still pass filters and a shape test.
 
+Physics uses resident voxel coverage for both partition membership and query
+discovery in 2D, 3D and mixed mode. A higher-priority grid can hide a floor
+or report a sparse hole to gameplay while a collider in the lower grid still
+participates in physics. A ray that finds that collider through any resident
+partition tests its whole shape. Hosts composing terrain across grids must
+author the visible collision shapes at their simulation boundary.
+
 ## Quick Read
 
 Imagine a sphere moving across a floor. Its bounds cover cells A and B at

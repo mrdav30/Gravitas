@@ -27,7 +27,7 @@ public sealed partial class GravitasQuery3DService
     {
         try
         {
-            GridTracer.TraceLineInto(_context.World, start, end, _coveredVoxels, _traceScratch);
+            ResidentGridTracer.TraceLineInto(_context.World, start, end, _coveredVoxels, _traceScratch);
             for (int i = 0; i < _coveredVoxels.Count; i++)
                 ProcessTraceVoxelForClosestHit(
                     _coveredVoxels[i],
@@ -50,7 +50,7 @@ public sealed partial class GravitasQuery3DService
     {
         try
         {
-            GridTracer.TraceLineInto(_context.World, start, end, _coveredVoxels, _traceScratch);
+            ResidentGridTracer.TraceLineInto(_context.World, start, end, _coveredVoxels, _traceScratch);
             for (int i = 0; i < _coveredVoxels.Count; i++)
                 ProcessTraceVoxelForAllHits(_coveredVoxels[i], start, direction, results);
         }
@@ -69,7 +69,7 @@ public sealed partial class GravitasQuery3DService
         ref Physics3DHit closestHit)
     {
         PrepareSweepBounds(start, end, radius, out Vector3d coverageMin, out Vector3d coverageMax);
-        GridTracer.GetCoveredVoxelsInto(_context.World, coverageMin, coverageMax, _coveredVoxels, _traceScratch);
+        ResidentGridTracer.GetCoveredVoxelsInto(_context.World, coverageMin, coverageMax, _coveredVoxels, _traceScratch);
         for (int i = 0; i < _coveredVoxels.Count; i++)
             ProcessSweepVoxelForClosestHit(
                 _coveredVoxels[i],
@@ -87,7 +87,7 @@ public sealed partial class GravitasQuery3DService
         SwiftList<Physics3DHit> results)
     {
         PrepareSweepBounds(start, end, radius, out Vector3d coverageMin, out Vector3d coverageMax);
-        GridTracer.GetCoveredVoxelsInto(_context.World, coverageMin, coverageMax, _coveredVoxels, _traceScratch);
+        ResidentGridTracer.GetCoveredVoxelsInto(_context.World, coverageMin, coverageMax, _coveredVoxels, _traceScratch);
         for (int i = 0; i < _coveredVoxels.Count; i++)
             ProcessSweepVoxelForAllHits(_coveredVoxels[i], start, direction, results);
     }
@@ -99,7 +99,7 @@ public sealed partial class GravitasQuery3DService
         ref Physics3DHit closestHit)
     {
         PrepareConvexSweepBounds(source, displacement, out Vector3d coverageMin, out Vector3d coverageMax);
-        GridTracer.GetCoveredVoxelsInto(_context.World, coverageMin, coverageMax, _coveredVoxels, _traceScratch);
+        ResidentGridTracer.GetCoveredVoxelsInto(_context.World, coverageMin, coverageMax, _coveredVoxels, _traceScratch);
         for (int i = 0; i < _coveredVoxels.Count; i++)
             ProcessConvexSweepVoxelForClosestHit(
                 _coveredVoxels[i],
@@ -113,7 +113,7 @@ public sealed partial class GravitasQuery3DService
         SwiftList<Physics3DHit> results)
     {
         PrepareConvexSweepBounds(source, displacement, out Vector3d coverageMin, out Vector3d coverageMax);
-        GridTracer.GetCoveredVoxelsInto(_context.World, coverageMin, coverageMax, _coveredVoxels, _traceScratch);
+        ResidentGridTracer.GetCoveredVoxelsInto(_context.World, coverageMin, coverageMax, _coveredVoxels, _traceScratch);
         for (int i = 0; i < _coveredVoxels.Count; i++)
             ProcessConvexSweepVoxelForAllHits(_coveredVoxels[i], results);
     }

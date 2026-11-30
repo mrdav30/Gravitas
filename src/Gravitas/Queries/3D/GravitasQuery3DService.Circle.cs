@@ -181,7 +181,7 @@ public sealed partial class GravitasQuery3DService
 
             Vector3d min = new(position.X - radius, position.Y - radius, position.Z - radius);
             Vector3d max = new(position.X + radius, position.Y + radius, position.Z + radius);
-            GridTracer.GetCoveredVoxelsInto(_context.World, min, max, _coveredVoxels, _traceScratch);
+            ResidentGridTracer.GetCoveredVoxelsInto(_context.World, min, max, _coveredVoxels, _traceScratch);
             for (int i = 0; i < _coveredVoxels.Count; i++)
             {
                 Voxel voxel = _coveredVoxels[i];
