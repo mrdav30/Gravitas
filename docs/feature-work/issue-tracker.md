@@ -5,7 +5,7 @@ resolutions or documented investigation closures.
 
 ## Tracker Rules
 
-- Issue IDs use `GRV-Issue-NNN`. The next available ID is `GRV-Issue-160`.
+- Issue IDs use `GRV-Issue-NNN`. The next available ID is `GRV-Issue-161`.
 - Assign an ID when an issue enters this tracker and preserve it through
   closure; never delete or reuse it. Check Git history before advancing or
   repairing the counter. Unknown historical IDs stay reserved rather than
@@ -55,7 +55,35 @@ resolutions or documented investigation closures.
 
 ### Ordered Queue
 
-No active issues.
+#### <a id="grv-issue-160"></a>GRV-Issue-160 — 3D rays parallel to a grid seam miss a registered collider
+
+**Opened:** 2026-11-29. **Priority:** high. **Status:** reproduced in Release and
+ReleaseLean on local develop, Gravitas `b100bc9cd221`, GridForge `537c66d3f3a3`,
+FixedMathSharp `8fdf889322f1`. Both closest-hit and all-hit 3D raycasts can
+report a clear segment through a sphere indexed in both adjoining grids.
+
+1. In one GridWorld, register two dense rectangular unit grids. Both span
+   X = −1 through 1 and Y = 0. Put the first at Z = 0 and the second at Z = 1.
+   Attach the Gravitas context and initialize one static sphere at (0, 0, ½)
+   with radius ¾. Its collider ID is present in both center voxels' 3D partitions.
+2. With `PhysicsLayerMask.All`, call `Query3D.Raycast` from (−1, 0, z) in
+   direction +X for distance 2. Also call `Query3D.RaycastAll` with the same
+   start and end (1, 0, z). Both miss at z = ¼, ½ and ¾. Both hit the sphere at
+   z = 0 and 1. Replacing the two grids with one dense 3×1×2 grid hits the same
+   sphere at all five offsets. A ray along +Z through the center also hits in
+   the split-grid case.
+3. [3D ray traversal](../../src/Gravitas/Queries/3D/GravitasQuery3DService.Raycast.Traversal.cs)
+   calls `GridTracer.TraceLineInto` for candidates. Its per-grid line clip uses
+   the first and last cell **centers**. A ray parallel to the seam at any of the
+   three interior offsets produces zero voxels, so Gravitas never tests the
+   sphere. The same miss occurs with a moving sphere on a generated sparse
+   volume. The dense static reproduction requires no simulation ticks.
+
+**Next action.** Add the split-grid and single-grid controls as failing
+Gravitas raycast regressions. Select candidate traversal that covers physical
+cell extents, then check closest/all-hit parity, ordering, sparse holes and
+the warmed query cost. Preserve the existing conventional GridForge line
+trace semantics for its other consumers.
 
 ## Resolved Issues
 
