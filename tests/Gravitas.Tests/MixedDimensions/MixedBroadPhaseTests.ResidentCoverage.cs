@@ -4,6 +4,7 @@ using Gravitas.Colliders;
 using Gravitas.Support;
 using GridForge.Configuration;
 using GridForge.Grids.Storage;
+using GridForge.Spatial;
 using SwiftCollections;
 using Xunit;
 
@@ -11,6 +12,49 @@ namespace Gravitas.Tests.MixedDimensions;
 
 public sealed partial class MixedBroadPhaseTests
 {
+    [Fact]
+    public void LiveOverlay_PreservesIndependentBodyWhileHostPublishesAndWithdrawsTerrain()
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+        context.Environment.Gravity = Fixed64.Zero;
+        // Reserve the lower tie-breaking slot so the same fixture also runs against packaged GridForge.
+        Vector3d far = new Vector3d(16, 0, 0);
+        context.World.TryAddGrid(new GridConfiguration(far, far), out ushort reserved).Should().BeTrue();
+        context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out ushort lower).Should().BeTrue();
+        context.World.TryRemoveGrid(reserved).Should().BeTrue();
+        LSSphereCollider body = CreateBodylessSphere3D(context, Vector3d.Zero);
+        Step(context);
+        AssertIndependentBody();
+
+        Vector3d bridgeCenter = new Vector3d(2, 0, 0);
+        RayAt(bridgeCenter).Should().BeNull();
+        var overlay = new GridConfiguration(Vector3d.Zero, bridgeCenter, storageKind: GridStorageKind.Sparse);
+        context.World.TryAddGrid(overlay, new[] { new VoxelIndex(2, 0, 0) }, out ushort bridge).Should().BeTrue();
+        context.World.TryGetGridAndVoxel(Vector3d.Zero, out _, out _).Should().BeFalse();
+        LSSphereCollider terrain = CreateBodylessSphere3D(context, bridgeCenter);
+        Step(context);
+        AssertIndependentBody();
+        RayAt(bridgeCenter).Should().BeSameAs(terrain);
+
+        terrain.Deactivate();
+        context.World.TryRemoveGrid(bridge).Should().BeTrue();
+        Step(context);
+        RayAt(bridgeCenter).Should().BeNull();
+        AssertIndependentBody();
+
+        LSCollider? RayAt(Vector3d center) =>
+            context.Query3D.Raycast(center - Vector3d.Up, Vector3d.Up, (Fixed64)2, out var hit, PhysicsLayerMask.All)
+                ? hit.Collider : null;
+
+        void AssertIndependentBody()
+        {
+            RayAt(Vector3d.Zero).Should().BeSameAs(body);
+            body.PartitionCoordinates.Should().ContainSingle().Which.GridIndex.Should().Be(lower);
+            body.MixedPartitionCoordinates.Should().ContainSingle().Which.GridIndex.Should().Be(lower);
+        }
+    }
+
     [Fact]
     public void QueriesAndMembership_ShouldRetainBodiesUnderAnEmptySparseOverlay()
     {
