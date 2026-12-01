@@ -75,14 +75,11 @@
 		<DefineConstants>$(DefineConstants);TRACE</DefineConstants>
 	</PropertyGroup>
 
-	<!-- Physics indexes every resident grid. GridForge 10.2 and the older CI source pin
-	     expose that contract on GridTracer itself. -->
-	<PropertyGroup Condition="'$(UseLocalLsfStack)' == 'true' And Exists('$(MSBuildProjectDirectory)/../../../GridForge/src/GridForge/Utility/GridTracer.Resident.cs')">
-		<HasResidentGridTracer>true</HasResidentGridTracer>
-	</PropertyGroup>
+	<!-- Physics indexes every resident grid. The GridForge 10.2 packages expose
+	     that contract on GridTracer itself. -->
 	<ItemGroup>
-		<Using Include="GridForge.Utility.GridTracer.Resident" Alias="ResidentGridTracer" Condition="'$(HasResidentGridTracer)' == 'true'" />
-		<Using Include="GridForge.Utility.GridTracer" Alias="ResidentGridTracer" Condition="'$(HasResidentGridTracer)' != 'true'" />
+		<Using Include="GridForge.Utility.GridTracer.Resident" Alias="ResidentGridTracer" Condition="'$(UseLocalLsfStack)' == 'true'" />
+		<Using Include="GridForge.Utility.GridTracer" Alias="ResidentGridTracer" Condition="'$(UseLocalLsfStack)' != 'true'" />
 	</ItemGroup>
 
 	<!-- Dependencies and Package References -->
