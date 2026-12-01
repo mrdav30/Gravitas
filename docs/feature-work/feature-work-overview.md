@@ -50,6 +50,33 @@ instead of burying it in notes.
     navigation adapter policy and alternate indexes require a concrete workload
     and measured benefit; retain the
     [representation gates](done/2026-10-15-static-surface-continuity-and-heightfield-plan.md#later-terrain-and-heightfield-gates).
+  - GridForge priority selects gameplay cells. A host that replaces terrain
+    collision must update its colliders at the same fixed-step boundary.
+    Independent bodies keep their [resident partitions](../api/guides/COLLISION_BROAD_PHASE.md)
+    across overlays, including sparse holes.
+  - The 2026-12-01 fixture measured the first mixed physics step after each
+    topology batch. A unit rectangular base held 16 stationary 3D spheres at
+    `(8i, 0, 0)` and 16 static circles at planar `(8i, 6)`, with one sparse
+    voxel per collider. Registering an empty coincident overlay at priority 10
+    raised median step time from 22.6–22.7 to 80.4–83.5 µs. Materializing all 32
+    overlay cells in one batch raised it to 96.8–99.0 µs. The first step after
+    removal took 68.8–70.8 µs. Tails varied across launches. The highest p95s
+    after registration, materialization and removal were 340.2, 229.6 and
+    143.2 µs, all in the first Release launch. Before the GridForge bounds
+    optimization the materialization p95 reached 154.8 µs. Physics uses the
+    resident path throughout. Native and mixed services retained 64, 64, 128
+    and 64 partition payloads respectively. Each warmed physics step
+    allocated 0 B. Timing covered `Simulate` and `LateSimulate` and
+    excluded GridForge edits and the subsequent native and mixed hit checks.
+    Two launches per Release variant each used 24 warmups and 65 samples per
+    phase. Revisit a spatially limited rebuild if representative streamed
+    batches exceed a host's physics-step budget.
+  - When adopting priority-aware GridForge packages, update the standard and
+    Lean references together and use `GridTracer.Resident` in both dependency
+    modes. The current package-mode alias uses the GridForge 10.2 spelling.
+    Recheck native and mixed queries against a lower collider covered by an
+    empty upper grid in the package builds. See the
+    [GridForge priority closeout](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/named-grids-and-priority-lookup-plan.md#phase-3--validate-and-close).
 
 ## Recently Completed
 

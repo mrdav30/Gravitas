@@ -10,10 +10,12 @@ or report a sparse hole to gameplay while a collider in the lower grid still
 participates in physics. A ray that finds that collider through any resident
 partition tests its whole shape. Hosts composing terrain across grids must
 author the visible collision shapes at their simulation boundary. Publish grid
-changes between fixed steps. The next partition refresh discards obsolete mixed
-memberships, including those of stationary colliders, and indexes current resident
-voxels. A seam-spanning wall can then receive a discrete contact on one side
-and stop a continuous mover on the other, even where gameplay reports a hole.
+changes together between fixed steps. The first eligible physics query or step
+after the batch rebuilds native memberships for registered colliders, including
+stationary ones, and invalidates mixed memberships. Mixed simulation or a mixed
+query rebuilds the memberships it needs. A seam-spanning wall can then receive
+a discrete contact on one side and stop a continuous mover on the other, even
+where gameplay reports a hole.
 
 ## Quick Read
 
@@ -76,8 +78,9 @@ only for partition coverage; narrow phase always consumes the canonical shape.
 `GravitasCollisionService.PartitionObject(...)`:
 
 1. validates that the collider belongs to the service context.
-2. asks GridForge `GridTracer.GetCoveredVoxelsInto(...)` for topology-aware
-   voxel coverage.
+2. collects topology-aware voxel coverage across all resident grids with
+   `GridTracer.Resident.GetCoveredVoxelsInto(...)`. GridForge 10.2 exposes
+   the same resident operation as `GridTracer.GetCoveredVoxelsInto(...)`.
 3. uses GridForge traversal state and topology metrics for conservative
    voxel-position padding.
 4. suppresses duplicate voxel visits with GridForge traversal helpers and
