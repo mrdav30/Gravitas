@@ -47,6 +47,7 @@ public sealed partial class GravitasWorldContext
         {
             // Registration scans occur once per physical topology batch, never per
             // ordinary query, obstacle event, or unchanged simulation frame.
+            MixedCollisions.InvalidatePartitionsAfterWorldChange();
             Collisions.RebuildPartitionsAfterWorldChange();
             Collisions2D.RebuildPartitionsAfterWorldChange();
             _queryPartitionTopologyChanged = false;

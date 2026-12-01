@@ -9,7 +9,11 @@ discovery in 2D, 3D and mixed mode. A higher-priority grid can hide a floor
 or report a sparse hole to gameplay while a collider in the lower grid still
 participates in physics. A ray that finds that collider through any resident
 partition tests its whole shape. Hosts composing terrain across grids must
-author the visible collision shapes at their simulation boundary.
+author the visible collision shapes at their simulation boundary. Publish grid
+changes between fixed steps. The next partition refresh discards obsolete mixed
+memberships, including those of stationary colliders, and indexes current resident
+voxels. A seam-spanning wall can then receive a discrete contact on one side
+and stop a continuous mover on the other, even where gameplay reports a hole.
 
 ## Quick Read
 

@@ -20,6 +20,25 @@ namespace Gravitas;
 /// <content>Maintains mixed collider partition membership and gathers cross-dimensional broad-phase candidates.</content>
 internal sealed partial class GravitasMixedCollisionService
 {
+    internal void InvalidatePartitionsAfterWorldChange()
+    {
+        DetachRetainedPartitions();
+        _cached3DQueryRefreshFrame = -1;
+        _cached2DQueryRefreshFrame = -1;
+        for (int i = 0; i < _context.Physics.ColliderCount; i++)
+        {
+            LSCollider collider = _context.Physics.GetColliderByServiceIndex(i);
+            collider.MarkMixedUnpartitioned();
+            collider.ClearMixedPartitionCoordinates();
+        }
+        for (int i = 0; i < _context.Physics2D.ColliderCount; i++)
+        {
+            LSCollider2D collider = _context.Physics2D.GetColliderByServiceIndex(i);
+            collider.MarkMixedUnpartitioned();
+            collider.ClearMixedPartitionCoordinates();
+        }
+    }
+
     internal bool Refresh3DColliderPartition(LSCollider collider)
     {
         ChronicleGuard.ThrowIfNull(collider, nameof(collider));
@@ -246,6 +265,7 @@ internal sealed partial class GravitasMixedCollisionService
         bool cachePartitionRefresh = false)
     {
         ChronicleGuard.ThrowIfNull(candidates, nameof(candidates));
+        _context.RefreshQueryPartitions();
         Refresh2DColliderPartitionsForQuery(cachePartitionRefresh);
         candidates.FastClear();
         FixedBoundBox queryBounds = FixedBoundBox.FromMinMax(min, max);
@@ -288,6 +308,7 @@ internal sealed partial class GravitasMixedCollisionService
         bool cachePartitionRefresh = false)
     {
         ChronicleGuard.ThrowIfNull(candidates, nameof(candidates));
+        _context.RefreshQueryPartitions();
         Refresh3DColliderPartitionsForQuery(cachePartitionRefresh);
         candidates.FastClear();
         FixedBoundBox queryBounds = FixedBoundBox.FromMinMax(min, max);
