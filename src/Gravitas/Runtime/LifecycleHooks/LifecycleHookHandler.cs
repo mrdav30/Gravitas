@@ -23,10 +23,10 @@ public class LifecycleHookHandler
     /// <param name="owner">The owner of the hook, used to identify and manage the hook.</param>
     /// <param name="order">The order in which the hook should be executed relative to other hooks.</param>
     /// <param name="callback">The callback to invoke when the hook is executed.</param>
-    /// <returns>An IDisposable that can be used to unregister the hook.</returns>
+    /// <returns>A handle that removes this registration from <paramref name="hooks"/> when disposed. Disposal has no effect if that entry is absent.</returns>
     /// <exception cref="ArgumentException">Thrown if the owner is null or whitespace.</exception>
     /// <exception cref="InvalidOperationException">Thrown if a hook with the same owner is already registered.</exception>
-    /// <remarks>Registered hooks sort by ascending order, then by ordinal owner name. The disposal handle removes by owner name. Dispose it before reusing the owner.</remarks>
+    /// <remarks>Registered hooks sort by ascending order, then by ordinal owner name. An owner can be registered again after removal, even while its previous handle is held.</remarks>
     /// <exception cref="System.ArgumentNullException">The callback is null.</exception>
     public IDisposable RegisterHook(
         SwiftList<OrderedLifecycleHook> hooks,
@@ -39,6 +39,7 @@ public class LifecycleHookHandler
 
         ChronicleGuard.ThrowIfNull(callback, nameof(callback));
 
+        WeakReference<OrderedLifecycleHook> registeredHook;
         lock (_lifecycleHookLock)
         {
             for (int i = 0; i < hooks.Count; i++)
@@ -47,11 +48,22 @@ public class LifecycleHookHandler
                     throw new InvalidOperationException($"Lifecycle hook '{owner}' is already registered.");
             }
 
-            hooks.Add(new OrderedLifecycleHook(owner, order, callback));
+            var hook = new OrderedLifecycleHook(owner, order, callback);
+            hooks.Add(hook);
             hooks.SortInPlace(CompareHook());
+
+            // The list owns the callback. A stale handle must not keep it alive after removal.
+            registeredHook = new WeakReference<OrderedLifecycleHook>(hook);
         }
 
-        return new LifecycleHookRegistration(() => UnregisterHook(hooks, owner));
+        return new LifecycleHookRegistration(() =>
+        {
+            lock (_lifecycleHookLock)
+            {
+                if (registeredHook.TryGetTarget(out var entry))
+                    hooks.Remove(entry);
+            }
+        });
     }
 
     /// <summary>
@@ -59,6 +71,7 @@ public class LifecycleHookHandler
     /// </summary>
     /// <param name="hooks">The list of hooks to unregister the hook from.</param>
     /// <param name="owner">The owner of the hook to unregister.</param>
+    /// <remarks>Removing the current registration frees its owner name for reuse. Its disposal handle can safely be disposed later.</remarks>
     public void UnregisterHook(SwiftList<OrderedLifecycleHook> hooks, string owner)
     {
         lock (_lifecycleHookLock)

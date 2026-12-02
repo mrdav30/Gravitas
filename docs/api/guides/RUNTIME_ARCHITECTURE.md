@@ -430,10 +430,15 @@ Supported wait instructions are context-bound:
 They use the context clock, so coroutine behavior stays frame-deterministic and
 multi-context safe.
 
-Lifecycle hooks are internal context registrations. Each hook has an owner name
-and order. Hooks are sorted by order, then owner name. Invocation snapshots the
-hook list before callbacks run, keeping iteration stable if a callback registers
-or unregisters another hook.
+Each context lifecycle phase has its own internal hook list. Within a list, owner names are
+unique and hooks run by ascending order, then by ordinal owner name.
+Invocation snapshots the list before callbacks run. Changes made by a callback
+apply on the next invocation.
+
+When using `LifecycleHookHandler` with your own list, call `UnregisterHook` to
+remove the current registration for an owner. Disposing the handle returned by
+`RegisterHook` removes only that registration. A replacement can reuse the owner
+immediately, even if your code disposes the old handle later.
 
 ## Runtime Invariants
 
