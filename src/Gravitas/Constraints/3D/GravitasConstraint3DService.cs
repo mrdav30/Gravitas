@@ -299,8 +299,12 @@ public sealed class GravitasConstraint3DService
     /// <param name="motors">One value per owned joint in runtime order. The service reads each value during the call.</param>
     /// <exception cref="System.ArgumentNullException"><paramref name="ragdoll"/> is null.</exception>
     /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
-    /// <exception cref="System.ArgumentException">Ragdoll targets must be applied through the owning constraint service. Ragdoll pose target count must match the ragdoll joint count.</exception>
+    /// <exception cref="System.ArgumentException">The ragdoll belongs to another service or the motor count differs from its joint count.</exception>
     /// <exception cref="System.InvalidOperationException">Removed ragdolls cannot mutate simulation state. The bound grid world is inactive.</exception>
+    /// <remarks>
+    /// Ownership, registration and motor count are checked before any joint changes. Motors are then validated and applied in joint order.
+    /// Each successful update clears that joint’s solver cache and wakes its linked bodies. Earlier updates remain in effect if a later update throws.
+    /// </remarks>
     public void SetRagdollPoseTargets(RagdollRuntime3D ragdoll, ReadOnlySpan<JointMotor3D> motors)
     {
         _context.ThrowIfDisposed();

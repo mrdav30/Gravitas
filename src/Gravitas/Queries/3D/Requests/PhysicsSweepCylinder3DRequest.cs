@@ -24,6 +24,7 @@ public readonly struct PhysicsSweepCylinder3DRequest
     /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
     /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
     /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <remarks>The request retains the source reference. The batch validates it when processing this request. A default-initialized request has a null source.</remarks>
     public PhysicsSweepCylinder3DRequest(
         LSCylinderCollider source,
         Vector3d displacement,

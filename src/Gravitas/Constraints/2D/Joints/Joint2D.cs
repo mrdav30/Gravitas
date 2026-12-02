@@ -144,6 +144,8 @@ public sealed class Joint2D : IRecordable
     /// </summary>
     /// <param name="motor">Motor target, drive gains and impulse limit applied to this joint.</param>
     /// <exception cref="System.InvalidOperationException">Removed joints cannot mutate simulation state.</exception>
+    /// <exception cref="System.ArgumentException">A linear motor was supplied for a non-prismatic joint.</exception>
+    /// <remarks>Validation precedes replacement. An accepted motor clears the solver cache and wakes the linked bodies, even when the motor value is unchanged.</remarks>
     public void SetMotor(JointMotor2D motor)
     {
         ChronicleGuard.ThrowIfTrue(

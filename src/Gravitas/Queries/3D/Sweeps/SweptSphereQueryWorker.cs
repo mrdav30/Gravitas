@@ -41,8 +41,12 @@ public sealed class SweptSphereQueryWorker
     /// </summary>
     /// <param name="start">Start of the segment in world coordinates.</param>
     /// <param name="end">End of the segment in world coordinates.</param>
-    /// <param name="radius">Radius in world units.</param>
-    /// <exception cref="System.ArgumentException">Sphere sweep radius cannot be negative.</exception>
+    /// <param name="radius">Nonnegative sphere radius in world units.</param>
+    /// <exception cref="System.ArgumentException">The segment displacement and length are representable and the radius is negative.</exception>
+    /// <remarks>
+    /// An unrepresentable displacement or length disables the sweep before the radius is checked. Subsequent sweeps report a miss.
+    /// Preparation replaces the previous inputs before validation. After an exception, prepare the worker again before using it.
+    /// </remarks>
     public void Prepare(Vector3d start, Vector3d end, Fixed64 radius)
     {
         _start = start;
@@ -74,6 +78,7 @@ public sealed class SweptSphereQueryWorker
     /// <param name="sphereCenterAtImpact">World-space sphere center at impact when the sweep hits.</param>
     /// <param name="impactDistance">Distance traveled to impact when the sweep hits.</param>
     /// <returns>True when the prepared swept sphere reaches the collider. Impact outputs are usable on a hit.</returns>
+    /// <remarks>A prepared segment with unrepresentable displacement or length, or length at most <see cref="Fixed64.Epsilon"/>, yields a miss and zero impact outputs.</remarks>
     public bool TrySweep(
         LSCollider collider,
         out Vector3d sphereCenterAtImpact,

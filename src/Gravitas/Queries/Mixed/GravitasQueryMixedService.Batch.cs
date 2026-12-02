@@ -19,31 +19,24 @@ public sealed partial class GravitasQueryMixedService
 {
     private readonly SwiftList<PhysicsMixedHit> _batchMixedHits = new();
 
-    /// <summary>
-    /// Gets the number of requests processed by the last mixed batch query call.
-    /// </summary>
-    /// <value>Count for this service, replaced by the next batch and cleared by reset.</value>
-    /// <exception cref="System.ArgumentException">The output span has fewer slots than requests.</exception>
+    /// <summary>Gets the submitted request count for the most recent Mixed batch to begin processing.</summary>
+    /// <value>The input span length, set before the first request runs. A later request can fail before this many requests complete.</value>
+    /// <remarks>A batch rejected during initial validation preserves the previous count. Resetting the service clears it.</remarks>
     public int LastBatchRequestCount { get; private set; }
 
-    /// <summary>
-    /// Gets the number of hits accepted by the last mixed batch query call.
-    /// </summary>
-    /// <value>Count for this service, replaced by the next batch and cleared by reset.</value>
-    /// <exception cref="System.ArgumentException">The output span has fewer slots than requests.</exception>
+    /// <summary>Gets the accumulated hit count for the most recent Mixed batch to begin processing.</summary>
+    /// <value>Hits written by completed requests. Each closest-hit request contributes zero or one. An all-hit request contributes its hit count.</value>
+    /// <remarks>Cleared on service reset and when a batch passes initial validation. A failure during processing leaves the total for completed requests.</remarks>
     public int LastBatchHitCount { get; private set; }
 
-    /// <summary>
-    /// Gets the summed top-level candidate count reported by the last mixed batch query call.
-    /// </summary>
-    /// <value>Count for this service, replaced by the next batch and cleared by reset.</value>
-    /// <exception cref="System.ArgumentException">The output span has fewer slots than requests.</exception>
+    /// <summary>Gets the accumulated candidate count for the most recent Mixed batch to begin processing.</summary>
+    /// <value>Sum of the candidate counts reported by completed requests.</value>
+    /// <remarks>Cleared on service reset and when a batch passes initial validation. A failure during processing leaves the total for completed requests.</remarks>
     public int LastBatchCandidateCount { get; private set; }
 
-    /// <summary>
-    /// Gets the summed mesh-triangle candidate count reported by the last mixed batch query call.
-    /// </summary>
-    /// <exception cref="System.ArgumentException">The output span has fewer slots than requests.</exception>
+    /// <summary>Gets the accumulated mesh-triangle candidate count for the most recent Mixed batch to begin processing.</summary>
+    /// <value>Sum of the mesh-triangle candidate counts reported by completed requests.</value>
+    /// <remarks>Cleared on service reset and when a batch passes initial validation. A failure during processing leaves the total for completed requests.</remarks>
     public int LastBatchMeshTriangleCandidateCount { get; private set; }
 
     /// <summary>

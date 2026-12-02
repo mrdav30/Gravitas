@@ -61,7 +61,7 @@ public sealed class RaycastSegmentWorker
     /// Checks whether a sphere collider overlaps the prepared segment.
     /// </summary>
     /// <param name="sphereCollider">Target geometry tested against the prepared segment.</param>
-    /// <param name="outputIntersectionPoints">Caller-owned list to which intersection points are appended when point collection is enabled.</param>
+    /// <param name="outputIntersectionPoints">Caller-owned list. When collection is enabled, points are appended even if matching points are already in the list.</param>
     /// <returns>True if the prepared segment overlaps the target.</returns>
     public bool CheckSphereOverlaps(LSSphereCollider sphereCollider, ref SwiftList<Vector3d> outputIntersectionPoints) =>
         CheckSphereOverlaps(
@@ -73,7 +73,7 @@ public sealed class RaycastSegmentWorker
     /// </summary>
     /// <param name="sphere">The sphere bound.</param>
     /// <param name="outputIntersectionPoints">
-    /// Receives segment points reconstructed from exact physical intersection distances.
+    /// Caller-owned list. When collection is enabled, segment points reconstructed from the intersection distances are appended even if matching entries already exist.
     /// </param>
     /// <returns><see langword="true"/> when the prepared segment overlaps the sphere.</returns>
     public bool CheckSphereOverlaps(
@@ -115,7 +115,7 @@ public sealed class RaycastSegmentWorker
     /// Checks whether a capsule collider overlaps the prepared segment.
     /// </summary>
     /// <param name="capsuleCollider">Target geometry tested against the prepared segment.</param>
-    /// <param name="outputIntersectionPoints">Caller-owned list to which intersection points are appended when point collection is enabled.</param>
+    /// <param name="outputIntersectionPoints">Caller-owned list. When collection is enabled, points are appended even if matching points are already in the list.</param>
     /// <returns>True if the prepared segment overlaps the target.</returns>
     public bool CheckCapsuleOverlaps(LSCapsuleCollider capsuleCollider, ref SwiftList<Vector3d> outputIntersectionPoints)
     {
@@ -154,7 +154,7 @@ public sealed class RaycastSegmentWorker
     /// Checks whether a cylinder collider overlaps the prepared segment.
     /// </summary>
     /// <param name="cylinderCollider">Target geometry tested against the prepared segment.</param>
-    /// <param name="outputIntersectionPoints">Caller-owned list to which intersection points are appended when point collection is enabled.</param>
+    /// <param name="outputIntersectionPoints">Caller-owned list. When collection is enabled, points are appended even if matching points are already in the list.</param>
     /// <returns>True if the prepared segment overlaps the target.</returns>
     public bool CheckCylinderOverlaps(LSCylinderCollider cylinderCollider, ref SwiftList<Vector3d> outputIntersectionPoints)
     {
@@ -194,7 +194,7 @@ public sealed class RaycastSegmentWorker
     /// Checks whether a cone collider overlaps the prepared segment.
     /// </summary>
     /// <param name="coneCollider">Target geometry tested against the prepared segment.</param>
-    /// <param name="outputIntersectionPoints">Caller-owned list to which intersection points are appended when point collection is enabled.</param>
+    /// <param name="outputIntersectionPoints">Caller-owned list. When collection is enabled, points are appended even if matching points are already in the list.</param>
     /// <returns>True if the prepared segment overlaps the target.</returns>
     public bool CheckConeOverlaps(LSConeCollider coneCollider, ref SwiftList<Vector3d> outputIntersectionPoints)
     {
@@ -233,8 +233,9 @@ public sealed class RaycastSegmentWorker
     /// Checks whether a mesh collider overlaps the prepared segment.
     /// </summary>
     /// <param name="meshCollider">Target geometry tested against the prepared segment.</param>
-    /// <param name="outputIntersectionPoints">Caller-owned list to which intersection points are appended when point collection is enabled.</param>
+    /// <param name="outputIntersectionPoints">Caller-owned list. When collection is enabled, a point is appended only if its squared distance from every existing entry exceeds <see cref="Fixed64.Epsilon"/>.</param>
     /// <returns>True if the prepared segment overlaps the target.</returns>
+    /// <remarks>A hit can add zero points. Start with an empty list to collect this collider’s intersections independently.</remarks>
     public bool CheckMeshOverlaps(LSMeshCollider meshCollider, ref SwiftList<Vector3d> outputIntersectionPoints)
     {
         if (!_segmentIsValid)
@@ -307,7 +308,7 @@ public sealed class RaycastSegmentWorker
     /// Checks whether a cuboid's axis-aligned bounds overlap the prepared segment.
     /// </summary>
     /// <param name="aabox">Target geometry tested against the prepared segment.</param>
-    /// <param name="outputIntersectionPoints">Caller-owned list to which intersection points are appended when point collection is enabled.</param>
+    /// <param name="outputIntersectionPoints">Caller-owned list. When collection is enabled, points are appended even if matching points are already in the list.</param>
     /// <returns>True if the prepared segment overlaps the target.</returns>
     public bool CheckAABBoxOverlaps(LSCuboidCollider aabox, ref SwiftList<Vector3d> outputIntersectionPoints) =>
          CheckAABBoxOverlaps(aabox.BoundsMin, aabox.BoundsMax, ref outputIntersectionPoints);
@@ -317,7 +318,7 @@ public sealed class RaycastSegmentWorker
     /// </summary>
     /// <param name="min">Component-wise bounds in world coordinates.</param>
     /// <param name="max">Component-wise bounds in world coordinates.</param>
-    /// <param name="outputIntersectionPoints">Caller-owned list to which intersection points are appended when point collection is enabled.</param>
+    /// <param name="outputIntersectionPoints">Caller-owned list. When collection is enabled, points are appended even if matching points are already in the list.</param>
     /// <returns>True if the prepared segment overlaps the target.</returns>
     public bool CheckAABBoxOverlaps(Vector3d min, Vector3d max, ref SwiftList<Vector3d> outputIntersectionPoints)
     {
@@ -353,8 +354,9 @@ public sealed class RaycastSegmentWorker
     /// Checks whether an oriented bounding box overlaps this worker's prepared ray segment.
     /// </summary>
     /// <param name="oobox">Target geometry tested against the prepared segment.</param>
-    /// <param name="outputIntersectionPoints">Caller-owned list to which intersection points are appended when point collection is enabled.</param>
+    /// <param name="outputIntersectionPoints">Caller-owned list. When collection is enabled, a point is appended only if its squared distance from every existing entry exceeds <see cref="Fixed64.Epsilon"/>.</param>
     /// <returns>True if the prepared segment overlaps the target.</returns>
+    /// <remarks>A hit can add zero points. Start with an empty list to collect this collider’s intersections independently.</remarks>
     public bool CheckOBBoxOverlaps(LSCuboidCollider oobox, ref SwiftList<Vector3d> outputIntersectionPoints)
     {
         if (!_segmentIsValid)

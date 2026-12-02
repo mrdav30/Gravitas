@@ -904,8 +904,12 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     /// Tests this collider against the prepared finite segment.
     /// </summary>
     /// <param name="worker">The prepared ray-axis worker for the owning query service.</param>
-    /// <param name="outputIntersectionPoints">Caller-owned list to which intersection points are appended when point collection is enabled.</param>
+    /// <param name="outputIntersectionPoints">Caller-owned list used when point collection is enabled. Existing entries are preserved.</param>
     /// <returns>True if the prepared segment overlaps the target.</returns>
+    /// <remarks>
+    /// Oriented boxes and meshes suppress points near any existing entry. Other primitive shapes can append repeated points.
+    /// Compound parts write to the same list. A hit can add zero points. Use an empty list for independent per-collider results.
+    /// </remarks>
     public abstract bool ColliderOverlapsRay(RaycastSegmentWorker worker, ref SwiftList<Vector3d> outputIntersectionPoints);
 
     void IColliderHierarchyNode.AddChild(ColliderHierarchyKey key)
