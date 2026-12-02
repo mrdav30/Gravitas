@@ -16,9 +16,10 @@ namespace Gravitas.Support;
 /// <summary>
 /// Identifies one physics layer by index.
 /// </summary>
-/// <remarks>A default value selects layer zero. Serialized indices must be in the range 0 through 31. Field-based restoration bypasses constructor validation, so an out-of-range index can select a different layer when shifted into a mask.</remarks>
+/// <remarks>A default value selects layer zero. JSON and standard-package MemoryPack readers reject indices outside 0 through 31.
+/// This value type contains a managed reference. Persist the numeric index when a host requires an unmanaged layout.</remarks>
 [Serializable]
-[MemoryPackable]
+[MemoryPackable(GenerateType.NoGenerate)]
 public partial struct PhysicsLayer : IEquatable<PhysicsLayer>
 {
     /// <summary>
@@ -31,9 +32,34 @@ public partial struct PhysicsLayer : IEquatable<PhysicsLayer>
     /// </summary>
     public const int MaxIndex = 31;
 
+    // A managed slot keeps MemoryPack from bypassing the formatter with an unmanaged copy.
+    // All instances share these immutable slots, including copies later changed through Set.
+    [Serializable]
+    private sealed class LayerSlot
+    {
+        internal readonly int Index;
+
+        internal LayerSlot(int index) => Index = index;
+    }
+
+    private static readonly LayerSlot[] Slots = CreateSlots();
+    private LayerSlot? _slot;
+
+    // Keep the original JSON member name subject to the caller's naming policy.
     [JsonInclude]
-    [MemoryPackInclude]
-    private int _index;
+    private int _index
+    {
+        readonly get => Index;
+        set => Set(value);
+    }
+
+    private static LayerSlot[] CreateSlots()
+    {
+        var slots = new LayerSlot[MaxIndex + 1];
+        for (int i = 0; i < slots.Length; i++)
+            slots[i] = new LayerSlot(i);
+        return slots;
+    }
 
     /// <summary>
     /// Creates a physics layer and optionally registers its display name.
@@ -43,8 +69,7 @@ public partial struct PhysicsLayer : IEquatable<PhysicsLayer>
     /// <exception cref="ArgumentOutOfRangeException">The index is outside 0 through 31.</exception>
     public PhysicsLayer(int index, string? layerName = null)
     {
-        ValidateIndex(index, nameof(index));
-        _index = index;
+        Set(index);
         if (layerName != null)
             LayerNamesCache[index] = layerName;
     }
@@ -58,7 +83,7 @@ public partial struct PhysicsLayer : IEquatable<PhysicsLayer>
     public readonly int Index
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _index;
+        get => _slot?.Index ?? MinIndex;
     }
 
     /// <summary>
@@ -70,7 +95,7 @@ public partial struct PhysicsLayer : IEquatable<PhysicsLayer>
     public readonly int MaskBit
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => 1 << _index;
+        get => 1 << Index;
     }
 
     /// <summary>
@@ -82,13 +107,13 @@ public partial struct PhysicsLayer : IEquatable<PhysicsLayer>
     public void Set(int index)
     {
         ValidateIndex(index, nameof(index));
-        _index = index;
+        _slot = Slots[index];
     }
 
     /// <summary>Compares the layer index for equality.</summary>
     /// <param name="other">Value to compare.</param>
     /// <returns>True if the other value is a PhysicsLayer with the same layer index.</returns>
-    public readonly bool Equals(PhysicsLayer other) => _index == other._index;
+    public readonly bool Equals(PhysicsLayer other) => Index == other.Index;
 
     /// <summary>Compares the layer index for equality.</summary>
     /// <param name="obj">Object to compare, or null.</param>
@@ -97,11 +122,11 @@ public partial struct PhysicsLayer : IEquatable<PhysicsLayer>
 
     /// <summary>Returns the hash used for this value.</summary>
     /// <returns>The numeric layer index.</returns>
-    public override readonly int GetHashCode() => _index;
+    public override readonly int GetHashCode() => Index;
 
     /// <summary>Formats the layer index as a decimal integer.</summary>
     /// <returns>The numeric layer index formatted using the current culture.</returns>
-    public override readonly string ToString() => _index.ToString();
+    public override readonly string ToString() => Index.ToString();
 
     /// <summary>
     /// Determines whether two physics layers have the same index.

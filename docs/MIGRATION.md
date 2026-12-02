@@ -2,6 +2,30 @@
 
 ## Upcoming release
 
+### Saved collision layers
+
+`PhysicsLayer` remains a mutable value type. Copies can be changed independently,
+and the default value selects layer 0. It now contains a managed reference so
+MemoryPack validates indices before restoring them. Rebuild hosts and regenerate
+serializers that embed the type. Use a signed 32-bit index in native interop,
+raw memory layouts, `stackalloc` buffers and APIs constrained to `unmanaged`.
+Construct a `PhysicsLayer` from that index at the managed boundary.
+
+Valid standalone JSON layers keep the `_index` member and the configured naming
+policy. Standard MemoryPack keeps the original four-byte index for a layer and
+the count followed by four-byte indices for a layer array. Both transports
+accept 0 through 31 inclusive. Existing Gravitas collider snapshots store the
+layer in its own field and can be read directly.
+
+Version host-owned binary layouts separately. In particular, an old standalone
+`PhysicsLayer?` used the unmanaged nullable layout. Decode that payload as
+`int?` with MemoryPack, preserve null, and construct a layer for a present
+index before writing the new format. For an enclosing struct previously dumped
+as unmanaged bytes, read it with a legacy DTO matching the old field layout,
+alignment and padding, then convert its indices. Select the reader by the host's
+saved schema version. Old and new nullable or aggregate payloads can overlap
+and a successful read alone cannot identify the encoding.
+
 ### FixedMathSharp v9 dependencies
 
 Use matching v9.0.0 `FixedMathSharp` and `FixedMathSharp.Chronicler` packages,

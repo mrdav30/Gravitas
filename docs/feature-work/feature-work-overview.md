@@ -28,17 +28,37 @@ instead of burying it in notes.
 
 ## Active Coordination
 
-- [`Cross-Stack Issue Resolution`](issue-tracker.md)
-  - Resolve cross-stack issues in dependency order: `FixedMathSharp`,
-    `SwiftCollections`, `GridForge`, then Gravitas. Package references are the
-    default; use `UseLocalLsfStack=true` only for coordinated validation of
-    unreleased sibling changes, then revalidate against released packages.
-- [`Benchmark Signal Hardening`](benchmark-signal-hardening-backlog.md)
-  - Reproduce and close confirmed release-relevant signals alongside the owning
-    library change. Do not broaden this into speculative optimization work.
+No active coordination items at this time.
 
 ## Deferred Design
 
+The following work may be promoted into dated plans when measured risks or a
+host-facing need appears.
+
+- [`Mesh Tooling Simplification And Decomposition`](2026-06-17-mesh-tooling-simplification-and-decomposition-plan.md)
+  - Offline decomposition, simplification, and richer mesh tooling can mature
+    after the runtime collision boundary is solid.
+- [`Mass Inertia Tooling And Diagnostics Follow-Up`](2026-06-19-mass-inertia-tooling-and-diagnostics-follow-up-plan.md)
+  - Principal-axis tooling, COM markers, and richer mass-property payloads are
+    useful when demand appears; the runtime already covers the core mass and
+    inertia contract.
+- [`Benchmark Publishing And CCD Diagnostics`](2026-06-21-benchmark-publishing-and-ccd-diagnostics-plan.md)
+  - Publishing, baseline comparison, CI integration, and host-visible diagnostic
+    polish remain evidence-gated until an explicit publication need exists.
+- **Scene / Fixture Authoring Definitions**
+  - Hold until engine-specific adapter packages and sample projects clarify the
+    real public authoring needs. Gravitas can already be configured directly
+    through contexts, bodies, colliders, shape definitions, materials, and
+    ragdoll definitions; a friendlier scene/fixture DTO layer should come from
+    observed host workflows rather than speculation.
+- **Support-mapped convex penetration kernel**
+  - Evaluate deterministic EPA or MPR only if measured contact-quality gaps
+    appear in generic convex fallback pairs such as
+    cone/cylinder/capsule/convex-mesh overlaps. Analytic, SAT, and
+    shape-specific manifold paths remain primary; any EPA/MPR work must be
+    bounded, allocation-free, fixed-point deterministic, benchmarked, and
+    adopted only where it improves contact quality without replacing stronger
+    existing solvers.
 - [`Body Dissipation Parity And Configuration`](2026-10-16-body-dissipation-parity-and-configuration-plan.md)
   - Deferred while the coordination trackers are cleared. Align configurable
     drag/damping across 3D and pure/mixed 2D, including coefficient validation,
@@ -52,8 +72,9 @@ instead of burying it in notes.
     [representation gates](done/2026-10-15-static-surface-continuity-and-heightfield-plan.md#later-terrain-and-heightfield-gates).
   - GridForge priority selects gameplay cells. A host that replaces terrain
     collision must update its colliders at the same fixed-step boundary.
-    Independent bodies keep their [resident partitions](../api/guides/COLLISION_BROAD_PHASE.md)
-    across overlays, including sparse holes.
+    Independent bodies keep their
+    [resident partitions](../api/guides/COLLISION_BROAD_PHASE.md) across
+    overlays, including sparse holes.
   - The 2026-12-01 fixture measured the first mixed physics step after each
     topology batch. A unit rectangular base held 16 stationary 3D spheres at
     `(8i, 0, 0)` and 16 static circles at planar `(8i, 6)`, with one sparse
@@ -61,16 +82,16 @@ instead of burying it in notes.
     raised median step time from 22.6–22.7 to 80.4–83.5 µs. Materializing all 32
     overlay cells in one batch raised it to 96.8–99.0 µs. The first step after
     removal took 68.8–70.8 µs. Tails varied across launches. The highest p95s
-    after registration, materialization and removal were 340.2, 229.6 and
-    143.2 µs, all in the first Release launch. Before the GridForge bounds
+    after registration, materialization and removal were 340.2, 229.6 and 143.2
+    µs, all in the first Release launch. Before the GridForge bounds
     optimization the materialization p95 reached 154.8 µs. Physics uses the
-    resident path throughout. Native and mixed services retained 64, 64, 128
-    and 64 partition payloads respectively. Each warmed physics step
-    allocated 0 B. Timing covered `Simulate` and `LateSimulate` and
-    excluded GridForge edits and the subsequent native and mixed hit checks.
-    Two launches per Release variant each used 24 warmups and 65 samples per
-    phase. Revisit a spatially limited rebuild if representative streamed
-    batches exceed a host's physics-step budget.
+    resident path throughout. Native and mixed services retained 64, 64, 128 and
+    64 partition payloads respectively. Each warmed physics step allocated 0 B.
+    Timing covered `Simulate` and `LateSimulate` and excluded GridForge edits
+    and the subsequent native and mixed hit checks. Two launches per Release
+    variant each used 24 warmups and 65 samples per phase. Revisit a spatially
+    limited rebuild if representative streamed batches exceed a host's
+    physics-step budget.
   - When adopting priority-aware GridForge packages, update the standard and
     Lean references together and use `GridTracer.Resident` in both dependency
     modes. The current package-mode alias uses the GridForge 10.2 spelling.
@@ -81,26 +102,27 @@ instead of burying it in notes.
 ## Recently Completed
 
 - [`SwiftCollections v9 Adoption Evaluation`](done/2026-11-24-swiftcollections-v9-adoption-plan.md)
-  - A bounded follow-up selects one native planar BVH backend with provider-owned
-    reserved traversal storage. It removes first-query allocation and preserves
-    larger CCD gains while accepting measured small-scene, projected-query and
-    memory costs. The record retains the original Phase 0 decision and both
-    consumer comparisons; dense issuer/store work remains deferred.
+  - A bounded follow-up selects one native planar BVH backend with
+    provider-owned reserved traversal storage. It removes first-query allocation
+    and preserves larger CCD gains while accepting measured small-scene,
+    projected-query and memory costs. The record retains the original Phase 0
+    decision and both consumer comparisons; dense issuer/store work remains
+    deferred.
 
 - [`Long-Duration Physics Quality And Tuning`](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md)
-  - Completed the lockstep conformance and workload guidance sequence.
-    Measured stack, chain, ragdoll and save/populate continuation at 32 and
-    60 Hz, compared solver pass counts, and resolved the recurring spatial
-    ragdoll recovery tails. The
+  - Completed the lockstep conformance and workload guidance sequence. Measured
+    stack, chain, ragdoll and save/populate continuation at 32 and 60 Hz,
+    compared solver pass counts, and resolved the recurring spatial ragdoll
+    recovery tails. The
     [tuning guide](../api/guides/WORKLOAD_TUNING.md#compare-tick-rates-and-solver-passes)
     records supported settings, quality limits and host budget checks.
 
 - [`Evolving Game Capacity And Soak`](done/2026-10-06-evolving-game-capacity-and-soak-plan.md)
-  - Verified two actor tiers in 2D and 3D, measured the X/Z cell-size
-    tradeoff and first-use latency, and reproduced warmed frame tails and
-    managed heap plateaus under churn. Published
-    [Workload And Tuning](../api/guides/WORKLOAD_TUNING.md). An MMO-zone
-    capture remains conditional on distinct actor-policy evidence.
+  - Verified two actor tiers in 2D and 3D, measured the X/Z cell-size tradeoff
+    and first-use latency, and reproduced warmed frame tails and managed heap
+    plateaus under churn. Published
+    [Workload And Tuning](../api/guides/WORKLOAD_TUNING.md). An MMO-zone capture
+    remains conditional on distinct actor-policy evidence.
 
 - [`Static Surface Continuity`](done/2026-10-15-static-surface-continuity-and-heightfield-plan.md)
   - Context-owned mesh and filled-planar declarations preserve exact finite
@@ -656,46 +678,3 @@ instead of burying it in notes.
     response islands are covered by tests, docs, and benchmark signal.
 
 ## Deferred / Evidence-Gated
-
-The following work may be promoted into dated plans when measured risks or a
-host-facing need appears.
-
-- [`Mesh Tooling Simplification And Decomposition`](2026-06-17-mesh-tooling-simplification-and-decomposition-plan.md)
-  - Offline decomposition, simplification, and richer mesh tooling can mature
-    after the runtime collision boundary is solid.
-- [`Mass Inertia Tooling And Diagnostics Follow-Up`](2026-06-19-mass-inertia-tooling-and-diagnostics-follow-up-plan.md)
-  - Principal-axis tooling, COM markers, and richer mass-property payloads are
-    useful when demand appears; the runtime already covers the core mass and
-    inertia contract.
-- [`Benchmark Publishing And CCD Diagnostics`](2026-06-21-benchmark-publishing-and-ccd-diagnostics-plan.md)
-  - Publishing, baseline comparison, CI integration, and host-visible diagnostic
-    polish remain evidence-gated until an explicit publication need exists.
-- **Scene / Fixture Authoring Definitions**
-  - Hold until engine-specific adapter packages and sample projects clarify the
-    real public authoring needs. Gravitas can already be configured directly
-    through contexts, bodies, colliders, shape definitions, materials, and
-    ragdoll definitions; a friendlier scene/fixture DTO layer should come from
-    observed host workflows rather than speculation.
-- **Support-mapped convex penetration kernel**
-  - Evaluate deterministic EPA or MPR only if measured contact-quality gaps
-    appear in generic convex fallback pairs such as
-    cone/cylinder/capsule/convex-mesh overlaps. Analytic, SAT, and
-    shape-specific manifold paths remain primary; any EPA/MPR work must be
-    bounded, allocation-free, fixed-point deterministic, benchmarked, and
-    adopted only where it improves contact quality without replacing stronger
-    existing solvers.
-
-## Recommended Execution Order
-
-1. Build one evolving strategy workload using the completed replay contract.
-   Full-lifecycle replay and upstream develop CI alignment are verified. Measure
-   comparable 2D/3D capacity, then use the same scenes for latency and memory
-   soaks; evaluate #024 from observed work, not hypothetical query counts.
-2. Extend physical-quality fixtures over meaningful durations and publish
-   quality/time configuration guidance.
-3. Keep trackers as intake buckets for reproduced defects and measured risks.
-   Resolve defects in their owning repository and validate coordinated consumers
-   with `UseLocalLsfStack=true`; preserve 100% reachable coverage.
-4. Release dependencies before consumers, then run Gravitas `Release`,
-   `ReleaseLean`, coverage, replay, allocation and relevant benchmark gates
-   against the released package chain.

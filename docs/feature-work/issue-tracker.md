@@ -5,7 +5,7 @@ resolutions or documented investigation closures.
 
 ## Tracker Rules
 
-- Issue IDs use `GRV-Issue-NNN`. The next available ID is `GRV-Issue-164`.
+- Issue IDs use `GRV-Issue-NNN`. The next available ID is `GRV-Issue-165`.
 - Assign an ID when an issue enters this tracker and preserve it through
   closure; never delete or reuse it. Check Git history before advancing or
   repairing the counter. Unknown historical IDs stay reserved rather than
@@ -55,23 +55,6 @@ resolutions or documented investigation closures.
 
 ### Ordered Queue
 
-#### <a id="grv-issue-161"></a>GRV-Issue-161 — Restored layer indices can alias another collision layer
-
-Opened 2026-12-01. Priority high. Reproduced on `e7c72c5fdcdf` with the package stack in
-Release and ReleaseLean. `PhysicsLayer(int)` and `Set` reject indices outside
-0 through 31. Field restoration bypasses that check.
-
-```csharp
-var layer = System.Text.Json.JsonSerializer.Deserialize<PhysicsLayer>("{\"_index\":32}");
-Console.WriteLine((layer.Index, layer.MaskBit, PhysicsLayerMask.FromLayer(0).Includes(layer)));
-```
-
-With `using Gravitas.Support;`, the observed result is `(32, 1, True)`.
-Standard MemoryPack also accepts a four-byte unmanaged layer payload containing
-32. An invalid saved layer should fail restoration before it can affect collision
-filtering. Next action is to validate both restore paths and cover -1, 0, 31
-and 32, preserving compatible valid payloads.
-
 #### <a id="grv-issue-162"></a>GRV-Issue-162 — Disposing a removed hook's handle unregisters its replacement
 
 Opened 2026-12-01. Priority medium. Reproduced on `e7c72c5fdcdf` in Release and ReleaseLean.
@@ -116,6 +99,21 @@ boundary. Next action is to audit the mesh, polygon and compound element
 accessors for this guard and verify negative, final-valid, count and count+1
 indices in both dimensional paths. Preserve the upstream copy-offset contract.
 
+#### <a id="grv-issue-164"></a>GRV-Issue-164 — Standard package cannot load PhysicsLayer in a .NET 8 host
+
+Opened 2026-12-02. Priority high. Reproduced with the published `Gravitas`
+2.0.1 package and separately with the local standard package during #161
+validation on base `652ef1693848`. Create a `net8.0` console app, run
+`dotnet add package Gravitas --version 2.0.1`, replace `Program.cs` with
+`System.Console.WriteLine(new Gravitas.Support.PhysicsLayer(7).Index);`, then
+run `dotnet run -c Release`. On runtime 8.0.29 the expected output is 7.
+The observed result is a `TypeLoadException` for the static interface method
+`Serialize` before construction. NuGet selected Gravitas's `netstandard2.1`
+asset and MemoryPack.Core 1.21.4's `net8.0` asset. This also reproduces
+before the layer wire-format fix. Next action is to test target asset
+selection across the standard LSF stack, coordinate a compatible target
+matrix, and verify it from a clean package consumer.
+
 #### <a id="grv-issue-160"></a>GRV-Issue-160 — 3D rays parallel to a grid seam miss a registered collider
 
 **Opened:** 2026-11-29. **Priority:** high. **Status:** reproduced in Release and
@@ -159,6 +157,7 @@ validation, tradeoffs and links to focused records.
 
 | Issue                                                                                                                                                                                           | Resolved/closed | Outcome                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="grv-issue-161"></a>GRV-Issue-161 | 2026-12-02 | Fixed. JSON and standard MemoryPack validate restored indices before assigning a layer. Invalid values such as -1 and 32 can no longer alias layer 31 or 0. Valid scalar and array payloads retain their wire format. Hosts using unmanaged or nullable binary layouts must migrate. | [Regression tests](../../tests/Gravitas.Tests/Serialization/PhysicsLayerSerializationTests.cs), [host migration](../MIGRATION.md#saved-collision-layers) |
 | <a id="grv-issue-159--positive-scalar-face-fixtures-request-unrepresentable-grid-centers"></a><a id="grv-issue-159"></a>GRV-Issue-159                                                           | 2026-11-28      | Fixed. On GridForge `878be646abf5`, 44 Gravitas tests failed during grid registration at the positive scalar face. Fixtures now request representable centers. Grid-backed queries and simulations that need the outermost positions use a near-unit X spacing with a last center one raw unit below `Fixed64.MaxValue`. Original poses, endpoints and expected witnesses are preserved. Local Release (8,576) and ReleaseLean (8,499) passed strict coverage. The 62 affected cases and controls passed in both configurations on the develop CI source pins. | [Near-face lattice](../../tests/Gravitas.Tests/Support/ScalarFaceGrid.cs), [surface and closest-point assertions](../../tests/Gravitas.Tests/Colliders/ColliderSurfaceDomainTests.cs), [public sweep, candidate and host CCD assertions](../../tests/Gravitas.Tests/MixedDimensions/MixedQueryCcdTests.CurvedScalarLimits.cs)                                                                                                                                                                                                   |
 | <a id="grv-issue-158"></a>GRV-Issue-158                                                                                                                                                         | 2026-11-23      | Mitigated. Skip redundant VSTest session-artifact postprocessing only on Linux ARM64 until the SDK ships the upstream directory-open flag fix. Exact-pin local Release/Lean coverage and replay pass. Hosted run 45312541465 passes all eight native validation lanes and the full replay comparison.                                                                                                                                                                                                                                                          | [RCA, validation and removal criteria](done/2026-11-23-linux-arm64-vstest-artifacts-rca.md)                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | <a id="grv-issue-157"></a>GRV-Issue-157                                                                                                                                                         | 2026-11-13      | Fixed. Pure 2D kinematic bodies preserve accepted scalar yaw when the host orientation still represents it. At 16 Hz the former quaternion round trip changed raw yaw from 123456789 to 123456772 on the first idle step. Native coverage includes translation and angular clipping, parent edits, and restore.                                                                                                                                                                                                                                                | [Native stationary and host rotation regressions](../../tests/Gravitas.Tests/Physics2D/Physics2DSimulationTests.cs)                                                                                                                                                                                                                                                                                                                                                                                                             |

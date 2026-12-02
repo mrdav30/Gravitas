@@ -293,6 +293,15 @@ dependency chain. `ReleaseLean` defines `GRAVITAS_DISABLE_MEMORYPACK`, excludes
 the direct MemoryPack package, and relies on shim attributes needed for the same
 core API to compile without built-in MemoryPack support.
 
+Both transports validate a restored `PhysicsLayer` before assigning it. An index
+outside 0 through 31 throws `ArgumentOutOfRangeException`. During collider
+population the previous layer survives a rejected index. Other fields read
+earlier in the record may already have been applied. JSON uses `_index` under
+the configured naming policy. Standard MemoryPack stores one signed 32-bit
+index per layer, including elements of layer arrays. See the
+[migration guide](https://github.com/mrdav30/Gravitas/blob/main/docs/MIGRATION.md#saved-collision-layers) for host-owned
+nullable values and unmanaged aggregates.
+
 When changing serialized fields, defaults, or load behavior:
 
 - add or update save/populate tests under `tests/Gravitas.Tests/Serialization`.

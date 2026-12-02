@@ -14,6 +14,20 @@ namespace Gravitas.Tests.Settings;
 public sealed class PhysicsLayerTests
 {
     [Fact]
+    public void ChangingACopy_ShouldPreserveTheOriginalLayer()
+    {
+        var original = new PhysicsLayer(31);
+        PhysicsLayer copy = original;
+
+        copy.Set(0);
+
+        Assert.Equal(default(PhysicsLayer), copy);
+        Assert.Equal(1, copy.MaskBit);
+        Assert.Equal(31, original.Index);
+        Assert.Equal(int.MinValue, original.MaskBit);
+    }
+
+    [Fact]
     public void PhysicsLayer_ShouldExposeIndexWithoutChangingItIntoMask()
     {
         var layer = new PhysicsLayer(3, "Gameplay");
