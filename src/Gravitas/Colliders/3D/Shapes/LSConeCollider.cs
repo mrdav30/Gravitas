@@ -29,6 +29,8 @@ public sealed class LSConeCollider : LSCollider
     public LSConeCollider() { }
 
     /// <summary>Creates a runtime cone from an authored shape definition.</summary>
+    /// <param name="definition">Authored definition of the matching shape kind.</param>
+    /// <exception cref="System.ArgumentException">The definition is uninitialized or has a different shape kind.</exception>
     public LSConeCollider(ColliderShapeDefinition definition)
     {
         definition.EnsureKind(ColliderShapeDefinitionKind.Cone);

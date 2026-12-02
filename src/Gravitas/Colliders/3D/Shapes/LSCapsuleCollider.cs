@@ -26,6 +26,8 @@ public sealed class LSCapsuleCollider : LSCollider
     public LSCapsuleCollider() { }
 
     /// <summary>Creates a runtime capsule from an authored shape definition.</summary>
+    /// <param name="definition">Authored definition of the matching shape kind.</param>
+    /// <exception cref="System.ArgumentException">The definition is uninitialized or has a different shape kind.</exception>
     public LSCapsuleCollider(ColliderShapeDefinition definition)
     {
         definition.EnsureKind(ColliderShapeDefinitionKind.Capsule);

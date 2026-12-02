@@ -13,6 +13,10 @@ namespace Gravitas.Diagnostics;
 public readonly struct GravitasDiagnosticColor
 {
     /// <summary>Creates a color from red, green, blue, and alpha components.</summary>
+    /// <param name="r">The red component.</param>
+    /// <param name="g">The green component.</param>
+    /// <param name="b">The blue component.</param>
+    /// <param name="a">The alpha component.</param>
     public GravitasDiagnosticColor(byte r, byte g, byte b, byte a = byte.MaxValue)
     {
         R = r;

@@ -68,6 +68,9 @@ public readonly struct JointLimit2D
     /// <summary>
     /// Creates a deterministic distance target.
     /// </summary>
+    /// <param name="targetDistance">Nonnegative distance between joint anchors in world units.</param>
+    /// <returns>Limits to supply to a joint definition.</returns>
+    /// <exception cref="System.ArgumentException">Joint target distance cannot be negative.</exception>
     public static JointLimit2D Distance(Fixed64 targetDistance)
     {
         ChronicleGuard.ThrowIfArgument(
@@ -80,6 +83,10 @@ public readonly struct JointLimit2D
     /// <summary>
     /// Creates a deterministic prismatic slider translation range.
     /// </summary>
+    /// <param name="minTranslation">Lower or upper translation limit along the slider axis in world units.</param>
+    /// <param name="maxTranslation">Lower or upper translation limit along the slider axis in world units.</param>
+    /// <returns>Limits to supply to a joint definition.</returns>
+    /// <exception cref="System.ArgumentException">Slider minimum translation cannot exceed maximum translation.</exception>
     public static JointLimit2D Slider(Fixed64 minTranslation, Fixed64 maxTranslation)
     {
         ChronicleGuard.ThrowIfArgument(
@@ -92,6 +99,10 @@ public readonly struct JointLimit2D
     /// <summary>
     /// Creates a deterministic scalar angular range.
     /// </summary>
+    /// <param name="minAngle">Angular limit in radians.</param>
+    /// <param name="maxAngle">Angular limit in radians.</param>
+    /// <returns>Limits to supply to a joint definition.</returns>
+    /// <exception cref="System.ArgumentException">Angular minimum angle cannot exceed maximum angle.</exception>
     public static JointLimit2D Angular(Fixed64 minAngle, Fixed64 maxAngle)
     {
         ChronicleGuard.ThrowIfArgument(

@@ -120,6 +120,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
 
     private GravitasWorldContext? _context;
     /// <summary>Gets the world context to which this collider is bound.</summary>
+    /// <exception cref="System.InvalidOperationException">Collider is not bound to a GravitasWorldContext.</exception>
     public GravitasWorldContext Context
     {
         get
@@ -162,6 +163,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     internal LSCompoundCollider? CompoundOwner => _compoundOwner;
 
     /// <summary>Gets the runtime world position, or sets it for a bodyless collider.</summary>
+    /// <exception cref="System.InvalidOperationException">Compound collider parts inherit position from their owning compound collider. Collider is not bound to a static transform. Body-owned collider positions must be changed through their SolidBody. Collider has no body or static transform.</exception>
     public Vector3d Position
     {
         get => _compoundOwner?.Center
@@ -190,6 +192,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     }
 
     /// <summary>Gets the committed world rotation, or sets it for a bodyless collider.</summary>
+    /// <exception cref="System.InvalidOperationException">Compound collider parts inherit rotation from their owning compound collider. Collider is not bound to a static transform. Body-owned collider rotations must be changed through their SolidBody. Collider has no committed runtime shape.</exception>
     public FixedQuaternion Rotation
     {
         get => _hasCommittedShape
@@ -224,6 +227,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     public GridWorld World => Context.World;
 
     /// <summary>Gets the transform that supplies this collider's runtime pose.</summary>
+    /// <exception cref="System.InvalidOperationException">Collider has no body or static transform.</exception>
     public FixedTransform Transform => _compoundOwner?.Transform
         ?? Body?.PositionTransform
         ?? _agent?.Transform
@@ -233,6 +237,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     private PhysicsLayerMask _ignoredCollisionLayers = PhysicsLayerMask.None;
 
     /// <summary>Gets or sets the single physics layer used for collision and query filtering.</summary>
+    /// <value>A zero-based layer index from 0 through 31.</value>
     public PhysicsLayer Layer
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -251,6 +256,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     /// Gets or sets physical layers this collider ignores for collider-to-collider
     /// interactions. Public queries continue to use the caller's query mask.
     /// </summary>
+    /// <value>Bits select layers excluded from physical pairs with this collider. A zero mask adds no exclusions.</value>
     public PhysicsLayerMask IgnoredCollisionLayers
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -338,6 +344,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     /// <summary>
     /// Gets or sets the unscaled shape radius used by radius-based colliders.
     /// </summary>
+    /// <exception cref="System.ArgumentException">Collider radius must be greater than zero.</exception>
     public Fixed64 Radius
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -359,11 +366,8 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
         }
     }
 
-    /// <summary>
-    /// Gets the bounding circle radius.
-    /// For boxes, this is half of the diagonal length of the cube
-    /// </summary>
-    /// <value>The radius.</value>
+    /// <summary>Gets the effective radius used by this collider after applying scale.</summary>
+    /// <value>A world-space length. Derived shapes determine the radius from their scaled geometry.</value>
     public virtual Fixed64 ScaledRadius => GetCurrentScaledRadius();
 
     /// <summary>Gets the squared scaled bounding radius.</summary>
@@ -398,6 +402,8 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     #region Grid & Partition Bounds
 
     /// <summary>Gets the combined owner and compound-part scale.</summary>
+    /// <exception cref="System.InvalidOperationException">The combined 3D collider scale is outside the Fixed64 coordinate domain.</exception>
+    /// <value>The materialized local value. Use <see cref="TryGetLocalScale"/> to check whether it fits in fixed-point coordinates.</value>
     public virtual Vector3d LocalScale
     {
         get
@@ -416,6 +422,8 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     /// Shape preparation retains those factors separately and does not require
     /// their product to be representable.
     /// </summary>
+    /// <param name="scale">Component-wise scale along the local axes.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     public bool TryGetLocalScale(out Vector3d scale)
     {
         GetCurrentShapeScales(
@@ -449,18 +457,22 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     /// collider may still have a representable world center through exact
     /// transform cancellation.
     /// </exception>
+    /// <value>The materialized local value. Use <see cref="TryGetScaledOffset"/> to check whether it fits in fixed-point coordinates.</value>
     public Vector3d ScaledOffset => GetCurrentScaledOffset();
 
     /// <summary>
     /// Attempts to materialize the component-scaled local offset independently
     /// from the collider's complete world transform.
     /// </summary>
+    /// <param name="scaledOffset">Component-scaled local offset when representable.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     public bool TryGetScaledOffset(out Vector3d scaledOffset) =>
         TryGetCurrentScaledOffset(out scaledOffset);
 
     /// <summary>
     /// Bodies position in world space + collider offset (center) value
     /// </summary>
+    /// <exception cref="System.InvalidOperationException">Collider has no committed runtime shape.</exception>
     public Vector3d Center => _hasCommittedShape
         ? _committedCenter
         : throw new InvalidOperationException(
@@ -508,6 +520,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     /// <summary>Gets whether this collider is configured as or currently owns a hierarchy parent.</summary>
     public bool IsParent => _hierarchyState.IsParent;
     /// <summary>Gets the context-local identifier of the parent collider, or -1 when unparented.</summary>
+    /// <value>Context-local ID, or -1 when unparented. Use the dimensional parent properties to identify the owning service.</value>
     public int ParentId => ParentKey.Id;
     /// <summary>Gets the 3D parent collider, when the parent belongs to the 3D runtime.</summary>
     public LSCollider? Parent3D => _hierarchyState.Parent as LSCollider;
@@ -532,6 +545,9 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     }
 
     /// <summary>Binds and registers this collider as a bodyless runtime collider.</summary>
+    /// <param name="agent">Host supplying the world context and transform for the registration.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="agent"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">Collider is already registered or bound to another host agent.</exception>
     public void InitializeWithNoBody(IMatterAgent agent)
     {
         ThrowIfCompoundPartLifecycle(nameof(InitializeWithNoBody));
@@ -596,6 +612,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     }
 
     /// <summary>Validates or prepares derived shape state before runtime registration.</summary>
+    /// <param name="agent">Host supplying the world context and transform for the registration.</param>
     protected virtual void OnBeforeInitialize(IMatterAgent agent) { }
 
     /// <summary>Runs derived initialization after runtime registration.</summary>
@@ -714,6 +731,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     }
 
     /// <summary>Assigns a 3D hierarchy parent used for collision exclusion.</summary>
+    /// <param name="parent">Hierarchy parent used for pair filtering.</param>
     public void SetParent(LSCollider parent)
     {
         ThrowIfCompoundPartLifecycle(nameof(SetParent));
@@ -725,6 +743,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     }
 
     /// <summary>Assigns a 2D hierarchy parent used for mixed collision exclusion.</summary>
+    /// <param name="parent">Hierarchy parent used for pair filtering.</param>
     public void SetParent(LSCollider2D parent)
     {
         ThrowIfCompoundPartLifecycle(nameof(SetParent));
@@ -747,6 +766,8 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     }
 
     /// <summary>Gets whether hierarchy rules exclude collision with another 3D collider.</summary>
+    /// <param name="other">Other collider in the hierarchy.</param>
+    /// <returns>True when the hierarchy excludes contacts between these colliders.</returns>
     public bool IsSibling(LSCollider other)
     {
         return _hierarchyState.ExcludesCollisionWith(other._hierarchyState, HierarchyKey, other.HierarchyKey);
@@ -806,6 +827,8 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     protected virtual void OnMaterialChanged() { }
 
     /// <summary>Normalizes an authored size for the derived shape.</summary>
+    /// <param name="value">Requested full dimensions in local axes.</param>
+    /// <returns>Shape-adjusted local dimensions.</returns>
     protected virtual Vector3d NormalizeSize(Vector3d value) => value;
 
     private static void ValidateSize(Vector3d value)
@@ -819,15 +842,16 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     /// <summary>
     /// Gets the point on this collider's surface nearest to a world-space point.
     /// </summary>
-    /// <param name="other"></param>
-    /// <returns></returns>
+    /// <param name="other">Query position in world coordinates.</param>
+    /// <returns>Closest surface witness in world coordinates.</returns>
+    /// <exception cref="System.InvalidOperationException">The world-space surface witness cannot be represented.</exception>
     public abstract Vector3d ClosestPointOnSurface(Vector3d other);
 
     /// <summary>
-    /// The direction pointing outward from the surface of the collider at the point
+    /// Gets the outward surface normal at a world-space point.
     /// </summary>
-    /// <param name="point"></param>
-    /// <returns></returns>
+    /// <param name="point">Point in world coordinates.</param>
+    /// <returns>Outward surface normal in world axes.</returns>
     public abstract Vector3d GetNormalAtPoint(Vector3d point);
 
     /// <summary>
@@ -877,11 +901,11 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     }
 
     /// <summary>
-    /// Checks if this object overlaps the line formed by p1 and p2
+    /// Tests this collider against the prepared finite segment.
     /// </summary>
     /// <param name="worker">The prepared ray-axis worker for the owning query service.</param>
-    /// <param name="outputIntersectionPoints"></param>
-    /// <returns></returns>
+    /// <param name="outputIntersectionPoints">Caller-owned list to which intersection points are appended when point collection is enabled.</param>
+    /// <returns>True if the prepared segment overlaps the target.</returns>
     public abstract bool ColliderOverlapsRay(RaycastSegmentWorker worker, ref SwiftList<Vector3d> outputIntersectionPoints);
 
     void IColliderHierarchyNode.AddChild(ColliderHierarchyKey key)

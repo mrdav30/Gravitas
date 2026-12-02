@@ -60,6 +60,8 @@ public sealed partial class SolidBody2D
     /// Attempts to materialize the authoritative world-space center of mass
     /// without saturation.
     /// </summary>
+    /// <param name="center">Center in world coordinates.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     public bool TryGetWorldCenterOfMass(out Vector2d center)
         => Vector2d.TryTransformPoint(
             _position,

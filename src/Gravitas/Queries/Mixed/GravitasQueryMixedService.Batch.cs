@@ -22,26 +22,38 @@ public sealed partial class GravitasQueryMixedService
     /// <summary>
     /// Gets the number of requests processed by the last mixed batch query call.
     /// </summary>
+    /// <value>Count for this service, replaced by the next batch and cleared by reset.</value>
+    /// <exception cref="System.ArgumentException">The output span has fewer slots than requests.</exception>
     public int LastBatchRequestCount { get; private set; }
 
     /// <summary>
     /// Gets the number of hits accepted by the last mixed batch query call.
     /// </summary>
+    /// <value>Count for this service, replaced by the next batch and cleared by reset.</value>
+    /// <exception cref="System.ArgumentException">The output span has fewer slots than requests.</exception>
     public int LastBatchHitCount { get; private set; }
 
     /// <summary>
     /// Gets the summed top-level candidate count reported by the last mixed batch query call.
     /// </summary>
+    /// <value>Count for this service, replaced by the next batch and cleared by reset.</value>
+    /// <exception cref="System.ArgumentException">The output span has fewer slots than requests.</exception>
     public int LastBatchCandidateCount { get; private set; }
 
     /// <summary>
     /// Gets the summed mesh-triangle candidate count reported by the last mixed batch query call.
     /// </summary>
+    /// <exception cref="System.ArgumentException">The output span has fewer slots than requests.</exception>
     public int LastBatchMeshTriangleCandidateCount { get; private set; }
 
     /// <summary>
     /// Executes multiple mixed swept-sphere-against-2D queries and writes one closest-hit slot per request.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <returns>Number of requests that produced a hit.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. The sweep radius is outside (0, 4,096] world units.</exception>
     public int SweepSphereAgainst2DBatch(
         ReadOnlySpan<PhysicsSweepSphereAgainst2DRequest> requests,
         Span<PhysicsMixedHit> closestHits)
@@ -70,8 +82,15 @@ public sealed partial class GravitasQueryMixedService
     }
 
     /// <summary>
-    /// Executes multiple mixed swept-sphere-against-2D queries and appends all hits into one caller-owned hit buffer.
+    /// Executes multiple mixed swept-sphere-against-2D queries and collects all hits in request order.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="hits">Caller-owned list cleared for the batch, then filled in request order. Copy its entries before reusing it for another call.</param>
+    /// <param name="ranges">Caller-owned output with at least one slot per request. Each range indexes this call's shared hit list.</param>
+    /// <returns>Total hits written across all requests.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written. Each range uses the ordering of the corresponding single query.</remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="hits"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. The sweep radius is outside (0, 4,096] world units.</exception>
     public int SweepSphereAgainst2DAllBatch(
         ReadOnlySpan<PhysicsSweepSphereAgainst2DRequest> requests,
         SwiftList<PhysicsMixedHit> hits,
@@ -111,6 +130,11 @@ public sealed partial class GravitasQueryMixedService
     /// <summary>
     /// Executes multiple mixed swept-circle-against-3D queries and writes one closest-hit slot per request.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <returns>Number of requests that produced a hit.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. The radius and slab half-thickness must be positive. Their combined radial reach may be at most 4,096 world units.</exception>
     public int SweepCircleAgainst3DBatch(
         ReadOnlySpan<PhysicsSweepCircleAgainst3DRequest> requests,
         Span<PhysicsMixedHit> closestHits)
@@ -141,8 +165,15 @@ public sealed partial class GravitasQueryMixedService
     }
 
     /// <summary>
-    /// Executes multiple mixed swept-circle-against-3D queries and appends all hits into one caller-owned hit buffer.
+    /// Executes multiple mixed swept-circle-against-3D queries and collects all hits in request order.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="hits">Caller-owned list cleared for the batch, then filled in request order. Copy its entries before reusing it for another call.</param>
+    /// <param name="ranges">Caller-owned output with at least one slot per request. Each range indexes this call's shared hit list.</param>
+    /// <returns>Total hits written across all requests.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written. Each range uses the ordering of the corresponding single query.</remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="hits"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. The radius and slab half-thickness must be positive. Their combined radial reach may be at most 4,096 world units.</exception>
     public int SweepCircleAgainst3DAllBatch(
         ReadOnlySpan<PhysicsSweepCircleAgainst3DRequest> requests,
         SwiftList<PhysicsMixedHit> hits,

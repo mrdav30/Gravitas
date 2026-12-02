@@ -52,6 +52,7 @@ public sealed class GravitasCollisionService
     /// Initializes a new collision service for the supplied context.
     /// </summary>
     /// <param name="context">The owning world context.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="context"/> is null.</exception>
     public GravitasCollisionService(GravitasWorldContext context)
     {
         ChronicleGuard.ThrowIfNull(context, nameof(context));
@@ -67,6 +68,7 @@ public sealed class GravitasCollisionService
     /// <summary>
     /// Gets the collision distribution version for this context.
     /// </summary>
+    /// <value>Initially 1.</value>
     public uint Version { get; private set; } = 1;
 
     /// <summary>

@@ -26,6 +26,8 @@ public sealed class LSCylinderCollider : LSCollider
     public LSCylinderCollider() { }
 
     /// <summary>Creates a runtime cylinder from an authored shape definition.</summary>
+    /// <param name="definition">Authored definition of the matching shape kind.</param>
+    /// <exception cref="System.ArgumentException">The definition is uninitialized or has a different shape kind.</exception>
     public LSCylinderCollider(ColliderShapeDefinition definition)
     {
         definition.EnsureKind(ColliderShapeDefinitionKind.Cylinder);

@@ -80,6 +80,8 @@ public sealed partial class SolidBody2D
     }
 
     /// <summary>Sets the authoritative planar position and refreshes collider state.</summary>
+    /// <param name="position">Authoritative position in world coordinates.</param>
+    /// <exception cref="System.InvalidOperationException">The requested 2D body position produces collider geometry outside the representable coordinate domain.</exception>
     public void SetPosition(Vector2d position)
     {
         PreflightStaticPoseChange();
@@ -97,6 +99,8 @@ public sealed partial class SolidBody2D
     }
 
     /// <summary>Sets the authoritative yaw rotation and refreshes collider state.</summary>
+    /// <param name="rotation">Rotation in radians within the physics plane.</param>
+    /// <exception cref="System.InvalidOperationException">The requested 2D body rotation produces collider geometry outside the representable coordinate domain.</exception>
     public void SetRotation(Fixed64 rotation)
     {
         PreflightStaticPoseChange();

@@ -21,6 +21,11 @@ public readonly struct Physics3DHit
     /// <summary>
     /// Creates a 3D query hit from a world-space surface witness.
     /// </summary>
+    /// <param name="collider">Collider associated with this hit.</param>
+    /// <param name="point">Point in world coordinates.</param>
+    /// <param name="normal">Surface or contact normal in world axes.</param>
+    /// <param name="distance">Distance in world units.</param>
+    /// <param name="direction">Direction in world coordinates.</param>
     public Physics3DHit(LSCollider? collider, Vector3d point, Vector3d normal, Fixed64 distance, Vector3d direction)
         : this(
             collider,
@@ -34,6 +39,12 @@ public readonly struct Physics3DHit
     /// <summary>
     /// Creates a query hit with a rigid-frame surface witness.
     /// </summary>
+    /// <param name="collider">Collider associated with this hit.</param>
+    /// <param name="anchor">Frame-relative surface witness.</param>
+    /// <param name="normal">Surface or contact normal in world axes.</param>
+    /// <param name="distance">Distance in world units.</param>
+    /// <param name="direction">Direction in world coordinates.</param>
+    /// <exception cref="System.ArgumentException">The hit anchor must be valid.</exception>
     public Physics3DHit(
         LSCollider? collider,
         ContactAnchor anchor,
@@ -89,6 +100,8 @@ public readonly struct Physics3DHit
     /// Attempts to materialize the world-space query witness without
     /// saturation.
     /// </summary>
+    /// <param name="point">World-space point, usable only when the method returns true.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetPoint(out Vector3d point) => Anchor.TryGetWorldPoint(out point);
 
@@ -105,6 +118,7 @@ public readonly struct Physics3DHit
     /// Projected overlaps use their overlap ranking distance, which can be zero
     /// for a contained origin. This need not equal origin-to-witness distance.
     /// </remarks>
+    /// <value>World units measured by the producing query. An initial overlap can have distance zero and a distinct surface witness.</value>
     public Fixed64 Distance { get; }
 
     /// <summary>

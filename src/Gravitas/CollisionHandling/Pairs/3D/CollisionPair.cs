@@ -193,6 +193,8 @@ public partial class CollisionPair
     }
 
     /// <summary>Orders the colliders for stable narrow-phase dispatch.</summary>
+    /// <param name="c1">Collider to assign to the pair before narrow-phase ordering.</param>
+    /// <param name="c2">Collider to assign to the pair before narrow-phase ordering.</param>
     public void AssignPriority(LSCollider c1, LSCollider c2)
     {
         if (ShouldFirstColliderLead(c1, c2))
@@ -220,10 +222,7 @@ public partial class CollisionPair
         return true;
     }
 
-    /// <summary>
-    /// Checks and distributes collisions between colliders.
-    /// Called by Partition Manager every fixed update if 2 colliders are on the same partion.
-    /// </summary>
+    /// <summary>Updates the pair for the current simulation frame and dispatches collision state changes.</summary>
     public void UpdateCollision() => UpdateCollision(CollisionResponseDispatchMode.Immediate);
 
     internal void UpdateCollisionDeferred() => UpdateCollision(CollisionResponseDispatchMode.Deferred);

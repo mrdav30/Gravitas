@@ -58,6 +58,7 @@ public partial class SolidBody
     /// <summary>
     /// Optional explicit radius for swept-sphere ground probes. Nonpositive values derive it from the collider.
     /// </summary>
+    /// <exception cref="System.ArgumentException">Ground probe radius must not exceed 4,096 world units.</exception>
     public Fixed64 GroundProbeRadius
     {
         get => _groundProbeRadius;
@@ -147,6 +148,8 @@ public partial class SolidBody
     /// <summary>
     /// Attempts to get the current materialized ground point.
     /// </summary>
+    /// <param name="hitPoint">World-space support witness.</param>
+    /// <returns>True if the body has a current materialized support point.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetHitPoint(out Vector3d hitPoint)
     {
@@ -186,6 +189,7 @@ public partial class SolidBody
     #endregion
 
     /// <summary>Temporarily disables automatic ground probes and clears grounded state.</summary>
+    /// <param name="secs">Duration in seconds of simulation time.</param>
     public void SkipGrounding(Fixed64 secs)
     {
         _skipGroundingCheck = true;
@@ -197,6 +201,7 @@ public partial class SolidBody
     /// <summary>
     /// Gives the host ownership of grounded state and disables automatic ground probes.
     /// </summary>
+    /// <param name="clearGrounding">Whether to clear existing support while transferring control to the host.</param>
     public void UseManualGrounding(bool clearGrounding = true)
     {
         GroundingMode = GroundingMode.Manual;
@@ -211,6 +216,7 @@ public partial class SolidBody
     /// <summary>
     /// Returns grounded-state ownership to Gravitas and optionally refreshes the automatic probe immediately.
     /// </summary>
+    /// <param name="checkGroundImmediately">Whether to refresh support when automatic probing resumes.</param>
     public void UseAutomaticGrounding(bool checkGroundImmediately = true)
     {
         GroundingMode = GroundingMode.Automatic;
@@ -221,6 +227,10 @@ public partial class SolidBody
     /// <summary>
     /// Sets host-owned grounded state for manual grounding sources such as deterministic heightmaps.
     /// </summary>
+    /// <param name="hitPoint">World-space support witness.</param>
+    /// <param name="groundNormal">World-space support normal with squared magnitude greater than Fixed64.Epsilon.</param>
+    /// <param name="hitPlatform">Optional transform of the supporting platform.</param>
+    /// <exception cref="System.ArgumentException">The squared magnitude of the supplied normal is at most Fixed64.Epsilon.</exception>
     public void SetManualGrounding(Vector3d hitPoint, Vector3d groundNormal, FixedTransform? hitPlatform = null)
     {
         ChronicleGuard.ThrowIfArgument(

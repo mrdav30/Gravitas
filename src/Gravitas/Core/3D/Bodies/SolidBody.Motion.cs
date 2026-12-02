@@ -319,6 +319,7 @@ public partial class SolidBody
 
 
     /// <summary>Sets the authoritative world position and refreshes collider state.</summary>
+    /// <param name="position">Authoritative position in world coordinates.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetPosition(Vector3d position)
     {
@@ -337,6 +338,7 @@ public partial class SolidBody
     }
 
     /// <summary>Sets the authoritative world-space Y coordinate.</summary>
+    /// <param name="height">New world-space Y coordinate.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetHeight(Fixed64 height)
     {
@@ -358,6 +360,7 @@ public partial class SolidBody
 
     /// <summary>Sets the authoritative world rotation and refreshes collider state.</summary>
     /// <exception cref="ArgumentException"><paramref name="quaternion"/> is zero.</exception>
+    /// <param name="quaternion">Orientation relative to the world axes.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetRotation(FixedQuaternion quaternion)
     {

@@ -20,6 +20,9 @@ public sealed partial class GravitasDiagnosticSink
     /// <summary>
     /// Emits an engine-agnostic draw command for the supplied collider shape.
     /// </summary>
+    /// <param name="collider">Collider whose geometry is used by the operation.</param>
+    /// <param name="color">Color copied into the diagnostic draw command.</param>
+    /// <exception cref="System.ArgumentNullException">Capture is enabled and <paramref name="collider"/> is null.</exception>
     public void CaptureCollider(LSCollider collider, GravitasDiagnosticColor color)
     {
         if (!Enabled)
@@ -92,6 +95,9 @@ public sealed partial class GravitasDiagnosticSink
     /// <summary>
     /// Emits engine-agnostic draw commands for the finite 2D slab used by mixed 2D/3D collision.
     /// </summary>
+    /// <param name="collider">Collider whose geometry is used by the operation.</param>
+    /// <param name="color">Color copied into the diagnostic draw command.</param>
+    /// <exception cref="System.ArgumentNullException">Capture is enabled and <paramref name="collider"/> is null.</exception>
     public void CaptureMixedCollider(LSCollider2D collider, GravitasDiagnosticColor color)
     {
         if (!Enabled)
@@ -141,6 +147,9 @@ public sealed partial class GravitasDiagnosticSink
     /// <summary>
     /// Emits engine-agnostic draw commands for a 3D joint's anchors and active angular axes.
     /// </summary>
+    /// <param name="joint">Joint participating in the operation.</param>
+    /// <param name="color">Color copied into the diagnostic draw command.</param>
+    /// <exception cref="System.ArgumentNullException">Capture is enabled and <paramref name="joint"/> is null.</exception>
     public void CaptureJoint(Joint3D joint, GravitasDiagnosticColor color)
     {
         if (!Enabled)
@@ -199,6 +208,9 @@ public sealed partial class GravitasDiagnosticSink
     /// <summary>
     /// Emits engine-agnostic draw commands for a pure 2D joint's anchors and active planar axis.
     /// </summary>
+    /// <param name="joint">Joint participating in the operation.</param>
+    /// <param name="color">Color copied into the diagnostic draw command.</param>
+    /// <exception cref="System.ArgumentNullException">Capture is enabled and <paramref name="joint"/> is null.</exception>
     public void CaptureJoint(Joint2D joint, GravitasDiagnosticColor color)
     {
         if (!Enabled)
@@ -258,6 +270,9 @@ public sealed partial class GravitasDiagnosticSink
     /// <summary>
     /// Emits an engine-agnostic line draw command.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="color">Color copied into the diagnostic draw command.</param>
     public void CaptureLine(Vector3d start, Vector3d end, GravitasDiagnosticColor color)
     {
         if (!Enabled)
@@ -273,6 +288,10 @@ public sealed partial class GravitasDiagnosticSink
     /// <summary>
     /// Emits an engine-agnostic ray draw command from an origin, direction, and length.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="direction">Direction in world coordinates.</param>
+    /// <param name="length">Length in world units.</param>
+    /// <param name="color">Color copied into the diagnostic draw command.</param>
     public void CaptureRay(Vector3d origin, Vector3d direction, Fixed64 length, GravitasDiagnosticColor color)
     {
         if (!Enabled)
@@ -292,6 +311,9 @@ public sealed partial class GravitasDiagnosticSink
     /// <summary>
     /// Emits an engine-agnostic point draw command.
     /// </summary>
+    /// <param name="point">Point in world coordinates.</param>
+    /// <param name="radius">Radius in world units.</param>
+    /// <param name="color">Color copied into the diagnostic draw command.</param>
     public void CapturePoint(Vector3d point, Fixed64 radius, GravitasDiagnosticColor color)
     {
         if (!Enabled)

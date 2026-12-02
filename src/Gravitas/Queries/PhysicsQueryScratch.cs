@@ -22,6 +22,9 @@ public sealed partial class PhysicsQueryScratch
     private int _borrowed;
 
     /// <summary>Creates scratch with the requested voxel and unique collider capacities.</summary>
+    /// <param name="traversalCapacity">Number of voxel entries the scratch can retain.</param>
+    /// <param name="candidateCapacity">Number of unique collider entries the scratch can retain.</param>
+    /// <exception cref="System.ArgumentOutOfRangeException">A capacity is negative.</exception>
     public PhysicsQueryScratch(int traversalCapacity, int candidateCapacity)
         : this(traversalCapacity, candidateCapacity, 0)
     {
@@ -31,6 +34,7 @@ public sealed partial class PhysicsQueryScratch
     /// <param name="traversalCapacity">The number of covered voxels discovery can retain.</param>
     /// <param name="candidateCapacity">The number of distinct collider identities the query can retain.</param>
     /// <param name="meshTriangleCapacity">The maximum triangle count of any admitted mesh.</param>
+    /// <exception cref="System.ArgumentOutOfRangeException">A capacity is negative. Mesh triangle capacity also cannot exceed PhysicsMesh.MaxTriangleCount.</exception>
     public PhysicsQueryScratch(int traversalCapacity, int candidateCapacity, int meshTriangleCapacity)
     {
         ChronicleGuard.ThrowIfNegative(traversalCapacity, nameof(traversalCapacity));

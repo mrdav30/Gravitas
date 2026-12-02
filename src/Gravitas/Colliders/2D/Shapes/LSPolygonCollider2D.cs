@@ -24,6 +24,8 @@ public sealed class LSPolygonCollider2D : LSCollider2D, IConvexVertexSource2D
     private PolygonMassProperties2D _preparedMassProperties;
 
     /// <summary>Creates a pure 2D convex polygon from authored local vertices.</summary>
+    /// <param name="vertices">Local vertices copied during construction. Supply at least three in strictly convex boundary order.</param>
+    /// <exception cref="System.ArgumentException">The vertices do not form a valid strictly convex polygon.</exception>
     public LSPolygonCollider2D(params Vector2d[] vertices)
     {
         _localVertices = Array.Empty<Vector2d>();
@@ -33,6 +35,8 @@ public sealed class LSPolygonCollider2D : LSCollider2D, IConvexVertexSource2D
     }
 
     /// <summary>Creates a runtime convex polygon from an authored shape definition.</summary>
+    /// <param name="definition">Authored definition of the matching shape kind.</param>
+    /// <exception cref="System.ArgumentException">The definition is uninitialized or has a different shape kind.</exception>
     public LSPolygonCollider2D(ColliderShapeDefinition2D definition)
     {
         definition.EnsureKind(ColliderShapeDefinition2DKind.ConvexPolygon);
@@ -66,6 +70,10 @@ public sealed class LSPolygonCollider2D : LSCollider2D, IConvexVertexSource2D
     /// domain. Use <see cref="TryGetWorldVertex(int, out Vector2d)"/> when
     /// querying geometry near a scalar boundary.
     /// </exception>
+    /// <param name="index">Zero-based index into the vertex sequence.</param>
+    /// <returns>Position of the indexed vertex in world coordinates.</returns>
+    /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the vertex count.</exception>
+    /// <exception cref="System.IndexOutOfRangeException">The index equals the vertex count.</exception>
     public Vector2d GetWorldVertex(int index)
     {
         if (TryGetWorldVertex(index, out Vector2d vertex))
@@ -79,6 +87,11 @@ public sealed class LSPolygonCollider2D : LSCollider2D, IConvexVertexSource2D
     /// Attempts to materialize a committed polygon vertex in world space
     /// without saturation.
     /// </summary>
+    /// <param name="index">Zero-based index into the vertex sequence.</param>
+    /// <param name="vertex">Materialized world-space vertex when representable.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
+    /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the vertex count.</exception>
+    /// <exception cref="System.IndexOutOfRangeException">The index equals the vertex count.</exception>
     public bool TryGetWorldVertex(int index, out Vector2d vertex)
     {
         ChronicleGuard.ThrowIfArrayIndexInvalid(
@@ -97,6 +110,7 @@ public sealed class LSPolygonCollider2D : LSCollider2D, IConvexVertexSource2D
             _scaledLocalVertices);
 
     /// <inheritdoc/>
+    /// <exception cref="System.InvalidOperationException">The closest polygon point is outside the Fixed64 coordinate domain.</exception>
     public override Vector2d GetClosestPoint(Vector2d point)
     {
         if (ContainsPoint(point))
@@ -118,6 +132,7 @@ public sealed class LSPolygonCollider2D : LSCollider2D, IConvexVertexSource2D
     }
 
     /// <inheritdoc/>
+    /// <exception cref="System.InvalidOperationException">The polygon support point is outside the Fixed64 coordinate domain.</exception>
     public override Vector2d GetSupportPoint(Vector2d direction)
     {
         FixedPointAnchor2d anchor = FixedConvex2dRelations.GetSupportAnchor(

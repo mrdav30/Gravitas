@@ -29,6 +29,7 @@ public sealed class GravitasCoroutineService
     /// Initializes a new coroutine service for the supplied context.
     /// </summary>
     /// <param name="context">The owning world context.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="context"/> is null.</exception>
     public GravitasCoroutineService(GravitasWorldContext context)
     {
         ChronicleGuard.ThrowIfNull(context, nameof(context));
@@ -125,6 +126,7 @@ public sealed class GravitasCoroutineService
     /// <exception cref="InvalidOperationException">
     /// The service is resetting or deactivated, or its context has been disposed.
     /// </exception>
+    /// <remarks>The service retains the enumerator and disposes it when the routine completes, is stopped, or is cleared during reset.</remarks>
     public LSCoroutine StartCoroutine(IEnumerator<ILockedYieldInstruction> enumerator)
     {
         ChronicleGuard.ThrowIfNull(enumerator, nameof(enumerator));
@@ -142,6 +144,8 @@ public sealed class GravitasCoroutineService
     /// Stops a context-local coroutine.
     /// </summary>
     /// <param name="coroutine">The coroutine to stop.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="coroutine"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">Coroutine must be stopped through its owning coroutine service.</exception>
     public void StopCoroutine(LSCoroutine coroutine)
     {
         ChronicleGuard.ThrowIfNull(coroutine, nameof(coroutine));
@@ -221,15 +225,25 @@ public sealed class GravitasCoroutineService
     /// <summary>
     /// Creates a frame-count wait instruction bound to this service's context.
     /// </summary>
+    /// <param name="frames">Nonnegative number of fixed simulation frames.</param>
+    /// <returns>Wait instruction bound to this context's current clock lifetime.</returns>
+    /// <exception cref="System.ArgumentOutOfRangeException">The wait duration is negative.</exception>
+    /// <exception cref="System.OverflowException">The frame deadline exceeds the signed frame counter.</exception>
     public WaitForFrames WaitForFrames(long frames) => new(_context, frames);
 
     /// <summary>
     /// Creates a next-simulation-frame wait instruction bound to this service's context.
     /// </summary>
+    /// <returns>Wait instruction bound to this context's current clock lifetime.</returns>
+    /// <exception cref="System.OverflowException">The context frame counter is already at its maximum.</exception>
     public WaitForNextSimulate WaitForNextSimulate() => new(_context);
 
     /// <summary>
     /// Creates a fixed-duration wait instruction bound to this service's context.
     /// </summary>
+    /// <param name="seconds">Duration in seconds of simulation time.</param>
+    /// <returns>Wait instruction bound to this context's current clock lifetime.</returns>
+    /// <exception cref="System.ArgumentException">The duration is negative.</exception>
+    /// <exception cref="System.OverflowException">The deadline exceeds the representable simulation timestamp.</exception>
     public WaitForRealSeconds WaitForRealSeconds(Fixed64 seconds) => new(_context, seconds);
 }

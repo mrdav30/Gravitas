@@ -25,6 +25,12 @@ public sealed partial class GravitasQuery3DService
     /// Finds the closest collider whose complete X/Z projection overlaps the supplied circle.
     /// The query position's Y component does not affect classification.
     /// </summary>
+    /// <param name="position">Center of the query in world X/Z coordinates. Y is ignored.</param>
+    /// <param name="radius">Radius in world units from 0 through 4,096. A zero radius tests the center point.</param>
+    /// <param name="raycastHit">Closest matching hit when the query succeeds.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <returns>True if an eligible collider was hit. Use the output hit only on success.</returns>
+    /// <exception cref="System.ArgumentException">A circle radius is outside the inclusive range 0 through 4,096 world units.</exception>
     public bool OverlapCircle(
         Vector3d position,
         Fixed64 radius,
@@ -64,6 +70,14 @@ public sealed partial class GravitasQuery3DService
     /// direction and whose rounded distance is within the supplied limit. Containment is admitted in
     /// every direction, and the query position's Y component is ignored.
     /// </summary>
+    /// <param name="position">Center of the query in world X/Z coordinates. Y is ignored.</param>
+    /// <param name="radius">Radius in world units from 0 through 4,096. A zero radius tests the center point.</param>
+    /// <param name="direction">Directional filter projected onto world X/Z.</param>
+    /// <param name="raycastHit">Closest matching hit when the query succeeds.</param>
+    /// <param name="maxDistance">Maximum distance in world units.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <returns>True if an eligible collider was hit. Use the output hit only on success.</returns>
+    /// <exception cref="System.ArgumentException">A circle radius is outside the inclusive range 0 through 4,096 world units.</exception>
     public bool OverlapCircleInDirection(
         Vector3d position,
         Fixed64 radius,
@@ -116,6 +130,13 @@ public sealed partial class GravitasQuery3DService
     /// Finds all colliders whose complete X/Z projections overlap the supplied circle. The query
     /// position's Y component does not affect classification.
     /// </summary>
+    /// <param name="position">Center of the query in world X/Z coordinates. Y is ignored.</param>
+    /// <param name="radius">Radius in world units from 0 through 4,096. A zero radius tests the center point.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="results">Caller-owned list cleared and filled with hits in deterministic query order.</param>
+    /// <returns>Number of hits written, including zero for a miss.</returns>
+    /// <exception cref="System.ArgumentNullException">The result list is null.</exception>
+    /// <exception cref="System.ArgumentException">A circle radius is outside the inclusive range 0 through 4,096 world units.</exception>
     public int OverlapCircleAll(
         Vector3d position,
         Fixed64 radius,

@@ -24,12 +24,15 @@ public sealed class LSAABBoxCollider2D : LSCollider2D, IConvexVertexSource2D
     private Vector2d _preparedHalfExtents;
 
     /// <summary>Creates a pure 2D axis-aligned box with an authored size.</summary>
+    /// <param name="size">Full dimensions along the coordinate axes, in world units.</param>
     public LSAABBoxCollider2D(Vector2d size)
     {
         Size = size;
     }
 
     /// <summary>Creates a runtime box from an authored shape definition.</summary>
+    /// <param name="definition">Authored definition of the matching shape kind.</param>
+    /// <exception cref="System.ArgumentException">The definition is uninitialized or has a different shape kind.</exception>
     public LSAABBoxCollider2D(ColliderShapeDefinition2D definition)
     {
         definition.EnsureKind(ColliderShapeDefinition2DKind.AABBox);
@@ -41,6 +44,7 @@ public sealed class LSAABBoxCollider2D : LSCollider2D, IConvexVertexSource2D
     public override ColliderType2D Shape => ColliderType2D.AABox;
 
     /// <summary>Gets or sets the unscaled full box size.</summary>
+    /// <exception cref="System.ArgumentException">2D AABB size components must be greater than zero.</exception>
     public Vector2d Size
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -209,6 +213,7 @@ public sealed class LSAABBoxCollider2D : LSCollider2D, IConvexVertexSource2D
         _scaledHalfExtents = _preparedHalfExtents;
 
     /// <inheritdoc/>
+    /// <exception cref="System.ArgumentException">2D AABB size components must be greater than zero.</exception>
     protected override void RecordShapeData(IChronicler chronicler)
     {
         Vector2d size = _size;

@@ -18,6 +18,11 @@ public readonly struct PhysicsOverlapCone3DRequest
     /// <summary>
     /// Creates an apex-origin 3D cone-volume overlap request with an include layer mask.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="direction">Direction in world coordinates.</param>
+    /// <param name="length">Length in world units.</param>
+    /// <param name="endRadius">Radius of the cone's far cap in world units.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
     public PhysicsOverlapCone3DRequest(
         Vector3d origin,
         Vector3d direction,
@@ -35,6 +40,10 @@ public readonly struct PhysicsOverlapCone3DRequest
     /// <summary>
     /// Creates an apex-origin 3D cone-volume overlap request against all physics layers.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="direction">Direction in world coordinates.</param>
+    /// <param name="length">Length in world units.</param>
+    /// <param name="endRadius">Radius of the cone's far cap in world units.</param>
     public PhysicsOverlapCone3DRequest(
         Vector3d origin,
         Vector3d direction,
@@ -67,5 +76,6 @@ public readonly struct PhysicsOverlapCone3DRequest
     /// <summary>
     /// Gets the included physics layers.
     /// </summary>
+    /// <value>A set bit includes that layer. The default-initialized mask includes no layers.</value>
     public PhysicsLayerMask LayerMask { get; }
 }

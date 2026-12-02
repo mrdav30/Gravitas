@@ -45,9 +45,11 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
     internal SwiftSortedList<int>? ContainedStaticObjects;
 
     /// <summary>Gets the active-partition slot, or <c>-1</c> when inactive.</summary>
+    /// <value>The current activation ID, or -1 while inactive.</value>
     public int ActivationId { get; private set; }
 
     /// <summary>Gets whether this partition has an active-partition slot.</summary>
+    /// <value>True while the partition has an activation ID.</value>
     public bool IsAllocated => ActivationId != -1;
 
     /// <summary>Gets the number of dynamic collider IDs, including sleeping bodies.</summary>
@@ -73,6 +75,7 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
     public int AwakeDynamicObjectCount => ContainedAwakeDynamicObjects?.Count ?? 0;
 
     /// <summary>Gets the collision service that owns this partition.</summary>
+    /// <exception cref="System.InvalidOperationException">PhysicsPartition is missing its owner collision service.</exception>
     public GravitasCollisionService Owner
     {
         get
@@ -92,6 +95,8 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
     }
 
     /// <summary>Attaches this partition to a voxel.</summary>
+    /// <param name="voxel">Grid voxel associated with this partition.</param>
+    /// <exception cref="System.InvalidOperationException">PhysicsPartition is missing its owner collision service.</exception>
     public void OnAddToVoxel(Voxel voxel)
     {
         ChronicleGuard.ThrowIfTrue(_owner == null, nameof(PhysicsPartition), "PhysicsPartition is missing its owner collision service.");
@@ -130,6 +135,8 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
     }
 
     /// <summary>Clears and fills caller-owned storage with all collider IDs in ascending order.</summary>
+    /// <param name="destination">Caller-owned list cleared before IDs are copied in ascending order.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="destination"/> is null.</exception>
     public void CopyAllColliderIds(SwiftList<int> destination)
     {
         ChronicleGuard.ThrowIfNull(destination, nameof(destination));
@@ -170,6 +177,7 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
     }
 
     /// <summary>Adds a dynamic collider ID to this partition.</summary>
+    /// <param name="item">Context-local collider ID.</param>
     public void AddDynamicObject(int item)
     {
         ChronicleGuard.ThrowIfNegative(item, nameof(item));
@@ -185,6 +193,7 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
     }
 
     /// <summary>Adds a static collider ID to this partition.</summary>
+    /// <param name="item">Context-local collider ID.</param>
     public void AddStaticObject(int item)
     {
         ChronicleGuard.ThrowIfNegative(item, nameof(item));
@@ -194,6 +203,7 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
     }
 
     /// <summary>Adds a kinematic collider ID to this partition.</summary>
+    /// <param name="item">Context-local collider ID.</param>
     public void AddKinematicObject(int item)
     {
         ChronicleGuard.ThrowIfNegative(item, nameof(item));
@@ -203,6 +213,7 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
     }
 
     /// <summary>Removes a dynamic collider ID from this partition.</summary>
+    /// <param name="item">Context-local collider ID.</param>
     public void RemoveDynamicObject(int item)
     {
         if (ContainedDynamicObjects?.Remove(item) != true)
@@ -223,6 +234,7 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
     }
 
     /// <summary>Removes a static collider ID from this partition.</summary>
+    /// <param name="item">Context-local collider ID.</param>
     public void RemoveStaticObject(int item)
     {
         if (ContainedStaticObjects?.Remove(item) != true)
@@ -235,6 +247,7 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
     }
 
     /// <summary>Removes a kinematic collider ID from this partition.</summary>
+    /// <param name="item">Context-local collider ID.</param>
     public void RemoveKinematicObject(int item)
     {
         if (ContainedKinematicObjects?.Remove(item) != true)
@@ -249,11 +262,15 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
     /// <summary>
     /// Returns true when the supplied dynamic collider ID is marked awake in this partition.
     /// </summary>
+    /// <param name="item">Context-local collider ID.</param>
+    /// <returns>True when the collider ID belongs to the awake dynamic set.</returns>
     public bool ContainsAwakeDynamicObject(int item) => ContainedAwakeDynamicObjects?.Contains(item) == true;
 
     /// <summary>
     /// Updates the awake dynamic subset for a collider already present in dynamic membership.
     /// </summary>
+    /// <param name="item">Context-local collider ID.</param>
+    /// <param name="awake">Whether the dynamic member should participate in awake traversal.</param>
     public void SetDynamicObjectAwake(int item, bool awake)
     {
         if (ContainedDynamicObjects?.Contains(item) != true)
@@ -279,6 +296,7 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
     }
 
     /// <summary>Releases this partition when it is removed from a voxel.</summary>
+    /// <param name="voxel">Grid voxel associated with this partition.</param>
     public void OnRemoveFromVoxel(Voxel voxel)
     {
         Owner.ReleasePartition(this);

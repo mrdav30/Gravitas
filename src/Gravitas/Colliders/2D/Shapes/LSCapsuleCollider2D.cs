@@ -38,6 +38,8 @@ public sealed class LSCapsuleCollider2D : LSCollider2D
     }
 
     /// <summary>Creates a pure 2D capsule with authored dimensions.</summary>
+    /// <param name="radius">Positive authored radius before applying local scale.</param>
+    /// <param name="height">Full authored height in local units. Includes both caps and must be at least the diameter.</param>
     public LSCapsuleCollider2D(Fixed64 radius, Fixed64 height)
     {
         ValidateDimensions(radius, height);
@@ -47,6 +49,8 @@ public sealed class LSCapsuleCollider2D : LSCollider2D
     }
 
     /// <summary>Creates a runtime capsule from an authored shape definition.</summary>
+    /// <param name="definition">Authored definition of the matching shape kind.</param>
+    /// <exception cref="System.ArgumentException">The definition is uninitialized or has a different shape kind.</exception>
     public LSCapsuleCollider2D(ColliderShapeDefinition2D definition)
     {
         definition.EnsureKind(ColliderShapeDefinition2DKind.Capsule);
@@ -152,6 +156,7 @@ public sealed class LSCapsuleCollider2D : LSCollider2D
             strict: false);
 
     /// <inheritdoc/>
+    /// <exception cref="System.InvalidOperationException">The closest capsule surface point is outside the Fixed64 coordinate domain.</exception>
     public override Vector2d GetClosestPoint(Vector2d point)
     {
         Vector2d direction = FixedSegment2d.GetDirectionFromCenteredAxis(
@@ -193,6 +198,7 @@ public sealed class LSCapsuleCollider2D : LSCollider2D
         TryGetSurfacePoint(point, normal, out surfacePoint);
 
     /// <inheritdoc/>
+    /// <exception cref="System.InvalidOperationException">The capsule support point is outside the Fixed64 coordinate domain.</exception>
     public override Vector2d GetSupportPoint(Vector2d direction)
     {
         if (TryGetSupportPoint(direction, out Vector2d support))

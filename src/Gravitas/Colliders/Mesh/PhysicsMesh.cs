@@ -62,10 +62,8 @@ namespace Gravitas.Colliders
         public int VertexCount => _localVertices.Length;
 
         private readonly int[] _triangles;
-        /// <summary>
-        /// Holds all the triangles that make up the mesh in the form of indices to the vertices array.
-        /// example: Triangles[0-3] = 4,2,3 means that the first triangle of the mesh is made up of the vertices _vertices[4], _vertices[2], _vertices[3]
-        /// </summary>
+        /// <summary>Gets the vertex indices for all triangles in source winding order.</summary>
+        /// <value>Read-only view of mesh-owned storage. Triangle i uses entries 3i, 3i + 1, and 3i + 2.</value>
         public ReadOnlySpan<int> Triangles => _triangles;
 
         private readonly int _triangleCount;
@@ -125,10 +123,25 @@ namespace Gravitas.Colliders
         public FixedBoundBox LocalBounds => _localBounds;
 
         /// <summary>Creates a convex runtime mesh at a world-space pose.</summary>
+        /// <param name="vertices">Authored local vertices copied at construction, from 3 through PhysicsMesh.MaxVertexCount.</param>
+        /// <param name="triangles">Copied vertex indices in winding order. Supply three distinct, in-range indices per nondegenerate triangle, up to PhysicsMesh.MaxTriangleCount triangles.</param>
+        /// <param name="position">Authoritative position in world coordinates.</param>
+        /// <param name="rotation">Orientation relative to the world axes.</param>
+        /// <exception cref="System.ArgumentNullException">A vertex or index array is null.</exception>
+        /// <exception cref="System.ArgumentException">There are fewer than three vertices, the index count is not a positive multiple of three, a vertex is unused, or a triangle repeats an index or has area at most Fixed64.Epsilon.</exception>
+        /// <exception cref="System.ArgumentOutOfRangeException">A triangle index is outside the vertex array, or the vertex or triangle count exceeds the mesh limit.</exception>
         public PhysicsMesh(Vector3d[] vertices, int[] triangles, Vector3d position, FixedQuaternion rotation)
             : this(vertices, triangles, position, rotation, MeshColliderMode.Convex) { }
 
         /// <summary>Creates a runtime mesh with an explicit collision mode and world-space pose.</summary>
+        /// <param name="vertices">Authored local vertices copied at construction, from 3 through PhysicsMesh.MaxVertexCount.</param>
+        /// <param name="triangles">Copied vertex indices in winding order. Supply three distinct, in-range indices per nondegenerate triangle, up to PhysicsMesh.MaxTriangleCount triangles.</param>
+        /// <param name="position">Authoritative position in world coordinates.</param>
+        /// <param name="rotation">Orientation relative to the world axes.</param>
+        /// <param name="mode">Whether triangles define convex collision or a concave surface.</param>
+        /// <exception cref="System.ArgumentNullException">A vertex or index array is null.</exception>
+        /// <exception cref="System.ArgumentException">There are fewer than three vertices, the index count is not a positive multiple of three, a vertex is unused, or a triangle repeats an index or has area at most Fixed64.Epsilon. The mode must be Convex or Concave.</exception>
+        /// <exception cref="System.ArgumentOutOfRangeException">A triangle index is outside the vertex array, or the vertex or triangle count exceeds the mesh limit.</exception>
         public PhysicsMesh(
             Vector3d[] vertices,
             int[] triangles,
@@ -195,6 +208,8 @@ namespace Gravitas.Colliders
 
         /// <summary>Updates the mesh world-space position and rigid rotation.</summary>
         /// <exception cref="InvalidOperationException">The mesh is owned by a collider.</exception>
+        /// <param name="position">Authoritative position in world coordinates.</param>
+        /// <param name="rotation">Orientation relative to the world axes.</param>
         public void UpdatePosition(Vector3d position, FixedQuaternion rotation)
         {
             ChronicleGuard.ThrowIfTrue(_colliderOwned, nameof(PhysicsMesh),
@@ -207,6 +222,9 @@ namespace Gravitas.Colliders
         /// Updates the mesh center, normalized rigid rotation, and strictly positive authored scale.
         /// </summary>
         /// <exception cref="InvalidOperationException">The mesh is owned by a collider.</exception>
+        /// <param name="position">Authoritative position in world coordinates.</param>
+        /// <param name="rotation">Orientation relative to the world axes.</param>
+        /// <param name="scale">Component-wise scale along the local axes.</param>
         public void UpdateTransform(Vector3d position, FixedQuaternion rotation, Vector3d scale)
         {
             ChronicleGuard.ThrowIfTrue(_colliderOwned, nameof(PhysicsMesh),
@@ -299,6 +317,8 @@ namespace Gravitas.Colliders
         }
 
         /// <summary>Gets the projected mesh area facing a world-space direction.</summary>
+        /// <param name="direction">Projection direction in world coordinates.</param>
+        /// <returns>Projected area estimate in square world units.</returns>
         public Fixed64 GetFrontalArea(Vector3d direction)
         {
             Fixed64 directionMagnitude = direction.Magnitude;
@@ -318,6 +338,13 @@ namespace Gravitas.Colliders
         }
 
         /// <summary>Gets one triangle's vertices in world space.</summary>
+        /// <param name="index">Zero-based index into the triangle sequence.</param>
+        /// <param name="first">Triangle vertex at the corresponding position in winding order.</param>
+        /// <param name="second">Triangle vertex at the corresponding position in winding order.</param>
+        /// <param name="third">Triangle vertex at the corresponding position in winding order.</param>
+        /// <exception cref="System.InvalidOperationException">At least one triangle vertex lies outside the Fixed64 world-coordinate domain.</exception>
+        /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the triangle count.</exception>
+        /// <exception cref="System.IndexOutOfRangeException">The index equals the triangle count.</exception>
         public void GetTriangleVertices(int index, out Vector3d first, out Vector3d second, out Vector3d third)
         {
             if (TryGetTriangleVertices(index, out first, out second, out third))
@@ -332,6 +359,14 @@ namespace Gravitas.Colliders
         /// Canonical collision and query paths should consume scaled-local
         /// geometry instead.
         /// </summary>
+        /// <param name="index">Zero-based index into the triangle sequence.</param>
+        /// <param name="first">Triangle vertex at the corresponding position in winding order.</param>
+        /// <param name="second">Triangle vertex at the corresponding position in winding order.</param>
+        /// <param name="third">Triangle vertex at the corresponding position in winding order.</param>
+        /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
+        /// <remarks>If any world vertex is unrepresentable, all three outputs are reset to their default values.</remarks>
+        /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the triangle count.</exception>
+        /// <exception cref="System.IndexOutOfRangeException">The index equals the triangle count.</exception>
         public bool TryGetTriangleVertices(
             int index,
             out Vector3d first,
@@ -359,6 +394,13 @@ namespace Gravitas.Colliders
         /// <summary>
         /// Gets one triangle's committed scaled vertices in local mesh space.
         /// </summary>
+        /// <param name="index">Zero-based index into the triangle sequence.</param>
+        /// <param name="first">Triangle vertex at the corresponding position in winding order.</param>
+        /// <param name="second">Triangle vertex at the corresponding position in winding order.</param>
+        /// <param name="third">Triangle vertex at the corresponding position in winding order.</param>
+        /// <remarks>The returned scaled coordinates are expressed in the mesh-local chart.</remarks>
+        /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the triangle count.</exception>
+        /// <exception cref="System.IndexOutOfRangeException">The index equals the triangle count.</exception>
         public void GetLocalTriangleVertices(int index, out Vector3d first, out Vector3d second, out Vector3d third)
         {
             ChronicleGuard.ThrowIfArrayIndexInvalid(index, _triangleCount, nameof(index));
@@ -381,6 +423,11 @@ namespace Gravitas.Colliders
         /// <summary>
         /// Attempts to materialize one scaled vertex in world space.
         /// </summary>
+        /// <param name="index">Zero-based index into the vertex sequence.</param>
+        /// <param name="vertex">Materialized world-space vertex when representable.</param>
+        /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
+        /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the vertex count.</exception>
+        /// <exception cref="System.IndexOutOfRangeException">The index equals the vertex count.</exception>
         public bool TryGetVertexWorld(int index, out Vector3d vertex)
         {
             ChronicleGuard.ThrowIfArrayIndexInvalid(index, _localVertices.Length, nameof(index));
@@ -394,6 +441,10 @@ namespace Gravitas.Colliders
         /// The conceptual vertex lies outside the representable world-coordinate
         /// domain.
         /// </exception>
+        /// <param name="index">Zero-based index into the vertex sequence.</param>
+        /// <returns>Position of the indexed vertex in world coordinates.</returns>
+        /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the vertex count.</exception>
+        /// <exception cref="System.IndexOutOfRangeException">The index equals the vertex count.</exception>
         public Vector3d GetVertexWorld(int index)
         {
             if (TryGetVertexWorld(index, out Vector3d vertex))
@@ -408,6 +459,9 @@ namespace Gravitas.Colliders
         /// projection onto <paramref name="direction"/>, preserving source
         /// vertex order for ties.
         /// </summary>
+        /// <param name="direction">Direction in world coordinates.</param>
+        /// <param name="vertex">Materialized world-space vertex when representable.</param>
+        /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
         public bool TryGetSupportVertexWorld(
             Vector3d direction,
             out Vector3d vertex)
@@ -425,6 +479,8 @@ namespace Gravitas.Colliders
         /// The conceptual support vertex lies outside the representable
         /// world-coordinate domain.
         /// </exception>
+        /// <param name="direction">Direction in world coordinates.</param>
+        /// <returns>World-space support point with maximum projection along the direction.</returns>
         public Vector3d GetSupportVertexWorld(Vector3d direction)
         {
             if (TryGetSupportVertexWorld(direction, out Vector3d vertex))
@@ -720,6 +776,10 @@ namespace Gravitas.Colliders
                 direction.Z >= Fixed64.Zero ? max.Z : min.Z);
 
         /// <summary>Gets a triangle face normal in world space.</summary>
+        /// <param name="index">Zero-based index into the triangle sequence.</param>
+        /// <returns>Normal for the indexed triangle in world coordinates.</returns>
+        /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the triangle count.</exception>
+        /// <exception cref="System.IndexOutOfRangeException">The index equals the triangle count.</exception>
         public Vector3d GetFaceNormalWorld(int index)
         {
             ChronicleGuard.ThrowIfArrayIndexInvalid(index, _triangleCount, nameof(index));
@@ -736,6 +796,8 @@ namespace Gravitas.Colliders
         }
 
         /// <summary>Writes triangle indices overlapping world-space bounds into a caller-owned buffer.</summary>
+        /// <param name="worldBounds">Axis-aligned search bounds in world coordinates.</param>
+        /// <param name="result">Caller-owned list cleared before candidate triangle indices are written. A candidate can still require an exact intersection test.</param>
         public void GetTrianglesInWorldBounds(FixedBoundVolume worldBounds, SwiftList<int> result) =>
             GetTrianglesInWorldBounds(worldBounds, result, null);
 
@@ -764,6 +826,8 @@ namespace Gravitas.Colliders
         }
 
         /// <summary>Writes triangle indices overlapping scaled-local bounds into a caller-owned buffer.</summary>
+        /// <param name="localBounds">Axis-aligned search bounds in scaled mesh-local coordinates.</param>
+        /// <param name="result">Caller-owned list cleared before candidate triangle indices are written. A candidate can still require an exact intersection test.</param>
         public void GetTrianglesInLocalBounds(FixedBoundVolume localBounds, SwiftList<int> result)
         {
             result.FastClear();
@@ -780,6 +844,9 @@ namespace Gravitas.Colliders
         /// Attempts to express a world point in the committed scaled-local
         /// mesh frame without saturating the relative displacement.
         /// </summary>
+        /// <param name="worldPoint">Position expressed in world coordinates.</param>
+        /// <param name="localPoint">Point in local coordinates before applying the frame rotation and translation.</param>
+        /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
         public bool TryConvertWorldToScaledLocal(
             Vector3d worldPoint,
             out Vector3d localPoint) =>
@@ -792,6 +859,8 @@ namespace Gravitas.Colliders
         /// The exact relative displacement lies outside the representable
         /// coordinate domain.
         /// </exception>
+        /// <param name="worldPoint">Position expressed in world coordinates.</param>
+        /// <returns>Position expressed in the destination local frame.</returns>
         public Vector3d ConvertWorldToScaledLocal(Vector3d worldPoint)
         {
             if (TryConvertWorldToScaledLocal(worldPoint, out Vector3d localPoint))
@@ -804,6 +873,9 @@ namespace Gravitas.Colliders
         /// <summary>
         /// Attempts to materialize a scaled-local mesh point in world space.
         /// </summary>
+        /// <param name="scaledLocalPoint">Position in the scaled mesh-local coordinate frame.</param>
+        /// <param name="worldPoint">Position expressed in world coordinates.</param>
+        /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
         public bool TryConvertScaledLocalToWorld(
             Vector3d scaledLocalPoint,
             out Vector3d worldPoint) =>
@@ -816,6 +888,8 @@ namespace Gravitas.Colliders
         /// The conceptual world point lies outside the representable
         /// coordinate domain.
         /// </exception>
+        /// <param name="scaledLocalPoint">Position in the scaled mesh-local coordinate frame.</param>
+        /// <returns>Absolute position in world coordinates.</returns>
         public Vector3d ConvertScaledLocalToWorld(Vector3d scaledLocalPoint)
         {
             if (TryConvertScaledLocalToWorld(
@@ -847,6 +921,9 @@ namespace Gravitas.Colliders
         /// Attempts to express a world-space direction in the committed
         /// scaled-local mesh frame.
         /// </summary>
+        /// <param name="worldDirection">Direction expressed in world axes.</param>
+        /// <param name="localDirection">Direction in mesh-local axes when conversion succeeds.</param>
+        /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
         public bool TryConvertWorldDirectionToLocal(
             Vector3d worldDirection,
             out Vector3d localDirection) =>
@@ -858,6 +935,9 @@ namespace Gravitas.Colliders
         /// Expresses a world-space direction in the committed scaled-local
         /// mesh frame.
         /// </summary>
+        /// <param name="worldDirection">Direction expressed in world axes.</param>
+        /// <returns>Direction expressed along the mesh's local axes.</returns>
+        /// <exception cref="System.InvalidOperationException">The world direction cannot be represented in the mesh's scaled-local frame.</exception>
         public Vector3d ConvertWorldDirectionToLocal(
             Vector3d worldDirection)
         {

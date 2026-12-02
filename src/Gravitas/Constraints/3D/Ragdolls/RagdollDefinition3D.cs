@@ -15,6 +15,9 @@ public sealed class RagdollDefinition3D
     /// <summary>
     /// Creates a ragdoll definition.
     /// </summary>
+    /// <param name="links">Array of authored links retained by reference.</param>
+    /// <param name="joints">Array of authored joints retained by reference.</param>
+    /// <param name="selfCollisionPolicy">Collision suppression policy for the articulation.</param>
     public RagdollDefinition3D(
         RagdollLinkDefinition3D[] links,
         RagdollJointDefinition3D[] joints,
@@ -28,11 +31,13 @@ public sealed class RagdollDefinition3D
     /// <summary>
     /// Gets authored ragdoll links.
     /// </summary>
+    /// <value>Live array retained from construction. Editing entries changes the definition used for subsequent registrations.</value>
     public RagdollLinkDefinition3D[] Links { get; }
 
     /// <summary>
     /// Gets authored ragdoll joints.
     /// </summary>
+    /// <value>Live array retained from construction. Editing entries changes the definition used for subsequent registrations.</value>
     public RagdollJointDefinition3D[] Joints { get; }
 
     /// <summary>

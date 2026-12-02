@@ -39,6 +39,8 @@ public abstract partial class LSCollider2D
     }
 
     /// <summary>Gets the combined planar owner and compound-part scale.</summary>
+    /// <exception cref="System.InvalidOperationException">The combined 2D collider scale is outside the Fixed64 coordinate domain.</exception>
+    /// <value>The materialized local value. Use <see cref="TryGetLocalScale"/> to check whether it fits in fixed-point coordinates.</value>
     public virtual Vector2d LocalScale
     {
         get
@@ -57,6 +59,8 @@ public abstract partial class LSCollider2D
     /// Shape preparation retains those factors separately and does not require
     /// their product to be representable.
     /// </summary>
+    /// <param name="scale">Component-wise scale along the local axes.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     public bool TryGetLocalScale(out Vector2d scale)
     {
         GetCurrentScaleFactors(
@@ -85,12 +89,15 @@ public abstract partial class LSCollider2D
     /// collider may still have a representable world center through exact
     /// transform cancellation.
     /// </exception>
+    /// <value>The materialized local value. Use <see cref="TryGetScaledLocalOffset"/> to check whether it fits in fixed-point coordinates.</value>
     public Vector2d ScaledLocalOffset => GetCurrentScaledOffset();
 
     /// <summary>
     /// Attempts to materialize the component-scaled local offset independently
     /// from the collider's complete world transform.
     /// </summary>
+    /// <param name="scaledLocalOffset">Component-scaled local offset when representable.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     public bool TryGetScaledLocalOffset(out Vector2d scaledLocalOffset) =>
         TryGetCurrentScaledOffset(out scaledLocalOffset);
 
@@ -100,12 +107,18 @@ public abstract partial class LSCollider2D
         : GetUncommittedCenter();
 
     /// <summary>Gets whether a planar world-space point lies inside this collider.</summary>
+    /// <param name="point">Point in world coordinates.</param>
+    /// <returns>True when the collider contains the supplied point.</returns>
     public abstract bool ContainsPoint(Vector2d point);
 
     /// <summary>Gets the closest representable point on this collider to a planar world-space point.</summary>
+    /// <param name="point">Point in world coordinates.</param>
+    /// <returns>Closest surface witness in world coordinates.</returns>
     public abstract Vector2d GetClosestPoint(Vector2d point);
 
     /// <summary>Gets the farthest representable point along a planar world-space direction.</summary>
+    /// <param name="direction">Direction in world coordinates.</param>
+    /// <returns>World-space support point with maximum projection along the direction.</returns>
     public abstract Vector2d GetSupportPoint(Vector2d direction);
 
     internal int VertexCount
@@ -351,6 +364,8 @@ public abstract partial class LSCollider2D
     /// <summary>
     /// Calculates the body-local center of mass implied by this 2D collider's current shape state.
     /// </summary>
+    /// <returns>Offset from the body origin to its center of mass, in body-local coordinates.</returns>
+    /// <exception cref="System.InvalidOperationException">The 2D collider's body-local center of mass is outside the Fixed64 coordinate domain.</exception>
     public virtual Vector2d CalculateLocalCenterOfMassOffset()
     {
         ExactMassPoint2D point = CalculateLocalMassPoint();
@@ -370,6 +385,10 @@ public abstract partial class LSCollider2D
     /// <summary>
     /// Calculates the scalar moment of inertia about a requested body-local reference point.
     /// </summary>
+    /// <param name="mass">Mass in simulation mass units. The inertia result scales with this value.</param>
+    /// <param name="localReferencePoint">Reference point for the inertia calculation, expressed in body-local axes.</param>
+    /// <returns>Scalar inertia about the planar rotation axis through the reference point.</returns>
+    /// <exception cref="System.InvalidOperationException">The requested moment of inertia is outside the Fixed64 scalar domain.</exception>
     public virtual Fixed64 CalculateMomentOfInertia(
         Fixed64 mass,
         Vector2d localReferencePoint)

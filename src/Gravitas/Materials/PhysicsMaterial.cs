@@ -53,6 +53,12 @@ public readonly partial struct PhysicsMaterial : IEquatable<PhysicsMaterial>
     /// <summary>
     /// Creates a deterministic surface material.
     /// </summary>
+    /// <param name="staticFriction">Nonnegative coefficient limiting static friction.</param>
+    /// <param name="dynamicFriction">Nonnegative sliding coefficient, at most the static coefficient.</param>
+    /// <param name="restitution">Coefficient of restitution from zero through one.</param>
+    /// <param name="frictionCombine">Policy used to combine the corresponding coefficients at contact.</param>
+    /// <param name="restitutionCombine">Policy used to combine the corresponding coefficients at contact.</param>
+    /// <exception cref="System.ArgumentOutOfRangeException">A coefficient is outside its documented range, dynamic friction exceeds static friction, or a combine policy is undefined.</exception>
     [JsonConstructor]
     public PhysicsMaterial(
         Fixed64 staticFriction,
@@ -87,12 +93,14 @@ public readonly partial struct PhysicsMaterial : IEquatable<PhysicsMaterial>
     /// Gets the friction coefficient used while tangential contact motion can be
     /// fully resisted by Coulomb static friction.
     /// </summary>
+    /// <value>Nonnegative. Values larger than one are allowed.</value>
     public Fixed64 StaticFriction { get; }
 
     /// <summary>
     /// Gets the friction coefficient used after tangential motion exceeds the
     /// static friction limit.
     /// </summary>
+    /// <value>Between zero and the static friction coefficient, inclusive.</value>
     public Fixed64 DynamicFriction { get; }
 
     /// <summary>
@@ -100,6 +108,7 @@ public readonly partial struct PhysicsMaterial : IEquatable<PhysicsMaterial>
     /// bounce; one is fully elastic before the context restitution threshold is
     /// applied.
     /// </summary>
+    /// <value>Unitless coefficient from zero through one.</value>
     public Fixed64 Restitution { get; }
 
     /// <summary>
@@ -117,6 +126,10 @@ public readonly partial struct PhysicsMaterial : IEquatable<PhysicsMaterial>
     /// Resolves effective static and dynamic friction coefficients for a pair of
     /// contacting surfaces.
     /// </summary>
+    /// <param name="left">Material of one contact participant.</param>
+    /// <param name="right">Material of one contact participant.</param>
+    /// <param name="staticFriction">Effective static friction coefficient for the pair.</param>
+    /// <param name="dynamicFriction">Effective sliding friction coefficient for the pair.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void CombineFriction(
         PhysicsMaterial left,
@@ -133,6 +146,9 @@ public readonly partial struct PhysicsMaterial : IEquatable<PhysicsMaterial>
     /// Resolves the effective restitution coefficient for a pair of contacting
     /// surfaces.
     /// </summary>
+    /// <param name="left">Material of one contact participant.</param>
+    /// <param name="right">Material of one contact participant.</param>
+    /// <returns>Effective restitution for the contact pair.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Fixed64 CombineRestitution(PhysicsMaterial left, PhysicsMaterial right)
     {
@@ -146,6 +162,11 @@ public readonly partial struct PhysicsMaterial : IEquatable<PhysicsMaterial>
     /// <summary>
     /// Combines two scalar coefficients with one explicit deterministic policy.
     /// </summary>
+    /// <param name="left">Scalar coefficient from one surface.</param>
+    /// <param name="right">Scalar coefficient from one surface.</param>
+    /// <param name="policy">Policy selecting the calculation for these inputs.</param>
+    /// <returns>The coefficient produced by the selected combine policy.</returns>
+    /// <remarks>GeometricMean produces zero if either operand is nonpositive. Equal positive operands retain their value.</remarks>
     public static Fixed64 CombineScalar(
         Fixed64 left,
         Fixed64 right,
@@ -169,6 +190,10 @@ public readonly partial struct PhysicsMaterial : IEquatable<PhysicsMaterial>
     /// Resolves the contact policy when two surfaces specify different combine
     /// policies. The order is deterministic and independent of collider order.
     /// </summary>
+    /// <param name="left">Combine policy requested by one surface.</param>
+    /// <param name="right">Combine policy requested by one surface.</param>
+    /// <returns>The higher-priority policy, in ascending order of Average, Minimum, GeometricMean, Multiply, and Maximum.</returns>
+    /// <exception cref="System.ArgumentOutOfRangeException">One of the policies is undefined.</exception>
     public static PhysicsMaterialCombine ResolveDominantPolicy(
         PhysicsMaterialCombine left,
         PhysicsMaterialCombine right)
@@ -178,7 +203,9 @@ public readonly partial struct PhysicsMaterial : IEquatable<PhysicsMaterial>
         return leftPriority >= rightPriority ? left : right;
     }
 
-    /// <inheritdoc/>
+    /// <summary>Compares the stored values for equality.</summary>
+    /// <param name="other">Value to compare.</param>
+    /// <returns>True when the values have equal authored data.</returns>
     public bool Equals(PhysicsMaterial other) =>
         StaticFriction == other.StaticFriction
         && DynamicFriction == other.DynamicFriction
@@ -186,11 +213,14 @@ public readonly partial struct PhysicsMaterial : IEquatable<PhysicsMaterial>
         && FrictionCombine == other.FrictionCombine
         && RestitutionCombine == other.RestitutionCombine;
 
-    /// <inheritdoc/>
+    /// <summary>Compares the stored values for equality.</summary>
+    /// <param name="obj">Object to compare, or null.</param>
+    /// <returns>True when the values have equal authored data.</returns>
     public override bool Equals(object? obj) =>
         obj is PhysicsMaterial other && Equals(other);
 
-    /// <inheritdoc/>
+    /// <summary>Computes a hash from the stored values.</summary>
+    /// <returns>Hash derived from the values used for equality.</returns>
     public override int GetHashCode()
     {
         unchecked
@@ -205,10 +235,16 @@ public readonly partial struct PhysicsMaterial : IEquatable<PhysicsMaterial>
     }
 
     /// <summary>Determines whether two materials have equal coefficients and combine policies.</summary>
+    /// <param name="left">Value from the corresponding operand.</param>
+    /// <param name="right">Value from the corresponding operand.</param>
+    /// <returns>True when the values have equal authored data.</returns>
     public static bool operator ==(PhysicsMaterial left, PhysicsMaterial right) =>
         left.Equals(right);
 
     /// <summary>Determines whether two materials differ in any coefficient or combine policy.</summary>
+    /// <param name="left">Value from the corresponding operand.</param>
+    /// <param name="right">Value from the corresponding operand.</param>
+    /// <returns>True when the authored values differ.</returns>
     public static bool operator !=(PhysicsMaterial left, PhysicsMaterial right) =>
         !left.Equals(right);
 

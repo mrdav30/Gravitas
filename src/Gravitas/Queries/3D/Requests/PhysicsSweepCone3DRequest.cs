@@ -19,6 +19,11 @@ public readonly struct PhysicsSweepCone3DRequest
     /// <summary>
     /// Creates a registered cone-source sweep request.
     /// </summary>
+    /// <param name="source">Registered source collider whose pose and shape define the query.</param>
+    /// <param name="displacement">World-space translation over the sweep. The query leaves the source pose in place.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
     public PhysicsSweepCone3DRequest(
         LSConeCollider source,
         Vector3d displacement,
@@ -46,6 +51,7 @@ public readonly struct PhysicsSweepCone3DRequest
     /// <summary>
     /// Gets the included physics layers.
     /// </summary>
+    /// <value>A set bit includes that layer. The default-initialized mask includes no layers.</value>
     public PhysicsLayerMask LayerMask { get; }
 
     /// <summary>

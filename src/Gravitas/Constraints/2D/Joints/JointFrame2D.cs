@@ -17,6 +17,8 @@ public readonly struct JointFrame2D
     /// <summary>
     /// Creates a local planar joint frame.
     /// </summary>
+    /// <param name="anchor">Anchor position relative to the body origin.</param>
+    /// <param name="angle">Rotation angle in radians.</param>
     public JointFrame2D(Vector2d anchor, Fixed64 angle)
     {
         Anchor = anchor;

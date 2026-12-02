@@ -180,6 +180,20 @@ public sealed partial class PhysicsEnvironment
     /// <summary>
     /// Initializes a new environment with explicit physical and culling values.
     /// </summary>
+    /// <param name="gravity">Gravitational acceleration in world units per second squared.</param>
+    /// <param name="airDensity">Air density used by drag calculations.</param>
+    /// <param name="minSpeed">The minimum speed treated as meaningful motion.</param>
+    /// <param name="maxSpeed">The maximum linear or angular speed.</param>
+    /// <param name="maxFallSpeed">The maximum downward fall speed.</param>
+    /// <param name="frictionTransitionSpeed">The speed threshold used when transitioning friction behavior.</param>
+    /// <param name="decelerationMultiplier">The multiplier applied when decelerating motion.</param>
+    /// <param name="dampingFactor">The opposing torque per unit angular velocity. This is not a per-frame retention factor: the body's inertia determines the response, bounded at the kinetic-energy minimum for nonnegative damping.</param>
+    /// <param name="cullDistanceMax">The maximum distance-based collision-culling score.</param>
+    /// <param name="cullFastDistanceMax">The squared distance below which fast collision checks are preserved.</param>
+    /// <param name="cullVelocityStep">The velocity step used by collision culling.</param>
+    /// <param name="cullVelocityMax">The maximum velocity-based collision-culling score.</param>
+    /// <param name="cullTimeStep">The frame-count step used by collision culling.</param>
+    /// <param name="cullTimeMax">The maximum time-based collision-culling score.</param>
     public PhysicsEnvironment(
         Fixed64 gravity,
         Fixed64 airDensity,
@@ -217,6 +231,7 @@ public sealed partial class PhysicsEnvironment
     /// </summary>
     /// <param name="frameRate">Frame rate used to initialize frame-derived culling thresholds.</param>
     /// <returns>A new environment instance.</returns>
+    /// <exception cref="System.ArgumentOutOfRangeException">The rate is outside 1 through PhysicsSettings.MaxResolvableFrameRate.</exception>
     public static PhysicsEnvironment Default(int frameRate = PhysicsSettings.DefaultFrameRate)
     {
         PhysicsSettings.ThrowIfInvalidFrameRate(frameRate);

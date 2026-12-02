@@ -94,6 +94,8 @@ public abstract partial class LSCollider2D
     }
 
     /// <summary>Gets the current owner and compound-part scale factors separately.</summary>
+    /// <param name="ownerScale">Scale supplied by the owner transform.</param>
+    /// <param name="partScale">Scale supplied by the compound part.</param>
     protected void GetCurrentScaleFactors(
         out Vector2d ownerScale,
         out Vector2d partScale)
@@ -463,6 +465,7 @@ public abstract partial class LSCollider2D
         _preparedGeometryReach = reach;
 
     /// <summary>Sets the bounds for the shape transaction being prepared.</summary>
+    /// <param name="bounds">The committed pure 2D world-space bounds.</param>
     protected void SetPreparedBounds(FixedBoundArea bounds) =>
         _preparedBounds = bounds;
 

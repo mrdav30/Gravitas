@@ -26,6 +26,14 @@ public sealed partial class GravitasQuery3DService
     /// Finds the closest collider whose surface intersects an apex-origin
     /// directional cone volume.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="direction">Direction in world coordinates.</param>
+    /// <param name="length">Positive axial distance from apex to base in world units.</param>
+    /// <param name="endRadius">Positive far-cap radius in world units.</param>
+    /// <param name="hit">Closest matching hit when the query succeeds.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <returns>True if an eligible collider was hit. Use the output hit only on success.</returns>
+    /// <exception cref="System.ArgumentException">The direction is zero, length or end radius is nonpositive, the endpoint is unrepresentable, or finite-axis source reach exceeds 4,096 world units.</exception>
     public bool OverlapCone(
         Vector3d origin,
         Vector3d direction,
@@ -70,6 +78,15 @@ public sealed partial class GravitasQuery3DService
     /// Writes all colliders whose surfaces intersect an apex-origin
     /// directional cone volume into caller-owned storage.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="direction">Direction in world coordinates.</param>
+    /// <param name="length">Positive axial distance from apex to base in world units.</param>
+    /// <param name="endRadius">Positive far-cap radius in world units.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="results">Caller-owned list cleared and filled with hits in deterministic query order.</param>
+    /// <returns>Number of hits written, including zero for a miss.</returns>
+    /// <exception cref="System.ArgumentNullException">The result list is null.</exception>
+    /// <exception cref="System.ArgumentException">The direction is zero, length or end radius is nonpositive, the endpoint is unrepresentable, or finite-axis source reach exceeds 4,096 world units.</exception>
     public int OverlapConeAll(
         Vector3d origin,
         Vector3d direction,

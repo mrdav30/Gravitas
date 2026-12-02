@@ -43,14 +43,10 @@ public sealed partial class StaticSurface2D : IDisposable, Chronicler.IRecordabl
 
     /// <summary>Atomically replaces the registered members of this declaration.</summary>
     /// <param name="members">Distinct active AABB or convex polygon colliders with bodyless or explicit-static ownership in this context. May be empty.</param>
-    /// <remarks>
-    /// Call between complete fixed steps. Compound roots and leaves are ineligible.
-    /// Rejection preserves the previous membership; disconnected pieces retain their boundaries.
-    /// Deactivated members must be explicitly added again after reinitialization.
-    /// </remarks>
-    /// <exception cref="ArgumentException">A member is ineligible or belongs to another declaration.</exception>
-    /// <exception cref="ObjectDisposedException">This declaration or its context has ended.</exception>
-    /// <exception cref="InvalidOperationException">A fixed step is in progress.</exception>
+    /// <remarks>The call copies the member references. Call between fixed steps. A rejected replacement preserves the previous membership. Deactivated members must be added again after reinitialization.</remarks>
+    /// <exception cref="ArgumentException">A member is ineligible, duplicated, registered in another context, or already belongs to another declaration.</exception>
+    /// <exception cref="ObjectDisposedException">The owning context or the declaration has been disposed.</exception>
+    /// <exception cref="InvalidOperationException">A fixed step is in progress or the bound grid world is inactive.</exception>
     public void ReplaceMembers(ReadOnlySpan<LSCollider2D> members)
     {
         _context.ThrowIfDisposed();

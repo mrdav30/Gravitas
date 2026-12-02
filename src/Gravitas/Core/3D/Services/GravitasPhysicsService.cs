@@ -59,6 +59,7 @@ public sealed partial class GravitasPhysicsService
     /// Initializes a new physics service for the supplied context.
     /// </summary>
     /// <param name="context">The owning world context.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="context"/> is null.</exception>
     public GravitasPhysicsService(GravitasWorldContext context)
     {
         ChronicleGuard.ThrowIfNull(context, nameof(context));
@@ -68,6 +69,7 @@ public sealed partial class GravitasPhysicsService
     /// <summary>
     /// Gets or sets whether this context should simulate physics.
     /// </summary>
+    /// <value>Initially true.</value>
     public bool SimulatePhysics { get; set; } = true;
 
     /// <summary>
@@ -258,10 +260,10 @@ public sealed partial class GravitasPhysicsService
     /// <summary>Creates a context-owned continuity declaration for static meshes using triangle-surface collision.</summary>
     /// <param name="members">Distinct active bodyless or explicit-static meshes in <see cref="MeshColliderMode.Concave"/> registered in this context. May be empty.</param>
     /// <returns>A declaration that retains each member's collider identity and joins only exact shared boundary spans.</returns>
-    /// <remarks>Call between complete fixed steps. Context reset or disposal expires the returned handle.</remarks>
-    /// <exception cref="System.ArgumentException">A member is ineligible or already belongs to a declaration.</exception>
-    /// <exception cref="System.ObjectDisposedException">The context has ended.</exception>
-    /// <exception cref="System.InvalidOperationException">A fixed step is in progress.</exception>
+    /// <remarks>The context retains the member references. Call between fixed steps. An empty span creates an empty declaration.</remarks>
+    /// <exception cref="System.ArgumentException">A member is ineligible, duplicated, registered in another context, or already belongs to another declaration.</exception>
+    /// <exception cref="System.ObjectDisposedException">The owning context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">A fixed step is in progress or the bound grid world is inactive.</exception>
     public StaticSurface CreateStaticSurface(System.ReadOnlySpan<LSMeshCollider> members)
     {
         var surface = new StaticSurface(_context, members);

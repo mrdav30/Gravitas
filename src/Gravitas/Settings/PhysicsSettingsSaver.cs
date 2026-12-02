@@ -94,6 +94,8 @@ public sealed partial class PhysicsSettingsSaver : DefaultSaver
     /// <summary>
     /// Binds the context used by the inherited early-apply phase.
     /// </summary>
+    /// <param name="context">Context retained for subsequent early-apply operations.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="context"/> is null.</exception>
     public void BindContext(GravitasWorldContext context)
     {
         ChronicleGuard.ThrowIfNull(context, nameof(context));
@@ -103,6 +105,12 @@ public sealed partial class PhysicsSettingsSaver : DefaultSaver
     /// <summary>
     /// Creates and applies these settings to the specified context.
     /// </summary>
+    /// <param name="context">Context to receive the restored settings.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="context"/> is null.</exception>
+    /// <exception cref="System.InvalidOperationException">A saved collision matrix row is null or has a different length from the number of rows.</exception>
+    /// <exception cref="System.ArgumentOutOfRangeException">A saved frame rate or integer setting is outside its accepted range.</exception>
+    /// <remarks>Applies a newly constructed settings object to the supplied context. Use BindContext to select a target for subsequent early-apply calls.</remarks>
+    /// <exception cref="System.ArgumentException">A saved mode, restitution threshold or mixed half-thickness is invalid.</exception>
     public void ApplyTo(GravitasWorldContext context)
     {
         ChronicleGuard.ThrowIfNull(context, nameof(context));
@@ -112,6 +120,11 @@ public sealed partial class PhysicsSettingsSaver : DefaultSaver
     /// <summary>
     /// Creates validated physics settings, using defaults for omitted values.
     /// </summary>
+    /// <returns>A new settings object populated from the saved fields and their restore defaults.</returns>
+    /// <exception cref="System.InvalidOperationException">A saved collision matrix row is null or has a different length from the number of rows.</exception>
+    /// <exception cref="System.ArgumentOutOfRangeException">A saved frame rate or integer setting is outside its accepted range.</exception>
+    /// <remarks>A null or empty saved matrix selects the registered-layer default. A supplied square matrix is copied into new settings storage.</remarks>
+    /// <exception cref="System.ArgumentException">A saved mode, restitution threshold or mixed half-thickness is invalid.</exception>
     public PhysicsSettings CreateSettings()
     {
         var settings = new PhysicsSettings(
@@ -144,6 +157,7 @@ public sealed partial class PhysicsSettingsSaver : DefaultSaver
     /// <summary>
     /// Applies these settings to the context bound by <see cref="BindContext"/>.
     /// </summary>
+    /// <exception cref="System.InvalidOperationException">No context has been bound, or a restored settings invariant prevents application. BindContext supplies the target for this phase.</exception>
     protected override void OnEarlyApply()
     {
         ChronicleGuard.ThrowIfTrue(

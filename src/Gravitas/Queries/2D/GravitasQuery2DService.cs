@@ -25,6 +25,7 @@ public sealed partial class GravitasQuery2DService
     /// Initializes a pure 2D query service for the supplied context.
     /// </summary>
     /// <param name="context">The owning world context.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="context"/> is null.</exception>
     public GravitasQuery2DService(GravitasWorldContext context)
     {
         ChronicleGuard.ThrowIfNull(context, nameof(context));

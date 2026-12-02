@@ -18,6 +18,7 @@ public readonly struct GravitasWireConeDebugDrawView
     internal GravitasWireConeDebugDrawView(GravitasDebugDrawCommand command) => Command = command;
 
     /// <summary>Gets the underlying draw command.</summary>
+    /// <value>A copy of the captured payload. Its values remain available after the diagnostic sink clears its buffers.</value>
     public GravitasDebugDrawCommand Command { get; }
 
     /// <summary>Gets the simulation frame in which the command was captured.</summary>

@@ -56,6 +56,8 @@ public sealed partial class GravitasPhysics2DService
     private bool _continuousCollisionPreparedMixedIndex;
 
     /// <summary>Creates the pure 2D physics service for a world context.</summary>
+    /// <param name="context">World context that owns the runtime state used by this instance.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="context"/> is null.</exception>
     public GravitasPhysics2DService(GravitasWorldContext context)
     {
         ChronicleGuard.ThrowIfNull(context, nameof(context));
@@ -69,6 +71,7 @@ public sealed partial class GravitasPhysics2DService
     public int ColliderCount => _colliders.Count;
 
     /// <summary>Gets or sets whether this service advances pure 2D physics.</summary>
+    /// <value>Initially true.</value>
     public bool SimulatePhysics { get; set; } = true;
 
     internal int LastBroadPhaseCandidateCount { get; private set; }
@@ -189,10 +192,10 @@ public sealed partial class GravitasPhysics2DService
     /// <summary>Creates a context-owned continuity declaration for static filled planar pieces.</summary>
     /// <param name="members">Distinct active bodyless or explicit-static AABB or convex polygon colliders registered in this context. May be empty.</param>
     /// <returns>A declaration that retains each member's collider identity and joins only exact shared boundary spans.</returns>
-    /// <remarks>Call between complete fixed steps. Compound roots/leaves are ineligible. Context reset or disposal expires the returned handle.</remarks>
-    /// <exception cref="System.ArgumentException">A member is ineligible or already belongs to a declaration.</exception>
-    /// <exception cref="System.ObjectDisposedException">The context has ended.</exception>
-    /// <exception cref="System.InvalidOperationException">A fixed step is in progress.</exception>
+    /// <remarks>The context retains the member references. Call between fixed steps. An empty span creates an empty declaration.</remarks>
+    /// <exception cref="System.ArgumentException">A member is ineligible, duplicated, registered in another context, or already belongs to another declaration.</exception>
+    /// <exception cref="System.ObjectDisposedException">The owning context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">A fixed step is in progress or the bound grid world is inactive.</exception>
     public StaticSurface2D CreateStaticSurface(System.ReadOnlySpan<LSCollider2D> members)
     {
         var surface = new StaticSurface2D(_context, members);

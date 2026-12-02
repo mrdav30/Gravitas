@@ -41,6 +41,9 @@ public readonly struct MeshSurfaceMassProperties
     public Fixed3x3 UnitMassInertiaTensor { get; }
 
     /// <summary>Calculates shell inertia for the supplied mass about a scaled mesh-local reference point.</summary>
+    /// <param name="mass">Mass in simulation mass units. The inertia result scales with this value.</param>
+    /// <param name="localReferencePoint">Reference point for the inertia calculation, expressed in body-local axes.</param>
+    /// <returns>Inertia tensor expressed along local axes about the requested reference point.</returns>
     public Fixed3x3 CalculateInertiaTensor(Fixed64 mass, Vector3d localReferencePoint)
     {
         Fixed3x3 referenceTensor = UnitMassInertiaTensor * mass;

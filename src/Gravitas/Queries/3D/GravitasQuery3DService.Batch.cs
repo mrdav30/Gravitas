@@ -23,22 +23,32 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Gets the number of requests processed by the last 3D batch query call.
     /// </summary>
+    /// <value>Count for this service, replaced by the next batch and cleared by reset.</value>
+    /// <exception cref="System.ArgumentException">The output span has fewer slots than requests.</exception>
     public int LastBatchRequestCount { get; private set; }
 
     /// <summary>
     /// Gets the number of hits accepted by the last 3D batch query call.
     /// </summary>
+    /// <value>Count for this service, replaced by the next batch and cleared by reset.</value>
+    /// <exception cref="System.ArgumentException">The output span has fewer slots than requests.</exception>
     public int LastBatchHitCount { get; private set; }
 
     /// <summary>
     /// Gets the summed candidate count reported by the last 3D batch query call.
     /// </summary>
+    /// <value>Count for this service, replaced by the next batch and cleared by reset.</value>
+    /// <exception cref="System.ArgumentException">The output span has fewer slots than requests.</exception>
     public int LastBatchCandidateCount { get; private set; }
 
     /// <summary>
     /// Executes multiple 3D segment raycasts and writes one closest-hit slot per request.
     /// </summary>
     /// <returns>The number of requests that produced a hit.</returns>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span.</exception>
     public int RaycastBatch(ReadOnlySpan<PhysicsRaycast3DRequest> requests, Span<Physics3DHit> closestHits)
     {
         ValidateClosestBatchOutput(requests.Length, closestHits);
@@ -67,9 +77,15 @@ public sealed partial class GravitasQuery3DService
     }
 
     /// <summary>
-    /// Executes multiple 3D segment raycasts and appends all hits into one caller-owned hit buffer.
+    /// Executes multiple 3D segment raycasts and collects all hits in request order.
     /// </summary>
     /// <returns>The number of hits written to <paramref name="hits"/>.</returns>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="hits">Caller-owned list cleared for the batch, then filled in request order. Copy its entries before reusing it for another call.</param>
+    /// <param name="ranges">Caller-owned output with at least one slot per request. Each range indexes this call's shared hit list.</param>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written. Each range uses the ordering of the corresponding single query.</remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="hits"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span.</exception>
     public int RaycastAllBatch(
         ReadOnlySpan<PhysicsRaycast3DRequest> requests,
         SwiftList<Physics3DHit> hits,
@@ -101,6 +117,11 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Executes multiple 3D swept-sphere queries and writes one closest-hit slot per request.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <returns>Number of requests that produced a hit.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. The sweep radius exceeds 4,096 world units.</exception>
     public int SweepSphereBatch(ReadOnlySpan<PhysicsSweepSphere3DRequest> requests, Span<Physics3DHit> closestHits)
     {
         ValidateClosestBatchOutput(requests.Length, closestHits);
@@ -126,8 +147,15 @@ public sealed partial class GravitasQuery3DService
     }
 
     /// <summary>
-    /// Executes multiple 3D swept-sphere queries and appends all hits into one caller-owned hit buffer.
+    /// Executes multiple 3D swept-sphere queries and collects all hits in request order.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="hits">Caller-owned list cleared for the batch, then filled in request order. Copy its entries before reusing it for another call.</param>
+    /// <param name="ranges">Caller-owned output with at least one slot per request. Each range indexes this call's shared hit list.</param>
+    /// <returns>Total hits written across all requests.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written. Each range uses the ordering of the corresponding single query.</remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="hits"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. The sweep radius exceeds 4,096 world units.</exception>
     public int SweepSphereAllBatch(
         ReadOnlySpan<PhysicsSweepSphere3DRequest> requests,
         SwiftList<Physics3DHit> hits,
@@ -160,6 +188,11 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Executes multiple registered capsule-source sweeps and writes one closest-hit slot per request.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <returns>Number of requests that produced a hit.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A source belongs to another context.</exception>
     public int SweepCapsuleBatch(ReadOnlySpan<PhysicsSweepCapsule3DRequest> requests, Span<Physics3DHit> closestHits)
     {
         ValidateClosestBatchOutput(requests.Length, closestHits);
@@ -195,8 +228,15 @@ public sealed partial class GravitasQuery3DService
     }
 
     /// <summary>
-    /// Executes multiple registered capsule-source sweeps and appends all hits into one caller-owned hit buffer.
+    /// Executes multiple registered capsule-source sweeps and collects all hits in request order.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="hits">Caller-owned list cleared for the batch, then filled in request order. Copy its entries before reusing it for another call.</param>
+    /// <param name="ranges">Caller-owned output with at least one slot per request. Each range indexes this call's shared hit list.</param>
+    /// <returns>Total hits written across all requests.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written. Each range uses the ordering of the corresponding single query.</remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="hits"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A source belongs to another context.</exception>
     public int SweepCapsuleAllBatch(
         ReadOnlySpan<PhysicsSweepCapsule3DRequest> requests,
         SwiftList<Physics3DHit> hits,
@@ -245,6 +285,11 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Executes multiple registered cuboid-source sweeps and writes one closest-hit slot per request.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <returns>Number of requests that produced a hit.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A source belongs to another context.</exception>
     public int SweepCuboidBatch(ReadOnlySpan<PhysicsSweepCuboid3DRequest> requests, Span<Physics3DHit> closestHits)
     {
         ValidateClosestBatchOutput(requests.Length, closestHits);
@@ -280,8 +325,15 @@ public sealed partial class GravitasQuery3DService
     }
 
     /// <summary>
-    /// Executes multiple registered cuboid-source sweeps and appends all hits into one caller-owned hit buffer.
+    /// Executes multiple registered cuboid-source sweeps and collects all hits in request order.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="hits">Caller-owned list cleared for the batch, then filled in request order. Copy its entries before reusing it for another call.</param>
+    /// <param name="ranges">Caller-owned output with at least one slot per request. Each range indexes this call's shared hit list.</param>
+    /// <returns>Total hits written across all requests.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written. Each range uses the ordering of the corresponding single query.</remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="hits"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A source belongs to another context.</exception>
     public int SweepCuboidAllBatch(
         ReadOnlySpan<PhysicsSweepCuboid3DRequest> requests,
         SwiftList<Physics3DHit> hits,
@@ -330,6 +382,11 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Executes multiple registered cylinder-source sweeps and writes one closest-hit slot per request.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <returns>Number of requests that produced a hit.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A source belongs to another context.</exception>
     public int SweepCylinderBatch(ReadOnlySpan<PhysicsSweepCylinder3DRequest> requests, Span<Physics3DHit> closestHits)
     {
         ValidateClosestBatchOutput(requests.Length, closestHits);
@@ -365,8 +422,15 @@ public sealed partial class GravitasQuery3DService
     }
 
     /// <summary>
-    /// Executes multiple registered cylinder-source sweeps and appends all hits into one caller-owned hit buffer.
+    /// Executes multiple registered cylinder-source sweeps and collects all hits in request order.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="hits">Caller-owned list cleared for the batch, then filled in request order. Copy its entries before reusing it for another call.</param>
+    /// <param name="ranges">Caller-owned output with at least one slot per request. Each range indexes this call's shared hit list.</param>
+    /// <returns>Total hits written across all requests.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written. Each range uses the ordering of the corresponding single query.</remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="hits"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A source belongs to another context.</exception>
     public int SweepCylinderAllBatch(
         ReadOnlySpan<PhysicsSweepCylinder3DRequest> requests,
         SwiftList<Physics3DHit> hits,
@@ -415,6 +479,11 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Executes multiple registered cone-source sweeps and writes one closest-hit slot per request.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <returns>Number of requests that produced a hit.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A source belongs to another context.</exception>
     public int SweepConeBatch(ReadOnlySpan<PhysicsSweepCone3DRequest> requests, Span<Physics3DHit> closestHits)
     {
         ValidateClosestBatchOutput(requests.Length, closestHits);
@@ -450,8 +519,15 @@ public sealed partial class GravitasQuery3DService
     }
 
     /// <summary>
-    /// Executes multiple registered cone-source sweeps and appends all hits into one caller-owned hit buffer.
+    /// Executes multiple registered cone-source sweeps and collects all hits in request order.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="hits">Caller-owned list cleared for the batch, then filled in request order. Copy its entries before reusing it for another call.</param>
+    /// <param name="ranges">Caller-owned output with at least one slot per request. Each range indexes this call's shared hit list.</param>
+    /// <returns>Total hits written across all requests.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written. Each range uses the ordering of the corresponding single query.</remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="hits"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A source belongs to another context.</exception>
     public int SweepConeAllBatch(
         ReadOnlySpan<PhysicsSweepCone3DRequest> requests,
         SwiftList<Physics3DHit> hits,
@@ -500,6 +576,11 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Executes multiple registered convex mesh-source sweeps and writes one closest-hit slot per request.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <returns>Number of requests that produced a hit.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A source belongs to another context.</exception>
     public int SweepConvexMeshBatch(ReadOnlySpan<PhysicsSweepConvexMesh3DRequest> requests, Span<Physics3DHit> closestHits)
     {
         ValidateClosestBatchOutput(requests.Length, closestHits);
@@ -535,8 +616,15 @@ public sealed partial class GravitasQuery3DService
     }
 
     /// <summary>
-    /// Executes multiple registered convex mesh-source sweeps and appends all hits into one caller-owned hit buffer.
+    /// Executes multiple registered convex mesh-source sweeps and collects all hits in request order.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="hits">Caller-owned list cleared for the batch, then filled in request order. Copy its entries before reusing it for another call.</param>
+    /// <param name="ranges">Caller-owned output with at least one slot per request. Each range indexes this call's shared hit list.</param>
+    /// <returns>Total hits written across all requests.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written. Each range uses the ordering of the corresponding single query.</remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="hits"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A source belongs to another context.</exception>
     public int SweepConvexMeshAllBatch(
         ReadOnlySpan<PhysicsSweepConvexMesh3DRequest> requests,
         SwiftList<Physics3DHit> hits,
@@ -585,6 +673,11 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Executes multiple registered compound-source sweeps and writes one closest-hit slot per request.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <returns>Number of requests that produced a hit.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A source belongs to another context.</exception>
     public int SweepCompoundBatch(ReadOnlySpan<PhysicsSweepCompound3DRequest> requests, Span<Physics3DHit> closestHits)
     {
         ValidateClosestBatchOutput(requests.Length, closestHits);
@@ -620,8 +713,15 @@ public sealed partial class GravitasQuery3DService
     }
 
     /// <summary>
-    /// Executes multiple registered compound-source sweeps and appends all hits into one caller-owned hit buffer.
+    /// Executes multiple registered compound-source sweeps and collects all hits in request order.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="hits">Caller-owned list cleared for the batch, then filled in request order. Copy its entries before reusing it for another call.</param>
+    /// <param name="ranges">Caller-owned output with at least one slot per request. Each range indexes this call's shared hit list.</param>
+    /// <returns>Total hits written across all requests.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written. Each range uses the ordering of the corresponding single query.</remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="hits"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A source belongs to another context.</exception>
     public int SweepCompoundAllBatch(
         ReadOnlySpan<PhysicsSweepCompound3DRequest> requests,
         SwiftList<Physics3DHit> hits,
@@ -670,6 +770,11 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Executes multiple 3D X/Z circle overlaps and writes one closest-hit slot per request.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <returns>Number of requests that produced a hit.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A circle radius is outside the inclusive range 0 through 4,096 world units.</exception>
     public int OverlapCircleBatch(ReadOnlySpan<PhysicsOverlapCircle3DRequest> requests, Span<Physics3DHit> closestHits)
     {
         ValidateClosestBatchOutput(requests.Length, closestHits);
@@ -689,8 +794,15 @@ public sealed partial class GravitasQuery3DService
     }
 
     /// <summary>
-    /// Executes multiple 3D X/Z circle overlaps and appends all hits into one caller-owned hit buffer.
+    /// Executes multiple 3D X/Z circle overlaps and collects all hits in request order.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="hits">Caller-owned list cleared for the batch, then filled in request order. Copy its entries before reusing it for another call.</param>
+    /// <param name="ranges">Caller-owned output with at least one slot per request. Each range indexes this call's shared hit list.</param>
+    /// <returns>Total hits written across all requests.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written. Each range uses the ordering of the corresponding single query.</remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="hits"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A circle radius is outside the inclusive range 0 through 4,096 world units.</exception>
     public int OverlapCircleAllBatch(
         ReadOnlySpan<PhysicsOverlapCircle3DRequest> requests,
         SwiftList<Physics3DHit> hits,
@@ -723,6 +835,11 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Executes multiple directional cone-volume overlaps and writes one closest-hit slot per request.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <returns>Number of requests that produced a hit.</returns>
+    /// <remarks>Source sizes are checked before writing outputs. Other per-request failures can leave earlier results in the supplied buffers.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. The direction is zero, length or end radius is nonpositive, the endpoint is unrepresentable, or finite-axis source reach exceeds 4,096 world units.</exception>
     public int OverlapConeBatch(ReadOnlySpan<PhysicsOverlapCone3DRequest> requests, Span<Physics3DHit> closestHits)
     {
         ValidateClosestBatchOutput(requests.Length, closestHits);
@@ -742,8 +859,15 @@ public sealed partial class GravitasQuery3DService
     }
 
     /// <summary>
-    /// Executes multiple directional cone-volume overlaps and appends all hits into one caller-owned hit buffer.
+    /// Executes multiple directional cone-volume overlaps and collects all hits in request order.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="hits">Caller-owned list cleared for the batch, then filled in request order. Copy its entries before reusing it for another call.</param>
+    /// <param name="ranges">Caller-owned output with at least one slot per request. Each range indexes this call's shared hit list.</param>
+    /// <returns>Total hits written across all requests.</returns>
+    /// <remarks>Source sizes are checked before writing outputs. Other per-request failures can leave earlier results in the supplied buffers.</remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="hits"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. The direction is zero, length or end radius is nonpositive, the endpoint is unrepresentable, or finite-axis source reach exceeds 4,096 world units.</exception>
     public int OverlapConeAllBatch(
         ReadOnlySpan<PhysicsOverlapCone3DRequest> requests,
         SwiftList<Physics3DHit> hits,
@@ -776,6 +900,11 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Executes multiple directional 3D X/Z projected-circle overlaps and writes one closest-hit slot per request.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <returns>Number of requests that produced a hit.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A circle radius is outside the inclusive range 0 through 4,096 world units.</exception>
     public int OverlapCircleInDirectionBatch(
         ReadOnlySpan<PhysicsOverlapCircleInDirection3DRequest> requests,
         Span<Physics3DHit> closestHits)

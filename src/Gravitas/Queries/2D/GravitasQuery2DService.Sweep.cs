@@ -20,6 +20,12 @@ public sealed partial class GravitasQuery2DService
     /// <summary>
     /// Finds the closest pure 2D collider hit by sweeping a circle from <paramref name="start"/> to <paramref name="end"/>.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="radius">Positive circle radius in world units. The effective source reach may be at most 4,096.</param>
+    /// <param name="hit">Closest matching hit when the query succeeds.</param>
+    /// <returns>True if an eligible collider was hit. Use the output hit only on success.</returns>
+    /// <exception cref="System.ArgumentException">The radius must be positive and the effective source reach must be at most 4,096 world units.</exception>
     public bool SweepCircle(Vector2d start, Vector2d end, Fixed64 radius, out Physics2DHit hit)
     {
         return SweepCircle(start, end, radius, PhysicsLayerMask.All, out hit);
@@ -28,6 +34,15 @@ public sealed partial class GravitasQuery2DService
     /// <summary>
     /// Finds the closest pure 2D collider on an included layer hit by sweeping a circle.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="radius">Positive circle radius in world units. The effective source reach may be at most 4,096.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="hit">Closest matching hit when the query succeeds.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>True if an eligible collider was hit. Use the output hit only on success.</returns>
+    /// <exception cref="System.ArgumentException">The radius must be positive and the effective source reach must be at most 4,096 world units.</exception>
     public bool SweepCircle(
         Vector2d start,
         Vector2d end,
@@ -109,6 +124,13 @@ public sealed partial class GravitasQuery2DService
     /// <summary>
     /// Writes all pure 2D colliders hit by sweeping a circle into <paramref name="results"/>.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="radius">Positive circle radius in world units. The effective source reach may be at most 4,096.</param>
+    /// <param name="results">Caller-owned list cleared and filled with hits in deterministic query order.</param>
+    /// <returns>Number of hits written, including zero for a miss.</returns>
+    /// <exception cref="System.ArgumentException">The radius must be positive and the effective source reach must be at most 4,096 world units.</exception>
+    /// <exception cref="System.ArgumentNullException">The result list is null.</exception>
     public int SweepCircleAll(Vector2d start, Vector2d end, Fixed64 radius, SwiftList<Physics2DHit> results)
     {
         return SweepCircleAll(start, end, radius, PhysicsLayerMask.All, results);
@@ -117,6 +139,16 @@ public sealed partial class GravitasQuery2DService
     /// <summary>
     /// Writes all pure 2D colliders on included layers hit by sweeping a circle into <paramref name="results"/>.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="radius">Positive circle radius in world units. The effective source reach may be at most 4,096.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="results">Caller-owned list cleared and filled with hits in deterministic query order.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>Number of hits written, including zero for a miss.</returns>
+    /// <exception cref="System.ArgumentException">The radius must be positive and the effective source reach must be at most 4,096 world units.</exception>
+    /// <exception cref="System.ArgumentNullException">The result list is null.</exception>
     public int SweepCircleAll(
         Vector2d start,
         Vector2d end,

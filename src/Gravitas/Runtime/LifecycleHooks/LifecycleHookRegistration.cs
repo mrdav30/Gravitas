@@ -22,7 +22,7 @@ public sealed class LifecycleHookRegistration : IDisposable
     /// <param name="dispose">The action to execute when the registration is disposed.</param>
     public LifecycleHookRegistration(Action dispose) => _dispose = dispose;
 
-    /// <inheritdoc/>
+    /// <summary>Runs the stored removal action once on successive calls.</summary>
     public void Dispose()
     {
         Action? dispose = _dispose;

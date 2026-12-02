@@ -17,6 +17,10 @@ public readonly struct JointMotor3D
     /// <summary>
     /// Creates an angular motor payload.
     /// </summary>
+    /// <param name="targetLocalRotation">Desired relative orientation in joint-local axes.</param>
+    /// <param name="angularDriveStrength">Nonnegative proportional motor gain.</param>
+    /// <param name="angularDriveDamping">Nonnegative damping gain opposing relative motion.</param>
+    /// <param name="maximumMotorImpulse">Nonnegative maximum impulse the motor can apply.</param>
     public JointMotor3D(
         FixedQuaternion targetLocalRotation,
         Fixed64 angularDriveStrength,

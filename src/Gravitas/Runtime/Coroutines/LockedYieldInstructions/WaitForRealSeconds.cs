@@ -28,6 +28,11 @@ public readonly struct WaitForRealSeconds : ILockedYieldInstruction
     /// <summary>
     /// Creates an instruction that waits for a nonnegative duration on the context's deterministic clock.
     /// </summary>
+    /// <param name="context">World context that owns the runtime state used by this instance.</param>
+    /// <param name="seconds">Duration in seconds of simulation time.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="context"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The duration is negative.</exception>
+    /// <exception cref="System.OverflowException">The deadline exceeds the representable simulation timestamp.</exception>
     public WaitForRealSeconds(GravitasWorldContext context, Fixed64 seconds)
     {
         ChronicleGuard.ThrowIfNull(context, nameof(context));
@@ -39,9 +44,14 @@ public readonly struct WaitForRealSeconds : ILockedYieldInstruction
     }
 
     /// <inheritdoc />
+    /// <value>The original clock owner. A default-initialized instruction has no bound context.</value>
     public GravitasWorldContext Context => _context;
 
     /// <inheritdoc />
+    /// <value>True before the deadline in the captured clock lifetime. Reading does not advance the clock.</value>
+    /// <exception cref="System.InvalidOperationException">The context has reset since this instruction was created.</exception>
+    /// <exception cref="System.ObjectDisposedException">The context has been disposed.</exception>
+    /// <exception cref="System.NullReferenceException">The instruction is the default struct value and has no bound context.</exception>
     public bool KeepWaiting
     {
         get
@@ -51,15 +61,20 @@ public readonly struct WaitForRealSeconds : ILockedYieldInstruction
         }
     }
 
-    /// <inheritdoc />
+    /// <summary>Gets the current yield value.</summary>
+    /// <value>Always null.</value>
     public object? Current => null;
 
-    /// <inheritdoc />
+    /// <summary>Checks the deadline against the context clock.</summary>
+    /// <returns>True while the deadline has yet to be reached.</returns>
+    /// <exception cref="System.InvalidOperationException">The context has reset since this instruction was created.</exception>
+    /// <exception cref="System.ObjectDisposedException">The context has been disposed.</exception>
+    /// <exception cref="System.NullReferenceException">The instruction is the default struct value and has no bound context.</exception>
     public bool MoveNext() => KeepWaiting;
 
-    /// <inheritdoc />
+    /// <summary>Leaves the captured deadline unchanged.</summary>
     public void Reset() { }
 
-    /// <inheritdoc />
+    /// <summary>Leaves the captured deadline and clock unchanged.</summary>
     public void Dispose() { }
 }

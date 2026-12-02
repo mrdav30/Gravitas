@@ -16,11 +16,14 @@ namespace Gravitas.Colliders;
 public static class ColliderSettings2D
 {
     /// <summary>Gets the inclusive maximum effective collider reach in world units.</summary>
+    /// <value>4,096 world units, inclusive. World position and travel distance are independent of this size limit.</value>
     public static Fixed64 MaximumGeometryReach => ColliderGeometryPolicy.MaximumGeometryReach;
 
     /// <summary>
     /// Gets the narrow-phase priority used to order 2D colliders before dispatch.
     /// </summary>
+    /// <param name="type">Collider kind to rank for dispatch.</param>
+    /// <returns>Dispatch priority, or -1 for an unknown kind.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int GetPriority(ColliderType2D type) =>
         type switch
@@ -36,6 +39,9 @@ public static class ColliderSettings2D
     /// <summary>
     /// Resolves the narrow-phase collision type for an ordered pair of 2D collider shapes.
     /// </summary>
+    /// <param name="type1">Shape kind of the corresponding collider.</param>
+    /// <param name="type2">Shape kind of the corresponding collider.</param>
+    /// <returns>Narrow-phase dispatch kind for the ordered pair.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static CollisionType2D GetCollisionType(ColliderType2D type1, ColliderType2D type2) =>
         (type1, type2) switch

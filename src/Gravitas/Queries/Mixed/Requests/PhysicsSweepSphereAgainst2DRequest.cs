@@ -19,6 +19,12 @@ public readonly struct PhysicsSweepSphereAgainst2DRequest
     /// <summary>
     /// Creates a mixed 3D sphere sweep against embedded 2D slabs.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="radius">Positive world-space sweep radius. The query validates the effective source reach during execution.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="excludedCollider">Optional collider on the source side. Targets sharing its host agent or excluded by the mixed hierarchy are skipped.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
     public PhysicsSweepSphereAgainst2DRequest(
         Vector3d start,
         Vector3d end,
@@ -38,6 +44,9 @@ public readonly struct PhysicsSweepSphereAgainst2DRequest
     /// <summary>
     /// Creates a mixed 3D sphere sweep against all embedded 2D physics layers.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="radius">Positive world-space sweep radius. The query validates the effective source reach during execution.</param>
     public PhysicsSweepSphereAgainst2DRequest(Vector3d start, Vector3d end, Fixed64 radius)
         : this(start, end, radius, PhysicsLayerMask.All)
     {
@@ -61,11 +70,13 @@ public readonly struct PhysicsSweepSphereAgainst2DRequest
     /// <summary>
     /// Gets the included 2D target layers.
     /// </summary>
+    /// <value>A set bit includes that layer. The default-initialized mask includes no layers.</value>
     public PhysicsLayerMask LayerMask { get; }
 
     /// <summary>
     /// Gets the optional 3D source collider used for mixed-collision filtering.
     /// </summary>
+    /// <value>Source-side collider for host and hierarchy exclusions, or null.</value>
     public LSCollider? ExcludedCollider { get; }
 
     /// <summary>

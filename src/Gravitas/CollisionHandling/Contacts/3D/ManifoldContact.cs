@@ -18,6 +18,15 @@ namespace Gravitas.CollisionHandling;
 public readonly struct ManifoldContact
 {
     /// <summary>Creates a deterministic contact from world-space witness points.</summary>
+    /// <param name="contactId">Stable contact identity used to order or match samples.</param>
+    /// <param name="pointA">World-space witness on the corresponding participant.</param>
+    /// <param name="pointB">World-space witness on the corresponding participant.</param>
+    /// <param name="depth">Penetration depth in world units.</param>
+    /// <param name="normal">Surface or contact normal in world axes.</param>
+    /// <param name="hasMaterialOverride">Whether the contact supplies its own pair of surface materials.</param>
+    /// <param name="materialA">Surface material of the corresponding contact participant when overrides are enabled.</param>
+    /// <param name="materialB">Surface material of the corresponding contact participant when overrides are enabled.</param>
+    /// <param name="depthIsClamped">Whether the stored depth is the saturated representation of a larger penetration.</param>
     public ManifoldContact(
         ulong contactId,
         Vector3d pointA,
@@ -43,6 +52,15 @@ public readonly struct ManifoldContact
     /// <summary>
     /// Creates a deterministic contact from authoritative rigid-frame anchors.
     /// </summary>
+    /// <param name="contactId">Stable contact identity used to order or match samples.</param>
+    /// <param name="anchorA">Relative witness on the corresponding participant, retaining its reference frame.</param>
+    /// <param name="anchorB">Relative witness on the corresponding participant, retaining its reference frame.</param>
+    /// <param name="depth">Penetration depth in world units.</param>
+    /// <param name="normal">Surface or contact normal in world axes.</param>
+    /// <param name="hasMaterialOverride">Whether the contact supplies its own pair of surface materials.</param>
+    /// <param name="materialA">Surface material of the corresponding contact participant when overrides are enabled.</param>
+    /// <param name="materialB">Surface material of the corresponding contact participant when overrides are enabled.</param>
+    /// <param name="depthIsClamped">Whether the stored depth is the saturated representation of a larger penetration.</param>
     public ManifoldContact(
         ulong contactId,
         ContactAnchor anchorA,
@@ -139,12 +157,16 @@ public readonly struct ManifoldContact
     /// <summary>
     /// Attempts to materialize the world-space contact point on collider A.
     /// </summary>
+    /// <param name="point">World-space point, usable only when the method returns true.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetPointA(out Vector3d point) => AnchorA.TryGetWorldPoint(out point);
 
     /// <summary>
     /// Attempts to materialize the world-space contact point on collider B.
     /// </summary>
+    /// <param name="point">World-space point, usable only when the method returns true.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetPointB(out Vector3d point) => AnchorB.TryGetWorldPoint(out point);
 

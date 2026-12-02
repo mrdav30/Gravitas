@@ -21,6 +21,15 @@ public sealed partial class GravitasQueryMixedService
     /// <summary>
     /// Sweeps a 3D sphere against embedded 2D mixed slabs and returns the closest hit.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="radius">Positive radius in world units, at most 4,096.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="hit">Closest matching hit when the query succeeds.</param>
+    /// <param name="excludedCollider">Optional collider on the source side. Targets sharing its host agent or excluded by the mixed hierarchy are skipped.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>True if an eligible collider was hit. Use the output hit only on success.</returns>
+    /// <exception cref="System.ArgumentException">The sweep radius is outside (0, 4,096] world units.</exception>
     public bool SweepSphereAgainst2D(
         Vector3d start,
         Vector3d end,
@@ -45,6 +54,16 @@ public sealed partial class GravitasQueryMixedService
     /// <summary>
     /// Sweeps a 3D sphere against embedded 2D mixed slabs and writes hits from closest to farthest.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="radius">Positive radius in world units, at most 4,096.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="results">Caller-owned list cleared and filled with hits in deterministic query order.</param>
+    /// <param name="excludedCollider">Optional collider on the source side. Targets sharing its host agent or excluded by the mixed hierarchy are skipped.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>Number of hits written, including zero for a miss.</returns>
+    /// <exception cref="System.ArgumentException">The sweep radius is outside (0, 4,096] world units.</exception>
+    /// <exception cref="System.ArgumentNullException">The result list is null.</exception>
     public int SweepSphereAgainst2DAll(
         Vector3d start,
         Vector3d end,

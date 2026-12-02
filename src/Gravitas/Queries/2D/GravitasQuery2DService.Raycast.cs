@@ -19,6 +19,10 @@ public sealed partial class GravitasQuery2DService
     /// <summary>
     /// Finds the closest pure 2D collider hit by the segment from <paramref name="start"/> to <paramref name="end"/>.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="hit">Closest matching hit when the query succeeds.</param>
+    /// <returns>True if an eligible collider was hit. Use the output hit only on success.</returns>
     public bool Raycast(Vector2d start, Vector2d end, out Physics2DHit hit)
     {
         return Raycast(start, end, PhysicsLayerMask.All, out hit);
@@ -27,6 +31,11 @@ public sealed partial class GravitasQuery2DService
     /// <summary>
     /// Finds the closest pure 2D collider on an included layer hit by the segment.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="hit">Closest matching hit when the query succeeds.</param>
+    /// <returns>True if an eligible collider was hit. Use the output hit only on success.</returns>
     public bool Raycast(Vector2d start, Vector2d end, PhysicsLayerMask layerMask, out Physics2DHit hit)
     {
         return RaycastCore(start, end, layerMask, out hit, groundingBody: null);
@@ -92,6 +101,11 @@ public sealed partial class GravitasQuery2DService
     /// <summary>
     /// Writes all pure 2D colliders hit by the segment into <paramref name="results"/>.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="results">Caller-owned list cleared and filled with hits in deterministic query order.</param>
+    /// <returns>Number of hits written, including zero for a miss.</returns>
+    /// <exception cref="System.ArgumentNullException">The result list is null.</exception>
     public int RaycastAll(Vector2d start, Vector2d end, SwiftList<Physics2DHit> results)
     {
         return RaycastAll(start, end, PhysicsLayerMask.All, results);
@@ -100,6 +114,12 @@ public sealed partial class GravitasQuery2DService
     /// <summary>
     /// Writes all pure 2D colliders on included layers hit by the segment into <paramref name="results"/>.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="results">Caller-owned list cleared and filled with hits in deterministic query order.</param>
+    /// <returns>Number of hits written, including zero for a miss.</returns>
+    /// <exception cref="System.ArgumentNullException">The result list is null.</exception>
     public int RaycastAll(Vector2d start, Vector2d end, PhysicsLayerMask layerMask, SwiftList<Physics2DHit> results)
     {
         ChronicleGuard.ThrowIfNull(results, nameof(results));

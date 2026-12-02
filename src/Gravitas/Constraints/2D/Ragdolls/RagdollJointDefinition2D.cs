@@ -15,6 +15,11 @@ public readonly struct RagdollJointDefinition2D
     /// <summary>
     /// Creates a ragdoll joint definition with unrestricted limits, no motor, and adjacent self-collision suppression.
     /// </summary>
+    /// <param name="linkAId">Authored identity of the link at the corresponding joint endpoint.</param>
+    /// <param name="linkBId">Authored identity of the link at the corresponding joint endpoint.</param>
+    /// <param name="type">Constraint kind for this joint.</param>
+    /// <param name="localFrameA">Joint frame expressed in the corresponding body's local coordinates.</param>
+    /// <param name="localFrameB">Joint frame expressed in the corresponding body's local coordinates.</param>
     public RagdollJointDefinition2D(
         int linkAId,
         int linkBId,
@@ -36,6 +41,14 @@ public readonly struct RagdollJointDefinition2D
     /// <summary>
     /// Creates a pure 2D ragdoll joint definition.
     /// </summary>
+    /// <param name="linkAId">Authored identity of the link at the corresponding joint endpoint.</param>
+    /// <param name="linkBId">Authored identity of the link at the corresponding joint endpoint.</param>
+    /// <param name="type">Constraint kind for this joint.</param>
+    /// <param name="localFrameA">Joint frame expressed in the corresponding body's local coordinates.</param>
+    /// <param name="localFrameB">Joint frame expressed in the corresponding body's local coordinates.</param>
+    /// <param name="limits">Travel or angular restrictions for the selected joint type.</param>
+    /// <param name="motor">Motor target, drive gains and impulse limit applied to this joint.</param>
+    /// <param name="collisionPolicy">Whether contact between the linked bodies is suppressed.</param>
     public RagdollJointDefinition2D(
         int linkAId,
         int linkBId,

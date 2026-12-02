@@ -22,21 +22,32 @@ public sealed partial class GravitasQuery2DService
     /// <summary>
     /// Gets the number of requests processed by the last pure 2D batch query call.
     /// </summary>
+    /// <value>Count for this service, replaced by the next batch and cleared by reset.</value>
+    /// <exception cref="System.ArgumentException">The output span has fewer slots than requests.</exception>
     public int LastBatchRequestCount { get; private set; }
 
     /// <summary>
     /// Gets the number of hits accepted by the last pure 2D batch query call.
     /// </summary>
+    /// <value>Count for this service, replaced by the next batch and cleared by reset.</value>
+    /// <exception cref="System.ArgumentException">The output span has fewer slots than requests.</exception>
     public int LastBatchHitCount { get; private set; }
 
     /// <summary>
     /// Gets the summed candidate count reported by the last pure 2D batch query call.
     /// </summary>
+    /// <value>Count for this service, replaced by the next batch and cleared by reset.</value>
+    /// <exception cref="System.ArgumentException">The output span has fewer slots than requests.</exception>
     public int LastBatchCandidateCount { get; private set; }
 
     /// <summary>
     /// Executes multiple pure 2D segment raycasts and writes one closest-hit slot per request.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <returns>Number of requests that produced a hit.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span.</exception>
     public int RaycastBatch(ReadOnlySpan<PhysicsRaycast2DRequest> requests, Span<Physics2DHit> closestHits)
     {
         ValidateClosestBatchOutput(requests.Length, closestHits);
@@ -55,8 +66,15 @@ public sealed partial class GravitasQuery2DService
     }
 
     /// <summary>
-    /// Executes multiple pure 2D segment raycasts and appends all hits into one caller-owned hit buffer.
+    /// Executes multiple pure 2D segment raycasts and collects all hits in request order.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="hits">Caller-owned list cleared for the batch, then filled in request order. Copy its entries before reusing it for another call.</param>
+    /// <param name="ranges">Caller-owned output with at least one slot per request. Each range indexes this call's shared hit list.</param>
+    /// <returns>Total hits written across all requests.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written. Each range uses the ordering of the corresponding single query.</remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="hits"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span.</exception>
     public int RaycastAllBatch(
         ReadOnlySpan<PhysicsRaycast2DRequest> requests,
         SwiftList<Physics2DHit> hits,
@@ -88,6 +106,11 @@ public sealed partial class GravitasQuery2DService
     /// <summary>
     /// Executes multiple pure 2D circle overlaps and writes one closest-hit slot per request.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <returns>Number of requests that produced a hit.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A circle radius is outside the inclusive range 0 through 4,096 world units.</exception>
     public int OverlapCircleBatch(ReadOnlySpan<PhysicsOverlapCircle2DRequest> requests, Span<Physics2DHit> closestHits)
     {
         ValidateClosestBatchOutput(requests.Length, closestHits);
@@ -107,8 +130,15 @@ public sealed partial class GravitasQuery2DService
     }
 
     /// <summary>
-    /// Executes multiple pure 2D circle overlaps and appends all hits into one caller-owned hit buffer.
+    /// Executes multiple pure 2D circle overlaps and collects all hits in request order.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="hits">Caller-owned list cleared for the batch, then filled in request order. Copy its entries before reusing it for another call.</param>
+    /// <param name="ranges">Caller-owned output with at least one slot per request. Each range indexes this call's shared hit list.</param>
+    /// <returns>Total hits written across all requests.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written. Each range uses the ordering of the corresponding single query.</remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="hits"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A circle radius is outside the inclusive range 0 through 4,096 world units.</exception>
     public int OverlapCircleAllBatch(
         ReadOnlySpan<PhysicsOverlapCircle2DRequest> requests,
         SwiftList<Physics2DHit> hits,
@@ -141,6 +171,11 @@ public sealed partial class GravitasQuery2DService
     /// <summary>
     /// Executes multiple pure 2D AABB overlaps and writes one closest-hit slot per request.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <returns>Number of requests that produced a hit.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A full size component is nonpositive or the half-diagonal exceeds 4,096 world units.</exception>
     public int OverlapAabbBatch(ReadOnlySpan<PhysicsOverlapAabb2DRequest> requests, Span<Physics2DHit> closestHits)
     {
         ValidateClosestBatchOutput(requests.Length, closestHits);
@@ -160,8 +195,15 @@ public sealed partial class GravitasQuery2DService
     }
 
     /// <summary>
-    /// Executes multiple pure 2D AABB overlaps and appends all hits into one caller-owned hit buffer.
+    /// Executes multiple pure 2D AABB overlaps and collects all hits in request order.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="hits">Caller-owned list cleared for the batch, then filled in request order. Copy its entries before reusing it for another call.</param>
+    /// <param name="ranges">Caller-owned output with at least one slot per request. Each range indexes this call's shared hit list.</param>
+    /// <returns>Total hits written across all requests.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written. Each range uses the ordering of the corresponding single query.</remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="hits"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A full size component is nonpositive or the half-diagonal exceeds 4,096 world units.</exception>
     public int OverlapAabbAllBatch(
         ReadOnlySpan<PhysicsOverlapAabb2DRequest> requests,
         SwiftList<Physics2DHit> hits,
@@ -194,6 +236,12 @@ public sealed partial class GravitasQuery2DService
     /// <summary>
     /// Executes multiple pure 2D convex polygon overlaps and writes one closest-hit slot per request.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="vertices">World-space planar vertices read during this call, in the ranges selected by the requests.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <returns>Number of requests that produced a hit.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A polygon vertex range extends outside the supplied span. The boundary has fewer than three vertices, is not strictly convex, or a vertex lies more than 4,096 world units from the vertex mean.</exception>
     public int OverlapPolygonBatch(
         ReadOnlySpan<PhysicsOverlapPolygon2DRequest> requests,
         ReadOnlySpan<Vector2d> vertices,
@@ -217,8 +265,16 @@ public sealed partial class GravitasQuery2DService
     }
 
     /// <summary>
-    /// Executes multiple pure 2D convex polygon overlaps and appends all hits into one caller-owned hit buffer.
+    /// Executes multiple pure 2D convex polygon overlaps and collects all hits in request order.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="vertices">World-space planar vertices read during this call, in the ranges selected by the requests.</param>
+    /// <param name="hits">Caller-owned list cleared for the batch, then filled in request order. Copy its entries before reusing it for another call.</param>
+    /// <param name="ranges">Caller-owned output with at least one slot per request. Each range indexes this call's shared hit list.</param>
+    /// <returns>Total hits written across all requests.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written. Each range uses the ordering of the corresponding single query.</remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="hits"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. A polygon vertex range extends outside the supplied span. The boundary has fewer than three vertices, is not strictly convex, or a vertex lies more than 4,096 world units from the vertex mean.</exception>
     public int OverlapPolygonAllBatch(
         ReadOnlySpan<PhysicsOverlapPolygon2DRequest> requests,
         ReadOnlySpan<Vector2d> vertices,
@@ -253,6 +309,11 @@ public sealed partial class GravitasQuery2DService
     /// <summary>
     /// Executes multiple pure 2D swept-circle queries and writes one closest-hit slot per request.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="closestHits">Caller-owned span with at least one slot per request. A miss writes the default hit to its slot.</param>
+    /// <returns>Number of requests that produced a hit.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written.</remarks>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. The radius must be positive and the effective source reach must be at most 4,096 world units.</exception>
     public int SweepCircleBatch(ReadOnlySpan<PhysicsSweepCircle2DRequest> requests, Span<Physics2DHit> closestHits)
     {
         ValidateClosestBatchOutput(requests.Length, closestHits);
@@ -279,8 +340,15 @@ public sealed partial class GravitasQuery2DService
     }
 
     /// <summary>
-    /// Executes multiple pure 2D swept-circle queries and appends all hits into one caller-owned hit buffer.
+    /// Executes multiple pure 2D swept-circle queries and collects all hits in request order.
     /// </summary>
+    /// <param name="requests">Requests read in span order for this call.</param>
+    /// <param name="hits">Caller-owned list cleared for the batch, then filled in request order. Copy its entries before reusing it for another call.</param>
+    /// <param name="ranges">Caller-owned output with at least one slot per request. Each range indexes this call's shared hit list.</param>
+    /// <returns>Total hits written across all requests.</returns>
+    /// <remarks>Requests retain input order. Only the first request-count slots in the output span are written. Each range uses the ordering of the corresponding single query.</remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="hits"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The output span is shorter than the request span. The radius must be positive and the effective source reach must be at most 4,096 world units.</exception>
     public int SweepCircleAllBatch(
         ReadOnlySpan<PhysicsSweepCircle2DRequest> requests,
         SwiftList<Physics2DHit> hits,

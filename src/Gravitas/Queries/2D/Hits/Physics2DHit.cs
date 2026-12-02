@@ -21,6 +21,10 @@ public readonly struct Physics2DHit
     /// <summary>
     /// Creates a 2D query hit from a world-space surface witness.
     /// </summary>
+    /// <param name="collider">Collider associated with this hit.</param>
+    /// <param name="point">Point in world coordinates.</param>
+    /// <param name="normal">Surface or contact normal in world axes.</param>
+    /// <param name="distance">Distance in world units.</param>
     public Physics2DHit(LSCollider2D collider, Vector2d point, Vector2d normal, Fixed64 distance)
         : this(
             collider,
@@ -33,6 +37,10 @@ public readonly struct Physics2DHit
     /// <summary>
     /// Creates a 2D query hit with a rigid-frame surface witness.
     /// </summary>
+    /// <param name="collider">Collider associated with this hit.</param>
+    /// <param name="anchor">Frame-relative surface witness.</param>
+    /// <param name="normal">Surface or contact normal in world axes.</param>
+    /// <param name="distance">Distance in world units.</param>
     public Physics2DHit(
         LSCollider2D collider,
         ContactAnchor2D anchor,
@@ -86,6 +94,8 @@ public readonly struct Physics2DHit
     /// <summary>
     /// Attempts to materialize the world-space query witness without saturation.
     /// </summary>
+    /// <param name="point">World-space point, usable only when the method returns true.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetPoint(out Vector2d point) => Anchor.TryGetWorldPoint(out point);
 
@@ -105,5 +115,6 @@ public readonly struct Physics2DHit
     /// Rays and sweeps report query travel. Overlaps rank by surface distance,
     /// clamped to zero for containment, rather than origin-to-witness distance.
     /// </remarks>
+    /// <value>World units measured by the producing query. An initial overlap can have distance zero and a distinct surface witness.</value>
     public Fixed64 Distance { get; }
 }

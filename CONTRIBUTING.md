@@ -27,13 +27,27 @@ dotnet build Gravitas.slnx --configuration ReleaseLean
 dotnet test Gravitas.slnx --configuration ReleaseLean
 ```
 
-Build the documentation site after a Release build when changing XML docs,
-`docs/api`, or API navigation:
+## API reference
+
+DocFX reads `src/Gravitas/bin/Release/net10.0/Gravitas.dll` and the adjacent
+`Gravitas.xml`. Build that pair before generating the site. Start an
+inventory check with fresh `docs/api/obj/api` and `docs/api/obj/_site`
+directories. Old generated YAML can publish a type removed from the assembly.
 
 ```bash
 dotnet tool restore
 dotnet tool run docfx docs/api/docfx.json --warningsAsErrors
 ```
+
+Inspect the rendered member, including its parameter names, return or property
+value, inherited text, exceptions and links. The branding and local-link checks
+are in [the Pages workflow](.github/workflows/coverage.yml).
+
+Both `Gravitas` and `Gravitas.Lean` ship `lib/<tfm>/Gravitas.dll` and
+`Gravitas.xml` for `netstandard2.1` and `net10.0`. Build both configurations
+for a reference-wide change and inspect all four packaged XML files. Standard
+`netstandard2.1` exposes generated MemoryPack methods as public members.
+Standard `net10.0` implements those interfaces explicitly.
 
 See [AGENTS.md](AGENTS.md) for the full architecture, determinism, testing,
 serialization, benchmark, and local LSF stack guidance.

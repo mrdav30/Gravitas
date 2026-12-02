@@ -18,6 +18,9 @@ public readonly struct PhysicsOverlapAabb2DRequest
     /// <summary>
     /// Creates a pure 2D axis-aligned box-overlap request with an include layer mask.
     /// </summary>
+    /// <param name="center">Center in world coordinates.</param>
+    /// <param name="size">Full dimensions along the coordinate axes, in world units.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
     public PhysicsOverlapAabb2DRequest(Vector2d center, Vector2d size, PhysicsLayerMask layerMask)
     {
         Center = center;
@@ -28,6 +31,8 @@ public readonly struct PhysicsOverlapAabb2DRequest
     /// <summary>
     /// Creates a pure 2D axis-aligned box-overlap request against all physics layers.
     /// </summary>
+    /// <param name="center">Center in world coordinates.</param>
+    /// <param name="size">Full dimensions along the coordinate axes, in world units.</param>
     public PhysicsOverlapAabb2DRequest(Vector2d center, Vector2d size)
         : this(center, size, PhysicsLayerMask.All)
     {
@@ -46,5 +51,6 @@ public readonly struct PhysicsOverlapAabb2DRequest
     /// <summary>
     /// Gets the included physics layers.
     /// </summary>
+    /// <value>A set bit includes that layer. The default-initialized mask includes no layers.</value>
     public PhysicsLayerMask LayerMask { get; }
 }

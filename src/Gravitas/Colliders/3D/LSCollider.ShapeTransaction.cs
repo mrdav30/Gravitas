@@ -459,6 +459,7 @@ public abstract partial class LSCollider
         _preparedGeometryReach = reach;
 
     /// <summary>Sets the bounds for the shape transaction being prepared.</summary>
+    /// <param name="bounds">The committed world-space axis-aligned bounds.</param>
     protected void SetPreparedBounds(FixedBoundBox bounds) =>
         _preparedBounds = bounds;
 

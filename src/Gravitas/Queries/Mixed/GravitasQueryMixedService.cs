@@ -24,6 +24,8 @@ public sealed partial class GravitasQueryMixedService
     /// <summary>
     /// Creates a mixed query service owned by the specified world context.
     /// </summary>
+    /// <param name="context">World context that owns the runtime state used by this instance.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="context"/> is null.</exception>
     public GravitasQueryMixedService(GravitasWorldContext context)
     {
         ChronicleGuard.ThrowIfNull(context, nameof(context));

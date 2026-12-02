@@ -167,6 +167,8 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <summary>
     /// Gets a representative grid cell edge for this context's world.
     /// </summary>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public Fixed64 VoxelSize
     {
         get
@@ -179,6 +181,8 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <summary>
     /// Gets this context's fixed simulation frame rate.
     /// </summary>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public int FrameRate
     {
         get
@@ -191,6 +195,8 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <summary>
     /// Gets this context's fixed simulation time step.
     /// </summary>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public Fixed64 DeltaTime
     {
         get
@@ -203,6 +209,8 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <summary>
     /// Gets the reciprocal of this context's fixed simulation time step.
     /// </summary>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public Fixed64 InvDeltaTime
     {
         get
@@ -215,6 +223,8 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <summary>
     /// Gets this context's simulated frame count.
     /// </summary>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public long FrameCount
     {
         get
@@ -227,6 +237,9 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <summary>
     /// Gets elapsed simulation time, preserving the history of step-size changes.
     /// </summary>
+    /// <value>Elapsed deterministic time in this clock lifetime, including steps taken at previous frame rates.</value>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public ChronicleTimestamp ElapsedTime
     {
         get
@@ -239,6 +252,8 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <summary>
     /// Gets this context's accumulated visualization time.
     /// </summary>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public Fixed64 AccumulatedTime
     {
         get
@@ -251,6 +266,8 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <summary>
     /// Gets whether this context's visualization accumulation will reset on the next visualize call.
     /// </summary>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public bool ResetAccumulation
     {
         get
@@ -293,6 +310,8 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <summary>
     /// Gets this context's visualization accumulation expressed in simulation frames.
     /// </summary>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public Fixed64 ExpectedAccumulation
     {
         get
@@ -313,6 +332,8 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// identity, delegates, diagnostics buffers, debug draw data, query scratch buffers, and visualization
     /// interpolation caches.
     /// </remarks>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public ChronicleHash ComputeReplayHash(
         GravitasReplayHashMode mode = GravitasReplayHashMode.Authoritative)
     {
@@ -326,6 +347,8 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <param name="world">The active world to bind.</param>
     /// <param name="takeOwnership">True when disposing this context should dispose the supplied world.</param>
     /// <returns>A context bound to <paramref name="world"/>.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="world"/> is null.</exception>
+    /// <exception cref="System.InvalidOperationException">The world is inactive or already attached to a live Gravitas context.</exception>
     public static GravitasWorldContext Attach(GridWorld world, bool takeOwnership = false)
     {
         ChronicleGuard.ThrowIfNull(world, nameof(world));
@@ -348,11 +371,10 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <summary>
     /// Advances this context's deterministic simulation clock and ordered simulate hooks.
     /// </summary>
-    /// <exception cref="InvalidOperationException">
-    /// The frame counter or required late-simulation phase counter is exhausted.
-    /// </exception>
+    /// <exception cref="InvalidOperationException">The frame counter or required late-simulation phase counter is exhausted. The bound grid world is inactive.</exception>
     /// <exception cref="OverflowException">The next elapsed timestamp is unrepresentable.</exception>
     /// <remarks>Timing exhaustion rejects before this call changes world state.</remarks>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
     public void Simulate()
     {
         ThrowIfDisposed();
@@ -392,14 +414,13 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <summary>
     /// Runs this context's late-simulation step.
     /// </summary>
-    /// <exception cref="InvalidOperationException">
-    /// The independent late-simulation phase counter is exhausted. Rejection occurs
-    /// before this call changes world state.
-    /// </exception>
+    /// <exception cref="InvalidOperationException">The independent late-simulation phase counter is exhausted. Rejection occurs
+    /// before this call changes world state. The bound grid world is inactive.</exception>
     /// <exception cref="OverflowException">
     /// A body position cannot be represented. Earlier step work may already have advanced;
     /// stop and restore a known state before continuing.
     /// </exception>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
     public void LateSimulate()
     {
         ThrowIfDisposed();
@@ -504,6 +525,8 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <summary>
     /// Runs this context's visualization accumulation step.
     /// </summary>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public void Visualize()
     {
         ThrowIfDisposed();
@@ -522,15 +545,18 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <summary>
     /// Runs this context's host-owned late-visualization hook phase.
     /// </summary>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public void LateVisualize()
     {
         ThrowIfDisposed();
         _hooks.InvokeLateVisualize();
     }
 
-    /// <summary>
-    /// Resets this context's deterministic clock and context-local lifecycle hooks.
-    /// </summary>
+    /// <summary>Starts a new clock lifetime and resets the context-owned simulation services.</summary>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <remarks>Clears runtime registrations, query state, coroutines and captured diagnostics, then invokes the registered reset hooks. Existing wait instructions belong to the previous lifetime.</remarks>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public void Reset()
     {
         ThrowIfDisposed();
@@ -555,6 +581,9 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// Updates this context's fixed simulation frame rate.
     /// </summary>
     /// <param name="frameRate">The new frame rate. Must be within the supported physics settings range.</param>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.ArgumentOutOfRangeException">The specified rate is outside the supported range of 1 through PhysicsSettings.MaxResolvableFrameRate.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public void SetFrameRate(int frameRate)
     {
         ThrowIfDisposed();
@@ -567,6 +596,11 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// Applies context-local settings and synchronizes frame-derived clock state.
     /// </summary>
     /// <param name="settings">The settings instance to own.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="settings"/> is null.</exception>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The new settings belong to another context, a fixed step is in progress, or the bound grid world is inactive.</exception>
+    /// <exception cref="System.ArgumentException">The requested mixed configuration would exceed the supported geometry reach of a registered collider.</exception>
+    /// <remarks>Validation precedes ownership transfer. On success the old settings are released, the new settings are bound, and the clock adopts their rate before frame-rate callbacks run.</remarks>
     public void ApplySettings(PhysicsSettings settings)
     {
         ThrowIfDisposed();
@@ -596,6 +630,8 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <param name="duration">A nonnegative duration in seconds.</param>
     /// <returns>The complete-step count, rounded down using exact raw-unit division.</returns>
     /// <remarks>This is not a historical timestamp-to-frame lookup.</remarks>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public long GetFrameCountForDuration(Fixed64 duration)
     {
         ThrowIfDisposed();
@@ -638,7 +674,7 @@ public sealed partial class GravitasWorldContext : IDisposable
         return _hooks.RegisterOnFrameRateChanged(owner, order, callback);
     }
 
-    /// <inheritdoc/>
+    /// <summary>Releases the resources owned by this instance.</summary>
     public void Dispose()
     {
         lock (_worldOwnershipLock)

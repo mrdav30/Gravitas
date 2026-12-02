@@ -44,6 +44,7 @@ public sealed partial class GravitasDiagnosticSink
     /// Borrows sink-owned storage. Consume before further capture, clear,
     /// disable, or context reset; copy the data when retaining it.
     /// </remarks>
+    /// <value>Borrowed view of this sink's buffer. Copy entries to keep a snapshot across capture, clear, disable or capacity changes.</value>
     public ReadOnlySpan<GravitasDiagnosticEvent> Events => _events.AsReadOnlySpan();
 
     /// <summary>
@@ -53,11 +54,14 @@ public sealed partial class GravitasDiagnosticSink
     /// Borrows sink-owned storage. Consume before further capture, clear,
     /// disable, or context reset; copy the data when retaining it.
     /// </remarks>
+    /// <value>Borrowed view of this sink's buffer. Copy entries to keep a snapshot across capture, clear, disable or capacity changes.</value>
     public ReadOnlySpan<GravitasDebugDrawCommand> DrawCommands => _drawCommands.AsReadOnlySpan();
 
     /// <summary>
     /// Dispatches captured events in buffer order to a typed diagnostic visitor.
     /// </summary>
+    /// <param name="visitor">Receiver invoked synchronously for the decoded payload.</param>
+    /// <exception cref="System.ArgumentNullException">The visitor is null.</exception>
     public void DispatchEventsTo(GravitasDiagnosticEventVisitor visitor)
     {
         if (visitor == null)
@@ -71,6 +75,8 @@ public sealed partial class GravitasDiagnosticSink
     /// <summary>
     /// Dispatches captured draw commands in buffer order to a typed debug draw visitor.
     /// </summary>
+    /// <param name="visitor">Receiver invoked synchronously for the decoded payload.</param>
+    /// <exception cref="System.ArgumentNullException">The visitor is null.</exception>
     public void DispatchDrawCommandsTo(GravitasDebugDrawCommandVisitor visitor)
     {
         if (visitor == null)
@@ -94,6 +100,8 @@ public sealed partial class GravitasDiagnosticSink
     /// <summary>
     /// Enables diagnostics and optionally reserves buffer capacity for hot-path capture.
     /// </summary>
+    /// <param name="eventCapacity">Requested reserve for the corresponding context-owned capture buffer.</param>
+    /// <param name="drawCommandCapacity">Requested reserve for the corresponding context-owned capture buffer.</param>
     public void Enable(int eventCapacity = 128, int drawCommandCapacity = 128)
     {
         Enabled = true;

@@ -15,6 +15,14 @@ public readonly struct JointDefinition2D
     /// <summary>
     /// Creates a pure 2D joint definition.
     /// </summary>
+    /// <param name="bodyA">Body bound to the corresponding end of the joint.</param>
+    /// <param name="bodyB">Body bound to the corresponding end of the joint.</param>
+    /// <param name="localFrameA">Joint frame expressed in the corresponding body's local coordinates.</param>
+    /// <param name="localFrameB">Joint frame expressed in the corresponding body's local coordinates.</param>
+    /// <param name="type">Constraint kind for this joint.</param>
+    /// <param name="limits">Travel or angular restrictions for the selected joint type.</param>
+    /// <param name="motor">Motor target, drive gains and impulse limit applied to this joint.</param>
+    /// <param name="collisionPolicy">Whether contact between the linked bodies is suppressed.</param>
     public JointDefinition2D(
         SolidBody2D bodyA,
         SolidBody2D bodyB,

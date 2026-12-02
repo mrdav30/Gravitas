@@ -678,6 +678,12 @@ collision pairs, trigger pairs, internal CCD target eligibility, and
 grounding/support acceptance. Public query services use the caller's
 `PhysicsLayerMask` instead.
 
+Use the numeric layer index (0 through 31) as the stable identity. Display
+names live in a mutable registry shared by all contexts. Registering a name
+again for the same index replaces the old name. If several indices share a
+name, reverse lookup returns the first match in registry enumeration order.
+A default layer selects index zero. A default mask includes no layers.
+
 ### Settings And Environment
 
 Each context owns its own `PhysicsSettings` and `PhysicsEnvironment`.

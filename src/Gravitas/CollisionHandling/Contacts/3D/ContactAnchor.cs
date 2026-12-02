@@ -27,6 +27,8 @@ public readonly struct ContactAnchor
     /// <summary>
     /// Creates a contact anchor in an identity-rotation rigid frame.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="offset">Displacement in world axes relative to the reference origin.</param>
     public ContactAnchor(Vector3d origin, Vector3d offset)
         : this(origin, FixedQuaternion.Identity, offset)
     {
@@ -35,6 +37,9 @@ public readonly struct ContactAnchor
     /// <summary>
     /// Creates a contact anchor in a rigid local frame.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="rotation">Orientation of the witness frame relative to world axes.</param>
+    /// <param name="localPoint">Point in local coordinates before applying the frame rotation and translation.</param>
     public ContactAnchor(
         Vector3d origin,
         FixedQuaternion rotation,
@@ -47,6 +52,10 @@ public readonly struct ContactAnchor
     /// Creates a contact anchor whose two local terms remain separate until
     /// the exact rotated point is evaluated.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="rotation">Orientation of the witness frame relative to world axes.</param>
+    /// <param name="localPoint">Point in local coordinates before applying the frame rotation and translation.</param>
+    /// <param name="localDisplacement">Additional local displacement retained separately from the local point.</param>
     public ContactAnchor(
         Vector3d origin,
         FixedQuaternion rotation,
@@ -63,6 +72,7 @@ public readonly struct ContactAnchor
     /// <summary>
     /// Creates a physics-domain wrapper for an exact point anchor.
     /// </summary>
+    /// <param name="point">Existing exact point anchor, copied by value.</param>
     public ContactAnchor(FixedPointAnchor point)
     {
         if (!point.Rotation.IsNormalized())
@@ -129,6 +139,8 @@ public readonly struct ContactAnchor
     /// <summary>
     /// Creates an anchor for an already materialized world point.
     /// </summary>
+    /// <param name="point">Point in world coordinates.</param>
+    /// <returns>An anchor representing the supplied world position.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ContactAnchor FromWorldPoint(Vector3d point) =>
         new(Vector3d.Zero, point);
@@ -136,6 +148,8 @@ public readonly struct ContactAnchor
     /// <summary>
     /// Attempts to materialize the absolute world point without saturation.
     /// </summary>
+    /// <param name="point">World-space point, usable only when the method returns true.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetWorldPoint(out Vector3d point) =>
         _point.TryGetPoint(out point);
@@ -144,6 +158,8 @@ public readonly struct ContactAnchor
     /// Attempts to obtain the rotated offset from <see cref="Origin"/> to the
     /// conceptual contact point.
     /// </summary>
+    /// <param name="offset">Displacement in world axes relative to the reference origin.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetOffset(out Vector3d offset) =>
         _point.TryGetOffsetFrom(
@@ -157,6 +173,9 @@ public readonly struct ContactAnchor
     /// Attempts to rebase the conceptual point onto another origin with one
     /// final exact component-wise add/subtract operation.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="offset">Displacement in world axes relative to the reference origin.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetOffsetFrom(Vector3d origin, out Vector3d offset) =>
         _point.TryGetOffsetFrom(
@@ -170,6 +189,9 @@ public readonly struct ContactAnchor
     /// Attempts to obtain this point's exact world-space offset from another
     /// rigid-frame contact anchor.
     /// </summary>
+    /// <param name="other">Reference anchor to subtract from this witness.</param>
+    /// <param name="offset">Displacement in world axes relative to the reference origin.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetOffsetFrom(
         in ContactAnchor other,
@@ -184,6 +206,9 @@ public readonly struct ContactAnchor
     /// Attempts to express the same conceptual point relative to another
     /// representable origin.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="anchor">Equivalent anchor in the requested frame when rebasing succeeds.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     public bool TryRebase(Vector3d origin, out ContactAnchor anchor)
     {
         if (!_point.TryReframe(
@@ -202,6 +227,10 @@ public readonly struct ContactAnchor
     /// <summary>
     /// Attempts to express the same conceptual point in another rigid frame.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="rotation">Orientation of the witness frame relative to world axes.</param>
+    /// <param name="anchor">Equivalent anchor in the requested frame when rebasing succeeds.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     public bool TryRebase(
         Vector3d origin,
         FixedQuaternion rotation,

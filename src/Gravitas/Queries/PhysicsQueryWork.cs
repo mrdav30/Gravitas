@@ -11,6 +11,9 @@ namespace Gravitas.Queries;
 public readonly struct PhysicsQueryWork
 {
     /// <summary>Creates a record of charged discovery, candidate, and geometry work.</summary>
+    /// <param name="discovery">Charged units for the corresponding stage.</param>
+    /// <param name="candidates">Charged units for the corresponding stage.</param>
+    /// <param name="geometry">Charged units for the corresponding stage.</param>
     public PhysicsQueryWork(ulong discovery, ulong candidates, ulong geometry)
     {
         Discovery = discovery;

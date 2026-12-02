@@ -54,6 +54,9 @@ public readonly struct JointLimit3D
     /// <summary>
     /// Creates a hinge limit around the local X axis.
     /// </summary>
+    /// <param name="maxAngle">Nonnegative maximum hinge angle in radians.</param>
+    /// <returns>Limits to supply to a joint definition.</returns>
+    /// <exception cref="System.ArgumentException">The hinge angle is negative.</exception>
     public static JointLimit3D Hinge(Fixed64 maxAngle)
     {
         ValidateNonNegative(maxAngle, nameof(maxAngle));
@@ -63,6 +66,10 @@ public readonly struct JointLimit3D
     /// <summary>
     /// Creates a cone-twist limit around the local Z axis.
     /// </summary>
+    /// <param name="maxConeAngle">Nonnegative angular limit in radians.</param>
+    /// <param name="maxTwistAngle">Nonnegative angular limit in radians.</param>
+    /// <returns>Limits to supply to a joint definition.</returns>
+    /// <exception cref="System.ArgumentException">Either angular limit is negative.</exception>
     public static JointLimit3D ConeTwist(Fixed64 maxConeAngle, Fixed64 maxTwistAngle)
     {
         ValidateNonNegative(maxConeAngle, nameof(maxConeAngle));

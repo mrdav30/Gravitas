@@ -30,6 +30,7 @@ public sealed class LSCoroutine
     /// <summary>
     /// Gets whether this coroutine is still active.
     /// </summary>
+    /// <value>Initially true.</value>
     public bool Active { get; private set; } = true;
 
     internal GravitasCoroutineService Owner { get; }

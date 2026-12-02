@@ -20,6 +20,15 @@ public sealed partial class GravitasQuery2DService
     /// Completed with null support is a proven miss. Other outcomes clear support.
     /// Serialize this call with world and collider mutation.
     /// </remarks>
+    /// <param name="request">Support probe describing the source, sweep and eligibility filters.</param>
+    /// <param name="budget">Independent work limits for discovery, candidate inspection and geometry.</param>
+    /// <param name="scratch">Reusable caller-owned query storage. Capacity limits can prevent completion.</param>
+    /// <param name="support">Selected support on completion, or null for a completed miss or incomplete query.</param>
+    /// <param name="work">Work charged during this attempt, including incomplete attempts.</param>
+    /// <returns>Completed when the result is authoritative. Other statuses describe why the bounded attempt could not finish.</returns>
+    /// <exception cref="System.ArgumentNullException">The request has no source collider. The scratch argument must also be non-null.</exception>
+    /// <exception cref="System.ArgumentException">The source is inactive or is not registered with this context.</exception>
+    /// <exception cref="System.InvalidOperationException">The supplied scratch is already in use.</exception>
     public PhysicsQueryExecutionStatus QuerySupport(
         in Physics2DSupportQuery request, in PhysicsQueryBudget budget, PhysicsQueryScratch scratch,
         out Physics2DSupportHit? support, out PhysicsQueryWork work)

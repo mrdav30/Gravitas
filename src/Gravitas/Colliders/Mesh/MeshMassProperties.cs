@@ -16,6 +16,10 @@ namespace Gravitas.Colliders;
 public readonly struct MeshMassProperties
 {
     /// <summary>Creates deterministic closed-volume mass properties.</summary>
+    /// <param name="volume">Enclosed volume in cubic mesh-local units.</param>
+    /// <param name="centerOfMass">Center of mass in mesh-local coordinates.</param>
+    /// <param name="inertiaReferencePoint">Local point about which the supplied inertia tensor is expressed.</param>
+    /// <param name="unitMassInertiaTensor">Inertia tensor for unit mass about the reference point.</param>
     public MeshMassProperties(
         Fixed64 volume,
         Vector3d centerOfMass,
@@ -52,6 +56,9 @@ public readonly struct MeshMassProperties
     /// Calculates an inertia tensor for the supplied mass about a local point
     /// parallel to the mesh center-of-mass axes.
     /// </summary>
+    /// <param name="mass">Mass in simulation mass units. The inertia result scales with this value.</param>
+    /// <param name="localReferencePoint">Reference point for the inertia calculation, expressed in body-local axes.</param>
+    /// <returns>Inertia tensor expressed along local axes about the requested reference point.</returns>
     public Fixed3x3 CalculateInertiaTensor(Fixed64 mass, Vector3d localReferencePoint)
     {
         Fixed3x3 referenceTensor = UnitMassInertiaTensor * mass;

@@ -71,6 +71,8 @@ public sealed class LSCuboidCollider : LSCollider
     public LSCuboidCollider() { }
 
     /// <summary>Creates a runtime cuboid from an authored shape definition.</summary>
+    /// <param name="definition">Authored definition of the matching shape kind.</param>
+    /// <exception cref="System.ArgumentException">The definition is uninitialized or has a different shape kind.</exception>
     public LSCuboidCollider(ColliderShapeDefinition definition)
         : this()
     {

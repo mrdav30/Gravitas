@@ -17,11 +17,13 @@ public interface IMatterAgent
     /// <summary>
     /// Gets the explicit Gravitas runtime context this agent belongs to.
     /// </summary>
+    /// <value>World that owns this agent's body, colliders and runtime services. Coupled objects must belong to the same context.</value>
     GravitasWorldContext Context { get; }
 
     /// <summary>
     /// Gets the world transform used for collider and visual positioning.
     /// </summary>
+    /// <value>The host-owned transform read for collider placement and used to publish presentation poses.</value>
     FixedTransform Transform { get; }
 
     /// <summary>

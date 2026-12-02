@@ -52,11 +52,13 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
     /// <summary>
     /// Gets the unscaled radius used by radius-based shapes.
     /// </summary>
+    /// <value>Authored radius before applying collider or body scale.</value>
     public Fixed64 Radius { get; }
 
     /// <summary>
     /// Gets the unscaled height used by capsule and finite-cylinder shapes.
     /// </summary>
+    /// <value>Full axial extent in local units. Capsule height includes both end caps.</value>
     public Fixed64 Height { get; }
 
     /// <summary>
@@ -75,6 +77,7 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
     /// Gets the authored surface material used when this definition creates a
     /// runtime collider directly.
     /// </summary>
+    /// <value>The authored material when supplied, otherwise the default physics material.</value>
     public PhysicsMaterial Material => _hasMaterial ? _material : PhysicsMaterial.Default;
 
     internal bool HasMaterial => _hasMaterial;
@@ -91,6 +94,7 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
     /// <summary>
     /// Gets the number of triangle indices held by a convex mesh definition.
     /// </summary>
+    /// <value>Three entries per authored triangle.</value>
     public int MeshTriangleIndexCount
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -100,6 +104,10 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
     /// <summary>
     /// Creates a sphere shape definition.
     /// </summary>
+    /// <param name="radius">Positive authored radius in local length units.</param>
+    /// <param name="material">Optional surface material. Null selects the default material.</param>
+    /// <returns>A new authored shape definition with the supplied geometry.</returns>
+    /// <exception cref="System.ArgumentException">An authored dimension is not positive.</exception>
     public static ColliderShapeDefinition Sphere(Fixed64 radius, PhysicsMaterial? material = null)
     {
         ValidateRadius(radius);
@@ -118,6 +126,11 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
     /// <summary>
     /// Creates a capsule shape definition.
     /// </summary>
+    /// <param name="radius">Positive authored radius in local length units.</param>
+    /// <param name="height">Full authored height in local units. Includes both caps and must be at least the diameter.</param>
+    /// <param name="material">Optional surface material. Null selects the default material.</param>
+    /// <returns>A new authored shape definition with the supplied geometry.</returns>
+    /// <exception cref="System.ArgumentException">An authored dimension is nonpositive or the height is less than the diameter.</exception>
     public static ColliderShapeDefinition Capsule(Fixed64 radius, Fixed64 height, PhysicsMaterial? material = null)
     {
         ValidateRadius(radius);
@@ -145,6 +158,10 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
     /// <summary>
     /// Creates a cuboid shape definition.
     /// </summary>
+    /// <param name="size">Full local dimensions, positive along every axis.</param>
+    /// <param name="material">Optional surface material. Null selects the default material.</param>
+    /// <returns>A new authored shape definition with the supplied geometry.</returns>
+    /// <exception cref="System.ArgumentException">An authored dimension is not positive.</exception>
     public static ColliderShapeDefinition Cuboid(Vector3d size, PhysicsMaterial? material = null)
     {
         ValidateSize(size);
@@ -162,6 +179,11 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
     /// <summary>
     /// Creates a finite-cylinder shape definition.
     /// </summary>
+    /// <param name="radius">Positive authored radius in local length units.</param>
+    /// <param name="height">Full authored height in local units.</param>
+    /// <param name="material">Optional surface material. Null selects the default material.</param>
+    /// <returns>A new authored shape definition with the supplied geometry.</returns>
+    /// <exception cref="System.ArgumentException">An authored dimension is not positive.</exception>
     public static ColliderShapeDefinition Cylinder(Fixed64 radius, Fixed64 height, PhysicsMaterial? material = null)
     {
         ValidateRadius(radius);
@@ -182,6 +204,11 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
     /// Creates a finite circular cone shape definition whose local origin is
     /// the bounding center between its base plane and apex.
     /// </summary>
+    /// <param name="radius">Positive authored radius in local length units.</param>
+    /// <param name="height">Full authored height in local units.</param>
+    /// <param name="material">Optional surface material. Null selects the default material.</param>
+    /// <returns>A new authored shape definition with the supplied geometry.</returns>
+    /// <exception cref="System.ArgumentException">An authored dimension is not positive.</exception>
     public static ColliderShapeDefinition Cone(Fixed64 radius, Fixed64 height, PhysicsMaterial? material = null)
     {
         ValidateRadius(radius);
@@ -201,6 +228,14 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
     /// <summary>
     /// Creates a convex mesh shape definition.
     /// </summary>
+    /// <param name="vertices">Authored local vertices copied in source order.</param>
+    /// <param name="triangles">Flat array of vertex-index triples copied in winding order.</param>
+    /// <param name="inertiaPolicy">Policy used when deriving mass properties from the mesh topology.</param>
+    /// <param name="material">Optional surface material. Null selects the default material.</param>
+    /// <returns>A new authored shape definition with the supplied geometry.</returns>
+    /// <exception cref="System.ArgumentException">The vertex or triangle count is outside the supported range, the index count is not divisible by three, a vertex index is outside the array, or the inertia policy is unsupported.</exception>
+    /// <exception cref="System.ArgumentNullException">A vertex or triangle array is null.</exception>
+    /// <remarks>The definition snapshots the arrays. Creating the runtime mesh also checks triangle area, distinct indices and use of every vertex.</remarks>
     public static ColliderShapeDefinition ConvexMesh(
         Vector3d[] vertices,
         int[] triangles,
@@ -229,6 +264,11 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
     /// <summary>
     /// Gets a local mesh vertex by stable source order.
     /// </summary>
+    /// <param name="index">Zero-based authored vertex index, less than MeshVertexCount.</param>
+    /// <returns>Authored local vertex at the specified source index.</returns>
+    /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the buffer length.</exception>
+    /// <exception cref="System.IndexOutOfRangeException">The index equals the buffer length.</exception>
+    /// <exception cref="System.ArgumentException">The definition is uninitialized or has a different shape kind.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Vector3d GetMeshVertex(int index)
     {
@@ -240,6 +280,11 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
     /// <summary>
     /// Gets a mesh triangle index by stable source order.
     /// </summary>
+    /// <param name="index">Zero-based offset in the flat index buffer, less than MeshTriangleIndexCount.</param>
+    /// <returns>Source vertex index stored at that offset in the flat triangle index buffer.</returns>
+    /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the buffer length.</exception>
+    /// <exception cref="System.IndexOutOfRangeException">The index equals the buffer length.</exception>
+    /// <exception cref="System.ArgumentException">The definition is uninitialized or has a different shape kind.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int GetMeshTriangleIndex(int index)
     {
@@ -251,6 +296,8 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
     /// <summary>
     /// Creates a new unbound runtime collider from this shape definition.
     /// </summary>
+    /// <returns>A new detached collider ready to bind to an agent or body.</returns>
+    /// <exception cref="ArgumentException">The definition is uninitialized. For a mesh, runtime construction also rejects unused vertices and degenerate triangles.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public LSCollider CreateCollider() => CreateRuntimeCollider();
 
@@ -357,7 +404,9 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
         }
     }
 
-    /// <inheritdoc/>
+    /// <summary>Compares the stored values for equality.</summary>
+    /// <param name="other">Value to compare.</param>
+    /// <returns>True when the values have equal authored data.</returns>
     public bool Equals(ColliderShapeDefinition other)
     {
         if (Kind != other.Kind
@@ -388,11 +437,14 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
         return true;
     }
 
-    /// <inheritdoc/>
+    /// <summary>Compares the stored values for equality.</summary>
+    /// <param name="obj">Object to compare, or null.</param>
+    /// <returns>True when the values have equal authored data.</returns>
     public override bool Equals(object? obj) =>
         obj is ColliderShapeDefinition other && Equals(other);
 
-    /// <inheritdoc/>
+    /// <summary>Computes a hash from the stored values.</summary>
+    /// <returns>Hash derived from the values used for equality.</returns>
     public override int GetHashCode()
     {
         unchecked
@@ -417,10 +469,16 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
     }
 
     /// <summary>Determines whether two authored 3D shape definitions are equal.</summary>
+    /// <param name="left">Value from the corresponding operand.</param>
+    /// <param name="right">Value from the corresponding operand.</param>
+    /// <returns>True when the values have equal authored data.</returns>
     public static bool operator ==(ColliderShapeDefinition left, ColliderShapeDefinition right) =>
         left.Equals(right);
 
     /// <summary>Determines whether two authored 3D shape definitions are not equal.</summary>
+    /// <param name="left">Value from the corresponding operand.</param>
+    /// <param name="right">Value from the corresponding operand.</param>
+    /// <returns>True when the authored values differ.</returns>
     public static bool operator !=(ColliderShapeDefinition left, ColliderShapeDefinition right) =>
         !left.Equals(right);
 }

@@ -19,6 +19,11 @@ public sealed partial class GravitasQuery2DService
     /// Filters compound parts before selecting the nearest surface. Candidate storage may grow;
     /// this synchronous operation has no caller work ceiling. All non-Found results clear support.
     /// </remarks>
+    /// <param name="request">Support probe describing the source, sweep and eligibility filters.</param>
+    /// <param name="support">Support result, usable only when the completed probe finds a qualifying surface.</param>
+    /// <returns>Found for qualifying support, NoSupport for a completed miss, or the reason the probe could not finish.</returns>
+    /// <exception cref="System.ArgumentNullException">The request has no source collider.</exception>
+    /// <exception cref="System.ArgumentException">The source is inactive or is not registered with this context.</exception>
     public Physics2DSupportQueryStatus QuerySupport(in Physics2DSupportQuery request, out Physics2DSupportHit support)
     {
         support = default;

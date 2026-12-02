@@ -28,6 +28,8 @@ public sealed partial class ContactManifold2D
         }
 
         /// <summary>Gets the current contact.</summary>
+        /// <exception cref="System.IndexOutOfRangeException">The cursor has no active sample.</exception>
+        /// <value>The sample at the current cursor. Read after a successful MoveNext and before modifying the manifold.</value>
         public ManifoldContact2D Current
         {
             get
@@ -37,9 +39,13 @@ public sealed partial class ContactManifold2D
             }
         }
 
+        /// <summary>Gets the current contact through the non-generic enumerator interface.</summary>
+        /// <value>A boxed copy of the contact at the current cursor.</value>
+        /// <exception cref="System.IndexOutOfRangeException">The cursor has no active sample.</exception>
         object IEnumerator.Current => Current;
 
         /// <summary>Advances to the next active contact.</summary>
+        /// <returns>True when the enumerator is positioned on another retained contact.</returns>
         public bool MoveNext()
         {
             int next = _index + 1;

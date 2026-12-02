@@ -45,6 +45,7 @@ public sealed partial class GravitasQuery3DService
     /// Initializes a new raycast service for the supplied context.
     /// </summary>
     /// <param name="context">The owning world context.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="context"/> is null.</exception>
     public GravitasQuery3DService(GravitasWorldContext context)
     {
         ChronicleGuard.ThrowIfNull(context, nameof(context));
@@ -93,6 +94,13 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Performs a raycast from an origin in a direction up to a maximum distance.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="direction">Direction in world coordinates.</param>
+    /// <param name="maxDistance">Maximum distance in world units.</param>
+    /// <param name="raycastHit">Closest matching hit when the query succeeds.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <returns>True if an eligible collider was hit. Use the output hit only on success.</returns>
+    /// <remarks>A zero direction, nonpositive travel limit, or unrepresentable endpoint yields a miss with a default hit.</remarks>
     public bool Raycast(
         Vector3d origin,
         Vector3d direction,
@@ -133,6 +141,12 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Executes a raycast between two points and writes hits from closest to farthest into caller-owned storage.
     /// </summary>
+    /// <param name="start3d">Start of the segment in world coordinates.</param>
+    /// <param name="end3d">End of the segment in world coordinates.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="results">Caller-owned list cleared and filled with hits in deterministic query order.</param>
+    /// <returns>Number of hits written, including zero for a miss.</returns>
+    /// <exception cref="System.ArgumentNullException">The result list is null.</exception>
     public int RaycastAll(
         Vector3d start3d,
         Vector3d end3d,
@@ -169,6 +183,15 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Sweeps a sphere from an origin in a direction up to a maximum distance and returns the closest hit.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="radius">World-space radius, at most 4,096. A nonpositive radius yields no hit.</param>
+    /// <param name="direction">Direction in world coordinates.</param>
+    /// <param name="maxDistance">Maximum distance in world units.</param>
+    /// <param name="sweepHit">Closest hit when the sweep succeeds.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <returns>True if an eligible collider was hit. Use the output hit only on success.</returns>
+    /// <exception cref="System.ArgumentException">The sweep radius exceeds 4,096 world units.</exception>
     public bool SweepSphere(
         Vector3d origin,
         Fixed64 radius,
@@ -212,6 +235,15 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Sweeps a sphere between two points and writes hits from closest to farthest into caller-owned storage.
     /// </summary>
+    /// <param name="start3d">Start of the segment in world coordinates.</param>
+    /// <param name="end3d">End of the segment in world coordinates.</param>
+    /// <param name="radius">World-space radius, at most 4,096. A nonpositive radius yields no hit.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="results">Caller-owned list cleared and filled with hits in deterministic query order.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <returns>Number of hits written, including zero for a miss.</returns>
+    /// <exception cref="System.ArgumentException">The sweep radius exceeds 4,096 world units.</exception>
+    /// <exception cref="System.ArgumentNullException">The result list is null.</exception>
     public int SweepSphereAll(
         Vector3d start3d,
         Vector3d end3d,
@@ -276,6 +308,16 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Sweeps a capsule source by <paramref name="displacement"/> and returns the closest 3D target hit.
     /// </summary>
+    /// <param name="source">Registered source collider whose pose and shape define the query.</param>
+    /// <param name="displacement">World-space translation over the sweep. The query leaves the source pose in place.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="sweepHit">Closest hit when the sweep succeeds.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>True if an eligible collider was hit. Use the output hit only on success.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <remarks>The query uses the registered source pose. An unrepresentable displacement length or travel of at most Fixed64.Epsilon produces no hits.</remarks>
+    /// <exception cref="System.ArgumentException">A source belongs to another context.</exception>
     public bool SweepCapsule(
         LSCapsuleCollider source,
         Vector3d displacement,
@@ -291,6 +333,16 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Writes all 3D targets hit by sweeping a capsule source into caller-owned storage.
     /// </summary>
+    /// <param name="source">Registered source collider whose pose and shape define the query.</param>
+    /// <param name="displacement">World-space translation over the sweep. The query leaves the source pose in place.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="results">Caller-owned list cleared and filled with hits in deterministic query order.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>Number of hits written, including zero for a miss.</returns>
+    /// <exception cref="System.ArgumentNullException">The result list is null. The source collider must also be non-null.</exception>
+    /// <remarks>The query uses the registered source pose. An unrepresentable displacement length or travel of at most Fixed64.Epsilon produces no hits.</remarks>
+    /// <exception cref="System.ArgumentException">A source belongs to another context.</exception>
     public int SweepCapsuleAll(
         LSCapsuleCollider source,
         Vector3d displacement,
@@ -307,6 +359,16 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Sweeps a cuboid source by <paramref name="displacement"/> and returns the closest 3D target hit.
     /// </summary>
+    /// <param name="source">Registered source collider whose pose and shape define the query.</param>
+    /// <param name="displacement">World-space translation over the sweep. The query leaves the source pose in place.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="sweepHit">Closest hit when the sweep succeeds.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>True if an eligible collider was hit. Use the output hit only on success.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <remarks>The query uses the registered source pose. An unrepresentable displacement length or travel of at most Fixed64.Epsilon produces no hits.</remarks>
+    /// <exception cref="System.ArgumentException">A source belongs to another context.</exception>
     public bool SweepCuboid(
         LSCuboidCollider source,
         Vector3d displacement,
@@ -322,6 +384,16 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Writes all 3D targets hit by sweeping a cuboid source into caller-owned storage.
     /// </summary>
+    /// <param name="source">Registered source collider whose pose and shape define the query.</param>
+    /// <param name="displacement">World-space translation over the sweep. The query leaves the source pose in place.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="results">Caller-owned list cleared and filled with hits in deterministic query order.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>Number of hits written, including zero for a miss.</returns>
+    /// <exception cref="System.ArgumentNullException">The result list is null. The source collider must also be non-null.</exception>
+    /// <remarks>The query uses the registered source pose. An unrepresentable displacement length or travel of at most Fixed64.Epsilon produces no hits.</remarks>
+    /// <exception cref="System.ArgumentException">A source belongs to another context.</exception>
     public int SweepCuboidAll(
         LSCuboidCollider source,
         Vector3d displacement,
@@ -338,6 +410,16 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Sweeps a finite-cylinder source by <paramref name="displacement"/> and returns the closest 3D target hit.
     /// </summary>
+    /// <param name="source">Registered source collider whose pose and shape define the query.</param>
+    /// <param name="displacement">World-space translation over the sweep. The query leaves the source pose in place.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="sweepHit">Closest hit when the sweep succeeds.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>True if an eligible collider was hit. Use the output hit only on success.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <remarks>The query uses the registered source pose. An unrepresentable displacement length or travel of at most Fixed64.Epsilon produces no hits.</remarks>
+    /// <exception cref="System.ArgumentException">A source belongs to another context.</exception>
     public bool SweepCylinder(
         LSCylinderCollider source,
         Vector3d displacement,
@@ -353,6 +435,16 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Writes all 3D targets hit by sweeping a finite-cylinder source into caller-owned storage.
     /// </summary>
+    /// <param name="source">Registered source collider whose pose and shape define the query.</param>
+    /// <param name="displacement">World-space translation over the sweep. The query leaves the source pose in place.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="results">Caller-owned list cleared and filled with hits in deterministic query order.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>Number of hits written, including zero for a miss.</returns>
+    /// <exception cref="System.ArgumentNullException">The result list is null. The source collider must also be non-null.</exception>
+    /// <remarks>The query uses the registered source pose. An unrepresentable displacement length or travel of at most Fixed64.Epsilon produces no hits.</remarks>
+    /// <exception cref="System.ArgumentException">A source belongs to another context.</exception>
     public int SweepCylinderAll(
         LSCylinderCollider source,
         Vector3d displacement,
@@ -369,6 +461,16 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Sweeps a finite-cone source by <paramref name="displacement"/> and returns the closest 3D target hit.
     /// </summary>
+    /// <param name="source">Registered source collider whose pose and shape define the query.</param>
+    /// <param name="displacement">World-space translation over the sweep. The query leaves the source pose in place.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="sweepHit">Closest hit when the sweep succeeds.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>True if an eligible collider was hit. Use the output hit only on success.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <remarks>The query uses the registered source pose. An unrepresentable displacement length or travel of at most Fixed64.Epsilon produces no hits.</remarks>
+    /// <exception cref="System.ArgumentException">A source belongs to another context.</exception>
     public bool SweepCone(
         LSConeCollider source,
         Vector3d displacement,
@@ -384,6 +486,16 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Writes all 3D targets hit by sweeping a finite-cone source into caller-owned storage.
     /// </summary>
+    /// <param name="source">Registered source collider whose pose and shape define the query.</param>
+    /// <param name="displacement">World-space translation over the sweep. The query leaves the source pose in place.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="results">Caller-owned list cleared and filled with hits in deterministic query order.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>Number of hits written, including zero for a miss.</returns>
+    /// <exception cref="System.ArgumentNullException">The result list is null. The source collider must also be non-null.</exception>
+    /// <remarks>The query uses the registered source pose. An unrepresentable displacement length or travel of at most Fixed64.Epsilon produces no hits.</remarks>
+    /// <exception cref="System.ArgumentException">A source belongs to another context.</exception>
     public int SweepConeAll(
         LSConeCollider source,
         Vector3d displacement,
@@ -400,6 +512,16 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Sweeps a convex mesh source by <paramref name="displacement"/> and returns the closest 3D target hit.
     /// </summary>
+    /// <param name="source">Registered source collider whose pose and shape define the query.</param>
+    /// <param name="displacement">World-space translation over the sweep. The query leaves the source pose in place.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="sweepHit">Closest hit when the sweep succeeds.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>True if an eligible collider was hit. Use the output hit only on success.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <remarks>The query uses the registered source pose. An unrepresentable displacement length or travel of at most Fixed64.Epsilon produces no hits.</remarks>
+    /// <exception cref="System.ArgumentException">A source belongs to another context.</exception>
     public bool SweepConvexMesh(
         LSMeshCollider source,
         Vector3d displacement,
@@ -415,6 +537,16 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Writes all 3D targets hit by sweeping a convex mesh source into caller-owned storage.
     /// </summary>
+    /// <param name="source">Registered source collider whose pose and shape define the query.</param>
+    /// <param name="displacement">World-space translation over the sweep. The query leaves the source pose in place.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="results">Caller-owned list cleared and filled with hits in deterministic query order.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>Number of hits written, including zero for a miss.</returns>
+    /// <exception cref="System.ArgumentNullException">The result list is null. The source collider must also be non-null.</exception>
+    /// <remarks>The query uses the registered source pose. An unrepresentable displacement length or travel of at most Fixed64.Epsilon produces no hits.</remarks>
+    /// <exception cref="System.ArgumentException">A source belongs to another context.</exception>
     public int SweepConvexMeshAll(
         LSMeshCollider source,
         Vector3d displacement,
@@ -431,6 +563,16 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Sweeps an authored compound source by <paramref name="displacement"/> and returns the closest 3D target hit.
     /// </summary>
+    /// <param name="source">Registered source collider whose pose and shape define the query.</param>
+    /// <param name="displacement">World-space translation over the sweep. The query leaves the source pose in place.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="sweepHit">Closest hit when the sweep succeeds.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>True if an eligible collider was hit. Use the output hit only on success.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <remarks>The query uses the registered source pose. An unrepresentable displacement length or travel of at most Fixed64.Epsilon produces no hits.</remarks>
+    /// <exception cref="System.ArgumentException">A source belongs to another context.</exception>
     public bool SweepCompound(
         LSCompoundCollider source,
         Vector3d displacement,
@@ -446,6 +588,16 @@ public sealed partial class GravitasQuery3DService
     /// <summary>
     /// Writes all 3D targets hit by sweeping an authored compound source into caller-owned storage.
     /// </summary>
+    /// <param name="source">Registered source collider whose pose and shape define the query.</param>
+    /// <param name="displacement">World-space translation over the sweep. The query leaves the source pose in place.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="results">Caller-owned list cleared and filled with hits in deterministic query order.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>Number of hits written, including zero for a miss.</returns>
+    /// <exception cref="System.ArgumentNullException">The result list is null. The source collider must also be non-null.</exception>
+    /// <remarks>The query uses the registered source pose. An unrepresentable displacement length or travel of at most Fixed64.Epsilon produces no hits.</remarks>
+    /// <exception cref="System.ArgumentException">A source belongs to another context.</exception>
     public int SweepCompoundAll(
         LSCompoundCollider source,
         Vector3d displacement,

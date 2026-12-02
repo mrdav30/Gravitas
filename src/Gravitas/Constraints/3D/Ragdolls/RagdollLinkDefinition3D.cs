@@ -17,6 +17,9 @@ public readonly struct RagdollLinkDefinition3D
     /// <summary>
     /// Creates a ragdoll link definition.
     /// </summary>
+    /// <param name="linkId">Identity of this link within the articulation.</param>
+    /// <param name="body">Body represented by this articulation link.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="body"/> is null.</exception>
     public RagdollLinkDefinition3D(int linkId, SolidBody body)
     {
         ChronicleGuard.ThrowIfNull(body, nameof(body));

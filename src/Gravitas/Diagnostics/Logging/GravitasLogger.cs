@@ -84,6 +84,9 @@ public static class GravitasLogger
     /// <summary>
     /// The default handler for Gravitas log messages.
     /// </summary>
+    /// <param name="level">Severity of the diagnostic message.</param>
+    /// <param name="message">Diagnostic text supplied by the caller.</param>
+    /// <param name="source">Optional source identifying the origin of the log entry.</param>
     public static void DefaultLogHandler(DiagnosticLevel level, string message, string source)
     {
         _logger.DefaultLogHandler(level, message, source);
@@ -92,6 +95,10 @@ public static class GravitasLogger
     /// <summary>
     /// Formats a Gravitas log entry using a deterministic, source-first layout.
     /// </summary>
+    /// <param name="level">Severity of the diagnostic message.</param>
+    /// <param name="message">Diagnostic text supplied by the caller.</param>
+    /// <param name="source">Optional source identifying the origin of the log entry.</param>
+    /// <returns>Formatted text for this log entry.</returns>
     public static string DefaultLogFormatter(DiagnosticLevel level, string message, string source)
     {
         return _logger.DefaultLogFormatter(level, message, source);

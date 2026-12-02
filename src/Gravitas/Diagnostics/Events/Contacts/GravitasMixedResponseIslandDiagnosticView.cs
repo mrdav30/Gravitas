@@ -15,6 +15,7 @@ public readonly struct GravitasMixedResponseIslandDiagnosticView
     internal GravitasMixedResponseIslandDiagnosticView(GravitasDiagnosticEvent diagnosticEvent) => Event = diagnosticEvent;
 
     /// <summary>Gets the underlying diagnostic event.</summary>
+    /// <value>A copy of the captured payload. Its values remain available after the diagnostic sink clears its buffers.</value>
     public GravitasDiagnosticEvent Event { get; }
 
     /// <summary>Gets the simulation frame in which the island result was captured.</summary>

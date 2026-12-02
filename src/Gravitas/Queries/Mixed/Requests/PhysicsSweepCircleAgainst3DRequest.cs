@@ -19,6 +19,14 @@ public readonly struct PhysicsSweepCircleAgainst3DRequest
     /// <summary>
     /// Creates a mixed 2D circle-slab sweep against 3D colliders.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="radius">Positive world-space sweep radius. The query validates the effective source reach during execution.</param>
+    /// <param name="slabCenterY">World-space Y coordinate of the embedded slab's center.</param>
+    /// <param name="halfThickness">Distance in world units from the slab's center plane to either face.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="excludedCollider">Optional collider on the source side. Targets sharing its host agent or excluded by the mixed hierarchy are skipped.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
     public PhysicsSweepCircleAgainst3DRequest(
         Vector2d start,
         Vector2d end,
@@ -42,6 +50,11 @@ public readonly struct PhysicsSweepCircleAgainst3DRequest
     /// <summary>
     /// Creates a mixed 2D circle-slab sweep against all 3D physics layers.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="radius">Positive world-space sweep radius. The query validates the effective source reach during execution.</param>
+    /// <param name="slabCenterY">World-space Y coordinate of the embedded slab's center.</param>
+    /// <param name="halfThickness">Distance in world units from the slab's center plane to either face.</param>
     public PhysicsSweepCircleAgainst3DRequest(
         Vector2d start,
         Vector2d end,
@@ -80,11 +93,13 @@ public readonly struct PhysicsSweepCircleAgainst3DRequest
     /// <summary>
     /// Gets the included 3D target layers.
     /// </summary>
+    /// <value>A set bit includes that layer. The default-initialized mask includes no layers.</value>
     public PhysicsLayerMask LayerMask { get; }
 
     /// <summary>
     /// Gets the optional 2D source collider used for mixed-collision filtering.
     /// </summary>
+    /// <value>Source-side collider for host and hierarchy exclusions, or null.</value>
     public LSCollider2D? ExcludedCollider { get; }
 
     /// <summary>

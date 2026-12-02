@@ -11,5 +11,6 @@ namespace Gravitas.Colliders;
 public abstract partial class LSCollider
 {
     /// <summary>Handles a mixed contact or trigger notification for the other 2D collider.</summary>
+    /// <param name="other">Other participant supplied to the collision callback.</param>
     public delegate void MixedCollisionFunc(LSCollider2D other);
 }

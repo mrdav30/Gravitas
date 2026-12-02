@@ -45,6 +45,7 @@ public readonly struct ColliderShapeDefinition2D : IEquatable<ColliderShapeDefin
     /// <summary>
     /// Gets the unscaled radius used by circle definitions.
     /// </summary>
+    /// <value>Authored radius before applying collider or body scale.</value>
     public Fixed64 Radius { get; }
 
     /// <summary>
@@ -56,6 +57,7 @@ public readonly struct ColliderShapeDefinition2D : IEquatable<ColliderShapeDefin
     /// Gets the authored surface material used when this definition creates a
     /// runtime 2D collider directly.
     /// </summary>
+    /// <value>The authored material when supplied, otherwise the default physics material.</value>
     public PhysicsMaterial Material => _hasMaterial ? _material : PhysicsMaterial.Default;
 
     internal bool HasMaterial => _hasMaterial;
@@ -72,6 +74,10 @@ public readonly struct ColliderShapeDefinition2D : IEquatable<ColliderShapeDefin
     /// <summary>
     /// Creates a circle shape definition.
     /// </summary>
+    /// <param name="radius">Positive authored radius in local length units.</param>
+    /// <param name="material">Optional surface material. Null selects the default material.</param>
+    /// <returns>A new authored shape definition with the supplied geometry.</returns>
+    /// <exception cref="System.ArgumentException">An authored dimension is not positive.</exception>
     public static ColliderShapeDefinition2D Circle(Fixed64 radius, PhysicsMaterial? material = null)
     {
         ValidateRadius(radius);
@@ -87,6 +93,11 @@ public readonly struct ColliderShapeDefinition2D : IEquatable<ColliderShapeDefin
     /// <summary>
     /// Creates a vertical local-axis capsule shape definition.
     /// </summary>
+    /// <param name="radius">Positive authored radius in local length units.</param>
+    /// <param name="height">Full authored height in local units. Includes both caps and must be at least the diameter.</param>
+    /// <param name="material">Optional surface material. Null selects the default material.</param>
+    /// <returns>A new authored shape definition with the supplied geometry.</returns>
+    /// <exception cref="System.ArgumentException">An authored dimension is not positive. Capsule height must also be at least its diameter.</exception>
     public static ColliderShapeDefinition2D Capsule(Fixed64 radius, Fixed64 height, PhysicsMaterial? material = null)
     {
         ValidateCapsule(radius, height);
@@ -101,6 +112,10 @@ public readonly struct ColliderShapeDefinition2D : IEquatable<ColliderShapeDefin
     /// <summary>
     /// Creates an axis-aligned box shape definition.
     /// </summary>
+    /// <param name="size">Full local dimensions, positive along every axis.</param>
+    /// <param name="material">Optional surface material. Null selects the default material.</param>
+    /// <returns>A new authored shape definition with the supplied geometry.</returns>
+    /// <exception cref="System.ArgumentException">An authored dimension is not positive.</exception>
     public static ColliderShapeDefinition2D AABBox(Vector2d size, PhysicsMaterial? material = null)
     {
         ValidateSize(size);
@@ -110,12 +125,21 @@ public readonly struct ColliderShapeDefinition2D : IEquatable<ColliderShapeDefin
     /// <summary>
     /// Creates a convex polygon shape definition.
     /// </summary>
+    /// <param name="vertices">Authored local vertices copied in source order around the convex boundary.</param>
+    /// <returns>A new authored shape definition with the supplied geometry.</returns>
+    /// <exception cref="System.ArgumentException">The vertices do not form a valid strictly convex boundary.</exception>
+    /// <exception cref="System.ArgumentNullException">The vertex array is null.</exception>
     public static ColliderShapeDefinition2D ConvexPolygon(params Vector2d[] vertices) =>
         ConvexPolygon(null, vertices);
 
     /// <summary>
     /// Creates a convex polygon shape definition.
     /// </summary>
+    /// <param name="material">Optional surface material. Null selects the default material.</param>
+    /// <param name="vertices">Authored local vertices copied in source order around the convex boundary.</param>
+    /// <returns>A new authored shape definition with the supplied geometry.</returns>
+    /// <exception cref="System.ArgumentNullException">The vertex array is null.</exception>
+    /// <exception cref="System.ArgumentException">The vertices do not form a valid strictly convex boundary.</exception>
     public static ColliderShapeDefinition2D ConvexPolygon(PhysicsMaterial? material, params Vector2d[] vertices)
     {
         ChronicleGuard.ThrowIfNull(vertices, nameof(vertices));
@@ -134,12 +158,23 @@ public readonly struct ColliderShapeDefinition2D : IEquatable<ColliderShapeDefin
     /// <summary>
     /// Creates a triangle authoring definition backed by the convex-polygon runtime shape.
     /// </summary>
+    /// <param name="a">Triangle vertex in local planar coordinates.</param>
+    /// <param name="b">Triangle vertex in local planar coordinates.</param>
+    /// <param name="c">Triangle vertex in local planar coordinates.</param>
+    /// <param name="material">Optional surface material. Null selects the default material.</param>
+    /// <returns>A new authored shape definition with the supplied geometry.</returns>
+    /// <exception cref="System.ArgumentException">The vertices do not form a valid strictly convex boundary.</exception>
     public static ColliderShapeDefinition2D Triangle(Vector2d a, Vector2d b, Vector2d c, PhysicsMaterial? material = null) =>
         ConvexPolygon(material, a, b, c);
 
     /// <summary>
     /// Gets a local polygon vertex by stable source order.
     /// </summary>
+    /// <param name="index">Zero-based authored vertex index, less than PolygonVertexCount.</param>
+    /// <returns>Authored local vertex at the specified source index.</returns>
+    /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the buffer length.</exception>
+    /// <exception cref="System.IndexOutOfRangeException">The index equals the buffer length.</exception>
+    /// <exception cref="System.ArgumentException">The definition is uninitialized or has a different shape kind.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Vector2d GetPolygonVertex(int index)
     {
@@ -151,6 +186,8 @@ public readonly struct ColliderShapeDefinition2D : IEquatable<ColliderShapeDefin
     /// <summary>
     /// Creates a new unbound runtime 2D collider from this shape definition.
     /// </summary>
+    /// <returns>A new detached collider ready to bind to an agent or body.</returns>
+    /// <exception cref="ArgumentException">The definition is uninitialized.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public LSCollider2D CreateCollider() => CreateRuntimeCollider();
 
@@ -223,7 +260,9 @@ public readonly struct ColliderShapeDefinition2D : IEquatable<ColliderShapeDefin
             "2D capsule height must be at least the capsule diameter.");
     }
 
-    /// <inheritdoc/>
+    /// <summary>Compares the stored values for equality.</summary>
+    /// <param name="other">Value to compare.</param>
+    /// <returns>True when the values have equal authored data.</returns>
     public bool Equals(ColliderShapeDefinition2D other)
     {
         if (Kind != other.Kind
@@ -245,11 +284,14 @@ public readonly struct ColliderShapeDefinition2D : IEquatable<ColliderShapeDefin
         return true;
     }
 
-    /// <inheritdoc/>
+    /// <summary>Compares the stored values for equality.</summary>
+    /// <param name="obj">Object to compare, or null.</param>
+    /// <returns>True when the values have equal authored data.</returns>
     public override bool Equals(object? obj) =>
         obj is ColliderShapeDefinition2D other && Equals(other);
 
-    /// <inheritdoc/>
+    /// <summary>Computes a hash from the stored values.</summary>
+    /// <returns>Hash derived from the values used for equality.</returns>
     public override int GetHashCode()
     {
         unchecked
@@ -270,10 +312,16 @@ public readonly struct ColliderShapeDefinition2D : IEquatable<ColliderShapeDefin
     }
 
     /// <summary>Determines whether two authored 2D shape definitions are equal.</summary>
+    /// <param name="left">Value from the corresponding operand.</param>
+    /// <param name="right">Value from the corresponding operand.</param>
+    /// <returns>True when the values have equal authored data.</returns>
     public static bool operator ==(ColliderShapeDefinition2D left, ColliderShapeDefinition2D right) =>
         left.Equals(right);
 
     /// <summary>Determines whether two authored 2D shape definitions are not equal.</summary>
+    /// <param name="left">Value from the corresponding operand.</param>
+    /// <param name="right">Value from the corresponding operand.</param>
+    /// <returns>True when the authored values differ.</returns>
     public static bool operator !=(ColliderShapeDefinition2D left, ColliderShapeDefinition2D right) =>
         !left.Equals(right);
 }

@@ -16,6 +16,9 @@ namespace Gravitas;
 public sealed partial class StaticSurface2D
 {
     /// <inheritdoc/>
+    /// <exception cref="System.ArgumentNullException"><paramref name="chronicler"/> is null.</exception>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">Unsupported static-surface membership schema. The bound grid world is inactive.</exception>
     public void RecordData(IChronicler chronicler)
     {
         ChronicleGuard.ThrowIfNull(chronicler, nameof(chronicler));

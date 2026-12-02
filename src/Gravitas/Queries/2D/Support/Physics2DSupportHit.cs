@@ -24,6 +24,7 @@ public readonly struct Physics2DSupportHit
     /// <summary>Gets the context frame on which the query ran.</summary>
     public long SampledFrame { get; }
     /// <summary>Whether the same active collider registration still exists; this does not certify geometric freshness.</summary>
+    /// <value>True while the same active collider still occupies its sampled registration. Pose changes within that lifetime can make the sampled witness stale.</value>
     public bool IsCurrentLifetime => Hit.Collider != null
         && Hit.Collider.IsActive && Hit.Collider.LifetimeVersion == _lifetime
         && !Hit.Collider.Context.IsDisposed

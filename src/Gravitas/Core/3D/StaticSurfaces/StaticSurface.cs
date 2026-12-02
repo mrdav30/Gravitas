@@ -64,14 +64,10 @@ public sealed partial class StaticSurface : IDisposable, Chronicler.IRecordable
 
     /// <summary>Atomically replaces the registered members of this declaration.</summary>
     /// <param name="members">Distinct active meshes in <see cref="MeshColliderMode.Concave"/> with bodyless or explicit-static ownership in this context. May be empty.</param>
-    /// <remarks>
-    /// Call between complete fixed steps. Rejection preserves the previous membership.
-    /// Membership permits exact joining; disconnected pieces retain their boundaries.
-    /// Deactivated members must be explicitly added again after reinitialization.
-    /// </remarks>
-    /// <exception cref="ArgumentException">A member is ineligible or belongs to another declaration.</exception>
-    /// <exception cref="ObjectDisposedException">This declaration or its context has ended.</exception>
-    /// <exception cref="InvalidOperationException">A fixed step is in progress.</exception>
+    /// <remarks>The call copies the member references. Call between fixed steps. A rejected replacement preserves the previous membership. Deactivated members must be added again after reinitialization.</remarks>
+    /// <exception cref="ArgumentException">A member is ineligible, duplicated, registered in another context, or already belongs to another declaration.</exception>
+    /// <exception cref="ObjectDisposedException">The owning context or the declaration has been disposed.</exception>
+    /// <exception cref="InvalidOperationException">A fixed step is in progress or the bound grid world is inactive.</exception>
     public void ReplaceMembers(ReadOnlySpan<LSMeshCollider> members)
     {
         _context.ThrowIfDisposed();

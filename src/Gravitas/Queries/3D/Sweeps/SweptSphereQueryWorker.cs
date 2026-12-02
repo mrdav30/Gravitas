@@ -39,6 +39,10 @@ public sealed class SweptSphereQueryWorker
     /// <summary>
     /// Prepares this worker for a swept sphere from <paramref name="start"/> to <paramref name="end"/>.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="radius">Radius in world units.</param>
+    /// <exception cref="System.ArgumentException">Sphere sweep radius cannot be negative.</exception>
     public void Prepare(Vector3d start, Vector3d end, Fixed64 radius)
     {
         _start = start;
@@ -66,6 +70,10 @@ public sealed class SweptSphereQueryWorker
     /// <summary>
     /// Checks a collider against the prepared swept sphere.
     /// </summary>
+    /// <param name="collider">Collider whose geometry is used by the operation.</param>
+    /// <param name="sphereCenterAtImpact">World-space sphere center at impact when the sweep hits.</param>
+    /// <param name="impactDistance">Distance traveled to impact when the sweep hits.</param>
+    /// <returns>True when the prepared swept sphere reaches the collider. Impact outputs are usable on a hit.</returns>
     public bool TrySweep(
         LSCollider collider,
         out Vector3d sphereCenterAtImpact,

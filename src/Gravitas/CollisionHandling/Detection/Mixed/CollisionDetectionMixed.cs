@@ -20,6 +20,11 @@ public static partial class CollisionDetectionMixed
 {
     /// <summary>Tests a 3D collider against an embedded 2D collider and returns a representative contact.</summary>
     /// <remarks>The representative is the deepest retained row, not a whole-owner escape. Use <see cref="TryBuildManifold"/> to inspect every constraint.</remarks>
+    /// <param name="collider3D">Three-dimensional participant, in world coordinates.</param>
+    /// <param name="collider2D">Planar participant with its finite mixed slab.</param>
+    /// <param name="contact">Representative witness when a contact is found.</param>
+    /// <returns>True when narrow-phase testing finds a contact.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="collider3D"/> or <paramref name="collider2D"/> is null.</exception>
     public static bool TryCollide(LSCollider collider3D, LSCollider2D collider2D, out MixedContact contact)
     {
         ChronicleGuard.ThrowIfNull(collider3D, nameof(collider3D));
@@ -32,6 +37,11 @@ public static partial class CollisionDetectionMixed
 
     /// <summary>Rebuilds all mixed contacts in a caller-owned manifold, with A identifying the 3D participant and B the embedded 2D participant.</summary>
     /// <remarks>Compound leaves retain separate provenance and materials. The buffer is cleared even when the pair is separated.</remarks>
+    /// <param name="collider3D">Three-dimensional participant, in world coordinates.</param>
+    /// <param name="collider2D">Planar participant with its finite mixed slab.</param>
+    /// <param name="manifold">Caller-owned contact storage rebuilt for these participants.</param>
+    /// <returns>True when the rebuilt manifold contains at least one contact. A miss leaves it empty.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="collider3D"/> or <paramref name="collider2D"/> or <paramref name="manifold"/> is null.</exception>
     public static bool TryBuildManifold(LSCollider collider3D, LSCollider2D collider2D, ContactManifold manifold)
     {
         ChronicleGuard.ThrowIfNull(collider3D, nameof(collider3D));

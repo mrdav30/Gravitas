@@ -17,6 +17,8 @@ public readonly struct JointFrame3D
     /// <summary>
     /// Creates a local joint frame.
     /// </summary>
+    /// <param name="position">Anchor position relative to the body origin.</param>
+    /// <param name="rotation">Orientation relative to the linked body, normalized when stored.</param>
     public JointFrame3D(Vector3d position, FixedQuaternion rotation)
     {
         Position = position;

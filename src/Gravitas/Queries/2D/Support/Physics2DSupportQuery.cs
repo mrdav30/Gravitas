@@ -15,6 +15,15 @@ namespace Gravitas.Queries;
 public readonly struct Physics2DSupportQuery
 {
     /// <summary>Creates a support probe and normalizes its nonzero upward direction.</summary>
+    /// <param name="source">Active registered collider whose physical collision filters apply to the probe.</param>
+    /// <param name="center">Center in world coordinates.</param>
+    /// <param name="radius">Positive probe radius in world units, at most 4,096.</param>
+    /// <param name="up">Nonzero world-space direction opposite travel. The constructor normalizes it.</param>
+    /// <param name="distance">Positive sweep distance in world units, opposite the up direction.</param>
+    /// <param name="minimumNormalDot">Inclusive dot-product threshold between the support normal and up, greater than zero and at most one.</param>
+    /// <param name="layers">Included support layers in addition to physical collision filters.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The radius is outside (0, 4,096], travel is nonpositive, up is zero, or the normal threshold is outside (0, 1].</exception>
     public Physics2DSupportQuery(LSCollider2D source, Vector2d center, Fixed64 radius,
         Vector2d up, Fixed64 distance, Fixed64 minimumNormalDot, PhysicsLayerMask layers)
     {

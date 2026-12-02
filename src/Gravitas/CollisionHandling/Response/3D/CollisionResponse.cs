@@ -37,6 +37,7 @@ public static partial class CollisionResponse
     /// the collision pair's current deterministic contact manifold.
     /// </summary>
     /// <exception cref="System.OverflowException">A corrected body position cannot be represented.</exception>
+    /// <param name="pair">Collision pair whose participants and manifold are used by this operation.</param>
     public static void CalculateImpulse(CollisionPair pair)
     {
         PrepareSolve(pair);

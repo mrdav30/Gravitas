@@ -41,6 +41,7 @@ public partial class SolidBody : IRecordable
     /// Gets or sets the 3D translational and rotational degrees of freedom
     /// frozen for solver response, integration, and CCD.
     /// </summary>
+    /// <exception cref="System.ArgumentException">Unsupported 3D freeze axis bits.</exception>
     public BodyFreezeAxes3D FreezeAxes
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -100,11 +101,7 @@ public partial class SolidBody : IRecordable
     /// Changes this registered body's runtime role between fixed-step
     /// transactions.
     /// </summary>
-    /// <remarks>
-    /// The transition preserves body, collider, pair, joint, and host identity,
-    /// but clears incompatible motion, sleep, CCD, and solver-cache state before
-    /// repartitioning. Freeze axes remain independent of the selected role.
-    /// </remarks>
+    /// <remarks>Change roles between fixed steps. The registration and collider identity are retained.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="motionType"/> is undefined.
     /// </exception>
@@ -112,6 +109,7 @@ public partial class SolidBody : IRecordable
     /// The body is not currently registered, its context registration has been
     /// reset, or a simulation transaction or callback is active.
     /// </exception>
+    /// <param name="motionType">Mobility role used for integration, response and partition membership.</param>
     public void SetMotionType(PhysicsMobilityType motionType)
     {
         if (!PrepareMotionTypeTransition(motionType))
@@ -439,6 +437,7 @@ public partial class SolidBody : IRecordable
     /// <summary>
     /// Multiplies context environment gravity for this body. Zero disables gravity-derived acceleration and grounded weight.
     /// </summary>
+    /// <exception cref="System.ArgumentException">Gravity scale cannot be negative.</exception>
     public Fixed64 GravityScale
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -490,6 +489,7 @@ public partial class SolidBody : IRecordable
     /// <summary>
     /// Number of consecutive fixed frames below sleep thresholds required before the body sleeps.
     /// </summary>
+    /// <exception cref="System.ArgumentOutOfRangeException">The assigned value is negative.</exception>
     public int SleepFrameThreshold
     {
         get => _sleepFrameThreshold;
@@ -503,6 +503,7 @@ public partial class SolidBody : IRecordable
     /// <summary>
     /// Linear speed at or below which the body can count toward sleeping.
     /// </summary>
+    /// <exception cref="System.ArgumentException">Sleep linear speed threshold cannot be negative.</exception>
     public Fixed64 SleepLinearSpeedThreshold
     {
         get => _sleepLinearSpeedThreshold;
@@ -519,6 +520,7 @@ public partial class SolidBody : IRecordable
     /// <summary>
     /// Angular speed at or below which the body can count toward sleeping.
     /// </summary>
+    /// <exception cref="System.ArgumentException">Sleep angular speed threshold cannot be negative.</exception>
     public Fixed64 SleepAngularSpeedThreshold
     {
         get => _sleepAngularSpeedThreshold;
@@ -602,6 +604,9 @@ public partial class SolidBody : IRecordable
     public Action? OnMoved;
 
     /// <summary>Creates a 3D body bound to a host agent and collider.</summary>
+    /// <param name="agent">Host supplying the world context and transform for the registration.</param>
+    /// <param name="collider">Collider bound to the new body.</param>
+    /// <exception cref="System.ArgumentException">Agent and collider must be bound to the same context.</exception>
     public SolidBody(IMatterAgent agent, LSCollider collider)
     {
         ChronicleGuard.ThrowIfNull(agent, nameof(agent));
@@ -629,6 +634,9 @@ public partial class SolidBody : IRecordable
 
     /// <summary>Initializes and registers the body at an authoritative world pose.</summary>
     /// <exception cref="ArgumentException"><paramref name="startRotation"/> is zero.</exception>
+    /// <param name="startPosition">Authoritative position in world coordinates.</param>
+    /// <param name="startRotation">Orientation relative to the world axes.</param>
+    /// <param name="motionType">Mobility role used for integration, response and partition membership.</param>
     public void Initialize(
         Vector3d startPosition,
         FixedQuaternion startRotation,
@@ -875,6 +883,8 @@ public partial class SolidBody : IRecordable
 
     /// <summary>Sets an authoritative target rotation and visual interpolation rate.</summary>
     /// <exception cref="ArgumentException"><paramref name="targetRotation"/> is zero.</exception>
+    /// <param name="targetRotation">New target orientation in world coordinates.</param>
+    /// <param name="bufferInterpolation">Interpolation rate. Positive values blend from the displayed rotation using the frame delta and role speed. Nonpositive values use the fixed-frame interpolation endpoints.</param>
     public void UpdateRotation(FixedQuaternion targetRotation, Fixed64 bufferInterpolation)
     {
         FixedQuaternion normalizedRotation = AdmitRotation(targetRotation, nameof(targetRotation));

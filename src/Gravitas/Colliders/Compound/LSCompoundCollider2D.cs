@@ -36,6 +36,9 @@ public sealed class LSCompoundCollider2D : LSCollider2D
     private Signed704 _momentDenominator;
 
     /// <summary>Creates a runtime compound collider from authored pure 2D parts.</summary>
+    /// <param name="parts">Nonempty array of authored parts copied in source order. Later changes to the array do not change this collider.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="parts"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">2D compound collider must contain at least one part.</exception>
     public LSCompoundCollider2D(params CompoundColliderPart2D[] parts)
     {
         ChronicleGuard.ThrowIfNull(parts, nameof(parts));
@@ -78,6 +81,7 @@ public sealed class LSCompoundCollider2D : LSCollider2D
     }
 
     /// <summary>Gets the authored parts in stable source order.</summary>
+    /// <value>Read-only view into collider-owned storage in authored order.</value>
     public ReadOnlySpan<CompoundColliderPart2D> Parts => _parts;
 
     /// <summary>Gets the number of authored compound parts.</summary>
@@ -88,6 +92,9 @@ public sealed class LSCompoundCollider2D : LSCollider2D
     }
 
     /// <summary>Gets the stable runtime part identifier for a source-order index.</summary>
+    /// <param name="index">Zero-based index into the authored parts.</param>
+    /// <returns>The source-order index. Supply an index less than PartCount. The current implementation also returns PartCount unchanged, although no part has that index.</returns>
+    /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than PartCount.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int GetPartId(int index)
     {
@@ -117,6 +124,7 @@ public sealed class LSCompoundCollider2D : LSCollider2D
     }
 
     /// <inheritdoc/>
+    /// <exception cref="System.InvalidOperationException">The closest compound surface point is outside the Fixed64 coordinate domain.</exception>
     public override Vector2d GetClosestPoint(Vector2d point)
     {
         _ = TryGetClosestBoundaryAnchor(

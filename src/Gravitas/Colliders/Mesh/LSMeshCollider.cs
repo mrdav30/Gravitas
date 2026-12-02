@@ -64,18 +64,36 @@ public sealed class LSMeshCollider : LSCollider
     public MeshInertiaPolicy InertiaPolicy { get; }
 
     /// <summary>Creates a convex mesh collider from authored vertices and triangle indices.</summary>
+    /// <param name="vertices">Authored local vertices copied at construction, from 3 through PhysicsMesh.MaxVertexCount.</param>
+    /// <param name="triangles">Copied vertex indices in winding order. Supply three distinct, in-range indices per nondegenerate triangle, up to PhysicsMesh.MaxTriangleCount triangles.</param>
+    /// <exception cref="System.ArgumentNullException">A vertex or index array is null.</exception>
+    /// <exception cref="System.ArgumentException">There are fewer than three vertices, the index count is not a positive multiple of three, a vertex is unused, or a triangle repeats an index or has area at most Fixed64.Epsilon.</exception>
+    /// <exception cref="System.ArgumentOutOfRangeException">A triangle index is outside the vertex array, or the vertex or triangle count exceeds the mesh limit.</exception>
     public LSMeshCollider(Vector3d[] vertices, int[] triangles)
         : this(vertices, triangles, MeshColliderMode.Convex, MeshInertiaPolicy.RequireClosedVolume)
     {
     }
 
     /// <summary>Creates a mesh collider with an explicit collision mode.</summary>
+    /// <param name="vertices">Authored local vertices copied at construction, from 3 through PhysicsMesh.MaxVertexCount.</param>
+    /// <param name="triangles">Copied vertex indices in winding order. Supply three distinct, in-range indices per nondegenerate triangle, up to PhysicsMesh.MaxTriangleCount triangles.</param>
+    /// <param name="mode">Whether triangles define convex collision or a concave surface.</param>
+    /// <exception cref="System.ArgumentNullException">A vertex or index array is null.</exception>
+    /// <exception cref="System.ArgumentException">There are fewer than three vertices, the index count is not a positive multiple of three, a vertex is unused, or a triangle repeats an index or has area at most Fixed64.Epsilon. The mode must be Convex or Concave.</exception>
+    /// <exception cref="System.ArgumentOutOfRangeException">A triangle index is outside the vertex array, or the vertex or triangle count exceeds the mesh limit.</exception>
     public LSMeshCollider(Vector3d[] vertices, int[] triangles, MeshColliderMode mode)
         : this(vertices, triangles, mode, MeshInertiaPolicy.RequireClosedVolume)
     {
     }
 
     /// <summary>Creates a mesh collider with explicit collision and inertia policies.</summary>
+    /// <param name="vertices">Authored local vertices copied at construction, from 3 through PhysicsMesh.MaxVertexCount.</param>
+    /// <param name="triangles">Copied vertex indices in winding order. Supply three distinct, in-range indices per nondegenerate triangle, up to PhysicsMesh.MaxTriangleCount triangles.</param>
+    /// <param name="mode">Whether triangles define convex collision or a concave surface.</param>
+    /// <param name="inertiaPolicy">Policy used when deriving mass properties from the mesh topology.</param>
+    /// <exception cref="System.ArgumentNullException">A vertex or index array is null.</exception>
+    /// <exception cref="System.ArgumentException">There are fewer than three vertices, the index count is not a positive multiple of three, a vertex is unused, or a triangle repeats an index or has area at most Fixed64.Epsilon. The collision mode or inertia policy is unsupported.</exception>
+    /// <exception cref="System.ArgumentOutOfRangeException">A triangle index is outside the vertex array, or the vertex or triangle count exceeds the mesh limit.</exception>
     public LSMeshCollider(
         Vector3d[] vertices,
         int[] triangles,
@@ -92,6 +110,8 @@ public sealed class LSMeshCollider : LSCollider
     }
 
     /// <summary>Creates a runtime convex mesh from an authored shape definition.</summary>
+    /// <param name="definition">Authored definition of the matching shape kind.</param>
+    /// <exception cref="System.ArgumentException">The definition is uninitialized or has a different shape kind.</exception>
     public LSMeshCollider(ColliderShapeDefinition definition)
         : this(
             GetVertices(definition),
@@ -286,6 +306,8 @@ public sealed class LSMeshCollider : LSCollider
         Mesh.GetFrontalArea(direction);
 
     /// <summary>Writes triangle indices near a world-space point into a caller-owned buffer.</summary>
+    /// <param name="queryPoint">Position to query in world coordinates.</param>
+    /// <param name="result">Caller-owned list cleared before candidate triangle indices are written. A candidate can still require an exact intersection test.</param>
     public void GetNearbyTriangles(Vector3d queryPoint, SwiftList<int> result)
     {
         EnsureDetachedMassGeometry();
@@ -294,12 +316,15 @@ public sealed class LSMeshCollider : LSCollider
     }
 
     /// <summary>Writes triangle indices overlapping world-space bounds into a caller-owned buffer.</summary>
+    /// <param name="queryBounds">Axis-aligned search bounds in world coordinates.</param>
+    /// <param name="result">Caller-owned list cleared before candidate triangle indices are written. A candidate can still require an exact intersection test.</param>
     public void GetTrianglesInBounds(FixedBoundVolume queryBounds, SwiftList<int> result)
     {
         Mesh.GetTrianglesInWorldBounds(queryBounds, result);
     }
 
     /// <inheritdoc/>
+    /// <param name="queryPoint">Position to query in world coordinates.</param>
     public override Vector3d ClosestPointOnSurface(Vector3d queryPoint)
     {
         FixedPointAnchor closest =

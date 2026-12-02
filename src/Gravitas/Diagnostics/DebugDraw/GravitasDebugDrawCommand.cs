@@ -124,6 +124,8 @@ public readonly struct GravitasDebugDrawCommand
     /// <summary>
     /// Dispatches this draw command to a typed debug draw visitor based on <see cref="Kind"/>.
     /// </summary>
+    /// <param name="visitor">Receiver invoked synchronously for the decoded payload.</param>
+    /// <exception cref="System.ArgumentNullException">The visitor is null.</exception>
     public void DispatchTo(GravitasDebugDrawCommandVisitor visitor)
     {
         if (visitor == null)

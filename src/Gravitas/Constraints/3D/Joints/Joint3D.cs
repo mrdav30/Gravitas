@@ -104,6 +104,7 @@ public sealed class Joint3D : IRecordable
     /// <summary>
     /// Gets or sets whether this active joint emits solver rows.
     /// </summary>
+    /// <exception cref="System.InvalidOperationException">Removed joints cannot mutate simulation state.</exception>
     public bool IsEnabled
     {
         get => _isEnabled;
@@ -143,6 +144,8 @@ public sealed class Joint3D : IRecordable
     /// <summary>
     /// Replaces the motor payload and wakes linked bodies.
     /// </summary>
+    /// <param name="motor">Motor target, drive gains and impulse limit applied to this joint.</param>
+    /// <exception cref="System.InvalidOperationException">Removed joints cannot mutate simulation state.</exception>
     public void SetMotor(JointMotor3D motor)
     {
         ChronicleGuard.ThrowIfTrue(
@@ -242,6 +245,9 @@ public sealed class Joint3D : IRecordable
     /// <summary>
     /// Records mutable joint state into a Chronicler pass.
     /// </summary>
+    /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
+    /// <exception cref="System.ArgumentException">Unsupported 3D joint type. Unsupported joint limit kind. Unsupported joint collision policy.</exception>
+    /// <exception cref="System.InvalidOperationException">Removed joints cannot participate in serialization.</exception>
     public void RecordData(IChronicler chronicler)
     {
         ChronicleGuard.ThrowIfTrue(

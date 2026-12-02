@@ -80,6 +80,7 @@ public sealed partial class PhysicsSettings
     /// <summary>
     /// Gets the fixed-step frame rate in simulation frames per second.
     /// </summary>
+    /// <value>Fixed steps per second. The default is 32.</value>
     public int FrameRate { get; private set; }
 
     private readonly bool[,] _collisionMatrix;
@@ -87,6 +88,7 @@ public sealed partial class PhysicsSettings
     /// <summary>
     /// Gets the layer-to-layer physical collision enablement matrix.
     /// </summary>
+    /// <value>Live settings-owned reference to the supplied or generated matrix. Editing an element changes layer filtering.</value>
     public bool[,] CollisionMatrix => _collisionMatrix;
 
     // Raw matrix edits have no setter notification. Retained joined contacts
@@ -125,11 +127,13 @@ public sealed partial class PhysicsSettings
     /// <summary>
     /// Gets or sets whether reusable runtime collision objects are pooled.
     /// </summary>
+    /// <value>Initially true.</value>
     public bool PoolingEnabled { get; set; } = true;
 
     /// <summary>
     /// Gets or sets the include mask used for ground and support checks.
     /// </summary>
+    /// <value>The default mask includes only layer zero.</value>
     public PhysicsLayerMask GroundCheckLayerMask { get; set; }
 
     private int _retainedPartitionTimeToKillFrames = DefaultRetainedPartitionTimeToKillFrames;
@@ -143,8 +147,9 @@ public sealed partial class PhysicsSettings
 
     /// <summary>
     /// Gets or sets how many simulation frames an empty voxel partition should stay attached for fast reuse.
-    /// A value of zero retires eligible partitions on the next retirement sweep.
     /// </summary>
+    /// <exception cref="System.ArgumentOutOfRangeException">The assigned value is negative.</exception>
+    /// <value>Nonnegative frame count. Zero allows retirement on the next sweep.</value>
     public int RetainedPartitionTimeToKillFrames
     {
         get => _retainedPartitionTimeToKillFrames;
@@ -157,8 +162,9 @@ public sealed partial class PhysicsSettings
 
     /// <summary>
     /// Gets or sets the maximum retained partitions checked for retirement during one collision distribution step.
-    /// A value of zero disables retirement sweeps.
     /// </summary>
+    /// <exception cref="System.ArgumentOutOfRangeException">The assigned value is negative.</exception>
+    /// <value>Nonnegative number of partitions. Zero disables sweeps.</value>
     public int RetainedPartitionRetirementSweepBudget
     {
         get => _retainedPartitionRetirementSweepBudget;
@@ -189,6 +195,8 @@ public sealed partial class PhysicsSettings
     /// <summary>
     /// Gets or sets the maximum same-frame continuous-collision TOI iterations one body or handoff queue may consume.
     /// </summary>
+    /// <exception cref="System.ArgumentOutOfRangeException">The assigned value must be positive.</exception>
+    /// <value>Positive maximum per fixed frame, initially four.</value>
     public int ContinuousCollisionMaxToiIterations
     {
         get => _continuousCollisionMaxToiIterations;
@@ -204,6 +212,8 @@ public sealed partial class PhysicsSettings
     /// contact and joint constraint islands. Multipoint 3D pairs use this budget
     /// even when alone; a single contact row uses the direct one-pass path.
     /// </summary>
+    /// <exception cref="System.ArgumentOutOfRangeException">The assigned value must be positive.</exception>
+    /// <value>Positive iteration count, initially six.</value>
     public int DiscreteSolverIterations
     {
         get => _discreteSolverIterations;
@@ -217,6 +227,7 @@ public sealed partial class PhysicsSettings
     /// <summary>
     /// Gets or sets the closing speed at or below which contact response uses zero restitution.
     /// </summary>
+    /// <exception cref="System.ArgumentException">Restitution velocity threshold cannot be negative.</exception>
     public Fixed64 RestitutionVelocityThreshold
     {
         get => _restitutionVelocityThreshold;
@@ -233,6 +244,9 @@ public sealed partial class PhysicsSettings
     /// <summary>
     /// Gets or sets the default half-thickness used when pure 2D colliders are embedded into mixed 2D/3D contacts.
     /// </summary>
+    /// <value>Positive distance in world units on either side of the embedded center plane. The default is one half.</value>
+    /// <exception cref="System.ArgumentException">The new value is invalid or the resulting mixed slabs exceed the supported geometry reach.</exception>
+    /// <exception cref="System.InvalidOperationException">A bound context is inside a fixed step when a different value is requested.</exception>
     public Fixed64 Mixed2DHalfThickness
     {
         get => _mixed2DHalfThickness;
@@ -252,6 +266,9 @@ public sealed partial class PhysicsSettings
     /// <summary>
     /// Gets or sets which dimensional physics service this context should advance.
     /// </summary>
+    /// <value>TwoD, ThreeD, Both, or Mixed. Both steps the pure services independently. Mixed also enables cross-dimensional contacts.</value>
+    /// <exception cref="System.ArgumentException">The new value is invalid or the resulting mixed slabs exceed the supported geometry reach.</exception>
+    /// <exception cref="System.InvalidOperationException">A bound context is inside a fixed step when a different value is requested.</exception>
     public PhysicsRuntimeMode RuntimeMode
     {
         get => _runtimeMode;
@@ -271,6 +288,10 @@ public sealed partial class PhysicsSettings
     /// <summary>
     /// Creates physics settings, using registered-layer defaults for omitted values.
     /// </summary>
+    /// <param name="frameRate">Fixed steps per second, from 1 through MaxResolvableFrameRate. Null selects DefaultFrameRate.</param>
+    /// <param name="collisionMatrix">Layer-pair matrix retained by reference. Null builds a matrix from the currently registered names.</param>
+    /// <param name="groundCheckLayerMask">Included support layers, or null to use the default grounding mask.</param>
+    /// <exception cref="System.ArgumentOutOfRangeException">The specified rate is outside the supported range of 1 through PhysicsSettings.MaxResolvableFrameRate.</exception>
     public PhysicsSettings(
         int? frameRate,
         bool[,]? collisionMatrix,
@@ -284,6 +305,8 @@ public sealed partial class PhysicsSettings
     /// <summary>
     /// Sets the fixed-step frame rate after validating its representable range.
     /// </summary>
+    /// <param name="frameRate">Fixed simulation steps per second.</param>
+    /// <exception cref="System.ArgumentOutOfRangeException">The specified rate is outside the supported range of 1 through PhysicsSettings.MaxResolvableFrameRate.</exception>
     public void SetFrameRate(int frameRate)
     {
         ThrowIfInvalidFrameRate(frameRate);
@@ -305,6 +328,7 @@ public sealed partial class PhysicsSettings
     /// <summary>
     /// Creates settings with default values and the currently registered layer matrix.
     /// </summary>
+    /// <returns>A new settings object using the current registered-layer defaults.</returns>
     public static PhysicsSettings DefaultSettings()
     {
         bool[,] collisionMatrix = GetRegisteredCollisionMatrix();
@@ -314,6 +338,8 @@ public sealed partial class PhysicsSettings
     /// <summary>
     /// Creates a fully enabled square collision matrix sized to the registered layer names.
     /// </summary>
+    /// <returns>New all-true square matrix whose dimension is the count of nonempty registered names. With no named layers it is 0 by 0.</returns>
+    /// <remarks>Only nonempty names at indices 0 through 31 contribute to the dimension. Sparse registrations do not reserve intervening rows.</remarks>
     public static bool[,] GetRegisteredCollisionMatrix()
     {
         SwiftList<string> layersList = new();

@@ -57,6 +57,9 @@ public sealed partial class SolidBody2D : IRecordable
     private readonly SwiftList<PhysicsMixedHit> _continuousMixedCollisionHits = new();
 
     /// <summary>Creates a pure 2D body bound to a host agent and collider.</summary>
+    /// <param name="agent">Host supplying the world context and transform for the registration.</param>
+    /// <param name="collider">Collider bound to the new body.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="agent"/> or <paramref name="collider"/> is null.</exception>
     public SolidBody2D(IMatterAgent agent, LSCollider2D collider)
     {
         ChronicleGuard.ThrowIfNull(agent, nameof(agent));
@@ -91,6 +94,7 @@ public sealed partial class SolidBody2D : IRecordable
     /// freedom frozen for pure 2D solver response, integration, CCD, and
     /// rotational CCD.
     /// </summary>
+    /// <exception cref="System.ArgumentException">Unsupported 2D freeze axis bits.</exception>
     public BodyFreezeAxes2D FreezeAxes
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -149,11 +153,7 @@ public sealed partial class SolidBody2D : IRecordable
     /// Changes this registered body's runtime role between fixed-step
     /// transactions.
     /// </summary>
-    /// <remarks>
-    /// The transition preserves body, collider, pair, joint, and host identity,
-    /// but clears incompatible motion, sleep, CCD, and solver-cache state before
-    /// repartitioning. Freeze axes remain independent of the selected role.
-    /// </remarks>
+    /// <remarks>Change roles between fixed steps. The registration and collider identity are retained.</remarks>
     /// <exception cref="System.ArgumentOutOfRangeException">
     /// <paramref name="motionType"/> is undefined.
     /// </exception>
@@ -161,6 +161,7 @@ public sealed partial class SolidBody2D : IRecordable
     /// The body is not currently registered, its context registration has been
     /// reset, or a simulation transaction or callback is active.
     /// </exception>
+    /// <param name="motionType">Mobility role used for integration, response and partition membership.</param>
     public void SetMotionType(PhysicsMobilityType motionType)
     {
         if (!PrepareMotionTypeTransition(motionType))
@@ -463,6 +464,7 @@ public sealed partial class SolidBody2D : IRecordable
     /// <summary>
     /// Multiplies this body's planar gravity vector. Zero disables body-authored gravity acceleration.
     /// </summary>
+    /// <exception cref="System.ArgumentException">2D gravity scale cannot be negative.</exception>
     public Fixed64 GravityScale
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -498,6 +500,7 @@ public sealed partial class SolidBody2D : IRecordable
     /// <summary>
     /// Number of consecutive fixed frames below sleep thresholds required before the body sleeps.
     /// </summary>
+    /// <exception cref="System.ArgumentOutOfRangeException">The assigned value is negative.</exception>
     public int SleepFrameThreshold
     {
         get => _sleepFrameThreshold;
@@ -511,6 +514,7 @@ public sealed partial class SolidBody2D : IRecordable
     /// <summary>
     /// Linear speed at or below which the body can count toward sleeping.
     /// </summary>
+    /// <exception cref="System.ArgumentException">2D sleep linear speed threshold cannot be negative.</exception>
     public Fixed64 SleepLinearSpeedThreshold
     {
         get => _sleepLinearSpeedThreshold;
@@ -527,6 +531,7 @@ public sealed partial class SolidBody2D : IRecordable
     /// <summary>
     /// Angular speed at or below which the body can count toward sleeping.
     /// </summary>
+    /// <exception cref="System.ArgumentException">2D angular sleep threshold cannot be negative.</exception>
     public Fixed64 SleepAngularSpeedThreshold
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -548,6 +553,11 @@ public sealed partial class SolidBody2D : IRecordable
     internal bool IsAwakeForCollision => HasSolverMobility && !IsSleeping;
 
     /// <summary>Initializes and registers the body at an authoritative planar pose.</summary>
+    /// <param name="position">Authoritative position in world coordinates.</param>
+    /// <param name="rotation">Rotation in radians within the physics plane.</param>
+    /// <param name="motionType">Mobility role used for integration, response and partition membership.</param>
+    /// <exception cref="System.ArgumentException">Body collider must be unregistered and free of another host binding before initialization.</exception>
+    /// <exception cref="System.InvalidOperationException">2D body is already initialized.</exception>
     public void Initialize(
         Vector2d position,
         Fixed64 rotation = default,
@@ -589,6 +599,9 @@ public sealed partial class SolidBody2D : IRecordable
     /// <summary>
     /// Gets a world-space point from the authoritative 2D body pose and committed collider scale.
     /// </summary>
+    /// <param name="point">Point in body-local coordinates, before committed scale and pose.</param>
+    /// <returns>Absolute position in world coordinates.</returns>
+    /// <exception cref="System.InvalidOperationException">Cannot get the world point because the 2D collider has no committed scale or the final coordinate is not representable.</exception>
     public Vector2d GetWorldPoint(Vector2d point)
     {
         bool transformed = TryGetWorldPoint(point, out Vector2d result);
@@ -602,6 +615,9 @@ public sealed partial class SolidBody2D : IRecordable
     /// <summary>
     /// Attempts to get a world-space point from the authoritative 2D body pose and committed collider scale.
     /// </summary>
+    /// <param name="point">Point in body-local coordinates, before committed scale and pose.</param>
+    /// <param name="result">Transformed point in the destination coordinate system, usable on success.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     public bool TryGetWorldPoint(Vector2d point, out Vector2d result)
     {
         if (!Collider.TryGetCommittedOwnerScale(out Vector2d scale))
@@ -621,6 +637,9 @@ public sealed partial class SolidBody2D : IRecordable
     /// <summary>
     /// Gets a body-local point from the authoritative 2D body pose and committed collider scale.
     /// </summary>
+    /// <param name="point">Point in world coordinates.</param>
+    /// <returns>Position expressed in the destination local frame.</returns>
+    /// <exception cref="System.InvalidOperationException">Cannot get the local point because the 2D collider has no committed scale, its scale is singular, or the final coordinate is not representable.</exception>
     public Vector2d GetLocalPoint(Vector2d point)
     {
         bool transformed = TryGetLocalPoint(point, out Vector2d result);
@@ -634,6 +653,9 @@ public sealed partial class SolidBody2D : IRecordable
     /// <summary>
     /// Attempts to get a body-local point from the authoritative 2D body pose and committed collider scale.
     /// </summary>
+    /// <param name="point">Point in world coordinates.</param>
+    /// <param name="result">Transformed point in the destination coordinate system, usable on success.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     public bool TryGetLocalPoint(Vector2d point, out Vector2d result)
     {
         if (!Collider.TryGetCommittedOwnerScale(out Vector2d scale))
@@ -655,6 +677,7 @@ public sealed partial class SolidBody2D : IRecordable
     /// </summary>
     /// <param name="position">The new X/Z-plane position.</param>
     /// <param name="rotation">The new yaw rotation in radians.</param>
+    /// <exception cref="System.InvalidOperationException">The requested 2D body pose produces collider geometry outside the representable coordinate domain.</exception>
     public void ResetPosition(Vector2d position = default, Fixed64 rotation = default)
     {
         PreflightStaticPoseChange();

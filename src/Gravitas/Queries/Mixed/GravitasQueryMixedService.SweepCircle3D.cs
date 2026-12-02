@@ -21,6 +21,17 @@ public sealed partial class GravitasQueryMixedService
     /// <summary>
     /// Sweeps a 2D circle embedded in a finite mixed slab against 3D colliders and returns the closest hit.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="radius">Positive circle radius in world units. The effective source reach may be at most 4,096.</param>
+    /// <param name="slabCenterY">World-space Y coordinate of the embedded slab's center.</param>
+    /// <param name="halfThickness">Positive world-space distance from the slab center plane to either face.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="hit">Closest matching hit when the query succeeds.</param>
+    /// <param name="excludedCollider">Optional collider on the source side. Targets sharing its host agent or excluded by the mixed hierarchy are skipped.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>True if an eligible collider was hit. Use the output hit only on success.</returns>
+    /// <exception cref="System.ArgumentException">The radius and slab half-thickness must be positive. Their combined radial reach may be at most 4,096 world units.</exception>
     public bool SweepCircleAgainst3D(
         Vector2d start,
         Vector2d end,
@@ -49,6 +60,18 @@ public sealed partial class GravitasQueryMixedService
     /// <summary>
     /// Sweeps a 2D circle embedded in a finite mixed slab against 3D colliders and writes hits from closest to farthest.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="radius">Positive circle radius in world units. The effective source reach may be at most 4,096.</param>
+    /// <param name="slabCenterY">World-space Y coordinate of the embedded slab's center.</param>
+    /// <param name="halfThickness">Positive world-space distance from the slab center plane to either face.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="results">Caller-owned list cleared and filled with hits in deterministic query order.</param>
+    /// <param name="excludedCollider">Optional collider on the source side. Targets sharing its host agent or excluded by the mixed hierarchy are skipped.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
+    /// <returns>Number of hits written, including zero for a miss.</returns>
+    /// <exception cref="System.ArgumentException">The radius and slab half-thickness must be positive. Their combined radial reach may be at most 4,096 world units.</exception>
+    /// <exception cref="System.ArgumentNullException">The result list is null.</exception>
     public int SweepCircleAgainst3DAll(
         Vector2d start,
         Vector2d end,

@@ -11,5 +11,6 @@ namespace Gravitas.Colliders;
 public abstract partial class LSCollider2D
 {
     /// <summary>Handles a pure 2D contact notification for the other body.</summary>
+    /// <param name="other">Other participant supplied to the collision callback.</param>
     public delegate void Body2DCollisionFunc(SolidBody2D other);
 }

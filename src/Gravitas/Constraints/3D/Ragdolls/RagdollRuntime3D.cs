@@ -76,11 +76,15 @@ public sealed class RagdollRuntime3D : IRecordable
     /// <summary>
     /// Gets a ragdoll link by runtime index.
     /// </summary>
+    /// <param name="index">Zero-based index into the runtime links.</param>
+    /// <returns>Body associated with the indexed runtime link.</returns>
     public SolidBody GetLink(int index) => _links[index];
 
     /// <summary>
     /// Gets a ragdoll joint by runtime index.
     /// </summary>
+    /// <param name="index">Zero-based index into the runtime joints.</param>
+    /// <returns>The registered joint for the requested ID or index.</returns>
     public Joint3D GetJoint(int index) => _joints[index];
 
     /// <summary>
@@ -98,6 +102,8 @@ public sealed class RagdollRuntime3D : IRecordable
     /// <summary>
     /// Records runtime activation state for deterministic continuation.
     /// </summary>
+    /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
+    /// <exception cref="System.InvalidOperationException">Removed ragdolls cannot participate in serialization.</exception>
     public void RecordData(IChronicler chronicler)
     {
         ChronicleGuard.ThrowIfTrue(

@@ -25,12 +25,15 @@ public sealed class LSCircleCollider2D : LSCollider2D
         _radius = definition.Radius;
 
     /// <summary>Creates a pure 2D circle with an authored radius.</summary>
+    /// <param name="radius">Radius in world units.</param>
     public LSCircleCollider2D(Fixed64 radius)
     {
         Radius = radius;
     }
 
     /// <summary>Creates a runtime circle from an authored shape definition.</summary>
+    /// <param name="definition">Authored definition of the matching shape kind.</param>
+    /// <exception cref="System.ArgumentException">The definition is uninitialized or has a different shape kind.</exception>
     public LSCircleCollider2D(ColliderShapeDefinition2D definition)
     {
         definition.EnsureKind(ColliderShapeDefinition2DKind.Circle);
@@ -42,6 +45,7 @@ public sealed class LSCircleCollider2D : LSCollider2D
     public override ColliderType2D Shape => ColliderType2D.Circle;
 
     /// <summary>Gets or sets the unscaled circle radius.</summary>
+    /// <exception cref="System.ArgumentException">2D circle radius must be greater than zero.</exception>
     public Fixed64 Radius
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -191,6 +195,7 @@ public sealed class LSCircleCollider2D : LSCollider2D
     }
 
     /// <inheritdoc/>
+    /// <exception cref="System.ArgumentException">2D circle radius must be greater than zero.</exception>
     protected override void RecordShapeData(IChronicler chronicler)
     {
         Fixed64 radius = _radius;

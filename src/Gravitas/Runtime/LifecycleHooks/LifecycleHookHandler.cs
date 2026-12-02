@@ -18,11 +18,7 @@ public class LifecycleHookHandler
 {
     private readonly object _lifecycleHookLock = new();
 
-    /// <summary>
-    /// Registers a lifecycle hook with the specified owner, order, and callback. 
-    /// Hooks are executed in order of their specified order, and if orders are equal, they are sorted by owner name. 
-    /// The returned IDisposable can be used to unregister the hook when it is no longer needed.
-    /// </summary>
+    /// <summary>Registers a callback in the supplied lifecycle hook list.</summary>
     /// <param name="hooks">The list of hooks to register the new hook with.</param>
     /// <param name="owner">The owner of the hook, used to identify and manage the hook.</param>
     /// <param name="order">The order in which the hook should be executed relative to other hooks.</param>
@@ -30,6 +26,8 @@ public class LifecycleHookHandler
     /// <returns>An IDisposable that can be used to unregister the hook.</returns>
     /// <exception cref="ArgumentException">Thrown if the owner is null or whitespace.</exception>
     /// <exception cref="InvalidOperationException">Thrown if a hook with the same owner is already registered.</exception>
+    /// <remarks>Registered hooks sort by ascending order, then by ordinal owner name. The disposal handle removes by owner name. Dispose it before reusing the owner.</remarks>
+    /// <exception cref="System.ArgumentNullException">The callback is null.</exception>
     public IDisposable RegisterHook(
         SwiftList<OrderedLifecycleHook> hooks,
         string owner,
@@ -70,9 +68,10 @@ public class LifecycleHookHandler
     }
 
     /// <summary>
-    /// Invokes all registered lifecycle hooks in the order they were registered.
+    /// Invokes all registered lifecycle hooks in the current list order.
     /// </summary>
     /// <param name="hooks">The list of hooks to invoke.</param>
+    /// <remarks>Invocation snapshots the list before calling user code. Edits made by a callback affect subsequent invocations. A callback exception propagates and stops the current pass.</remarks>
     public void InvokeHooks(SwiftList<OrderedLifecycleHook> hooks)
     {
         OrderedLifecycleHook[] snapshot;

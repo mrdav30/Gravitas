@@ -96,6 +96,7 @@ public sealed partial class SolidBody2D
     /// <summary>
     /// Gets or sets the fallback support up direction in the X/Z simulation plane.
     /// </summary>
+    /// <exception cref="System.ArgumentException">2D ground up direction must be non-zero.</exception>
     public Vector2d GroundUpDirection
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -119,6 +120,7 @@ public sealed partial class SolidBody2D
     /// <summary>
     /// Optional explicit radius for swept-circle support probes. A zero value derives the radius from the collider.
     /// </summary>
+    /// <exception cref="System.ArgumentException">2D ground probe radius cannot be negative.</exception>
     public Fixed64 GroundProbeRadius
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -220,6 +222,8 @@ public sealed partial class SolidBody2D
     /// <summary>
     /// Attempts to get the current support point.
     /// </summary>
+    /// <param name="point">World-space point, usable only when the method returns true.</param>
+    /// <returns>True if the body has a current materialized support point.</returns>
     public bool TryGetGroundPoint(out Vector2d point)
     {
         point = _hasGroundPoint ? _groundPoint : default;
@@ -239,6 +243,7 @@ public sealed partial class SolidBody2D
     /// <summary>
     /// Gives the host ownership of grounded state and disables automatic support refresh.
     /// </summary>
+    /// <param name="clearGrounding">Whether to clear existing support while transferring control to the host.</param>
     public void UseManualGrounding(bool clearGrounding = true)
     {
         _groundingMode = GroundingMode.Manual;
@@ -252,6 +257,7 @@ public sealed partial class SolidBody2D
     /// <summary>
     /// Returns grounded-state ownership to Gravitas and optionally refreshes support immediately.
     /// </summary>
+    /// <param name="checkGroundImmediately">Whether to refresh support when automatic probing resumes.</param>
     public void UseAutomaticGrounding(bool checkGroundImmediately = true)
     {
         _groundingMode = GroundingMode.Automatic;
@@ -265,6 +271,9 @@ public sealed partial class SolidBody2D
     /// <summary>
     /// Sets host-owned planar grounded state for manual support sources such as deterministic tilemaps.
     /// </summary>
+    /// <param name="groundPoint">World-space support witness.</param>
+    /// <param name="groundNormal">World-space support normal with squared magnitude greater than Fixed64.Epsilon.</param>
+    /// <exception cref="System.ArgumentException">The squared magnitude of the supplied normal is at most Fixed64.Epsilon.</exception>
     public void SetManualGrounding(Vector2d groundPoint, Vector2d groundNormal)
     {
         ChronicleGuard.ThrowIfArgument(

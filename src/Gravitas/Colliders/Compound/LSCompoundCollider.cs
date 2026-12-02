@@ -34,6 +34,9 @@ public sealed class LSCompoundCollider : LSCollider
 
 
     /// <summary>Creates a runtime compound collider from authored 3D parts.</summary>
+    /// <param name="parts">Nonempty array of authored parts copied in source order. Later changes to the array do not change this collider.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="parts"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">Compound collider must contain at least one part.</exception>
     public LSCompoundCollider(params CompoundColliderPart[] parts)
     {
         ChronicleGuard.ThrowIfNull(parts, nameof(parts));
@@ -74,6 +77,7 @@ public sealed class LSCompoundCollider : LSCollider
     }
 
     /// <summary>Gets the authored parts in stable source order.</summary>
+    /// <value>Read-only view into collider-owned storage in authored order.</value>
     public ReadOnlySpan<CompoundColliderPart> Parts => _parts;
 
     /// <summary>Gets the number of authored compound parts.</summary>
@@ -84,6 +88,9 @@ public sealed class LSCompoundCollider : LSCollider
     }
 
     /// <summary>Gets the stable runtime part identifier for a source-order index.</summary>
+    /// <param name="index">Zero-based index into the authored parts.</param>
+    /// <returns>The source-order index. Supply an index less than PartCount. The current implementation also returns PartCount unchanged, although no part has that index.</returns>
+    /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than PartCount.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int GetPartId(int index)
     {
@@ -246,7 +253,11 @@ public sealed class LSCompoundCollider : LSCollider
     internal override Fixed3x3 CalculateCenterOfMassInertiaTensor(Fixed64 mass) =>
         CalculateInertiaTensor(mass, CalculateLocalCenterOfMassOffset());
 
-    /// <inheritdoc/>
+    /// <summary>Computes the combined part inertia about a body-local reference point.</summary>
+    /// <param name="mass">Mass distributed among the contributing parts.</param>
+    /// <param name="localCenterOfMassOffset">Point about which to calculate the tensor, in body-local coordinates.</param>
+    /// <returns>The combined inertia tensor expressed along body-local axes.</returns>
+    /// <exception cref="System.InvalidOperationException">No part supplies valid mass properties or the resulting tensor is unrepresentable.</exception>
     public override Fixed3x3 CalculateInertiaTensor(Fixed64 mass, Vector3d localCenterOfMassOffset)
     {
         if (mass <= Fixed64.Zero)

@@ -19,6 +19,11 @@ public readonly struct PhysicsSweepSphere3DRequest
     /// <summary>
     /// Creates a 3D swept-sphere request.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="radius">World-space radius for execution. Nonpositive values miss. Values above 4,096 exceed the supported reach.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
     public PhysicsSweepSphere3DRequest(
         Vector3d start,
         Vector3d end,
@@ -36,6 +41,9 @@ public readonly struct PhysicsSweepSphere3DRequest
     /// <summary>
     /// Creates a 3D swept-sphere request against all physics layers.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="radius">World-space radius for execution. Nonpositive values miss. Values above 4,096 exceed the supported reach.</param>
     public PhysicsSweepSphere3DRequest(Vector3d start, Vector3d end, Fixed64 radius)
         : this(start, end, radius, PhysicsLayerMask.All)
     {
@@ -59,6 +67,7 @@ public readonly struct PhysicsSweepSphere3DRequest
     /// <summary>
     /// Gets the included physics layers.
     /// </summary>
+    /// <value>A set bit includes that layer. The default-initialized mask includes no layers.</value>
     public PhysicsLayerMask LayerMask { get; }
 
     /// <summary>

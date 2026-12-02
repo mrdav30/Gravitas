@@ -81,6 +81,12 @@ public sealed class GravitasConstraint3DService
     /// <summary>
     /// Registers a context-owned deterministic 3D joint.
     /// </summary>
+    /// <param name="definition">Authored joint binding two registered bodies in this context.</param>
+    /// <returns>New active joint owned by this service.</returns>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.ArgumentException">The bodies are identical, inactive or attached to another context, or the joint type, limits, motor or collision policy is incompatible.</exception>
+    /// <exception cref="System.ArgumentNullException">A required body or local frame is missing.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public Joint3D RegisterJoint(in JointDefinition3D definition)
     {
         _context.ThrowIfDisposed();
@@ -106,6 +112,10 @@ public sealed class GravitasConstraint3DService
     /// <summary>
     /// Removes a context-owned joint and releases its filter state.
     /// </summary>
+    /// <param name="jointId">Context-local registration identifier.</param>
+    /// <returns>True when an active registration was removed.</returns>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">Ragdoll-owned joints cannot be removed independently. Remove the owning ragdoll instead. The bound grid world is inactive.</exception>
     public bool RemoveJoint(int jointId)
     {
         _context.ThrowIfDisposed();
@@ -139,6 +149,8 @@ public sealed class GravitasConstraint3DService
     /// <summary>
     /// Gets a registered joint by context-local ID.
     /// </summary>
+    /// <param name="jointId">Context-local registration identifier.</param>
+    /// <returns>The registered joint for the requested ID or index.</returns>
     public Joint3D GetJoint(int jointId)
     {
         if (!TryGetJoint(jointId, out Joint3D? joint))
@@ -150,6 +162,9 @@ public sealed class GravitasConstraint3DService
     /// <summary>
     /// Tries to get a registered joint by context-local ID.
     /// </summary>
+    /// <param name="jointId">Context-local registration identifier.</param>
+    /// <param name="joint">Joint participating in the operation.</param>
+    /// <returns>True if the identifier resolves to an active registration. Use the output only on success.</returns>
     public bool TryGetJoint(int jointId, out Joint3D? joint)
     {
         if ((uint)jointId >= (uint)_joints.Length)
@@ -165,6 +180,10 @@ public sealed class GravitasConstraint3DService
     /// <summary>
     /// Registers a ragdoll articulation and its owned joints.
     /// </summary>
+    /// <param name="definition">Authored link and joint definitions identifying the bodies in this context.</param>
+    /// <returns>Registered articulation with its context-owned joints.</returns>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public RagdollRuntime3D RegisterRagdoll(RagdollDefinition3D definition)
     {
         _context.ThrowIfDisposed();
@@ -219,6 +238,10 @@ public sealed class GravitasConstraint3DService
     /// <summary>
     /// Removes a registered ragdoll and every joint and collision suppression it owns.
     /// </summary>
+    /// <param name="ragdollId">Context-local registration identifier.</param>
+    /// <returns>True when an active registration was removed.</returns>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public bool RemoveRagdoll(int ragdollId)
     {
         _context.ThrowIfDisposed();
@@ -232,6 +255,11 @@ public sealed class GravitasConstraint3DService
     /// <summary>
     /// Updates a joint motor target while preserving the joint's authored motor gains and impulse cap.
     /// </summary>
+    /// <param name="jointId">Context-local registration identifier.</param>
+    /// <param name="targetLocalRotation">Desired relative orientation in joint-local axes.</param>
+    /// <returns>True if the joint is active and its motor was updated. An unknown or inactive ID returns false.</returns>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public bool SetJointMotorTarget(int jointId, FixedQuaternion targetLocalRotation)
     {
         _context.ThrowIfDisposed();
@@ -250,6 +278,10 @@ public sealed class GravitasConstraint3DService
     /// <summary>
     /// Disables a joint motor target and clears its cached solver impulses.
     /// </summary>
+    /// <param name="jointId">Context-local registration identifier.</param>
+    /// <returns>True if the joint is active and its motor was updated. An unknown or inactive ID returns false.</returns>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public bool ClearJointMotorTarget(int jointId)
     {
         _context.ThrowIfDisposed();
@@ -263,6 +295,12 @@ public sealed class GravitasConstraint3DService
     /// <summary>
     /// Applies caller-owned motor payloads to every joint in a ragdoll runtime.
     /// </summary>
+    /// <param name="ragdoll">Registered articulation owned by this service.</param>
+    /// <param name="motors">One value per owned joint in runtime order. The service reads each value during the call.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="ragdoll"/> is null.</exception>
+    /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
+    /// <exception cref="System.ArgumentException">Ragdoll targets must be applied through the owning constraint service. Ragdoll pose target count must match the ragdoll joint count.</exception>
+    /// <exception cref="System.InvalidOperationException">Removed ragdolls cannot mutate simulation state. The bound grid world is inactive.</exception>
     public void SetRagdollPoseTargets(RagdollRuntime3D ragdoll, ReadOnlySpan<JointMotor3D> motors)
     {
         _context.ThrowIfDisposed();
@@ -290,6 +328,9 @@ public sealed class GravitasConstraint3DService
     /// <summary>
     /// Gets whether the supplied 3D colliders should be excluded because a registered articulation links them.
     /// </summary>
+    /// <param name="colliderA">Collider at the corresponding endpoint of the potential link.</param>
+    /// <param name="colliderB">Collider at the corresponding endpoint of the potential link.</param>
+    /// <returns>True if an active articulation suppresses contact between these colliders.</returns>
     public bool ShouldExcludeLinkedCollision(LSCollider colliderA, LSCollider colliderB)
     {
         return colliderA != null && colliderB != null

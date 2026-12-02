@@ -46,6 +46,8 @@ public sealed class GravitasCollision2DService
     private bool _isDistributing;
 
     /// <summary>Creates the pure 2D collision partition service for a world context.</summary>
+    /// <param name="context">World context that owns the runtime state used by this instance.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="context"/> is null.</exception>
     public GravitasCollision2DService(GravitasWorldContext context)
     {
         ChronicleGuard.ThrowIfNull(context, nameof(context));
@@ -57,6 +59,7 @@ public sealed class GravitasCollision2DService
     public GravitasWorldContext Context => _context;
 
     /// <summary>Gets the current partition-distribution pass version.</summary>
+    /// <value>Initially 1.</value>
     public uint Version { get; private set; } = 1;
 
     /// <summary>Gets the number of partitions participating in collision work.</summary>

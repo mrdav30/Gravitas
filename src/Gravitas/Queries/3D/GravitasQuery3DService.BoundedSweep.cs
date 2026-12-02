@@ -37,6 +37,20 @@ public sealed partial class GravitasQuery3DService
     /// Only <see cref="PhysicsQueryExecutionStatus.Completed"/> certifies a result.
     /// A null hit on completion means the sweep missed.
     /// </remarks>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="radius">World-space radius, at most 4,096. A nonpositive radius yields no hit.</param>
+    /// <param name="direction">Direction in world coordinates.</param>
+    /// <param name="maxDistance">Maximum distance in world units.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <param name="budget">Independent work limits for discovery, candidate inspection and geometry.</param>
+    /// <param name="scratch">Reusable caller-owned query storage. Capacity limits can prevent completion.</param>
+    /// <param name="hit">Closest hit on completion, or null for a completed miss. Incomplete attempts clear this output.</param>
+    /// <param name="work">Work charged during this attempt, including incomplete attempts.</param>
+    /// <returns>Completed when the result is authoritative. Other statuses describe why the bounded attempt could not finish.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="scratch"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The sweep radius exceeds 4,096 world units.</exception>
+    /// <exception cref="System.InvalidOperationException">The supplied scratch is already in use.</exception>
     public PhysicsQueryExecutionStatus SweepSphere(
         Vector3d origin, Fixed64 radius, Vector3d direction, Fixed64 maxDistance,
         PhysicsLayerMask layerMask, LSCollider? excludedCollider,

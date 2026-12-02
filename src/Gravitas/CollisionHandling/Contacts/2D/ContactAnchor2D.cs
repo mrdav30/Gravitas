@@ -23,6 +23,8 @@ public readonly struct ContactAnchor2D
     /// <summary>
     /// Creates a planar contact anchor in an identity-rotation rigid frame.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="offset">Displacement in world axes relative to the reference origin.</param>
     public ContactAnchor2D(Vector2d origin, Vector2d offset)
         : this(origin, Fixed64.Zero, offset)
     {
@@ -31,6 +33,9 @@ public readonly struct ContactAnchor2D
     /// <summary>
     /// Creates a planar contact anchor from a canonical local point.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="rotation">Rotation in radians within the physics plane.</param>
+    /// <param name="localPoint">Point in local coordinates before applying the frame rotation and translation.</param>
     public ContactAnchor2D(
         Vector2d origin,
         Fixed64 rotation,
@@ -43,6 +48,10 @@ public readonly struct ContactAnchor2D
     /// Creates a planar anchor whose two local terms remain separate until
     /// the exact rotated point is evaluated.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="rotation">Rotation in radians within the physics plane.</param>
+    /// <param name="localPoint">Point in local coordinates before applying the frame rotation and translation.</param>
+    /// <param name="localDisplacement">Additional local displacement retained separately from the local point.</param>
     public ContactAnchor2D(
         Vector2d origin,
         Fixed64 rotation,
@@ -59,6 +68,7 @@ public readonly struct ContactAnchor2D
     /// <summary>
     /// Creates a physics-domain wrapper for an exact planar point anchor.
     /// </summary>
+    /// <param name="point">Existing exact point anchor, copied by value.</param>
     public ContactAnchor2D(FixedPointAnchor2d point)
     {
         _point = point;
@@ -116,6 +126,8 @@ public readonly struct ContactAnchor2D
     /// <summary>
     /// Creates an anchor for an already materialized world point.
     /// </summary>
+    /// <param name="point">Point in world coordinates.</param>
+    /// <returns>An anchor representing the supplied world position.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ContactAnchor2D FromWorldPoint(Vector2d point) =>
         new(Vector2d.Zero, point);
@@ -123,6 +135,8 @@ public readonly struct ContactAnchor2D
     /// <summary>
     /// Attempts to materialize the rotated composite rigid-frame offset.
     /// </summary>
+    /// <param name="offset">Displacement in world axes relative to the reference origin.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetOffset(out Vector2d offset) =>
         _point.TryGetOffsetFrom(
@@ -135,6 +149,8 @@ public readonly struct ContactAnchor2D
     /// <summary>
     /// Attempts to materialize the absolute world point without saturation.
     /// </summary>
+    /// <param name="point">World-space point, usable only when the method returns true.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetWorldPoint(out Vector2d point) =>
         _point.TryGetPoint(out point);
@@ -143,6 +159,9 @@ public readonly struct ContactAnchor2D
     /// Attempts to rebase the conceptual point onto another origin with one
     /// final exact component-wise add/subtract operation.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="offset">Displacement in world axes relative to the reference origin.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetOffsetFrom(Vector2d origin, out Vector2d offset) =>
         _point.TryGetOffsetFrom(
@@ -156,6 +175,9 @@ public readonly struct ContactAnchor2D
     /// Attempts to obtain this point's exact world-space offset from another
     /// planar contact anchor.
     /// </summary>
+    /// <param name="other">Reference anchor to subtract from this witness.</param>
+    /// <param name="offset">Displacement in world axes relative to the reference origin.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetOffsetFrom(
         ContactAnchor2D other,
@@ -170,6 +192,9 @@ public readonly struct ContactAnchor2D
     /// Attempts to express the same conceptual point relative to another
     /// representable origin.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="anchor">Equivalent anchor in the requested frame when rebasing succeeds.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     public bool TryRebase(Vector2d origin, out ContactAnchor2D anchor)
     {
         if (!_point.TryReframe(
@@ -188,6 +213,10 @@ public readonly struct ContactAnchor2D
     /// <summary>
     /// Attempts to express the same conceptual point in another rotated frame.
     /// </summary>
+    /// <param name="origin">Origin in world coordinates.</param>
+    /// <param name="rotation">Rotation in radians within the physics plane.</param>
+    /// <param name="anchor">Equivalent anchor in the requested frame when rebasing succeeds.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     public bool TryRebase(
         Vector2d origin,
         Fixed64 rotation,

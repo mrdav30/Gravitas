@@ -19,6 +19,12 @@ public readonly struct PhysicsSweepCircle2DRequest
     /// <summary>
     /// Creates a pure 2D swept-circle request.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="radius">Positive world-space sweep radius. The query validates the effective source reach during execution.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
+    /// <param name="excludedCollider">Additional target to skip by identity, or null for no extra exclusion.</param>
+    /// <param name="includeTriggers">Whether trigger colliders are eligible targets.</param>
     public PhysicsSweepCircle2DRequest(
         Vector2d start,
         Vector2d end,
@@ -38,6 +44,9 @@ public readonly struct PhysicsSweepCircle2DRequest
     /// <summary>
     /// Creates a pure 2D swept-circle request against all physics layers.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="radius">Positive world-space sweep radius. The query validates the effective source reach during execution.</param>
     public PhysicsSweepCircle2DRequest(Vector2d start, Vector2d end, Fixed64 radius)
         : this(start, end, radius, PhysicsLayerMask.All)
     {
@@ -61,6 +70,7 @@ public readonly struct PhysicsSweepCircle2DRequest
     /// <summary>
     /// Gets the included physics layers.
     /// </summary>
+    /// <value>A set bit includes that layer. The default-initialized mask includes no layers.</value>
     public PhysicsLayerMask LayerMask { get; }
 
     /// <summary>

@@ -5,7 +5,7 @@ resolutions or documented investigation closures.
 
 ## Tracker Rules
 
-- Issue IDs use `GRV-Issue-NNN`. The next available ID is `GRV-Issue-161`.
+- Issue IDs use `GRV-Issue-NNN`. The next available ID is `GRV-Issue-164`.
 - Assign an ID when an issue enters this tracker and preserve it through
   closure; never delete or reuse it. Check Git history before advancing or
   repairing the counter. Unknown historical IDs stay reserved rather than
@@ -54,6 +54,67 @@ resolutions or documented investigation closures.
   verification records rather than this active section.
 
 ### Ordered Queue
+
+#### <a id="grv-issue-161"></a>GRV-Issue-161 — Restored layer indices can alias another collision layer
+
+Opened 2026-12-01. Priority high. Reproduced on `e7c72c5fdcdf` with the package stack in
+Release and ReleaseLean. `PhysicsLayer(int)` and `Set` reject indices outside
+0 through 31. Field restoration bypasses that check.
+
+```csharp
+var layer = System.Text.Json.JsonSerializer.Deserialize<PhysicsLayer>("{\"_index\":32}");
+Console.WriteLine((layer.Index, layer.MaskBit, PhysicsLayerMask.FromLayer(0).Includes(layer)));
+```
+
+With `using Gravitas.Support;`, the observed result is `(32, 1, True)`.
+Standard MemoryPack also accepts a four-byte unmanaged layer payload containing
+32. An invalid saved layer should fail restoration before it can affect collision
+filtering. Next action is to validate both restore paths and cover -1, 0, 31
+and 32, preserving compatible valid payloads.
+
+#### <a id="grv-issue-162"></a>GRV-Issue-162 — Disposing a removed hook's handle unregisters its replacement
+
+Opened 2026-12-01. Priority medium. Reproduced on `e7c72c5fdcdf` in Release and ReleaseLean.
+With `using Gravitas.Support;` and `using SwiftCollections;`, run:
+
+```csharp
+var handler = new LifecycleHookHandler();
+var hooks = new SwiftList<OrderedLifecycleHook>();
+int calls = 0;
+var first = handler.RegisterHook(hooks, "host", 0, () => { });
+handler.UnregisterHook(hooks, "host");
+using var replacement = handler.RegisterHook(hooks, "host", 0, () => calls++);
+first.Dispose();
+handler.InvokeHooks(hooks);
+```
+
+Expected one call to the replacement. Observed zero calls and an empty hook
+list. The handle captures the owner name, so its disposal can remove a later
+registration. Next action is to bind disposal to an individual registration
+and test explicit removal, owner reuse and repeated disposal.
+
+#### <a id="grv-issue-163"></a>GRV-Issue-163 — Element accessors accept the one-past-end offset
+
+Opened 2026-12-01. Priority medium. Reproduced on `e7c72c5fdcdf` in Release and ReleaseLean.
+Gravitas uses `ThrowIfArrayIndexInvalid`, which admits the array end as a
+valid copy destination, to validate individual element indices.
+
+```csharp
+var shape = ColliderShapeDefinition2D.Triangle(Vector2d.Zero, new Vector2d(1, 0), new Vector2d(0, 1));
+var parts = new LSCompoundCollider2D(CompoundColliderPart2D.Circle(Fixed64.One, Vector2d.Zero));
+var solid = new LSCompoundCollider(CompoundColliderPart.Sphere(Fixed64.One, Vector3d.Zero));
+```
+
+With `using Gravitas.Colliders;` and `using FixedMathSharp;`, call
+`shape.GetPolygonVertex(i)` individually for -1, 2, 3 and 4. The results are
+`ArgumentOutOfRangeException`, the last vertex, `IndexOutOfRangeException`,
+and `ArgumentOutOfRangeException`. More consequentially,
+`parts.GetPartId(parts.PartCount)` and `solid.GetPartId(solid.PartCount)`
+both return 1 for a one-part compound. No part has that identifier. Expect all
+element lookups to reject the full out-of-range interval at their public
+boundary. Next action is to audit the mesh, polygon and compound element
+accessors for this guard and verify negative, final-valid, count and count+1
+indices in both dimensional paths. Preserve the upstream copy-offset contract.
 
 #### <a id="grv-issue-160"></a>GRV-Issue-160 — 3D rays parallel to a grid seam miss a registered collider
 

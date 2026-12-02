@@ -24,6 +24,8 @@ public sealed class LSSphereCollider : LSCollider
     public LSSphereCollider() { }
 
     /// <summary>Creates a runtime sphere from an authored shape definition.</summary>
+    /// <param name="definition">Authored definition of the matching shape kind.</param>
+    /// <exception cref="System.ArgumentException">The definition is uninitialized or has a different shape kind.</exception>
     public LSSphereCollider(ColliderShapeDefinition definition)
     {
         definition.EnsureKind(ColliderShapeDefinitionKind.Sphere);

@@ -15,6 +15,10 @@ namespace Gravitas;
 public partial class SolidBody
 {
     /// <summary>Records or restores deterministic body state through Chronicler.</summary>
+    /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
+    /// <exception cref="System.ArgumentException">Unsupported 3D freeze axis bits. Ground probe radius must not exceed 4,096 world units.</exception>
+    /// <exception cref="System.InvalidOperationException">The body schema is missing or unsupported. The grounding frame must be nonnegative or the unset value -1.</exception>
+    /// <remarks>Reading populates this body and refreshes derived state using its existing host binding. Host registration and object construction are separate from recording.</remarks>
     public void RecordData(IChronicler chronicler)
     {
         // Validate timing before publishing any body fields. Numeric coercion must not

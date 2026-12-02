@@ -70,6 +70,11 @@ public readonly struct JointMotor2D
     /// <summary>
     /// Creates an angular motor that drives scalar relative yaw toward <paramref name="targetAngle"/>.
     /// </summary>
+    /// <param name="targetAngle">Target relative yaw in radians.</param>
+    /// <param name="driveStrength">Nonnegative proportional motor gain.</param>
+    /// <param name="damping">Nonnegative damping gain opposing relative motion.</param>
+    /// <param name="maximumMotorImpulse">Nonnegative maximum impulse the motor can apply.</param>
+    /// <returns>Motor configuration carrying the target, gains and impulse limit.</returns>
     public static JointMotor2D Angular(
         Fixed64 targetAngle,
         Fixed64 driveStrength,
@@ -80,6 +85,11 @@ public readonly struct JointMotor2D
     /// <summary>
     /// Creates a linear motor that drives prismatic translation toward <paramref name="targetTranslation"/>.
     /// </summary>
+    /// <param name="targetTranslation">Target translation along the joint axis in world units.</param>
+    /// <param name="driveStrength">Nonnegative proportional motor gain.</param>
+    /// <param name="damping">Nonnegative damping gain opposing relative motion.</param>
+    /// <param name="maximumMotorImpulse">Nonnegative maximum impulse the motor can apply.</param>
+    /// <returns>Motor configuration carrying the target, gains and impulse limit.</returns>
     public static JointMotor2D Linear(
         Fixed64 targetTranslation,
         Fixed64 driveStrength,

@@ -32,6 +32,8 @@ public partial class PhysicsMesh
     internal int ClosedVolumeScaleEvaluationCount { get; private set; }
 
     /// <summary>Calculates closed-volume mesh inertia for the supplied mass.</summary>
+    /// <param name="mass">Mass in simulation mass units. The inertia result scales with this value.</param>
+    /// <returns>Inertia tensor expressed along local axes about the requested reference point.</returns>
     public Fixed3x3 CalculateInertiaTensor(Fixed64 mass) =>
         CalculateInertiaTensor(mass, MeshInertiaPolicy.RequireClosedVolume);
 
@@ -40,6 +42,9 @@ public partial class PhysicsMesh
     /// Applies signed mass algebraically and saturates only final entries.
     /// This is a geometry/topology API; callers apply body mobility gates before requesting inertia.
     /// </summary>
+    /// <param name="mass">Mass in simulation mass units. The inertia result scales with this value.</param>
+    /// <param name="policy">Selects the mass model used when the mesh does not qualify as a closed volume.</param>
+    /// <returns>Inertia tensor expressed along local axes about the requested reference point.</returns>
     public Fixed3x3 CalculateInertiaTensor(Fixed64 mass, MeshInertiaPolicy policy)
     {
         CompoundMassCache cache = GetRuntimeMassCache(policy);
@@ -51,6 +56,10 @@ public partial class PhysicsMesh
     /// Applies signed mass algebraically and saturates only final entries.
     /// This is a geometry/topology API; callers apply body mobility gates before requesting inertia.
     /// </summary>
+    /// <param name="mass">Mass in simulation mass units. The inertia result scales with this value.</param>
+    /// <param name="policy">Selects the mass model used when the mesh does not qualify as a closed volume.</param>
+    /// <param name="localReferencePoint">Reference point for the inertia calculation, expressed in body-local axes.</param>
+    /// <returns>Inertia tensor expressed along local axes about the requested reference point.</returns>
     public Fixed3x3 CalculateInertiaTensor(Fixed64 mass, MeshInertiaPolicy policy, Vector3d localReferencePoint)
     {
         CompoundMassCache cache = GetRuntimeMassCache(policy);
@@ -60,6 +69,9 @@ public partial class PhysicsMesh
     /// <summary>
     /// Gets cached closed-volume mass properties when this mesh is a valid closed triangle shell.
     /// </summary>
+    /// <param name="properties">Mass properties usable when the shell validates successfully.</param>
+    /// <param name="result">Validation outcome describing the mesh topology even when no mass properties are available.</param>
+    /// <returns>True only for a valid closed volume. The validation result also describes failures.</returns>
     public bool TryGetClosedVolumeMassProperties(
         out MeshMassProperties properties,
         out MeshVolumeValidationResult result)

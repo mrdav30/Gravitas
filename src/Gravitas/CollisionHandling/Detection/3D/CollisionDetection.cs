@@ -14,6 +14,8 @@ namespace Gravitas.CollisionHandling;
 public static partial class CollisionDetection
 {
     /// <summary>Rebuilds and tests the contact manifold for a collision pair.</summary>
+    /// <param name="pair">Collision pair whose participants and manifold are used by this operation.</param>
+    /// <returns>True when narrow-phase testing finds a contact.</returns>
     public static bool DoCollisionCheck(CollisionPair pair)
     {
         var previous = pair.BeginCollisionLayerUpdate();

@@ -591,8 +591,10 @@ Observed project conventions:
 - `ImplicitUsings` are disabled.
 - Library nullable context is enabled.
 - Tests enable nullable context; benchmarks disable nullable context.
-- XML documentation output is generated for the library, while `.editorconfig`
-  silences `CS1591`.
+- The library emits `Gravitas.xml` beside each target assembly. The global
+  analyzer configuration suppresses `CS1591` by default and `.editorconfig`
+  enables it for authored C# under `src`. The compiler does not check that a
+  documented member explains its results, ownership or failure modes.
 - Namespace-folder matching is not enforced.
 - Source files may still mix older region-heavy style with context-owned service
   code. Match nearby style for focused edits.
@@ -605,8 +607,14 @@ Contributor expectations:
 - Give each secondary partial declaration a `<content>` tag that describes
   the responsibility of that file. Keep the type summary on the primary
   declaration.
-- Add or improve XML documentation for public and externally meaningful
-  internal members when touching them.
+- Document every authored public or protected member, including operators,
+  indexers and nested delegates. Give parameters, type parameters and non-void
+  results their applicable XML tags. Use `value` for property contracts,
+  `remarks` for ordering and lifetime, and `exception` for caller-visible
+  failures. Keep internal member documentation focused on relevant invariants.
+- Check inherited comments in the generated HTML, especially overrides that
+  rename parameters and implementations of external interfaces. For the site
+  and the other package targets, follow the [reference build](CONTRIBUTING.md#api-reference).
 - Add brief comments only where logic, invariants, or edge conditions are hard
   to infer from the code alone.
 - Preserve ASCII unless the file already requires otherwise.

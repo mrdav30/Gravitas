@@ -170,6 +170,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     internal bool RequiresServiceSideRefresh => _body == null || _body.DynamicId < 0;
 
     /// <summary>Gets the host agent to which this collider is bound.</summary>
+    /// <exception cref="System.InvalidOperationException">2D collider is not bound to an IMatterAgent.</exception>
     public IMatterAgent Agent
     {
         get
@@ -185,6 +186,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     internal IMatterAgent? AgentOrNull => _agent;
 
     /// <summary>Gets the world context to which this collider is bound.</summary>
+    /// <exception cref="System.InvalidOperationException">2D collider is not bound to a GravitasWorldContext.</exception>
     public GravitasWorldContext Context
     {
         get
@@ -249,6 +251,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     /// <summary>
     /// Gets or sets the single physics layer used by 2D collision matrix and query-mask filtering.
     /// </summary>
+    /// <value>A zero-based layer index from 0 through 31.</value>
     public PhysicsLayer Layer
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -266,6 +269,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     /// Gets or sets physical layers this collider ignores for collider-to-collider
     /// interactions. Public queries continue to use the caller's query mask.
     /// </summary>
+    /// <value>Bits select layers excluded from physical pairs with this collider. A zero mask adds no exclusions.</value>
     public PhysicsLayerMask IgnoredCollisionLayers
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -330,6 +334,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     public bool IsParent => _hierarchyState.IsParent;
 
     /// <summary>Gets the context-local identifier of the parent collider, or -1 when unparented.</summary>
+    /// <value>Context-local ID, or -1 when unparented. Use the dimensional parent properties to identify the owning service.</value>
     public int ParentId => ParentKey.Id;
 
     /// <summary>Gets the 2D parent collider, when the parent belongs to the 2D runtime.</summary>
@@ -384,6 +389,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     /// <summary>
     /// Gets or sets the optional half-thickness used when this 2D collider is embedded into mixed 2D/3D contacts.
     /// </summary>
+    /// <exception cref="System.ArgumentException">2D mixed half-thickness override must be greater than zero.</exception>
     public Fixed64? MixedHalfThicknessOverride
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -426,6 +432,9 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     }
 
     /// <summary>Binds and registers this collider as a bodyless pure 2D collider.</summary>
+    /// <param name="agent">Host supplying the world context and transform for the registration.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="agent"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">2D collider is already registered or bound to another host agent.</exception>
     public void InitializeWithNoBody(IMatterAgent agent)
     {
         ThrowIfCompoundPartLifecycle(nameof(InitializeWithNoBody));
@@ -483,6 +492,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     }
 
     /// <summary>Validates or prepares derived shape state before runtime registration.</summary>
+    /// <param name="agent">Host supplying the world context and transform for the registration.</param>
     protected virtual void OnBeforeInitialize(IMatterAgent agent) { }
 
     internal void SetPhysicsState(int id, int serviceIndex, int replayOrder)
@@ -611,6 +621,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
             includeBodyAttachment: true);
 
     /// <summary>Assigns a 2D hierarchy parent used for collision exclusion.</summary>
+    /// <param name="parent">Hierarchy parent used for pair filtering.</param>
     public void SetParent(LSCollider2D parent)
     {
         ThrowIfCompoundPartLifecycle(nameof(SetParent));
@@ -622,6 +633,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     }
 
     /// <summary>Assigns a 3D hierarchy parent used for mixed collision exclusion.</summary>
+    /// <param name="parent">Hierarchy parent used for pair filtering.</param>
     public void SetParent(LSCollider parent)
     {
         ThrowIfCompoundPartLifecycle(nameof(SetParent));
@@ -644,6 +656,8 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     }
 
     /// <summary>Gets whether hierarchy rules exclude collision with another 2D collider.</summary>
+    /// <param name="other">Other collider in the hierarchy.</param>
+    /// <returns>True when the hierarchy excludes contacts between these colliders.</returns>
     public bool IsSibling(LSCollider2D other) =>
         _hierarchyState.ExcludesCollisionWith(other._hierarchyState, HierarchyKey, other.HierarchyKey);
 
@@ -820,6 +834,9 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     internal Fixed64 CompoundLocalRotation => _compoundLocalRotation;
 
     /// <summary>Rotates a planar vector and removes fixed-point epsilon residue.</summary>
+    /// <param name="value">Vector in the physics plane.</param>
+    /// <param name="radians">Rotation angle in radians.</param>
+    /// <returns>Rotated planar vector with near-zero components cleaned up.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     protected static Vector2d Rotate(Vector2d value, Fixed64 radians)
     {
@@ -830,6 +847,8 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     }
 
     /// <summary>Replaces vector components within fixed-point epsilon of zero.</summary>
+    /// <param name="value">Vector in the physics plane.</param>
+    /// <returns>Input vector with components within the epsilon threshold set to zero.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     protected static Vector2d ClampNearZero(Vector2d value)
     {
@@ -888,6 +907,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     }
 
     /// <inheritdoc/>
+    /// <exception cref="System.ArgumentException">2D mixed half-thickness override must be greater than zero.</exception>
     public void RecordData(IChronicler chronicler)
     {
         RecordValues.Look(chronicler, ref _isActive, "Active", true);
@@ -909,6 +929,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     }
 
     /// <summary>Records derived authored shape data.</summary>
+    /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
     protected virtual void RecordShapeData(IChronicler chronicler) { }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

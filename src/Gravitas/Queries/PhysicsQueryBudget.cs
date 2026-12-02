@@ -11,6 +11,9 @@ namespace Gravitas.Queries;
 public readonly struct PhysicsQueryBudget
 {
     /// <summary>Creates a budget from discovery, candidate, and geometry allowances.</summary>
+    /// <param name="discoveryLimit">Maximum discovery work units. Zero allows none.</param>
+    /// <param name="candidateLimit">Maximum candidate work units. Zero allows none.</param>
+    /// <param name="geometryLimit">Maximum geometry work units. Zero allows none.</param>
     public PhysicsQueryBudget(ulong discoveryLimit, ulong candidateLimit, ulong geometryLimit)
     {
         DiscoveryLimit = discoveryLimit;

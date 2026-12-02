@@ -37,6 +37,9 @@ public sealed partial class ContactManifold : IEnumerable<ManifoldContact>
     public int GroupCount { get; private set; }
 
     /// <summary>Gets the first flattened point index of a group in canonical structural order.</summary>
+    /// <param name="groupIndex">Zero-based group index, less than the current group count.</param>
+    /// <returns>Zero-based index of the group's first sample in the flattened manifold.</returns>
+    /// <exception cref="System.IndexOutOfRangeException">The index is outside the active sequence.</exception>
     public int GetGroupStartIndex(int groupIndex)
     {
         ChronicleGuard.ThrowIfListIndexInvalid(groupIndex, GroupCount);
@@ -47,6 +50,9 @@ public sealed partial class ContactManifold : IEnumerable<ManifoldContact>
     }
 
     /// <summary>Gets the number of retained samples in a group, from one through <see cref="MaxContactsPerGroup"/>.</summary>
+    /// <param name="groupIndex">Zero-based group index, less than the current group count.</param>
+    /// <returns>Number of retained samples belonging to that group.</returns>
+    /// <exception cref="System.IndexOutOfRangeException">The index is outside the active sequence.</exception>
     public int GetGroupContactCount(int groupIndex)
     {
         ChronicleGuard.ThrowIfListIndexInvalid(groupIndex, GroupCount);
@@ -102,6 +108,7 @@ public sealed partial class ContactManifold : IEnumerable<ManifoldContact>
     /// <summary>
     /// Simulation frame in which the active contacts were last rebuilt.
     /// </summary>
+    /// <value>The frame supplied to BeginUpdate, or -1 after a reset.</value>
     public long LastUpdatedFrame
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -111,6 +118,8 @@ public sealed partial class ContactManifold : IEnumerable<ManifoldContact>
     /// <summary>
     /// Deepest contact in the manifold. Ties use the lowest contact identity.
     /// </summary>
+    /// <exception cref="System.IndexOutOfRangeException">The manifold is empty.</exception>
+    /// <value>The representative contact from the current update. Check HasContact before using its witness.</value>
     public ManifoldContact PrimaryContact
     {
         get
@@ -132,6 +141,9 @@ public sealed partial class ContactManifold : IEnumerable<ManifoldContact>
     }
 
     /// <summary>Gets a contact in flattened structural-group/ascending-contact-identity order.</summary>
+    /// <param name="index">Zero-based index into the active contact sequence.</param>
+    /// <value>Contact at the flattened index for the current manifold update.</value>
+    /// <exception cref="System.IndexOutOfRangeException">The index is outside the active sequence.</exception>
     public ManifoldContact this[int index]
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -150,6 +162,7 @@ public sealed partial class ContactManifold : IEnumerable<ManifoldContact>
     /// <summary>
     /// Clears contacts and records the frame for a new narrow-phase pass.
     /// </summary>
+    /// <param name="frame">Fixed simulation frame associated with this update.</param>
     public void BeginUpdate(long frame)
     {
         ClearContacts();
@@ -168,6 +181,10 @@ public sealed partial class ContactManifold : IEnumerable<ManifoldContact>
     /// <summary>
     /// Replaces the manifold with one contact.
     /// </summary>
+    /// <param name="pointA">World-space witness on the corresponding participant.</param>
+    /// <param name="pointB">World-space witness on the corresponding participant.</param>
+    /// <param name="depth">Penetration depth in world units.</param>
+    /// <param name="normal">Surface or contact normal in world axes.</param>
     public void SetContact(Vector3d pointA, Vector3d pointB, Fixed64 depth, Vector3d normal)
     {
         ClearContacts();
@@ -177,6 +194,11 @@ public sealed partial class ContactManifold : IEnumerable<ManifoldContact>
     /// <summary>
     /// Replaces the manifold with one rigid-frame contact.
     /// </summary>
+    /// <param name="anchorA">Relative witness on the corresponding participant, retaining its reference frame.</param>
+    /// <param name="anchorB">Relative witness on the corresponding participant, retaining its reference frame.</param>
+    /// <param name="depth">Penetration depth in world units.</param>
+    /// <param name="normal">Surface or contact normal in world axes.</param>
+    /// <param name="depthIsClamped">Whether the stored depth is the saturated representation of a larger penetration.</param>
     public void SetContact(
         ContactAnchor anchorA,
         ContactAnchor anchorB,
@@ -191,6 +213,10 @@ public sealed partial class ContactManifold : IEnumerable<ManifoldContact>
     /// <summary>
     /// Adds a contact, keeping up to four samples in the default surface group and exposing them by stable contact identity.
     /// </summary>
+    /// <param name="pointA">World-space witness on the corresponding participant.</param>
+    /// <param name="pointB">World-space witness on the corresponding participant.</param>
+    /// <param name="depth">Penetration depth in world units.</param>
+    /// <param name="normal">Surface or contact normal in world axes.</param>
     public void AddContact(Vector3d pointA, Vector3d pointB, Fixed64 depth, Vector3d normal)
     {
         AddContact(
@@ -204,6 +230,11 @@ public sealed partial class ContactManifold : IEnumerable<ManifoldContact>
     /// Adds a rigid-frame contact, keeping up to four samples in the default surface group and
     /// exposing them by stable anchor identity.
     /// </summary>
+    /// <param name="anchorA">Relative witness on the corresponding participant, retaining its reference frame.</param>
+    /// <param name="anchorB">Relative witness on the corresponding participant, retaining its reference frame.</param>
+    /// <param name="depth">Penetration depth in world units.</param>
+    /// <param name="normal">Surface or contact normal in world axes.</param>
+    /// <param name="depthIsClamped">Whether the stored depth is the saturated representation of a larger penetration.</param>
     public void AddContact(
         ContactAnchor anchorA,
         ContactAnchor anchorB,
@@ -394,9 +425,15 @@ public sealed partial class ContactManifold : IEnumerable<ManifoldContact>
     }
 
     /// <summary>Returns an allocation-free enumerator over the active contacts.</summary>
+    /// <returns>Enumerator over the current flattened contact sequence.</returns>
+    /// <remarks>The enumerator reads live manifold storage. Finish enumeration before adding contacts, resetting, or starting another update.</remarks>
     public Enumerator GetEnumerator() => new(this);
 
+    /// <summary>Enumerates the current contacts in flattened manifold order.</summary>
+    /// <returns>An enumerator over the live manifold. Finish iterating before its next update.</returns>
     IEnumerator<ManifoldContact> IEnumerable<ManifoldContact>.GetEnumerator() => GetEnumerator();
+    /// <summary>Enumerates the current contacts in flattened manifold order.</summary>
+    /// <returns>An enumerator over the live manifold. Finish iterating before its next update.</returns>
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
     internal static ulong RemapContactIdentity(ulong contactId, int namespaceA, int namespaceB)

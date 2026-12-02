@@ -21,6 +21,11 @@ namespace Gravitas.CollisionHandling;
 public readonly struct MixedContact
 {
     /// <summary>Creates a mixed contact from world-space witness points.</summary>
+    /// <param name="point3D">World-space witness on the 3D collider.</param>
+    /// <param name="point2D">World-space witness on the embedded planar collider.</param>
+    /// <param name="normal3DTo2D">Contact normal oriented from the 3D participant toward the embedded 2D participant.</param>
+    /// <param name="depth">Penetration depth in world units.</param>
+    /// <param name="depthIsClamped">Whether the stored depth is the saturated representation of a larger penetration.</param>
     public MixedContact(
         Vector3d point3D,
         Vector3d point2D,
@@ -44,6 +49,11 @@ public readonly struct MixedContact
     /// <exception cref="ArgumentException">
     /// Either rigid-frame anchor is invalid.
     /// </exception>
+    /// <param name="anchor3D">Relative witness on the 3D collider.</param>
+    /// <param name="anchor2D">Relative witness on the embedded planar collider.</param>
+    /// <param name="normal3DTo2D">Contact normal oriented from the 3D participant toward the embedded 2D participant.</param>
+    /// <param name="depth">Penetration depth in world units.</param>
+    /// <param name="depthIsClamped">Whether the stored depth is the saturated representation of a larger penetration.</param>
     public MixedContact(
         ContactAnchor anchor3D,
         ContactAnchor anchor2D,
@@ -141,10 +151,14 @@ public readonly struct MixedContact
     public Vector3d Point2D => GetRequiredWorldPoint(Anchor2D, nameof(Point2D));
 
     /// <summary>Attempts to resolve the 3D anchor to a world-space point.</summary>
+    /// <param name="point">World-space point, usable only when the method returns true.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetPoint3D(out Vector3d point) => Anchor3D.TryGetWorldPoint(out point);
 
     /// <summary>Attempts to resolve the embedded 2D anchor to a world-space point.</summary>
+    /// <param name="point">World-space point, usable only when the method returns true.</param>
+    /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetPoint2D(out Vector3d point) => Anchor2D.TryGetWorldPoint(out point);
 

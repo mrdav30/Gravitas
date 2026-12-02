@@ -152,6 +152,8 @@ public readonly struct GravitasDiagnosticEvent
     /// <summary>
     /// Dispatches this event to a typed diagnostic visitor based on <see cref="Kind"/>.
     /// </summary>
+    /// <param name="visitor">Receiver invoked synchronously for the decoded payload.</param>
+    /// <exception cref="System.ArgumentNullException">The visitor is null.</exception>
     public void DispatchTo(GravitasDiagnosticEventVisitor visitor)
     {
         if (visitor == null)
@@ -219,6 +221,8 @@ public readonly struct GravitasDiagnosticEvent
     /// <summary>
     /// Tries to decode this event as a force-delta diagnostic view.
     /// </summary>
+    /// <param name="view">Decoded value on success, or default for an incompatible kind.</param>
+    /// <returns>True if the event kind supports this view.</returns>
     public bool TryAsForceDelta(out GravitasForceDeltaDiagnosticView view)
     {
         if (Kind == GravitasDiagnosticEventKind.ForceDelta)
@@ -234,6 +238,8 @@ public readonly struct GravitasDiagnosticEvent
     /// <summary>
     /// Tries to decode this event as a torque-delta diagnostic view.
     /// </summary>
+    /// <param name="view">Decoded value on success, or default for an incompatible kind.</param>
+    /// <returns>True if the event kind supports this view.</returns>
     public bool TryAsTorqueDelta(out GravitasTorqueDeltaDiagnosticView view)
     {
         if (Kind == GravitasDiagnosticEventKind.TorqueDelta)
@@ -249,6 +255,8 @@ public readonly struct GravitasDiagnosticEvent
     /// <summary>
     /// Tries to decode this event as a linear-velocity-delta diagnostic view.
     /// </summary>
+    /// <param name="view">Decoded value on success, or default for an incompatible kind.</param>
+    /// <returns>True if the event kind supports this view.</returns>
     public bool TryAsLinearVelocityDelta(out GravitasVelocityDeltaDiagnosticView view)
     {
         if (Kind == GravitasDiagnosticEventKind.LinearVelocityDelta)
@@ -264,6 +272,8 @@ public readonly struct GravitasDiagnosticEvent
     /// <summary>
     /// Tries to decode this event as an angular-velocity-delta diagnostic view.
     /// </summary>
+    /// <param name="view">Decoded value on success, or default for an incompatible kind.</param>
+    /// <returns>True if the event kind supports this view.</returns>
     public bool TryAsAngularVelocityDelta(out GravitasVelocityDeltaDiagnosticView view)
     {
         if (Kind == GravitasDiagnosticEventKind.AngularVelocityDelta)
@@ -279,6 +289,8 @@ public readonly struct GravitasDiagnosticEvent
     /// <summary>
     /// Tries to decode this event as a ground-probe diagnostic view.
     /// </summary>
+    /// <param name="view">Decoded value on success, or default for an incompatible kind.</param>
+    /// <returns>True if the event kind supports this view.</returns>
     public bool TryAsGroundProbe(out GravitasGroundProbeDiagnosticView view)
     {
         if (Kind == GravitasDiagnosticEventKind.GroundProbe)
@@ -294,6 +306,8 @@ public readonly struct GravitasDiagnosticEvent
     /// <summary>
     /// Tries to decode this event as a ray or swept-sphere query diagnostic view.
     /// </summary>
+    /// <param name="view">Decoded value on success, or default for an incompatible kind.</param>
+    /// <returns>True if the event kind supports this view.</returns>
     public bool TryAsRayQuery(out GravitasRayQueryDiagnosticView view)
     {
         if (Kind == GravitasDiagnosticEventKind.RayQuery)
@@ -309,6 +323,8 @@ public readonly struct GravitasDiagnosticEvent
     /// <summary>
     /// Tries to decode this event as an X/Z circle-query diagnostic view.
     /// </summary>
+    /// <param name="view">Decoded value on success, or default for an incompatible kind.</param>
+    /// <returns>True if the event kind supports this view.</returns>
     public bool TryAsCircleQuery(out GravitasCircleQueryDiagnosticView view)
     {
         if (Kind == GravitasDiagnosticEventKind.CircleQuery)
@@ -324,6 +340,8 @@ public readonly struct GravitasDiagnosticEvent
     /// <summary>
     /// Tries to decode this event as a query quality summary diagnostic view.
     /// </summary>
+    /// <param name="view">Decoded value on success, or default for an incompatible kind.</param>
+    /// <returns>True if the event kind supports this view.</returns>
     public bool TryAsQuerySummary(out GravitasQuerySummaryDiagnosticView view)
     {
         if (Kind == GravitasDiagnosticEventKind.QuerySummary)
@@ -339,6 +357,8 @@ public readonly struct GravitasDiagnosticEvent
     /// <summary>
     /// Tries to decode this event as a 3D contact diagnostic view.
     /// </summary>
+    /// <param name="view">Decoded value on success, or default for an incompatible kind.</param>
+    /// <returns>True if the event kind supports this view.</returns>
     public bool TryAsContact(out GravitasContactDiagnosticView view)
     {
         if (Kind == GravitasDiagnosticEventKind.Contact)
@@ -354,6 +374,8 @@ public readonly struct GravitasDiagnosticEvent
     /// <summary>
     /// Tries to decode this event as a 3D response-impulse diagnostic view.
     /// </summary>
+    /// <param name="view">Decoded value on success, or default for an incompatible kind.</param>
+    /// <returns>True if the event kind supports this view.</returns>
     public bool TryAsResponseImpulse(out GravitasResponseImpulseDiagnosticView view)
     {
         if (Kind == GravitasDiagnosticEventKind.ResponseImpulse)
@@ -369,6 +391,8 @@ public readonly struct GravitasDiagnosticEvent
     /// <summary>
     /// Tries to decode this event as a mixed 3D/2D query diagnostic view.
     /// </summary>
+    /// <param name="view">Decoded value on success, or default for an incompatible kind.</param>
+    /// <returns>True if the event kind supports this view.</returns>
     public bool TryAsMixedQuery(out GravitasMixedQueryDiagnosticView view)
     {
         if (Kind == GravitasDiagnosticEventKind.MixedQuery)
@@ -384,6 +408,8 @@ public readonly struct GravitasDiagnosticEvent
     /// <summary>
     /// Tries to decode this event as a mixed 3D/2D contact diagnostic view.
     /// </summary>
+    /// <param name="view">Decoded value on success, or default for an incompatible kind.</param>
+    /// <returns>True if the event kind supports this view.</returns>
     public bool TryAsMixedContact(out GravitasMixedContactDiagnosticView view)
     {
         if (Kind == GravitasDiagnosticEventKind.MixedContact)
@@ -399,6 +425,8 @@ public readonly struct GravitasDiagnosticEvent
     /// <summary>
     /// Tries to decode this event as a mixed 3D/2D response-impulse diagnostic view.
     /// </summary>
+    /// <param name="view">Decoded value on success, or default for an incompatible kind.</param>
+    /// <returns>True if the event kind supports this view.</returns>
     public bool TryAsMixedResponseImpulse(out GravitasMixedResponseImpulseDiagnosticView view)
     {
         if (Kind == GravitasDiagnosticEventKind.MixedResponseImpulse)
@@ -414,6 +442,8 @@ public readonly struct GravitasDiagnosticEvent
     /// <summary>
     /// Tries to decode this event as a mixed 3D/2D response-island diagnostic view.
     /// </summary>
+    /// <param name="view">Decoded value on success, or default for an incompatible kind.</param>
+    /// <returns>True if the event kind supports this view.</returns>
     public bool TryAsMixedResponseIsland(out GravitasMixedResponseIslandDiagnosticView view)
     {
         if (Kind == GravitasDiagnosticEventKind.MixedResponseIsland)
@@ -429,6 +459,8 @@ public readonly struct GravitasDiagnosticEvent
     /// <summary>
     /// Tries to decode this event as a joint diagnostic view.
     /// </summary>
+    /// <param name="view">Decoded value on success, or default for an incompatible kind.</param>
+    /// <returns>True if the event kind supports this view.</returns>
     public bool TryAsJoint(out GravitasJointDiagnosticView view)
     {
         if (Kind == GravitasDiagnosticEventKind.JointRegistered
@@ -447,6 +479,8 @@ public readonly struct GravitasDiagnosticEvent
     /// <summary>
     /// Tries to decode this event as a ragdoll active-state diagnostic view.
     /// </summary>
+    /// <param name="view">Decoded value on success, or default for an incompatible kind.</param>
+    /// <returns>True if the event kind supports this view.</returns>
     public bool TryAsRagdoll(out GravitasRagdollDiagnosticView view)
     {
         if (Kind == GravitasDiagnosticEventKind.RagdollActivated)

@@ -116,6 +116,7 @@ public partial class SolidBody
     }
 
     /// <summary>Advances the position interpolation endpoints.</summary>
+    /// <param name="position">Authoritative position in world coordinates.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetVisualPosition(Vector3d position)
     {
@@ -125,6 +126,7 @@ public partial class SolidBody
 
     /// <summary>Advances the rotation interpolation endpoints.</summary>
     /// <exception cref="System.ArgumentException"><paramref name="rotation"/> is zero.</exception>
+    /// <param name="rotation">Orientation relative to the world axes.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetVisualRotation(FixedQuaternion rotation) =>
         StoreVisualRotation(AdmitRotation(rotation, nameof(rotation)));

@@ -88,6 +88,19 @@ public sealed partial class SolidBody2D
     /// live state unchanged and clears outcome outputs. Work limits cover detached preparation and clearance.
     /// Successful publication, mass properties, pair cleanup, and host notifications follow clearance.
     /// </remarks>
+    /// <param name="definition">Replacement geometry from the supported native shape family.</param>
+    /// <param name="localOffset">Displacement from the owner origin in its local coordinates.</param>
+    /// <param name="position">Authoritative position in world coordinates.</param>
+    /// <param name="budget">Independent work limits for discovery, candidate inspection and geometry.</param>
+    /// <param name="scratch">Reusable caller-owned query storage. Capacity limits can prevent completion.</param>
+    /// <param name="result">Posture outcome on completion, or null if the bounded check could not complete.</param>
+    /// <param name="blocker">Collider preventing clearance when the posture is blocked.</param>
+    /// <param name="notificationException">Exception raised by post-publication notification, if any. Inspect it even when geometry was committed.</param>
+    /// <param name="work">Work charged during this attempt, including incomplete attempts.</param>
+    /// <param name="publishSynchronizedState">Optional host callback for publishing synchronized state after clearance succeeds or the posture is unchanged.</param>
+    /// <returns>Completed when the result is authoritative. Other statuses describe why the bounded attempt could not finish.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="scratch"/> is null.</exception>
+    /// <exception cref="System.InvalidOperationException">The supplied scratch is already in use.</exception>
     public PhysicsQueryExecutionStatus TryReconfigureCollider(
         ColliderShapeDefinition2D definition, Vector2d localOffset, Vector2d position,
         in PhysicsQueryBudget budget, PhysicsQueryScratch scratch,

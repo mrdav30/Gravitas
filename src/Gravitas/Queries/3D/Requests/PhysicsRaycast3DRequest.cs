@@ -18,6 +18,9 @@ public readonly struct PhysicsRaycast3DRequest
     /// <summary>
     /// Creates a 3D segment raycast request with an include layer mask.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
+    /// <param name="layerMask">Include mask. A collider is eligible only when its layer bit is set.</param>
     public PhysicsRaycast3DRequest(Vector3d start, Vector3d end, PhysicsLayerMask layerMask)
     {
         Start = start;
@@ -28,6 +31,8 @@ public readonly struct PhysicsRaycast3DRequest
     /// <summary>
     /// Creates a 3D segment raycast request against all physics layers.
     /// </summary>
+    /// <param name="start">Start of the segment in world coordinates.</param>
+    /// <param name="end">End of the segment in world coordinates.</param>
     public PhysicsRaycast3DRequest(Vector3d start, Vector3d end)
         : this(start, end, PhysicsLayerMask.All)
     {
@@ -46,5 +51,6 @@ public readonly struct PhysicsRaycast3DRequest
     /// <summary>
     /// Gets the included physics layers.
     /// </summary>
+    /// <value>A set bit includes that layer. The default-initialized mask includes no layers.</value>
     public PhysicsLayerMask LayerMask { get; }
 }

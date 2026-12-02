@@ -23,5 +23,6 @@ public interface ILockedYieldInstruction : IEnumerator, IDisposable
     /// <summary>
     /// Indicates if coroutine should be kept suspended.
     /// </summary>
+    /// <value>True to keep the coroutine suspended when polled. False allows the routine to resume.</value>
     bool KeepWaiting { get; }
 }
