@@ -27,6 +27,13 @@ dotnet add package Gravitas.Lean
 Both variants expose the same core physics API and target `netstandard2.1` and
 `net10.0`.
 
+Projects targeting .NET 8 or 9 can restore these packages, but those host
+targets are unsupported. For the standard package, NuGet selects the
+`netstandard2.1` Gravitas assembly and the `net8.0` MemoryPack.Core assembly.
+Their formatter interfaces differ. Even constructing a `PhysicsLayer` can
+throw `TypeLoadException` before any serialization call. Lean omits the
+MemoryPack runtime and avoids this particular failure.
+
 ## 2. Give Gravitas A Host Object
 
 `IMatterAgent` is the engine-neutral bridge between a host object and Gravitas.
