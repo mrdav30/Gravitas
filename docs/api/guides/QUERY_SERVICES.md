@@ -86,8 +86,15 @@ public Q32.32 distance and offset round to zero. Hits keep a real 3D
 `ContactAnchor`, and point materialization remains explicit through
 `Physics3DHit.TryGetPoint(...)`. Candidate discovery uses the collision
 service's partition-synchronized planar index, so configured world height does
-not multiply query cost. As with other partition-backed 3D queries, a collider
-must own at least one active-grid partition to be discoverable.
+not multiply query cost.
+
+All three projected-circle queries see a registered, active collider while its
+ID belongs to any dynamic, kinematic or static role in an attached 3D partition.
+Removing one role or detaching one voxel leaves the collider visible if another
+membership survives. Removing its last membership hides it on the next query.
+Adding the ID back makes the collider discoverable at its current X/Z bounds.
+Hosts that add IDs directly should remove those entries before retiring the
+collider. A surviving entry refers to whichever collider later owns that numeric ID.
 
 Sphere sweeps against cuboids transform the authored center chord into cuboid
 local space and delegate to FixedMathSharp's exact spherical-box dilation.

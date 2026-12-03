@@ -40,6 +40,8 @@ internal sealed class DynamicCcdCandidateIndex2D
         _index.Insert(dynamicId, ToVolume(bounds));
     }
 
+    public bool Contains(int dynamicId) => _index.FindEntry(dynamicId) >= 0;
+
     public bool Remove(int dynamicId) => _supportsUpdates && _index.Remove(dynamicId);
 
     public void Query(DynamicCcdPlanarBounds queryBounds, SwiftList<int> results)

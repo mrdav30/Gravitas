@@ -1,0 +1,228 @@
+using FixedMathSharp;
+using Gravitas.Colliders;
+using Gravitas.Queries;
+using Gravitas.Support;
+using Gravitas.Tests.Serialization;
+using Gravitas.Tests.Support;
+using GridForge.Configuration;
+using GridForge.Grids;
+using SwiftCollections;
+using Xunit;
+
+namespace Gravitas.Tests.Queries;
+
+public sealed class ProjectedCircleMembershipTests
+{
+    private static readonly PhysicsLayerMask LayerZero = PhysicsLayerMask.FromLayer(0);
+
+    public static TheoryData<GravitasSerializationTransport> Transports => GravitasSerializationTransportCases.All();
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProjectedCircles_TrackRemovalAndRestorationOfLastMembership(bool detach)
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out _));
+        LSSphereCollider sphere = AddSphere(context, Vector3d.Zero);
+        Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out Voxel? voxel));
+        Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
+        var hits = new SwiftList<Physics3DHit>();
+        AssertCircleHits(context, hits, sphere);
+
+        if (detach)
+            Assert.True(voxel.TryRemovePartition<PhysicsPartition>());
+        else
+            partition!.RemoveStaticObject(sphere.Id);
+        Assert.False(context.Query3D.Raycast(-Vector3d.Right, Vector3d.Right, Fixed64.Two, out _, LayerZero));
+        AssertCircleHits(context, hits, null);
+
+        if (detach)
+        {
+            // A new registration attaches a service-owned partition to the same live voxel.
+            AddSphere(context, Vector3d.Zero, layer: 1);
+            Assert.True(voxel.TryGetPartition(out partition));
+            AssertCircleHits(context, hits, null);
+        }
+        partition!.AddStaticObject(sphere.Id);
+        Assert.True(context.Query3D.Raycast(-Vector3d.Right, Vector3d.Right, Fixed64.Two, out var ray, LayerZero));
+        Assert.Same(sphere, ray.Collider);
+        AssertCircleHits(context, hits, sphere);
+    }
+
+    [Fact]
+    public void ProjectedCircles_KeepOneHitUntilLastVerticalMembershipIsGone()
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Up), out _));
+        LSSphereCollider sphere = AddSphere(context, Vector3d.Up * Fixed64.Half);
+        Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out Voxel? lower));
+        Assert.True(context.World.TryGetVoxel(Vector3d.Up, out Voxel? upper));
+        Assert.True(upper!.TryGetPartition(out PhysicsPartition? partition));
+        var hits = new SwiftList<Physics3DHit>();
+        AssertCircleHits(context, hits, sphere);
+
+        Assert.True(lower!.TryRemovePartition<PhysicsPartition>());
+        AssertCircleHits(context, hits, sphere);
+        partition!.RemoveStaticObject(sphere.Id);
+        AssertCircleHits(context, hits, null);
+    }
+
+    [Fact]
+    public void ProjectedCircles_DiscoverFirstDirectMembershipAndTrackOverlappingRoles()
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out _));
+        var other = new LSSphereCollider { Radius = Fixed64.Quarter, Layer = new PhysicsLayer(1) };
+        var body = new SolidBody(new TestMatterAgent(context), other);
+        body.Initialize(Vector3d.Zero, FixedQuaternion.Identity);
+        LSSphereCollider sphere = AddSphere(context, Vector3d.Up * (Fixed64)8);
+        Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out Voxel? voxel));
+        Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
+        var hits = new SwiftList<Physics3DHit>();
+        AssertCircleHits(context, hits, null);
+
+        // The registered sphere has no geometric membership in this grid. Only direct additions make it visible.
+        partition!.AddKinematicObject(sphere.Id);
+        partition.AddKinematicObject(sphere.Id);
+        AssertCircleHits(context, hits, sphere);
+        partition.AddDynamicObject(sphere.Id);
+        partition.SetDynamicObjectAwake(sphere.Id, false);
+        partition.RemoveKinematicObject(sphere.Id);
+        AssertCircleHits(context, hits, sphere);
+
+        // Updating the sphere's pose outside this grid changes its projection while the direct membership survives.
+        sphere.Position += Vector3d.Right * (Fixed64)4;
+        AssertCircleHits(context, hits, null);
+        AssertCircleHits(context, hits, sphere, x: 4);
+        partition.RemoveDynamicObject(sphere.Id);
+        Assert.Equal(1, partition.DynamicObjectCount);
+        AssertCircleHits(context, hits, null, x: 4);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProjectedCircles_ResolveRetainedRawIdAgainstCurrentRegistration(bool resetRegistry)
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out _));
+        LSSphereCollider original = AddSphere(context, new Vector3d(0, 8, 0));
+        int id = original.Id;
+        AddSphere(context, Vector3d.Zero, layer: 1);
+        Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out Voxel? voxel));
+        Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
+        var hits = new SwiftList<Physics3DHit>();
+
+        original.IsActive = false;
+        partition!.AddKinematicObject(id);
+        AssertCircleHits(context, hits, null);
+        original.IsActive = true;
+        AssertCircleHits(context, hits, original);
+
+        if (resetRegistry)
+            context.Physics.Reset();
+        else
+            original.Deactivate();
+        AssertCircleHits(context, hits, null);
+        Assert.Equal(1, partition.KinematicObjectCount);
+
+        LSSphereCollider replacement = AddSphere(context, new Vector3d(4, 8, 0));
+        Assert.Equal(id, replacement.Id);
+        AssertCircleHits(context, hits, null);
+        AssertCircleHits(context, hits, replacement, x: 4);
+        partition.RemoveKinematicObject(id);
+        AssertCircleHits(context, hits, null, x: 4);
+    }
+
+    [Fact]
+    public void ProjectedCircles_UseCurrentPoseWhenLastMembershipReturnsBeforeNextQuery()
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out _));
+        AddSphere(context, Vector3d.Zero, layer: 1);
+        LSSphereCollider sphere = AddSphere(context, new Vector3d(0, 8, 0));
+        Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out Voxel? voxel));
+        Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
+        partition!.AddStaticObject(sphere.Id);
+        var hits = new SwiftList<Physics3DHit>();
+        AssertCircleHits(context, hits, sphere);
+
+        partition.RemoveStaticObject(sphere.Id);
+        sphere.Position = new Vector3d(4, 8, 0);
+        partition.AddStaticObject(sphere.Id);
+
+        AssertCircleHits(context, hits, null);
+        AssertCircleHits(context, hits, sphere, x: 4);
+    }
+
+    [Fact]
+    public void ProjectedCircles_ResettingAnEmptySeparatePhysicsServicePreservesContextHits()
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out _));
+        LSSphereCollider sphere = AddSphere(context, Vector3d.Zero);
+        var hits = new SwiftList<Physics3DHit>();
+        AssertCircleHits(context, hits, sphere);
+
+        var separate = new GravitasPhysicsService(context);
+        separate.Reset();
+
+        AssertCircleHits(context, hits, sphere);
+    }
+
+    [Theory]
+    [MemberData(nameof(Transports))]
+    public void ProjectedCircles_ReconcileDirectMembershipWhenPopulatingInactiveAndActiveState(
+        GravitasSerializationTransport transport)
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out _));
+        AddSphere(context, Vector3d.Zero, layer: 1);
+        LSSphereCollider target = AddSphere(context, new Vector3d(0, 8, 0));
+        Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out Voxel? voxel));
+        Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
+        partition!.AddKinematicObject(target.Id);
+        var hits = new SwiftList<Physics3DHit>();
+        AssertCircleHits(context, hits, target);
+
+        object active = GravitasSerializationHarness.Serialize(target, transport);
+        var inactiveSource = new LSSphereCollider { IsActive = false, Radius = Fixed64.Quarter };
+        object inactive = GravitasSerializationHarness.Serialize(inactiveSource, transport);
+        GravitasSerializationHarness.Populate(target, inactive, transport);
+        Assert.False(target.IsActive);
+        Assert.Equal(1, partition.KinematicObjectCount);
+        AssertCircleHits(context, hits, null);
+        GravitasSerializationHarness.Populate(target, active, transport);
+        Assert.True(target.IsActive);
+        AssertCircleHits(context, hits, target);
+    }
+
+    private static LSSphereCollider AddSphere(GravitasWorldContext context, Vector3d position, int layer = 0)
+    {
+        var sphere = new LSSphereCollider { Radius = Fixed64.Quarter, Layer = new PhysicsLayer(layer) };
+        sphere.InitializeWithNoBody(new TestMatterAgent(context,
+            new FixedTransform(position, FixedQuaternion.Identity, Vector3d.One)));
+        return sphere;
+    }
+
+    private static void AssertCircleHits(GravitasWorldContext context, SwiftList<Physics3DHit> hits,
+        LSCollider? expected, int x = 0)
+    {
+        var center = new Vector3d(x, 20, 0);
+        bool closest = context.Query3D.OverlapCircle(center, Fixed64.One, out var nearest, LayerZero);
+        bool directional = context.Query3D.OverlapCircleInDirection(center, Fixed64.One, Vector3d.Right,
+            out var forward, Fixed64.One, LayerZero);
+        int count = context.Query3D.OverlapCircleAll(center, Fixed64.One, LayerZero, hits);
+
+        bool found = expected != null;
+        Assert.Equal((found, found, found ? 1 : 0), (closest, directional, count));
+        Assert.Equal(count, hits.Count);
+        if (expected != null)
+        {
+            Assert.Same(expected, nearest.Collider);
+            Assert.Same(expected, forward.Collider);
+            Assert.Same(expected, hits[0].Collider);
+        }
+    }
+}

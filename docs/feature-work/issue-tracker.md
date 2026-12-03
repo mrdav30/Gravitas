@@ -5,7 +5,7 @@ resolutions or documented investigation closures.
 
 ## Tracker Rules
 
-- Issue IDs use `GRV-Issue-NNN`. The next available ID is `GRV-Issue-166`.
+- Issue IDs use `GRV-Issue-NNN`. The next available ID is `GRV-Issue-167`.
 - Assign an ID when an issue enters this tracker and preserve it through
   closure; never delete or reuse it. Check Git history before advancing or
   repairing the counter. Unknown historical IDs stay reserved rather than
@@ -55,34 +55,32 @@ resolutions or documented investigation closures.
 
 ### Ordered Queue
 
-#### <a id="grv-issue-165"></a>GRV-Issue-165 — Projected circle queries still hit a collider after its last membership is removed
+#### <a id="grv-issue-166"></a>GRV-Issue-166 — Two voxels can retain the same physics partition
 
-Opened 2026-12-02, medium priority. Reproduced on Gravitas `f10a25612ffc`
-with GridForge `006480230f01`, .NET 10 Release. Hosts editing or detaching
-a voxel partition can receive a hit from a collider with no remaining membership.
+Opened 2026-12-03, medium priority. Reproduced on Gravitas `f10a25612ffc`
+with GridForge `006480230f01`, .NET 10 Release. A host can attach an occupied
+3D or 2D partition to a second voxel. Removing it there returns the object to
+the collision-service pool while the first voxel still holds it.
 
-1. Create a dense one-voxel unit grid at the origin. Initialize a bodyless
-   sphere of radius ¼ at the origin. With mask `All`, call
-   `Query3D.OverlapCircle`, `OverlapCircleInDirection` and `OverlapCircleAll`
-   at the origin with radius 1. Use +X and maximum distance 1 for the
-   directional query. The closest and directional queries hit the sphere, and
-   the all-hit query returns one result.
-2. Call `RemoveStaticObject(sphere.Id)` on that voxel's `PhysicsPartition`.
-   Its static count drops to zero. Repeat the queries. All three still report
-   the sphere. A 3D ray from (−1, 0, 0) along +X for distance 2 now misses.
-3. Add the ID back with `AddStaticObject` and confirm that the ray hits again.
-   Call `voxel.TryRemovePartition<PhysicsPartition>()` and keep the voxel
-   loaded. Detachment succeeds. The three circle queries still report the sphere
-   and the ray misses. The world version stayed at 2 throughout this run.
+1. Create a dense unit grid from (0, 0, 0) to (3, 0, 0). Initialize a bodyless
+   sphere of radius ¼ at the origin. Get its `PhysicsPartition` from voxel A
+   at the origin. Voxel B at (3, 0, 0) has no such partition.
+2. Call `B.TryAddPartition(partition)`. It returns true. Both voxels now
+   return the same instance, and its `WorldIndex` identifies B.
+3. Call `B.TryRemovePartition<PhysicsPartition>()`. It returns true. A still
+   returns that instance, with zero static members. Disposing the world logs
+   that the partition's owner collision service is missing.
 
-The [query contract](../api/guides/QUERY_SERVICES.md#3d-queries) requires an
-active-grid partition. After the last membership is removed, both closest
-queries should miss and the all-hit query should return zero. The
-[planar index](../../src/Gravitas/Core/3D/Services/GravitasCollisionService.cs)
-does not observe either direct membership removal or occupied partition
-detachment. Synchronize the index for both mutation paths and verify that
-removing one of several memberships keeps the collider discoverable until
-its last membership is removed.
+The same steps reproduce with a bodyless circle and `PhysicsPartition2D`.
+For the internal `PhysicsMixedPartition`, run in `Mixed` mode from the test
+assembly, call `RefreshQueryPartitions()`, then
+`MixedCollisions.Refresh3DColliderPartition(sphere)` before retrieving the
+payload from A. The second attach, detach and disposal produce the same results.
+
+Reject a second attachment before changing the existing parent identity.
+Verify failure leaves A's parent, membership, service ownership and pool state
+intact across all three partition types. GridForge calls `SetParentIndex`
+before `OnAddToVoxel`, so check where the first write occurs.
 
 ## Resolved Issues
 
@@ -97,6 +95,7 @@ validation, tradeoffs and links to focused records.
 
 | Issue                                                                                                                                                                                           | Resolved/closed | Outcome                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="grv-issue-165"></a>GRV-Issue-165 | 2026-12-03 | Fixed. All three projected-circle queries follow live 3D partition memberships across role edits, detachment and collider ID reuse. Removing the last membership hides the collider. Restoring a membership publishes its current X/Z bounds. On Windows x64, a last-membership remove/re-add followed by a point query in a 200-collider scene took 6.10 µs versus 5.34 µs on `9b43f612`. The measured cost was accepted. The complete moving-body step plus query took 211.62 µs versus 211.66 µs, with zero warm allocations. | [Membership regressions](../../tests/Gravitas.Tests/Queries/ProjectedCircleMembershipTests.cs), [host contract](../api/guides/QUERY_SERVICES.md#3d-queries) and [original reproducer](https://github.com/mrdav30/Gravitas/blob/9b43f61292f7a77ec2153ba94ddf6651fafa66d9/docs/feature-work/issue-tracker.md#grv-issue-165). |
 | <a id="grv-issue-164"></a>GRV-Issue-164 | 2026-12-02 | Closed by decision. Maintain `net10.0` and `netstandard2.1` in Standard and Lean. .NET 8 and 9 hosts are outside the support matrix. On those targets the standard package can restore successfully and throw `TypeLoadException` before `new PhysicsLayer(7)` returns. | [Original package reproducer](https://github.com/mrdav30/Gravitas/blob/ba02ce400d4aa915ca63c984c8153242dd22cae5/docs/feature-work/issue-tracker.md#grv-issue-164) and [host compatibility](../api/guides/GETTING_STARTED.md#1-install-a-package). Reopen if the supported host matrix expands to .NET 8 or 9, or if the formatter failure reproduces on .NET 10 or with matching .NET Standard 2.1 assets. |
 | <a id="grv-issue-163"></a>GRV-Issue-163 | 2026-12-02 | Fixed. Mesh, polygon and compound lookups use Chronicler's element-index guard. Negative indices and indices at or above the element count throw `ArgumentOutOfRangeException` with the caller's argument name and rejected value. On `09f242cd`, both compound colliders returned a nonexistent ID for `GetPartId(PartCount)`, and reading a vertex at its count reached the backing array. | [Shape and compound regressions](../../tests/Gravitas.Tests/Colliders/ColliderElementAccessTests.cs), [mesh regressions](../../tests/Gravitas.Tests/Colliders/PhysicsMeshTests.cs) and [migration notes](../MIGRATION.md#collider-element-indices). |
 | <a id="grv-issue-162"></a>GRV-Issue-162 | 2026-12-02 | Fixed. A lifecycle hook handle removes only the entry created by its registration. Removing a hook by owner frees the name immediately, and keeping its old handle alive does not retain the removed callback. | [Registration regressions](../../tests/Gravitas.Tests/Runtime/LifecycleHookHandlerTests.cs). On `5303f09b`, disposing the old handle suppressed an identical replacement (zero calls instead of one). The replacement now runs until its own handle is disposed. |

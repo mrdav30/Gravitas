@@ -70,16 +70,18 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
 
             _active = false;
             if (this is LSMeshCollider mesh) mesh.StaticSurface?.Remove(mesh);
-            if (IsPartitioned)
-                _context.Collisions.ClearPartitionedObject(this, force: true);
-
-            if (IsMixedPartitioned)
-            {
-                _context.MixedCollisions.ClearPartitioned3DCollider(this, force: true);
-                MarkMixedUnpartitioned();
-                ClearMixedPartitionCoordinates();
-            }
+            ClearInactivePartitions();
         }
+    }
+
+    private void ClearInactivePartitions()
+    {
+        // A direct membership can survive removal of the collider's geometry-assigned coordinates.
+        Context.Collisions.RemovePlanarQueryCandidate(_id);
+        if (IsPartitioned)
+            Context.Collisions.ClearPartitionedObject(this, force: true);
+        if (IsMixedPartitioned)
+            Context.MixedCollisions.ClearPartitioned3DCollider(this, force: true);
     }
 
     private bool _isTrigger;
@@ -991,6 +993,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
 
     internal void ClearPhysicsState()
     {
+        Context.Collisions.RemovePlanarQueryCandidate(_id);
         _partitionState.MarkUnpartitioned();
         _partitionState.ClearCoordinates();
         _mixedPartitionState.MarkUnpartitioned();

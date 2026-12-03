@@ -16,6 +16,9 @@ namespace Gravitas;
 /// <summary>
 /// Stores the 3D collider IDs assigned to one GridForge voxel.
 /// </summary>
+/// <remarks>Use an attached partition only until its voxel releases it. Direct role edits affect
+/// projected-circle queries at the collider's current X/Z bounds. Remove manually added entries
+/// before retiring a collider if a later registration must not inherit its numeric ID membership.</remarks>
 public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<GravitasCollisionService>
 {
     private GravitasCollisionService? _owner;
@@ -185,7 +188,7 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
         if (!ContainedDynamicObjects.TryAddUnique(item))
             return;
 
-        MarkOccupied();
+        MarkOccupied(item);
         SetDynamicObjectAwake(item, IsDynamicObjectAwake(item));
 
         if (ContainedDynamicObjects.Count == 1)
@@ -199,7 +202,7 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
         ChronicleGuard.ThrowIfNegative(item, nameof(item));
         ContainedStaticObjects ??= new();
         if (ContainedStaticObjects.TryAddUnique(item))
-            MarkOccupied();
+            MarkOccupied(item);
     }
 
     /// <summary>Adds a kinematic collider ID to this partition.</summary>
@@ -209,7 +212,7 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
         ChronicleGuard.ThrowIfNegative(item, nameof(item));
         ContainedKinematicObjects ??= new();
         if (ContainedKinematicObjects.TryAddUnique(item))
-            MarkOccupied();
+            MarkOccupied(item);
     }
 
     /// <summary>Removes a dynamic collider ID from this partition.</summary>
@@ -222,6 +225,7 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
             return;
         }
 
+        MembershipRemoved(item);
         ContainedAwakeDynamicObjects?.Remove(item);
 
         if (ContainedDynamicObjects.Count > 0)
@@ -243,6 +247,7 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
             return;
         }
 
+        MembershipRemoved(item);
         MarkEmptyIfUnoccupied();
     }
 
@@ -256,6 +261,7 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
             return;
         }
 
+        MembershipRemoved(item);
         MarkEmptyIfUnoccupied();
     }
 
@@ -327,20 +333,15 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
 
     internal void ResetRetainedMembership()
     {
-        ContainedDynamicObjects?.Clear();
-        ContainedAwakeDynamicObjects?.Clear();
-        ContainedKinematicObjects?.Clear();
-        ContainedStaticObjects?.Clear();
+        RemoveRetainedPlanarMemberships();
+        ClearMemberships();
         ActivationId = -1;
         MarkEmpty(_owner?.Context.FrameCount ?? 0);
     }
 
     internal void ResetForPool()
     {
-        ContainedDynamicObjects?.Clear();
-        ContainedAwakeDynamicObjects?.Clear();
-        ContainedKinematicObjects?.Clear();
-        ContainedStaticObjects?.Clear();
+        ClearMemberships();
 
         if (ActivationId != -1)
             Owner.DeactivatePartition(ActivationId);
@@ -353,9 +354,41 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
         EmptyIndex = -1;
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void MarkOccupied()
+    private void ClearMemberships()
     {
+        ContainedDynamicObjects?.Clear();
+        ContainedKinematicObjects?.Clear();
+        ContainedStaticObjects?.Clear();
+        ContainedAwakeDynamicObjects?.Clear();
+    }
+
+    internal void RemoveRetainedPlanarMemberships()
+    {
+        if (_retainedIndex < 0)
+            return;
+        RemoveRole(ContainedDynamicObjects);
+        RemoveRole(ContainedKinematicObjects);
+        RemoveRole(ContainedStaticObjects);
+    }
+
+    private void RemoveRole(SwiftSortedList<int>? ids)
+    {
+        if (ids != null)
+            foreach (int id in ids.AsReadOnlySpan())
+                _owner!.RemovePlanarMembership(id);
+    }
+
+    private void MembershipRemoved(int id)
+    {
+        if (_retainedIndex >= 0)
+            _owner!.RemovePlanarMembership(id);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void MarkOccupied(int id)
+    {
+        if (_retainedIndex >= 0)
+            _owner!.AddPlanarMembership(id);
         _emptySinceFrame = -1;
         _owner?.RefreshRetainedPartitionEligibility(this);
     }

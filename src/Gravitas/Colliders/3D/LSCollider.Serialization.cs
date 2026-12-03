@@ -48,11 +48,7 @@ public abstract partial class LSCollider
 
         if (!_active)
         {
-            if (IsPartitioned)
-                _context.Collisions.ClearPartitionedObject(this, force: true);
-
-            if (IsMixedPartitioned)
-                _context.MixedCollisions.ClearPartitioned3DCollider(this, force: true);
+            ClearInactivePartitions();
             return;
         }
 

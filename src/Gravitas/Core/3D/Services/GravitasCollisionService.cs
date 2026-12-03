@@ -37,8 +37,9 @@ public sealed class GravitasCollisionService
     private readonly SwiftList<PhysicsPartition> _distributionPartitions = new();
     private readonly SwiftList<int> _distributionDynamicIds = new();
     private readonly SwiftList<int> _distributionStaticIds = new();
-    private readonly SwiftList<int> _planarQueryPartitionColliderIds = new();
-    private readonly SwiftHashSet<int> _planarQueryUniqueColliderIds = new();
+    // An ID can occupy several voxels and several mobility roles within one voxel.
+    private readonly SwiftDictionary<int, long> _planarMembershipCounts = new();
+    private readonly SwiftSparseSet _pendingPlanarRemovals = new();
     private readonly DynamicCcdCandidateIndex2D _planarQueryCandidates =
         new(capacity: 0, supportsUpdates: true);
     private readonly Action<PhysicsPartition> _releaseRetainedPartition;
@@ -46,7 +47,6 @@ public sealed class GravitasCollisionService
 
     private int _cullDistributor;
     private int _retainedPartitionRetirementCursor;
-    private uint _planarQueryWorldVersion;
 
     /// <summary>
     /// Initializes a new collision service for the supplied context.
@@ -110,14 +110,13 @@ public sealed class GravitasCollisionService
         _distributionPartitions.FastClear();
         _distributionDynamicIds.FastClear();
         _distributionStaticIds.FastClear();
-        _planarQueryPartitionColliderIds.FastClear();
-        _planarQueryUniqueColliderIds.Clear();
+        _planarMembershipCounts.Clear();
+        _pendingPlanarRemovals.Clear();
         _planarQueryCandidates.Clear();
         _inactivePartitionPool.Clear();
         Version = 1;
         _cullDistributor = 0;
         _retainedPartitionRetirementCursor = 0;
-        _planarQueryWorldVersion = 0;
     }
 
     private void DetachRetainedPartitions() => RetainedPartitionLifecycle.DetachAll(
@@ -149,6 +148,7 @@ public sealed class GravitasCollisionService
     internal void RebuildPartitionsAfterWorldChange()
     {
         DetachRetainedPartitions();
+        _pendingPlanarRemovals.Clear();
         _planarQueryCandidates.Clear();
         for (int i = 0; i < _context.Physics.ColliderCount; i++)
         {
@@ -157,7 +157,6 @@ public sealed class GravitasCollisionService
             collider.ClearPartitionCoordinates();
             collider.RepartitionCommittedShape();
         }
-        _planarQueryWorldVersion = _context.World.Version;
     }
 
     internal int ResolvePartitionKind(LSCollider collider) => (int)GetMobilityKind(collider);
@@ -173,20 +172,16 @@ public sealed class GravitasCollisionService
             "Collider must belong to this collision service context.");
 
         PartitionCoveredVoxels(collider, partitionedCoordinates, GetMobilityKind(collider));
+        // A last removal can still be cancelled before the next query. Keep that leaf at the
+        // committed pose even if the collider currently has no geometry-assigned membership.
+        if (_planarMembershipCounts.ContainsKey(collider.Id) || _pendingPlanarRemovals.Contains(collider.Id))
+            PublishPlanarQueryBounds(collider);
         if (partitionedCoordinates.Count == 0)
         {
             collider.MarkUnpartitioned();
-            _planarQueryCandidates.Remove(collider.Id);
             return false;
         }
 
-        _planarQueryCandidates.AddOrUpdate(
-            collider.Id,
-            new DynamicCcdPlanarBounds(
-                collider.BoundsMin.X,
-                collider.BoundsMin.Z,
-                collider.BoundsMax.X,
-                collider.BoundsMax.Z));
         return true;
     }
 
@@ -265,7 +260,6 @@ public sealed class GravitasCollisionService
             return false;
 
         PhysicsMobilityType partitionKind = GetStoredMobilityKind(collider.PartitionKind);
-        _planarQueryCandidates.Remove(collider.Id);
         RemovePartitionMemberships(collider, collider.PartitionCoordinates!, partitionKind, preserveCovered: false);
 
         collider.MarkUnpartitioned();
@@ -307,39 +301,52 @@ public sealed class GravitasCollisionService
         SwiftList<int> results)
     {
         _context.RefreshQueryPartitions();
-        if (_planarQueryWorldVersion != _context.World.Version)
-            RebuildPlanarQueryCandidates();
-
+        foreach (int id in _pendingPlanarRemovals.AsReadOnlySpan())
+            _planarQueryCandidates.Remove(id);
+        _pendingPlanarRemovals.Clear();
         _planarQueryCandidates.Query(bounds, results);
     }
 
-    private void RebuildPlanarQueryCandidates()
+    internal void AddPlanarMembership(int id)
     {
-        _planarQueryCandidates.Clear();
-        _planarQueryUniqueColliderIds.Clear();
-        for (int partitionIndex = 0; partitionIndex < _retainedPartitions.Count; partitionIndex++)
-        {
-            _retainedPartitions[partitionIndex].CopyAllColliderIds(_planarQueryPartitionColliderIds);
-            for (int colliderIndex = 0; colliderIndex < _planarQueryPartitionColliderIds.Count; colliderIndex++)
-            {
-                int colliderId = _planarQueryPartitionColliderIds[colliderIndex];
-                if (!_planarQueryUniqueColliderIds.Add(colliderId)
-                    || !_context.Physics.TryGetColliderById(colliderId, out LSCollider? collider))
-                {
-                    continue;
-                }
+        _planarMembershipCounts.TryGetValue(id, out long count);
+        _planarMembershipCounts[id] = count + 1;
+        if (count > 0 || _pendingPlanarRemovals.Remove(id))
+            return;
+        if (_context.Physics.TryGetColliderById(id, out LSCollider? collider) && collider!.IsActive)
+            PublishPlanarQueryBounds(collider);
+    }
 
-                _planarQueryCandidates.AddOrUpdate(
-                    colliderId,
-                    new DynamicCcdPlanarBounds(
-                        collider!.BoundsMin.X,
-                        collider.BoundsMin.Z,
-                        collider.BoundsMax.X,
-                        collider.BoundsMax.Z));
-            }
+    internal void RemovePlanarMembership(int id)
+    {
+        if (!_planarMembershipCounts.TryGetValue(id, out long count))
+            return;
+
+        if (count > 1)
+        {
+            _planarMembershipCounts[id] = count - 1;
+            return;
         }
 
-        _planarQueryWorldVersion = _context.World.Version;
+        _planarMembershipCounts.Remove(id);
+        // A last removal followed by a re-add before the next query needs no tree edit.
+        if (_planarQueryCandidates.Contains(id))
+            _pendingPlanarRemovals.Add(id);
+    }
+
+    private void PublishPlanarQueryBounds(LSCollider collider)
+    {
+        // A batch of removals may hide every published collider before the next query.
+        _pendingPlanarRemovals.EnsureDenseCapacity(collider.Id + 1);
+        _pendingPlanarRemovals.EnsureSparseCapacity(collider.Id + 1);
+        _planarQueryCandidates.AddOrUpdate(collider.Id, new DynamicCcdPlanarBounds(
+            collider.BoundsMin.X, collider.BoundsMin.Z, collider.BoundsMax.X, collider.BoundsMax.Z));
+    }
+
+    internal void RemovePlanarQueryCandidate(int id)
+    {
+        _pendingPlanarRemovals.Remove(id);
+        _planarQueryCandidates.Remove(id);
     }
 
     internal void RefreshPartitionAwakeState(LSCollider collider)
@@ -502,6 +509,7 @@ public sealed class GravitasCollisionService
             nameof(partition),
             "Partition must be released through its owning collision service.");
 
+        partition.RemoveRetainedPlanarMemberships();
         UntrackRetainedPartition(partition);
         partition.ResetForPool();
         _inactivePartitionPool.Push(partition);
