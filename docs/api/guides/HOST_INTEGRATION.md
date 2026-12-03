@@ -177,6 +177,13 @@ If no voxel exists for a collider's bounds, the collider cannot be distributed
 into partitions and will not participate in partition-backed collision/query
 work for that area.
 
+A voxel can retain an empty physics partition for reuse after the last collider
+leaves. GridForge's `TryAddPartition` returns `false` if the instance already
+belongs to another voxel. The original voxel keeps the partition and its memberships.
+To detach it explicitly, call `TryRemovePartition<T>()` on the owning voxel.
+The collision service can then reuse the same object immediately. Reacquire
+the partition from the voxel before inspecting or editing memberships again.
+
 ### Collider Authoring And Adapter Boundary
 
 `LSCollider` and `LSCollider2D` are public polymorphic runtime types, not

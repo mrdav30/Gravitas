@@ -1,6 +1,5 @@
 using System;
 using System.Reflection;
-using GridForge.Grids;
 using GridForge.Spatial;
 using SwiftCollections;
 using Xunit;
@@ -207,7 +206,7 @@ public sealed class RetainedPartitionLifecycleTests
         Assert.Equal(-1, partition.EmptyIndex);
     }
 
-    private sealed class ProbePartition : IRetainedPhysicsPartition<object>
+    private sealed class ProbePartition : VoxelPartition, IRetainedPhysicsPartition<object>
     {
         internal ProbePartition(object owner) => OwningObject = owner;
 
@@ -229,18 +228,10 @@ public sealed class RetainedPartitionLifecycleTests
 
         public long EmptySinceFrame => -1;
 
-        public WorldVoxelIndex WorldIndex { get; set; }
-
         public bool IsOwnedBy(object owner) => ReferenceEquals(OwningObject, owner);
 
         public void SetRetainedIndex(int index) => RetainedIndex = index;
 
         public void ClearRetainedIndex() => RetainedIndex = -1;
-
-        public void SetParentIndex(WorldVoxelIndex index) => WorldIndex = index;
-
-        public void OnAddToVoxel(Voxel voxel) { }
-
-        public void OnRemoveFromVoxel(Voxel voxel) { }
     }
 }

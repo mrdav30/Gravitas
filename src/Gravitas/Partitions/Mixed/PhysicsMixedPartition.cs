@@ -17,7 +17,7 @@ namespace Gravitas;
 /// <summary>
 /// GridForge voxel partition that stores cross-dimensional broad-phase memberships.
 /// </summary>
-internal sealed class PhysicsMixedPartition : IVoxelPartition, IRetainedPhysicsPartition<GravitasMixedCollisionService>
+internal sealed class PhysicsMixedPartition : VoxelPartition, IRetainedPhysicsPartition<GravitasMixedCollisionService>
 {
     private GravitasMixedCollisionService? _owner;
     private long _emptySinceFrame = -1;
@@ -27,10 +27,6 @@ internal sealed class PhysicsMixedPartition : IVoxelPartition, IRetainedPhysicsP
     {
         ActivationId = -1;
     }
-
-    public WorldVoxelIndex WorldIndex { get; set; }
-
-    public bool IsPartitioned { get; set; }
 
     internal SwiftHashSet<int>? ContainedDynamic3DObjects;
 
@@ -91,27 +87,9 @@ internal sealed class PhysicsMixedPartition : IVoxelPartition, IRetainedPhysicsP
     private int MovableDynamicObjectCount =>
         (ContainedDynamic3DObjects?.Count ?? 0) + (ContainedDynamic2DObjects?.Count ?? 0);
 
-    public GravitasMixedCollisionService Owner
-    {
-        get
-        {
-            ChronicleGuard.ThrowIfTrue(
-                _owner == null,
-                nameof(PhysicsMixedPartition),
-                "PhysicsMixedPartition is missing its owner collision service.");
-            return _owner!;
-        }
-    }
+    public GravitasMixedCollisionService Owner => RequireOwner();
 
-    public void OnAddToVoxel(Voxel voxel)
-    {
-        ChronicleGuard.ThrowIfTrue(
-            _owner == null,
-            nameof(PhysicsMixedPartition),
-            "PhysicsMixedPartition is missing its owner collision service.");
-        WorldIndex = voxel.WorldIndex;
-        IsPartitioned = true;
-    }
+    protected override void OnAddToVoxel(Voxel voxel) => RequireOwner();
 
     internal void Distribute(
         SwiftList<int> dynamic3DIds,
@@ -310,9 +288,18 @@ internal sealed class PhysicsMixedPartition : IVoxelPartition, IRetainedPhysicsP
         RemoveAndReleaseIfEmpty(ref ContainedAwakeDynamic2DObjects, id);
     }
 
-    public void OnRemoveFromVoxel(Voxel voxel)
+    protected override void OnRemoveFromVoxel(Voxel voxel)
     {
         Owner.ReleasePartition(this);
+    }
+
+    private GravitasMixedCollisionService RequireOwner()
+    {
+        ChronicleGuard.ThrowIfTrue(
+            _owner == null,
+            nameof(PhysicsMixedPartition),
+            "PhysicsMixedPartition is missing its owner collision service.");
+        return _owner!;
     }
 
     internal void SetOwner(GravitasMixedCollisionService owner)
@@ -371,13 +358,10 @@ internal sealed class PhysicsMixedPartition : IVoxelPartition, IRetainedPhysicsP
         ReleaseAllMembership();
         _owner = null;
         ActivationId = -1;
-        IsPartitioned = false;
         _emptySinceFrame = -1;
         _retainedIndex = -1;
         EmptyIndex = -1;
     }
-
-    public void SetParentIndex(WorldVoxelIndex parentIndex) => WorldIndex = parentIndex;
 
     /// <summary>Clears and fills caller-owned storage with 3D collider IDs in ascending order.</summary>
     public void Copy3DColliderIds(SwiftList<int> destination)

@@ -5,14 +5,12 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
-using GridForge.Spatial;
-
 namespace Gravitas;
 
 /// <summary>
 /// Exposes ownership and lifecycle state for retained partitions, including eligibility for empty-partition reuse.
 /// </summary>
-internal interface IRetainedPhysicsPartition<in TOwner> : IVoxelPartition
+internal interface IRetainedPhysicsPartition<in TOwner>
 {
     int RetainedIndex { get; }
 

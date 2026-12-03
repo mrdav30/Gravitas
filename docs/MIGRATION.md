@@ -2,6 +2,18 @@
 
 ## Upcoming release
 
+### Voxel partition ownership
+
+`PhysicsPartition` and `PhysicsPartition2D` now inherit the read-only
+`WorldIndex` and `IsPartitioned` properties from GridForge's `VoxelPartition`.
+Replace direct property writes and lifecycle callback calls with the owning
+voxel's `TryRemovePartition<T>()` when detaching. Discard the reference when
+removal succeeds because the collision service can immediately reuse it.
+`PhysicsPartition` is now sealed. For custom voxel data, derive a separate
+partition type from `VoxelPartition` and attach it alongside the physics partition.
+Build Gravitas against the GridForge version that provides `VoxelPartition`.
+See [Context and grid](api/guides/HOST_INTEGRATION.md#context-and-grid).
+
 ### Collider element indices
 
 Mesh, polygon, and compound element accessors throw `ArgumentOutOfRangeException`

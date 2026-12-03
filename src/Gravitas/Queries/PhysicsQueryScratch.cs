@@ -137,8 +137,8 @@ public sealed partial class PhysicsQueryScratch
 
     internal static PhysicsQueryExecutionStatus GetNativePartition<T, TOtherDimension>(
         Voxel voxel, ref PhysicsQueryMeter meter, out T? partition)
-        where T : class, IVoxelPartition
-        where TOtherDimension : class, IVoxelPartition
+        where T : VoxelPartition
+        where TOtherDimension : VoxelPartition
     {
         var status = voxel.TryGetPartitionBounded<T, TOtherDimension, PhysicsMixedPartition>(
             meter.DiscoveryRemaining, out ulong work, out partition);

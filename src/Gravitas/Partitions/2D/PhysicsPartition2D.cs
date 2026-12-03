@@ -16,7 +16,7 @@ namespace Gravitas;
 /// <summary>
 /// Stores the pure 2D collider IDs assigned to one GridForge voxel.
 /// </summary>
-public sealed class PhysicsPartition2D : IVoxelPartition, IRetainedPhysicsPartition<GravitasCollision2DService>
+public sealed class PhysicsPartition2D : VoxelPartition, IRetainedPhysicsPartition<GravitasCollision2DService>
 {
     private GravitasCollision2DService? _owner;
     private long _emptySinceFrame = -1;
@@ -27,12 +27,6 @@ public sealed class PhysicsPartition2D : IVoxelPartition, IRetainedPhysicsPartit
     {
         ActivationId = -1;
     }
-
-    /// <summary>Gets or sets the world voxel occupied by this partition.</summary>
-    public WorldVoxelIndex WorldIndex { get; set; }
-
-    /// <summary>Gets or sets whether this partition is attached to a voxel.</summary>
-    public bool IsPartitioned { get; set; }
 
     /// <summary>Stores unique context-local dynamic collider IDs in ascending order.</summary>
     internal SwiftSortedList<int>? ContainedDynamicObjects;
@@ -76,30 +70,12 @@ public sealed class PhysicsPartition2D : IVoxelPartition, IRetainedPhysicsPartit
 
     /// <summary>Gets the collision service that owns this partition.</summary>
     /// <exception cref="System.InvalidOperationException">PhysicsPartition2D is missing its owner collision service.</exception>
-    public GravitasCollision2DService Owner
-    {
-        get
-        {
-            ChronicleGuard.ThrowIfTrue(
-                _owner == null,
-                nameof(PhysicsPartition2D),
-                "PhysicsPartition2D is missing its owner collision service.");
-            return _owner!;
-        }
-    }
+    public GravitasCollision2DService Owner => RequireOwner();
 
-    /// <summary>Attaches this partition to a voxel.</summary>
+    /// <summary>Verifies that the collision service owns this partition before accepting the attachment.</summary>
     /// <param name="voxel">Grid voxel associated with this partition.</param>
     /// <exception cref="System.InvalidOperationException">PhysicsPartition2D is missing its owner collision service.</exception>
-    public void OnAddToVoxel(Voxel voxel)
-    {
-        ChronicleGuard.ThrowIfTrue(
-            _owner == null,
-            nameof(PhysicsPartition2D),
-            "PhysicsPartition2D is missing its owner collision service.");
-        WorldIndex = voxel.WorldIndex;
-        IsPartitioned = true;
-    }
+    protected override void OnAddToVoxel(Voxel voxel) => RequireOwner();
 
     internal void Distribute(
         SwiftList<int> dynamicIds,
@@ -270,9 +246,18 @@ public sealed class PhysicsPartition2D : IVoxelPartition, IRetainedPhysicsPartit
 
     /// <summary>Releases this partition when it is removed from a voxel.</summary>
     /// <param name="voxel">Grid voxel associated with this partition.</param>
-    public void OnRemoveFromVoxel(Voxel voxel)
+    protected override void OnRemoveFromVoxel(Voxel voxel)
     {
         Owner.ReleasePartition(this);
+    }
+
+    private GravitasCollision2DService RequireOwner()
+    {
+        ChronicleGuard.ThrowIfTrue(
+            _owner == null,
+            nameof(PhysicsPartition2D),
+            "PhysicsPartition2D is missing its owner collision service.");
+        return _owner!;
     }
 
     internal void SetOwner(GravitasCollision2DService owner)
@@ -320,7 +305,6 @@ public sealed class PhysicsPartition2D : IVoxelPartition, IRetainedPhysicsPartit
 
         _owner = null;
         ActivationId = -1;
-        IsPartitioned = false;
         _emptySinceFrame = -1;
         _retainedIndex = -1;
         EmptyIndex = -1;
@@ -346,10 +330,6 @@ public sealed class PhysicsPartition2D : IVoxelPartition, IRetainedPhysicsPartit
         _emptySinceFrame = frame;
         _owner?.RefreshRetainedPartitionEligibility(this);
     }
-
-    /// <summary>Updates the world voxel index used by this partition.</summary>
-    /// <param name="parentIndex">Full world voxel identity of the owning cell.</param>
-    public void SetParentIndex(WorldVoxelIndex parentIndex) => WorldIndex = parentIndex;
 
     int IRetainedPhysicsPartition<GravitasCollision2DService>.RetainedIndex => RetainedIndex;
 

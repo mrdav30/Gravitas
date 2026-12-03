@@ -7,6 +7,7 @@
 
 using System;
 using GridForge.Grids;
+using GridForge.Spatial;
 using SwiftCollections;
 
 namespace Gravitas;
@@ -24,7 +25,7 @@ internal static class RetainedPartitionLifecycle
         Action<TPartition> releasePartition,
         string partitionName,
         string detachError)
-        where TPartition : class, IRetainedPhysicsPartition<TOwner>
+        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
     {
         // Reset is a context boundary; retained GridForge payloads are a runtime cache, not replay state.
         while (retainedPartitions.Count > 0)
@@ -60,7 +61,7 @@ internal static class RetainedPartitionLifecycle
         TOwner owner,
         TPartition partition,
         string partitionName)
-        where TPartition : class, IRetainedPhysicsPartition<TOwner>
+        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
     {
         ChronicleGuard.ThrowIfNull(partition, nameof(partition));
         // Tracking runs once per newly occupied voxel. Format validation details
@@ -82,7 +83,7 @@ internal static class RetainedPartitionLifecycle
         TOwner owner,
         TPartition partition,
         ref int retirementCursor)
-        where TPartition : class, IRetainedPhysicsPartition<TOwner>
+        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
     {
         UntrackEmpty<TPartition, TOwner>(emptyPartitions, partition);
         int index = FindIndex(retainedPartitions, owner, partition);
@@ -121,7 +122,7 @@ internal static class RetainedPartitionLifecycle
         int timeToKillFrames,
         Action<TPartition> releasePartition,
         ref int retirementCursor)
-        where TPartition : class, IRetainedPhysicsPartition<TOwner>
+        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
     {
         if (budget <= 0 || retainedPartitions.Count == 0)
             return;
@@ -151,7 +152,7 @@ internal static class RetainedPartitionLifecycle
         GridWorld world,
         TOwner owner,
         Action<TPartition> releasePartition)
-        where TPartition : class, IRetainedPhysicsPartition<TOwner>
+        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
     {
         // Membership transitions maintain this dense list. Occupied cold rentals
         // never scan retained payloads; reuse takes the last dense eligible entry.
@@ -179,7 +180,7 @@ internal static class RetainedPartitionLifecycle
         SwiftList<TPartition> emptyPartitions,
         TOwner owner,
         TPartition partition)
-        where TPartition : class, IRetainedPhysicsPartition<TOwner>
+        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
     {
         bool eligible = partition.RetainedIndex >= 0 && partition.IsOwnedBy(owner)
             && partition.IsEmpty && !partition.IsAllocated;
@@ -200,7 +201,7 @@ internal static class RetainedPartitionLifecycle
     private static void UntrackEmpty<TPartition, TOwner>(
         SwiftList<TPartition> emptyPartitions,
         TPartition partition)
-        where TPartition : class, IRetainedPhysicsPartition<TOwner>
+        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
     {
         int index = partition.EmptyIndex;
         if ((uint)index < (uint)emptyPartitions.Count && ReferenceEquals(emptyPartitions[index], partition))
@@ -210,7 +211,7 @@ internal static class RetainedPartitionLifecycle
     }
 
     private static void RemoveEmptyAt<TPartition, TOwner>(SwiftList<TPartition> emptyPartitions, int index)
-        where TPartition : class, IRetainedPhysicsPartition<TOwner>
+        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
     {
         // Swap-back keeps transitions constant-time; update the moved payload's
         // slot so a later reoccupation removes it without searching the list.
@@ -231,7 +232,7 @@ internal static class RetainedPartitionLifecycle
         SwiftList<TPartition> retainedPartitions,
         TOwner owner,
         TPartition partition)
-        where TPartition : class, IRetainedPhysicsPartition<TOwner>
+        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
     {
         _ = owner;
         int index = partition.RetainedIndex;
@@ -245,7 +246,7 @@ internal static class RetainedPartitionLifecycle
         TOwner owner,
         long currentFrame,
         int timeToKillFrames)
-        where TPartition : class, IRetainedPhysicsPartition<TOwner>
+        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
     {
         if (!partition.IsOwnedBy(owner) || !partition.IsEmpty || partition.IsAllocated || partition.EmptySinceFrame < 0)
             return false;
@@ -259,7 +260,7 @@ internal static class RetainedPartitionLifecycle
         TOwner owner,
         TPartition partition,
         Action<TPartition> releasePartition)
-        where TPartition : class, IRetainedPhysicsPartition<TOwner>
+        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
     {
         _ = owner;
         if (!world.TryGetVoxel(partition.WorldIndex, out Voxel? voxel))

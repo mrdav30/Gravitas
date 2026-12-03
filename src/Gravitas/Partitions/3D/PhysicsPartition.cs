@@ -19,17 +19,11 @@ namespace Gravitas;
 /// <remarks>Use an attached partition only until its voxel releases it. Direct role edits affect
 /// projected-circle queries at the collider's current X/Z bounds. Remove manually added entries
 /// before retiring a collider if a later registration must not inherit its numeric ID membership.</remarks>
-public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<GravitasCollisionService>
+public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition<GravitasCollisionService>
 {
     private GravitasCollisionService? _owner;
     private long _emptySinceFrame = -1;
     private int _retainedIndex = -1;
-
-    /// <summary>Gets or sets the world voxel occupied by this partition.</summary>
-    public WorldVoxelIndex WorldIndex { get; set; }
-
-    /// <summary>Gets or sets whether this partition is attached to a voxel.</summary>
-    public bool IsPartitioned { get; set; }
 
     /// <summary>
     /// Stores context-local dynamic body IDs.
@@ -79,17 +73,7 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
 
     /// <summary>Gets the collision service that owns this partition.</summary>
     /// <exception cref="System.InvalidOperationException">PhysicsPartition is missing its owner collision service.</exception>
-    public GravitasCollisionService Owner
-    {
-        get
-        {
-            ChronicleGuard.ThrowIfTrue(
-                _owner == null,
-                nameof(PhysicsPartition),
-                "PhysicsPartition is missing its owner collision service.");
-            return _owner!;
-        }
-    }
+    public GravitasCollisionService Owner => RequireOwner();
 
     /// <summary>Creates an inactive 3D physics partition.</summary>
     public PhysicsPartition()
@@ -97,15 +81,10 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
         ActivationId = -1;
     }
 
-    /// <summary>Attaches this partition to a voxel.</summary>
+    /// <summary>Verifies that the collision service owns this partition before accepting the attachment.</summary>
     /// <param name="voxel">Grid voxel associated with this partition.</param>
     /// <exception cref="System.InvalidOperationException">PhysicsPartition is missing its owner collision service.</exception>
-    public void OnAddToVoxel(Voxel voxel)
-    {
-        ChronicleGuard.ThrowIfTrue(_owner == null, nameof(PhysicsPartition), "PhysicsPartition is missing its owner collision service.");
-        WorldIndex = voxel.WorldIndex;
-        IsPartitioned = true;
-    }
+    protected override void OnAddToVoxel(Voxel voxel) => RequireOwner();
 
     internal void Distribute(
         SwiftList<int> dynamicIds,
@@ -303,9 +282,18 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
 
     /// <summary>Releases this partition when it is removed from a voxel.</summary>
     /// <param name="voxel">Grid voxel associated with this partition.</param>
-    public void OnRemoveFromVoxel(Voxel voxel)
+    protected override void OnRemoveFromVoxel(Voxel voxel)
     {
         Owner.ReleasePartition(this);
+    }
+
+    private GravitasCollisionService RequireOwner()
+    {
+        ChronicleGuard.ThrowIfTrue(
+            _owner == null,
+            nameof(PhysicsPartition),
+            "PhysicsPartition is missing its owner collision service.");
+        return _owner!;
     }
 
     internal void SetOwner(GravitasCollisionService owner)
@@ -348,7 +336,6 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
 
         _owner = null;
         ActivationId = -1;
-        IsPartitioned = false;
         _emptySinceFrame = -1;
         _retainedIndex = -1;
         EmptyIndex = -1;
@@ -406,12 +393,6 @@ public class PhysicsPartition : IVoxelPartition, IRetainedPhysicsPartition<Gravi
         _emptySinceFrame = frame;
         _owner?.RefreshRetainedPartitionEligibility(this);
     }
-
-    /// <summary>
-    /// Sets the parent index for the current voxel in the world.
-    /// </summary>
-    /// <param name="parentIndex">The index to assign as the parent of the current voxel.</param>
-    public void SetParentIndex(WorldVoxelIndex parentIndex) => WorldIndex = parentIndex;
 
     int IRetainedPhysicsPartition<GravitasCollisionService>.RetainedIndex => RetainedIndex;
 

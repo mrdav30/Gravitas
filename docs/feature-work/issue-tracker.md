@@ -55,32 +55,7 @@ resolutions or documented investigation closures.
 
 ### Ordered Queue
 
-#### <a id="grv-issue-166"></a>GRV-Issue-166 — Two voxels can retain the same physics partition
-
-Opened 2026-12-03, medium priority. Reproduced on Gravitas `f10a25612ffc`
-with GridForge `006480230f01`, .NET 10 Release. A host can attach an occupied
-3D or 2D partition to a second voxel. Removing it there returns the object to
-the collision-service pool while the first voxel still holds it.
-
-1. Create a dense unit grid from (0, 0, 0) to (3, 0, 0). Initialize a bodyless
-   sphere of radius ¼ at the origin. Get its `PhysicsPartition` from voxel A
-   at the origin. Voxel B at (3, 0, 0) has no such partition.
-2. Call `B.TryAddPartition(partition)`. It returns true. Both voxels now
-   return the same instance, and its `WorldIndex` identifies B.
-3. Call `B.TryRemovePartition<PhysicsPartition>()`. It returns true. A still
-   returns that instance, with zero static members. Disposing the world logs
-   that the partition's owner collision service is missing.
-
-The same steps reproduce with a bodyless circle and `PhysicsPartition2D`.
-For the internal `PhysicsMixedPartition`, run in `Mixed` mode from the test
-assembly, call `RefreshQueryPartitions()`, then
-`MixedCollisions.Refresh3DColliderPartition(sphere)` before retrieving the
-payload from A. The second attach, detach and disposal produce the same results.
-
-Reject a second attachment before changing the existing parent identity.
-Verify failure leaves A's parent, membership, service ownership and pool state
-intact across all three partition types. GridForge calls `SetParentIndex`
-before `OnAddToVoxel`, so check where the first write occurs.
+No active issues.
 
 ## Resolved Issues
 
@@ -95,6 +70,7 @@ validation, tradeoffs and links to focused records.
 
 | Issue                                                                                                                                                                                           | Resolved/closed | Outcome                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="grv-issue-166"></a>GRV-Issue-166 | 2026-12-03 | Fixed in GridForge. Voxel attachment rejects an already attached partition before its parent or callbacks can change. This preserves 3D, 2D and mixed memberships and pool counts across worlds, including voxels with identical indices. After removal completes the collision service can reuse the instance. On Windows x64, releasing add and removal state separately reduced the cost of ownership versus the original unguarded code to about 4–5 ns per plain attach/remove and 3–6 ns per pooled physics cycle across both targets. Attaching 4,096 preconstructed partitions allocated 0 B. | [Attachment and reuse regressions](../../tests/Gravitas.Tests/Partitions/PhysicsPartitionAttachmentTests.cs), [host contract](../api/guides/HOST_INTEGRATION.md#context-and-grid) and [original reproducer](https://github.com/mrdav30/Gravitas/blob/f46313f81236446faf742c3d241381fdcfafd2db/docs/feature-work/issue-tracker.md#grv-issue-166). |
 | <a id="grv-issue-165"></a>GRV-Issue-165 | 2026-12-03 | Fixed. All three projected-circle queries follow live 3D partition memberships across role edits, detachment and collider ID reuse. Removing the last membership hides the collider. Restoring a membership publishes its current X/Z bounds. On Windows x64, a last-membership remove/re-add followed by a point query in a 200-collider scene took 6.10 µs versus 5.34 µs on `9b43f612`. The measured cost was accepted. The complete moving-body step plus query took 211.62 µs versus 211.66 µs, with zero warm allocations. | [Membership regressions](../../tests/Gravitas.Tests/Queries/ProjectedCircleMembershipTests.cs), [host contract](../api/guides/QUERY_SERVICES.md#3d-queries) and [original reproducer](https://github.com/mrdav30/Gravitas/blob/9b43f61292f7a77ec2153ba94ddf6651fafa66d9/docs/feature-work/issue-tracker.md#grv-issue-165). |
 | <a id="grv-issue-164"></a>GRV-Issue-164 | 2026-12-02 | Closed by decision. Maintain `net10.0` and `netstandard2.1` in Standard and Lean. .NET 8 and 9 hosts are outside the support matrix. On those targets the standard package can restore successfully and throw `TypeLoadException` before `new PhysicsLayer(7)` returns. | [Original package reproducer](https://github.com/mrdav30/Gravitas/blob/ba02ce400d4aa915ca63c984c8153242dd22cae5/docs/feature-work/issue-tracker.md#grv-issue-164) and [host compatibility](../api/guides/GETTING_STARTED.md#1-install-a-package). Reopen if the supported host matrix expands to .NET 8 or 9, or if the formatter failure reproduces on .NET 10 or with matching .NET Standard 2.1 assets. |
 | <a id="grv-issue-163"></a>GRV-Issue-163 | 2026-12-02 | Fixed. Mesh, polygon and compound lookups use Chronicler's element-index guard. Negative indices and indices at or above the element count throw `ArgumentOutOfRangeException` with the caller's argument name and rejected value. On `09f242cd`, both compound colliders returned a nonexistent ID for `GetPartId(PartCount)`, and reading a vertex at its count reached the backing array. | [Shape and compound regressions](../../tests/Gravitas.Tests/Colliders/ColliderElementAccessTests.cs), [mesh regressions](../../tests/Gravitas.Tests/Colliders/PhysicsMeshTests.cs) and [migration notes](../MIGRATION.md#collider-element-indices). |

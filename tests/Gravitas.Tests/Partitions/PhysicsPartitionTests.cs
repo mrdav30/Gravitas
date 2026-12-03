@@ -75,15 +75,14 @@ public sealed class PhysicsPartitionTests
     }
 
     [Fact]
-    public void OnRemoveFromVoxel_WithoutOwner_ShouldThrowInvariantViolation()
+    public void OwnerlessPartition_ShouldRejectVoxelAttachment()
     {
         var partition = new PhysicsPartition();
 
-        Action removeWithoutOwner = () => partition.OnRemoveFromVoxel(null!);
-
-        removeWithoutOwner.Should()
-            .Throw<InvalidOperationException>()
-            .WithMessage("*owner*");
+        var voxel = new Voxel();
+        voxel.TryAddPartition(partition).Should().BeFalse();
+        voxel.HasPartition<PhysicsPartition>().Should().BeFalse();
+        partition.IsPartitioned.Should().BeFalse();
     }
 
     [Fact]
@@ -754,8 +753,9 @@ public sealed class PhysicsPartitionTests
         RetainedPartitionProbe attachedOther = CreateProbe(owner);
         RetainedPartitionProbe stale = CreateProbe(owner);
 
-        voxel!.TryAddPartition(attachedOther).Should().BeTrue();
-        stale.SetParentIndex(attachedOther.WorldIndex);
+        voxel!.TryAddPartition(stale).Should().BeTrue();
+        voxel.TryRemovePartition<RetainedPartitionProbe>().Should().BeTrue();
+        voxel.TryAddPartition(attachedOther).Should().BeTrue();
         RetainedPartitionLifecycle.Track(retained, empty, owner, stale, nameof(RetainedPartitionProbe));
 
         RetainedPartitionLifecycle.RetireExpired(
@@ -790,9 +790,8 @@ public sealed class PhysicsPartitionTests
         RetainedPartitionProbe occupied = CreateProbe(owner);
         RetainedPartitionProbe missing = CreateProbe(owner);
         occupied.IsEmpty = false;
-        foreign.SetParentIndex(voxel!.WorldIndex);
-        occupied.SetParentIndex(voxel.WorldIndex);
-        missing.SetParentIndex(voxel.WorldIndex);
+        voxel!.TryAddPartition(missing).Should().BeTrue();
+        voxel.TryRemovePartition<RetainedPartitionProbe>().Should().BeTrue();
         RetainedPartitionLifecycle.Track(retained, empty, foreignOwner, foreign, nameof(RetainedPartitionProbe));
         RetainedPartitionLifecycle.Track(retained, empty, owner, occupied, nameof(RetainedPartitionProbe));
         RetainedPartitionLifecycle.Track(retained, empty, owner, missing, nameof(RetainedPartitionProbe));
@@ -965,7 +964,7 @@ public sealed class PhysicsPartitionTests
         bool isAllocated = false) =>
         new(owner, emptySinceFrame, isAllocated);
 
-    private sealed class RetainedPartitionProbe : IRetainedPhysicsPartition<object>
+    private sealed class RetainedPartitionProbe : VoxelPartition, IRetainedPhysicsPartition<object>
     {
         private object? _owner;
 
@@ -978,8 +977,6 @@ public sealed class PhysicsPartitionTests
             EmptySinceFrame = emptySinceFrame;
             IsAllocated = isAllocated;
         }
-
-        public WorldVoxelIndex WorldIndex { get; private set; }
 
         public int RetainedIndex { get; private set; } = -1;
 
@@ -1001,11 +998,7 @@ public sealed class PhysicsPartitionTests
 
         public void ClearRetainedIndex() => RetainedIndex = -1;
 
-        public void SetParentIndex(WorldVoxelIndex parentIndex) => WorldIndex = parentIndex;
-
-        public void OnAddToVoxel(Voxel voxel) => WorldIndex = voxel.WorldIndex;
-
-        public void OnRemoveFromVoxel(Voxel voxel)
+        protected override void OnRemoveFromVoxel(Voxel voxel)
         {
             RemovedFromVoxelCount++;
             Removed?.Invoke(this);
