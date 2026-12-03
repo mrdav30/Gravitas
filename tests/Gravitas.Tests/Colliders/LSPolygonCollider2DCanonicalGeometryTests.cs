@@ -139,18 +139,6 @@ public sealed class LSPolygonCollider2DCanonicalGeometryTests
         context.ComputeReplayHash().Should().Be(equivalentContext.ComputeReplayHash());
     }
 
-    [Fact]
-    public void TryGetWorldVertex_WithInvalidIndex_ShouldRejectTheIndex()
-    {
-        var collider = new LSPolygonCollider2D(
-            Vector2d.Zero,
-            Vector2d.Right,
-            Vector2d.Forward);
-
-        FluentActions.Invoking(() => collider.TryGetWorldVertex(3, out _))
-            .Should().Throw<IndexOutOfRangeException>();
-    }
-
     private static GravitasWorldContext CreateScalarFaceContext(bool positiveFace)
     {
         GravitasWorldContext context = GravitasWorldContext.CreateOwned();

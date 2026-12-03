@@ -2,6 +2,29 @@
 
 ## Upcoming release
 
+### Collider element indices
+
+Mesh, polygon, and compound element accessors throw `ArgumentOutOfRangeException`
+for any index below zero or at or above the corresponding count. If your code
+caught `IndexOutOfRangeException` at the end of a vertex or triangle buffer,
+iterate only while `index < count`. In both dimensions, `GetPartId(PartCount)`
+now throws. Use indices from zero through `PartCount - 1` to obtain part IDs.
+
+For `ColliderShapeDefinition.GetMeshTriangleIndex`, the bound is
+`MeshTriangleIndexCount`, the number of entries in the flat index buffer.
+For `PhysicsMesh.GetTriangleVertices`, the bound is `TriangleCount`.
+The world-space `TryGet` accessors still return `false` when a valid element's
+coordinates cannot be represented.
+
+Upgrade Gravitas and SwiftCollections together with the version of
+`Chronicler.Diagnostics` that provides `ThrowIfElementIndexInvalid` and
+`ThrowIfCopyOffsetInvalid`. Older Gravitas and SwiftCollections binaries can
+throw `MissingMethodException` when they call the removed `ThrowIfArrayIndexInvalid`.
+Until the coordinated packages are published, build the sibling sources with
+`UseLocalLsfStack=true`. Before releasing Gravitas, raise its minimum versions
+of `Chronicler.Diagnostics`, `SwiftCollections`, and `SwiftCollections.Lean`
+to the compatible releases.
+
 ### Saved collision layers
 
 `PhysicsLayer` remains a mutable value type. Copies can be changed independently,

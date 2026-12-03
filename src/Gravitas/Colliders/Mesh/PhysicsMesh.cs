@@ -343,8 +343,7 @@ namespace Gravitas.Colliders
         /// <param name="second">Triangle vertex at the corresponding position in winding order.</param>
         /// <param name="third">Triangle vertex at the corresponding position in winding order.</param>
         /// <exception cref="System.InvalidOperationException">At least one triangle vertex lies outside the Fixed64 world-coordinate domain.</exception>
-        /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the triangle count.</exception>
-        /// <exception cref="System.IndexOutOfRangeException">The index equals the triangle count.</exception>
+        /// <exception cref="System.ArgumentOutOfRangeException"><paramref name="index"/> is negative or greater than or equal to <see cref="TriangleCount"/>.</exception>
         public void GetTriangleVertices(int index, out Vector3d first, out Vector3d second, out Vector3d third)
         {
             if (TryGetTriangleVertices(index, out first, out second, out third))
@@ -365,8 +364,7 @@ namespace Gravitas.Colliders
         /// <param name="third">Triangle vertex at the corresponding position in winding order.</param>
         /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
         /// <remarks>If any world vertex is unrepresentable, all three outputs are reset to their default values.</remarks>
-        /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the triangle count.</exception>
-        /// <exception cref="System.IndexOutOfRangeException">The index equals the triangle count.</exception>
+        /// <exception cref="System.ArgumentOutOfRangeException"><paramref name="index"/> is negative or greater than or equal to <see cref="TriangleCount"/>.</exception>
         public bool TryGetTriangleVertices(
             int index,
             out Vector3d first,
@@ -399,11 +397,10 @@ namespace Gravitas.Colliders
         /// <param name="second">Triangle vertex at the corresponding position in winding order.</param>
         /// <param name="third">Triangle vertex at the corresponding position in winding order.</param>
         /// <remarks>The returned scaled coordinates are expressed in the mesh-local chart.</remarks>
-        /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the triangle count.</exception>
-        /// <exception cref="System.IndexOutOfRangeException">The index equals the triangle count.</exception>
+        /// <exception cref="System.ArgumentOutOfRangeException"><paramref name="index"/> is negative or greater than or equal to <see cref="TriangleCount"/>.</exception>
         public void GetLocalTriangleVertices(int index, out Vector3d first, out Vector3d second, out Vector3d third)
         {
-            ChronicleGuard.ThrowIfArrayIndexInvalid(index, _triangleCount, nameof(index));
+            ChronicleGuard.ThrowIfElementIndexInvalid(index, _triangleCount);
 
             int triangleIndex = index * 3;
             first = _scaledLocalVertices[_triangles[triangleIndex]];
@@ -416,7 +413,7 @@ namespace Gravitas.Colliders
         /// </summary>
         internal Vector3d GetScaledLocalFaceNormal(int index)
         {
-            ChronicleGuard.ThrowIfArrayIndexInvalid(index, _triangleCount, nameof(index));
+            ChronicleGuard.ThrowIfElementIndexInvalid(index, _triangleCount);
             return _scaledFaceNormals[index];
         }
 
@@ -426,11 +423,10 @@ namespace Gravitas.Colliders
         /// <param name="index">Zero-based index into the vertex sequence.</param>
         /// <param name="vertex">Materialized world-space vertex when representable.</param>
         /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
-        /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the vertex count.</exception>
-        /// <exception cref="System.IndexOutOfRangeException">The index equals the vertex count.</exception>
+        /// <exception cref="System.ArgumentOutOfRangeException"><paramref name="index"/> is negative or greater than or equal to <see cref="VertexCount"/>.</exception>
         public bool TryGetVertexWorld(int index, out Vector3d vertex)
         {
-            ChronicleGuard.ThrowIfArrayIndexInvalid(index, _localVertices.Length, nameof(index));
+            ChronicleGuard.ThrowIfElementIndexInvalid(index, _localVertices.Length);
             return _sourceFrame.TryGetPoint(_localVertices[index], out vertex);
         }
 
@@ -443,8 +439,7 @@ namespace Gravitas.Colliders
         /// </exception>
         /// <param name="index">Zero-based index into the vertex sequence.</param>
         /// <returns>Position of the indexed vertex in world coordinates.</returns>
-        /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the vertex count.</exception>
-        /// <exception cref="System.IndexOutOfRangeException">The index equals the vertex count.</exception>
+        /// <exception cref="System.ArgumentOutOfRangeException"><paramref name="index"/> is negative or greater than or equal to <see cref="VertexCount"/>.</exception>
         public Vector3d GetVertexWorld(int index)
         {
             if (TryGetVertexWorld(index, out Vector3d vertex))
@@ -778,11 +773,10 @@ namespace Gravitas.Colliders
         /// <summary>Gets a triangle face normal in world space.</summary>
         /// <param name="index">Zero-based index into the triangle sequence.</param>
         /// <returns>Normal for the indexed triangle in world coordinates.</returns>
-        /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the triangle count.</exception>
-        /// <exception cref="System.IndexOutOfRangeException">The index equals the triangle count.</exception>
+        /// <exception cref="System.ArgumentOutOfRangeException"><paramref name="index"/> is negative or greater than or equal to <see cref="TriangleCount"/>.</exception>
         public Vector3d GetFaceNormalWorld(int index)
         {
-            ChronicleGuard.ThrowIfArrayIndexInvalid(index, _triangleCount, nameof(index));
+            ChronicleGuard.ThrowIfElementIndexInvalid(index, _triangleCount);
             if (!_scaleIsExact)
             {
                 GetGeometryTriangleVertices(index, out Vector3d a, out Vector3d b, out Vector3d c);

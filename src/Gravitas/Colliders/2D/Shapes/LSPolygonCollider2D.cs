@@ -72,8 +72,7 @@ public sealed class LSPolygonCollider2D : LSCollider2D, IConvexVertexSource2D
     /// </exception>
     /// <param name="index">Zero-based index into the vertex sequence.</param>
     /// <returns>Position of the indexed vertex in world coordinates.</returns>
-    /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the vertex count.</exception>
-    /// <exception cref="System.IndexOutOfRangeException">The index equals the vertex count.</exception>
+    /// <exception cref="System.ArgumentOutOfRangeException"><paramref name="index"/> is negative or greater than or equal to <see cref="Count"/>.</exception>
     public Vector2d GetWorldVertex(int index)
     {
         if (TryGetWorldVertex(index, out Vector2d vertex))
@@ -90,14 +89,10 @@ public sealed class LSPolygonCollider2D : LSCollider2D, IConvexVertexSource2D
     /// <param name="index">Zero-based index into the vertex sequence.</param>
     /// <param name="vertex">Materialized world-space vertex when representable.</param>
     /// <returns>True if the requested result can be represented. Use the output only on success.</returns>
-    /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the vertex count.</exception>
-    /// <exception cref="System.IndexOutOfRangeException">The index equals the vertex count.</exception>
+    /// <exception cref="System.ArgumentOutOfRangeException"><paramref name="index"/> is negative or greater than or equal to <see cref="Count"/>.</exception>
     public bool TryGetWorldVertex(int index, out Vector2d vertex)
     {
-        ChronicleGuard.ThrowIfArrayIndexInvalid(
-            index,
-            _scaledLocalVertices.Length,
-            nameof(index));
+        ChronicleGuard.ThrowIfElementIndexInvalid(index, Count);
         return TryGetVertex(index, out vertex);
     }
 

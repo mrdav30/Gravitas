@@ -266,14 +266,13 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
     /// </summary>
     /// <param name="index">Zero-based authored vertex index, less than MeshVertexCount.</param>
     /// <returns>Authored local vertex at the specified source index.</returns>
-    /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the buffer length.</exception>
-    /// <exception cref="System.IndexOutOfRangeException">The index equals the buffer length.</exception>
+    /// <exception cref="System.ArgumentOutOfRangeException"><paramref name="index"/> is negative or greater than or equal to <see cref="MeshVertexCount"/>.</exception>
     /// <exception cref="System.ArgumentException">The definition is uninitialized or has a different shape kind.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Vector3d GetMeshVertex(int index)
     {
         EnsureMeshDefinition();
-        ChronicleGuard.ThrowIfArrayIndexInvalid(index, _meshVertices!.Length, nameof(index));
+        ChronicleGuard.ThrowIfElementIndexInvalid(index, _meshVertices!.Length);
         return _meshVertices[index];
     }
 
@@ -282,14 +281,13 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
     /// </summary>
     /// <param name="index">Zero-based offset in the flat index buffer, less than MeshTriangleIndexCount.</param>
     /// <returns>Source vertex index stored at that offset in the flat triangle index buffer.</returns>
-    /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the buffer length.</exception>
-    /// <exception cref="System.IndexOutOfRangeException">The index equals the buffer length.</exception>
+    /// <exception cref="System.ArgumentOutOfRangeException"><paramref name="index"/> is negative or greater than or equal to <see cref="MeshTriangleIndexCount"/>.</exception>
     /// <exception cref="System.ArgumentException">The definition is uninitialized or has a different shape kind.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int GetMeshTriangleIndex(int index)
     {
         EnsureMeshDefinition();
-        ChronicleGuard.ThrowIfArrayIndexInvalid(index, _meshTriangles!.Length, nameof(index));
+        ChronicleGuard.ThrowIfElementIndexInvalid(index, _meshTriangles!.Length);
         return _meshTriangles[index];
     }
 

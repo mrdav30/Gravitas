@@ -119,7 +119,7 @@ public sealed class ColliderShapeDefinition2DTests
 
         Action createUndefined = () => undefined.CreateCollider();
         Action readUndefinedPolygonVertex = () => _ = undefined.GetPolygonVertex(0);
-        Action readCirclePolygonVertex = () => _ = circle.GetPolygonVertex(0);
+        Action readCirclePolygonVertex = () => _ = circle.GetPolygonVertex(-1);
         Action createInvalidAabbX = () => ColliderShapeDefinition2D.AABBox(new Vector2d(Fixed64.Zero, Fixed64.One));
         Action createInvalidAabbY = () => ColliderShapeDefinition2D.AABBox(new Vector2d(Fixed64.One, Fixed64.Zero));
         Action buildCircleFromBoxDefinition = () => _ = new LSCircleCollider2D(ColliderShapeDefinition2D.AABBox(Vector2d.One));

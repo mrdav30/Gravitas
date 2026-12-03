@@ -12,6 +12,57 @@ namespace Gravitas.Tests.Colliders;
 public sealed class PhysicsMeshTests
 {
     [Theory]
+    [InlineData(-1)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void VertexAccessors_ShouldRejectIndicesOutsideTheVertexCount(int vertexIndex)
+    {
+        var mesh = new PhysicsMesh(ValidVertices(), ValidTriangles(), Vector3d.Zero, FixedQuaternion.Identity);
+
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => mesh.GetVertexWorld(vertexIndex));
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => mesh.TryGetVertexWorld(vertexIndex, out _));
+        Assert.Throws<ArgumentOutOfRangeException>("vertexIndex", () => { mesh.GetWeldedVertexTriangleIndices(vertexIndex); });
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void TriangleAccessors_ShouldRejectIndicesOutsideTheTriangleCount(int triangleIndex)
+    {
+        var mesh = new PhysicsMesh(ValidVertices(), ValidTriangles(), Vector3d.Zero, FixedQuaternion.Identity);
+
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => mesh.GetTriangleVertices(triangleIndex, out _, out _, out _));
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => mesh.TryGetTriangleVertices(triangleIndex, out _, out _, out _));
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => mesh.GetLocalTriangleVertices(triangleIndex, out _, out _, out _));
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => mesh.GetGeometryTriangleVertices(triangleIndex, out _, out _, out _));
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => mesh.GetFaceNormalWorld(triangleIndex));
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => mesh.GetScaledLocalFaceNormal(triangleIndex));
+        Assert.Throws<ArgumentOutOfRangeException>("triangleIndex", () => mesh.GetCanonicalSurfaceOrdinal(triangleIndex));
+        Assert.Throws<ArgumentOutOfRangeException>("triangleIndex", () => mesh.GetManifoldSurfaceOwner(triangleIndex));
+        Assert.Throws<ArgumentOutOfRangeException>("triangleIndex", () => { mesh.GetCanonicalSurfaceBoundaryVertexPairs(triangleIndex); });
+        Assert.Throws<ArgumentOutOfRangeException>("triangleIndex", () => { mesh.GetManifoldSurfaceBoundaryVertexPairs(triangleIndex); });
+        Assert.Throws<ArgumentOutOfRangeException>("triangleIndex", () => { mesh.GetCoplanarTriangleNeighbors(triangleIndex); });
+        Assert.Throws<ArgumentOutOfRangeException>("triangleIndex", () => { mesh.GetWeldedTriangleVertexIndices(triangleIndex); });
+        Assert.Throws<ArgumentOutOfRangeException>("triangleIndex", () => { mesh.GetConvexCoplanarPatchCornerVertexIndices(triangleIndex); });
+    }
+
+    [Fact]
+    public void FinalTriangleAndVertex_ShouldRemainAccessible()
+    {
+        var vertices = new[] { new Vector3d(-1, -1, 0), new Vector3d(1, -1, 0), Vector3d.Up };
+        var mesh = new PhysicsMesh(vertices, ValidTriangles(), Vector3d.Zero, FixedQuaternion.Identity);
+
+        Assert.True(mesh.TryGetTriangleVertices(mesh.TriangleCount - 1, out var a, out var b, out var c));
+        Assert.Equal(vertices[0], a);
+        Assert.Equal(vertices[1], b);
+        Assert.Equal(vertices[2], c);
+        Assert.True(mesh.TryGetVertexWorld(mesh.VertexCount - 1, out var vertex));
+        Assert.Equal(c, vertex);
+        Assert.Equal(new[] { mesh.TriangleCount - 1 }, mesh.GetWeldedVertexTriangleIndices(mesh.VertexCount - 1).ToArray());
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ScaleMutation_ShouldCeilTheActualRadiusForExactAndSubrawVertices(bool fractionalEndpoint)

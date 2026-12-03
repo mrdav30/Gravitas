@@ -207,8 +207,8 @@ public sealed class ColliderShapeDefinitionTests
 
         Action createUndefined = () => undefined.CreateCollider();
         Action readUndefinedMeshVertex = () => _ = undefined.GetMeshVertex(0);
-        Action readSphereMeshVertex = () => _ = sphere.GetMeshVertex(0);
-        Action readSphereTriangleIndex = () => _ = sphere.GetMeshTriangleIndex(0);
+        Action readSphereMeshVertex = () => _ = sphere.GetMeshVertex(-1);
+        Action readSphereTriangleIndex = () => _ = sphere.GetMeshTriangleIndex(-1);
         Action buildSphereFromCuboidDefinition = () => _ = new LSSphereCollider(ColliderShapeDefinition.Cuboid(Vector3d.One));
 
         createUndefined.Should().Throw<ArgumentException>().WithParameterName(nameof(ColliderShapeDefinition));

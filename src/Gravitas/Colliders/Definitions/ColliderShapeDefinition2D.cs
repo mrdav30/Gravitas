@@ -172,14 +172,13 @@ public readonly struct ColliderShapeDefinition2D : IEquatable<ColliderShapeDefin
     /// </summary>
     /// <param name="index">Zero-based authored vertex index, less than PolygonVertexCount.</param>
     /// <returns>Authored local vertex at the specified source index.</returns>
-    /// <exception cref="System.ArgumentOutOfRangeException">The index is negative or greater than the buffer length.</exception>
-    /// <exception cref="System.IndexOutOfRangeException">The index equals the buffer length.</exception>
+    /// <exception cref="System.ArgumentOutOfRangeException"><paramref name="index"/> is negative or greater than or equal to <see cref="PolygonVertexCount"/>.</exception>
     /// <exception cref="System.ArgumentException">The definition is uninitialized or has a different shape kind.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Vector2d GetPolygonVertex(int index)
     {
         EnsurePolygonDefinition();
-        ChronicleGuard.ThrowIfArrayIndexInvalid(index, _polygonVertices!.Length, nameof(index));
+        ChronicleGuard.ThrowIfElementIndexInvalid(index, _polygonVertices!.Length);
         return _polygonVertices[index];
     }
 
