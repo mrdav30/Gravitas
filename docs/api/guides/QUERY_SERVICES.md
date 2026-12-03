@@ -64,6 +64,12 @@ the full API and reducer behavior.
 | Cone volume                     | `Query3D.OverlapCone(...)`                                                                      | `Query3D.OverlapConeAll(...)` |
 | X/Z projected-circle overlap    | `OverlapCircle`, `OverlapCircleInDirection`                                                     | `OverlapCircleAll`            |
 
+Both 3D raycast forms search attached partitions along the closed segment.
+A ray on a shared cell face can find a collider on either side, including
+across separate grids. A sparse hole contributes no partition. Hex cells use
+enclosing boxes for candidate discovery. Once discovered, a collider is tested
+against its whole shape and can contribute at most one hit.
+
 Concave-mesh cone overlap reduces every candidate through FixedMathSharp's
 full-domain `FixedTriangle` contract. Stable AB, BC, CA boundary candidates and
 the exact face-interior candidate are compared before final hit narrowing, so a

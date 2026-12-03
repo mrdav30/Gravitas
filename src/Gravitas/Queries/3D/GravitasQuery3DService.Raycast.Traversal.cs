@@ -27,7 +27,7 @@ public sealed partial class GravitasQuery3DService
     {
         try
         {
-            ResidentGridTracer.TraceLineInto(_context.World, start, end, _coveredVoxels, _traceScratch);
+            ResidentGridTracer.GetSegmentCandidatesInto(_context.World, start, end, _coveredVoxels, _traceScratch);
             for (int i = 0; i < _coveredVoxels.Count; i++)
                 ProcessTraceVoxelForClosestHit(
                     _coveredVoxels[i],
@@ -50,7 +50,7 @@ public sealed partial class GravitasQuery3DService
     {
         try
         {
-            ResidentGridTracer.TraceLineInto(_context.World, start, end, _coveredVoxels, _traceScratch);
+            ResidentGridTracer.GetSegmentCandidatesInto(_context.World, start, end, _coveredVoxels, _traceScratch);
             for (int i = 0; i < _coveredVoxels.Count; i++)
                 ProcessTraceVoxelForAllHits(_coveredVoxels[i], start, direction, results);
         }
@@ -147,7 +147,7 @@ public sealed partial class GravitasQuery3DService
         ref bool found,
         ref Physics3DHit closestHit)
     {
-        if (!GridTraversal.TryGetUniquePartition(voxel, _redundantVoxelCheck, out PhysicsPartition? partition))
+        if (!voxel.IsPartioned || !voxel.TryGetPartition(out PhysicsPartition? partition))
         {
             return;
         }
@@ -166,7 +166,7 @@ public sealed partial class GravitasQuery3DService
         Vector3d direction,
         SwiftList<Physics3DHit> results)
     {
-        if (!GridTraversal.TryGetUniquePartition(voxel, _redundantVoxelCheck, out PhysicsPartition? partition))
+        if (!voxel.IsPartioned || !voxel.TryGetPartition(out PhysicsPartition? partition))
         {
             return;
         }

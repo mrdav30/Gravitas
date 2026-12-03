@@ -5,7 +5,7 @@ resolutions or documented investigation closures.
 
 ## Tracker Rules
 
-- Issue IDs use `GRV-Issue-NNN`. The next available ID is `GRV-Issue-165`.
+- Issue IDs use `GRV-Issue-NNN`. The next available ID is `GRV-Issue-166`.
 - Assign an ID when an issue enters this tracker and preserve it through
   closure; never delete or reuse it. Check Git history before advancing or
   repairing the counter. Unknown historical IDs stay reserved rather than
@@ -55,35 +55,34 @@ resolutions or documented investigation closures.
 
 ### Ordered Queue
 
-#### <a id="grv-issue-160"></a>GRV-Issue-160 — 3D rays parallel to a grid seam miss a registered collider
+#### <a id="grv-issue-165"></a>GRV-Issue-165 — Projected circle queries still hit a collider after its last membership is removed
 
-**Opened:** 2026-11-29. **Priority:** high. **Status:** reproduced in Release and
-ReleaseLean on local develop, Gravitas `b100bc9cd221`, GridForge `537c66d3f3a3`,
-FixedMathSharp `8fdf889322f1`. Both closest-hit and all-hit 3D raycasts can
-report a clear segment through a sphere indexed in both adjoining grids.
+Opened 2026-12-02, medium priority. Reproduced on Gravitas `f10a25612ffc`
+with GridForge `006480230f01`, .NET 10 Release. Hosts editing or detaching
+a voxel partition can receive a hit from a collider with no remaining membership.
 
-1. In one GridWorld, register two dense rectangular unit grids. Both span
-   X = −1 through 1 and Y = 0. Put the first at Z = 0 and the second at Z = 1.
-   Attach the Gravitas context and initialize one static sphere at (0, 0, ½)
-   with radius ¾. Its collider ID is present in both center voxels' 3D partitions.
-2. With `PhysicsLayerMask.All`, call `Query3D.Raycast` from (−1, 0, z) in
-   direction +X for distance 2. Also call `Query3D.RaycastAll` with the same
-   start and end (1, 0, z). Both miss at z = ¼, ½ and ¾. Both hit the sphere at
-   z = 0 and 1. Replacing the two grids with one dense 3×1×2 grid hits the same
-   sphere at all five offsets. A ray along +Z through the center also hits in
-   the split-grid case.
-3. [3D ray traversal](../../src/Gravitas/Queries/3D/GravitasQuery3DService.Raycast.Traversal.cs)
-   calls `GridTracer.TraceLineInto` for candidates. Its per-grid line clip uses
-   the first and last cell **centers**. A ray parallel to the seam at any of the
-   three interior offsets produces zero voxels, so Gravitas never tests the
-   sphere. The same miss occurs with a moving sphere on a generated sparse
-   volume. The dense static reproduction requires no simulation ticks.
+1. Create a dense one-voxel unit grid at the origin. Initialize a bodyless
+   sphere of radius ¼ at the origin. With mask `All`, call
+   `Query3D.OverlapCircle`, `OverlapCircleInDirection` and `OverlapCircleAll`
+   at the origin with radius 1. Use +X and maximum distance 1 for the
+   directional query. The closest and directional queries hit the sphere, and
+   the all-hit query returns one result.
+2. Call `RemoveStaticObject(sphere.Id)` on that voxel's `PhysicsPartition`.
+   Its static count drops to zero. Repeat the queries. All three still report
+   the sphere. A 3D ray from (−1, 0, 0) along +X for distance 2 now misses.
+3. Add the ID back with `AddStaticObject` and confirm that the ray hits again.
+   Call `voxel.TryRemovePartition<PhysicsPartition>()` and keep the voxel
+   loaded. Detachment succeeds. The three circle queries still report the sphere
+   and the ray misses. The world version stayed at 2 throughout this run.
 
-**Next action.** Add the split-grid and single-grid controls as failing
-Gravitas raycast regressions. Select candidate traversal that covers physical
-cell extents, then check closest/all-hit parity, ordering, sparse holes and
-the warmed query cost. Preserve the existing conventional GridForge line
-trace semantics for its other consumers.
+The [query contract](../api/guides/QUERY_SERVICES.md#3d-queries) requires an
+active-grid partition. After the last membership is removed, both closest
+queries should miss and the all-hit query should return zero. The
+[planar index](../../src/Gravitas/Core/3D/Services/GravitasCollisionService.cs)
+does not observe either direct membership removal or occupied partition
+detachment. Synchronize the index for both mutation paths and verify that
+removing one of several memberships keeps the collider discoverable until
+its last membership is removed.
 
 ## Resolved Issues
 
@@ -102,6 +101,7 @@ validation, tradeoffs and links to focused records.
 | <a id="grv-issue-163"></a>GRV-Issue-163 | 2026-12-02 | Fixed. Mesh, polygon and compound lookups use Chronicler's element-index guard. Negative indices and indices at or above the element count throw `ArgumentOutOfRangeException` with the caller's argument name and rejected value. On `09f242cd`, both compound colliders returned a nonexistent ID for `GetPartId(PartCount)`, and reading a vertex at its count reached the backing array. | [Shape and compound regressions](../../tests/Gravitas.Tests/Colliders/ColliderElementAccessTests.cs), [mesh regressions](../../tests/Gravitas.Tests/Colliders/PhysicsMeshTests.cs) and [migration notes](../MIGRATION.md#collider-element-indices). |
 | <a id="grv-issue-162"></a>GRV-Issue-162 | 2026-12-02 | Fixed. A lifecycle hook handle removes only the entry created by its registration. Removing a hook by owner frees the name immediately, and keeping its old handle alive does not retain the removed callback. | [Registration regressions](../../tests/Gravitas.Tests/Runtime/LifecycleHookHandlerTests.cs). On `5303f09b`, disposing the old handle suppressed an identical replacement (zero calls instead of one). The replacement now runs until its own handle is disposed. |
 | <a id="grv-issue-161"></a>GRV-Issue-161 | 2026-12-02 | Fixed. JSON and standard MemoryPack validate restored indices before assigning a layer. Invalid values such as -1 and 32 can no longer alias layer 31 or 0. Valid scalar and array payloads retain their wire format. Hosts using unmanaged or nullable binary layouts must migrate. | [Regression tests](../../tests/Gravitas.Tests/Serialization/PhysicsLayerSerializationTests.cs), [host migration](../MIGRATION.md#saved-collision-layers) |
+| <a id="grv-issue-160"></a>GRV-Issue-160 | 2026-12-02 | Fixed. Both 3D raycasts test colliders in resident cells whose closed bounds touch the segment, including shared grid faces and edges. Sparse holes contribute no candidates. Seven seam cases failed on `f10a2561`. The initial 2.60 µs increase for a warm oblique hex all-hit ray on .NET Standard 2.1 was accepted for complete cell coverage. Sharing the exact product comparison with FixedMathSharp then reduced candidate traversal from 4.61 to 3.70 µs on that ray. In six paired Windows x64 runs, the final public query measured 20.62 µs versus 20.61 µs on the original code. All measured queries allocated zero bytes after warmup. | [Raycast regressions](../../tests/Gravitas.Tests/Queries/GravitasQuery3DServiceRaycastTests.cs), [query contract](../api/guides/QUERY_SERVICES.md#3d-queries) and [original reproducer](https://github.com/mrdav30/Gravitas/blob/f10a25612ffc3d77b3f02f885e389ddfd942d8ac/docs/feature-work/issue-tracker.md#grv-issue-160). |
 | <a id="grv-issue-159--positive-scalar-face-fixtures-request-unrepresentable-grid-centers"></a><a id="grv-issue-159"></a>GRV-Issue-159                                                           | 2026-11-28      | Fixed. On GridForge `878be646abf5`, 44 Gravitas tests failed during grid registration at the positive scalar face. Fixtures now request representable centers. Grid-backed queries and simulations that need the outermost positions use a near-unit X spacing with a last center one raw unit below `Fixed64.MaxValue`. Original poses, endpoints and expected witnesses are preserved. Local Release (8,576) and ReleaseLean (8,499) passed strict coverage. The 62 affected cases and controls passed in both configurations on the develop CI source pins. | [Near-face lattice](../../tests/Gravitas.Tests/Support/ScalarFaceGrid.cs), [surface and closest-point assertions](../../tests/Gravitas.Tests/Colliders/ColliderSurfaceDomainTests.cs), [public sweep, candidate and host CCD assertions](../../tests/Gravitas.Tests/MixedDimensions/MixedQueryCcdTests.CurvedScalarLimits.cs)                                                                                                                                                                                                   |
 | <a id="grv-issue-158"></a>GRV-Issue-158                                                                                                                                                         | 2026-11-23      | Mitigated. Skip redundant VSTest session-artifact postprocessing only on Linux ARM64 until the SDK ships the upstream directory-open flag fix. Exact-pin local Release/Lean coverage and replay pass. Hosted run 45312541465 passes all eight native validation lanes and the full replay comparison.                                                                                                                                                                                                                                                          | [RCA, validation and removal criteria](done/2026-11-23-linux-arm64-vstest-artifacts-rca.md)                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | <a id="grv-issue-157"></a>GRV-Issue-157                                                                                                                                                         | 2026-11-13      | Fixed. Pure 2D kinematic bodies preserve accepted scalar yaw when the host orientation still represents it. At 16 Hz the former quaternion round trip changed raw yaw from 123456789 to 123456772 on the first idle step. Native coverage includes translation and angular clipping, parent edits, and restore.                                                                                                                                                                                                                                                | [Native stationary and host rotation regressions](../../tests/Gravitas.Tests/Physics2D/Physics2DSimulationTests.cs)                                                                                                                                                                                                                                                                                                                                                                                                             |

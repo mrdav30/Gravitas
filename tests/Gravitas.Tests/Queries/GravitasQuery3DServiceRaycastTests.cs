@@ -5,6 +5,10 @@ using Gravitas.Queries;
 using Gravitas.Support;
 using Gravitas.Tests.Support;
 using GridForge.Configuration;
+using GridForge.Grids;
+using GridForge.Grids.Storage;
+using GridForge.Grids.Topology;
+using GridForge.Spatial;
 using SwiftCollections;
 using Xunit;
 
@@ -13,6 +17,149 @@ namespace Gravitas.Tests.Queries;
 public sealed class GravitasQuery3DServiceRaycastTests
 {
     private static readonly PhysicsLayerMask IncludeLayerZero = PhysicsLayerMask.FromLayer(0);
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(false, 1)]
+    [InlineData(false, 2)]
+    [InlineData(false, 3)]
+    [InlineData(false, 4)]
+    [InlineData(true, 0)]
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    [InlineData(true, 3)]
+    [InlineData(true, 4)]
+    public void Raycast_AlongGridSeam_ReturnsEachSphereOnceInDistanceOrder(bool split, int quarterOffset)
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        Vector3d min = new(-1, 0, 0);
+        Vector3d max = new(1, 0, 1);
+        if (split)
+        {
+            Assert.True(context.World.TryAddGrid(new GridConfiguration(min, new Vector3d(1, 0, 0)), out _));
+            Assert.True(context.World.TryAddGrid(new GridConfiguration(new Vector3d(-1, 0, 1), max), out _));
+        }
+        else
+            Assert.True(context.World.TryAddGrid(new GridConfiguration(min, max), out _));
+
+        // Register the farther sphere first so registration order cannot satisfy hit ordering.
+        LSSphereCollider far = CreateSeamSphere(context, new Vector3d(Fixed64.One, Fixed64.Zero, Fixed64.Half));
+        LSSphereCollider near = CreateSeamSphere(context, Vector3d.Forward * Fixed64.Half);
+        Fixed64 z = Fixed64.FromFraction(quarterOffset, 4);
+        Vector3d start = new(-Fixed64.One, Fixed64.Zero, z);
+        Vector3d end = new(Fixed64.One, Fixed64.Zero, z);
+        var hits = new SwiftList<Physics3DHit>();
+
+        bool found = context.Query3D.Raycast(start, Vector3d.Right, Fixed64.Two, out var closest, PhysicsLayerMask.All);
+        int count = context.Query3D.RaycastAll(start, end, PhysicsLayerMask.All, hits);
+
+        Assert.Equal((true, 2), (found, count));
+        Assert.Same(near, closest.Collider);
+        Assert.Equal(closest, hits[0]);
+        Assert.Same(far, hits[1].Collider);
+        Assert.True(hits[0].Distance < hits[1].Distance);
+        if (z == Fixed64.Half)
+            Assert.Equal(Fixed64.Quarter, closest.Distance);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Raycast_AlongSparseGridSeam_FindsSphereInEitherAdjoiningPhysicalVoxel(int residentZ)
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        var gridIds = new ushort[2];
+        for (int z = 0; z <= 1; z++)
+            Assert.True(context.World.TryAddGrid(new GridConfiguration(new Vector3d(-1, 0, z), new Vector3d(1, 0, z),
+                storageKind: GridStorageKind.Sparse), out gridIds[z]));
+
+        LSSphereCollider sphere = CreateSeamSphere(context, Vector3d.Forward * Fixed64.Half);
+        Vector3d start = new(-Fixed64.One, Fixed64.Zero, Fixed64.Half);
+        Vector3d end = new(Fixed64.One, Fixed64.Zero, Fixed64.Half);
+        var hits = new SwiftList<Physics3DHit>();
+        Assert.False(context.Query3D.Raycast(start, Vector3d.Right, Fixed64.Two, out _, PhysicsLayerMask.All));
+        Assert.Equal(0, context.Query3D.RaycastAll(start, end, PhysicsLayerMask.All, hits));
+
+        // The other side stays a sparse hole. A ray on the common face must visit this side too.
+        Assert.True(context.World.ActiveGrids[gridIds[residentZ]].TryAddVoxel(new VoxelIndex(1, 0, 0), out _));
+        bool found = context.Query3D.Raycast(start, Vector3d.Right, Fixed64.Two, out var closest, PhysicsLayerMask.All);
+        int count = context.Query3D.RaycastAll(start, end, PhysicsLayerMask.All, hits);
+
+        Assert.Equal((true, 1), (found, count));
+        Assert.Same(sphere, closest.Collider);
+        Assert.Equal(Fixed64.Quarter, closest.Distance);
+        Assert.Equal(closest, hits[0]);
+    }
+
+    [Fact]
+    public void Raycast_AlongSparseGridSeam_RequiresAnAttachedPartitionAlongTheSegment()
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Both;
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(new Vector3d(-1, 0, 0), new Vector3d(1, 0, 1),
+            storageKind: GridStorageKind.Sparse), out ushort gridId));
+        VoxelGrid grid = context.World.ActiveGrids[gridId];
+        Assert.True(grid.TryAddVoxel(new VoxelIndex(1, 0, 0), out var first));
+        Assert.True(grid.TryAddVoxel(new VoxelIndex(2, 0, 0), out var second));
+        var circle = new LSCircleCollider2D(Fixed64.Half);
+        circle.InitializeWithNoBody(new TestMatterAgent(context));
+        LSSphereCollider sphere = CreateSeamSphere(context, Vector3d.Forward * Fixed64.Half);
+
+        // The sphere protrudes into z=1, but this segment lies entirely in sparse holes.
+        var hits = new SwiftList<Physics3DHit>();
+        Vector3d holeStart = new(-1, 0, 1);
+        Vector3d holeEnd = new(1, 0, 1);
+        Assert.False(context.Query3D.Raycast(holeStart, Vector3d.Right, Fixed64.Two, out _, PhysicsLayerMask.All));
+        Assert.Equal(0, context.Query3D.RaycastAll(holeStart, holeEnd, PhysicsLayerMask.All, hits));
+
+        Vector3d start = new(-Fixed64.One, Fixed64.Zero, Fixed64.Half);
+        Vector3d end = new(Fixed64.One, Fixed64.Zero, Fixed64.Half);
+        Assert.True(first!.TryRemovePartition<PhysicsPartition>());
+        Assert.True(first.HasPartition<PhysicsPartition2D>());
+        Assert.True(context.Query3D.Raycast(start, Vector3d.Right, Fixed64.Two, out var closest, PhysicsLayerMask.All));
+        Assert.Same(sphere, closest.Collider);
+        Assert.Equal(1, context.Query3D.RaycastAll(start, end, PhysicsLayerMask.All, hits));
+        Assert.Equal(closest, hits[0]);
+
+        Assert.True(second!.TryRemovePartition<PhysicsPartition>());
+        Assert.False(context.Query3D.Raycast(start, Vector3d.Right, Fixed64.Two, out _, PhysicsLayerMask.All));
+        Assert.Equal(0, context.Query3D.RaycastAll(start, end, PhysicsLayerMask.All, hits));
+        Assert.Empty(hits);
+    }
+
+    [Theory]
+    [InlineData(HexOrientation.PointyTop)]
+    [InlineData(HexOrientation.FlatTop)]
+    public void Raycast_AlongHexLayerSeam_HitsOnTheCommonFace(HexOrientation orientation)
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        var metrics = GridTopologyMetrics.Hex(Fixed64.One, Fixed64.One, orientation);
+        for (int y = 0; y <= 1; y++)
+        {
+            Vector3d center = new(0, y, 0);
+            Assert.True(context.World.TryAddGrid(new GridConfiguration(center, center,
+                topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics), out _));
+        }
+        LSSphereCollider sphere = CreateSeamSphere(context, Vector3d.Up * Fixed64.Half);
+        Vector3d start = new(-Fixed64.One, Fixed64.Half, Fixed64.Zero);
+        Vector3d end = new(Fixed64.One, Fixed64.Half, Fixed64.Zero);
+        var hits = new SwiftList<Physics3DHit>();
+        bool found = context.Query3D.Raycast(start, Vector3d.Right, Fixed64.Two, out var closest, PhysicsLayerMask.All);
+        int count = context.Query3D.RaycastAll(start, end, PhysicsLayerMask.All, hits);
+
+        Assert.Equal((true, 1), (found, count));
+        Assert.Same(sphere, closest.Collider);
+        Assert.Equal(Fixed64.Quarter, closest.Distance);
+        Assert.Equal(closest, hits[0]);
+    }
+
+    private static LSSphereCollider CreateSeamSphere(GravitasWorldContext context, Vector3d position)
+    {
+        var sphere = new LSSphereCollider { Radius = Fixed64.FromFraction(3, 4) };
+        var transform = new FixedTransform(position, FixedQuaternion.Identity, Vector3d.One);
+        sphere.InitializeWithNoBody(new TestMatterAgent(context, transform));
+        return sphere;
+    }
 
     [Fact]
     public void RaycastAll_ShouldReturnHitsOrderedByDistanceWithinContext()
