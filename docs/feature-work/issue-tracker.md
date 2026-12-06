@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-168`. Check Git history before correcting the counter and leave
+  `GRV-Issue-169`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -21,7 +21,42 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-No active issues.
+### GRV-Issue-168 — Timed grounding suppression does not survive restore
+
+**Priority** — High. Reproduced against v3.0.0 (`58771f9b`) on Windows x64
+with .NET 10 and published dependencies in Release and ReleaseLean.
+
+`SolidBody.SkipGrounding` records and hashes the flag that disables automatic
+grounding. Its expiry lives in a pending coroutine, which is outside both the
+record and replay hash. This can leave automatic probes disabled after a restore
+and let equal replay hashes conceal different future grounding results.
+[Grounding code](../../src/Gravitas/Core/3D/Bodies/SolidBody.Grounding.cs) ·
+[Recording code](../../src/Gravitas/Core/3D/Bodies/SolidBody.Serialization.cs) ·
+[Replay hash](../../src/Gravitas/Core/3D/Bodies/SolidBody.ReplayHash.cs)
+
+1. Create two identical 3D worlds at 1 Hz with zero gravity. In each, use
+   `World.TryAddGrid` to register a grid from `(-16, -16, -16)` to
+   `(16, 16, 16)`. Put a default sphere body at the origin and a static cuboid
+   of size `(8, 1, 8)` at `(0, -0.5, 0)`. Give the cuboid layer 1 and set the
+   ground check mask to layer 1. Verify both bodies start grounded.
+2. Call `SkipGrounding(Fixed64.One)` on the source. Run `Simulate` and
+   `LateSimulate` once in each world, then use `JsonRecordSerializer` to
+   serialize the source body and populate the matching body.
+3. Step both worlds and call `CheckGround()` on both bodies. At frame 2 the
+   source is grounded and the restored body remains airborne through frame 10.
+   Both should resume probing at the same time.
+
+Two related probes used the same setup. One- and two-second skips produced equal
+replay hashes after frame 1 and different grounding results at frame 2. A
+negative duration cleared grounding immediately, then threw `ArgumentException`
+from the next step and left probes suppressed with no pending coroutine.
+
+Keep the deadline in body-owned recorded and hashed state. Validate before
+mutating grounding, preserve the existing valid single-call timing, and define
+the overlap and reset rules. Cover restore, replay, invalid durations, and both
+transports where supported. A v3.0.0 record with an active flag has no expiry to
+recover, so document how it loads. The fix can land independently of
+[shared timing evaluation](2026-12-06-shared-simulation-timing-evaluation.md).
 
 ## Resolved Issues
 

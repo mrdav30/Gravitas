@@ -28,7 +28,8 @@ instead of burying it in notes.
 
 ## Active Coordination
 
-No active coordination items at this time.
+- [Timed grounding suppression restore](issue-tracker.md#grv-issue-168--timed-grounding-suppression-does-not-survive-restore)
+  tracks a saved-state and replay defect independent of shared timing design.
 
 ## Deferred Design
 
@@ -64,6 +65,18 @@ host-facing need appears.
     drag/damping across 3D and pure/mixed 2D, including coefficient validation,
     persistence and replay. Retain the empirical drag law and existing default
     motion; preserve the measured warm baseline.
+- [`Opt-In Mass-Dependent Linear Drag`](2026-12-06-mass-dependent-linear-drag-plan.md)
+  - Prove a fixed-point 3D still-air model with separate tuning, saved state,
+    and measured full-step cost before choosing a planar model.
+- [`Collider Reconfiguration Across Runtime Modes`](2026-12-06-collider-reconfiguration-runtime-mode-plan.md)
+  - Enable native posture changes in independent `Both` mode first. Design
+    explicit mixed blocker reporting and clearance as a second slice.
+- [`LSF Utilities and Shared Simulation Timing`](2026-12-06-shared-simulation-timing-evaluation.md)
+  - Plan a downstream utility library for lifecycle hooks and Trailblazer's
+    transient-state helpers. Use jump suppression to evaluate shared scheduling.
+- [`Body-Relative Collider Attachments`](2026-12-06-body-relative-collider-attachments-plan.md)
+  - Start with a chassis-mounted proximity sensor with independent filtering.
+    Evaluate solid attachments when a host needs separate contact identity.
 
 - **Terrain Representation And Optional Member Indexes**
   - Reuse the completed continuity contract. Specialized heightfields,
@@ -121,8 +134,8 @@ host-facing need appears.
   - Verified two actor tiers in 2D and 3D, measured the X/Z cell-size tradeoff
     and first-use latency, and reproduced warmed frame tails and managed heap
     plateaus under churn. Published
-    [Workload And Tuning](../site/guides/WORKLOAD_TUNING.md). An MMO-zone capture
-    remains conditional on distinct actor-policy evidence.
+    [Workload And Tuning](../site/guides/WORKLOAD_TUNING.md). An MMO-zone
+    capture remains conditional on distinct actor-policy evidence.
 
 - [`Static Surface Continuity`](done/2026-10-15-static-surface-continuity-and-heightfield-plan.md)
   - Context-owned mesh and filled-planar declarations preserve exact finite

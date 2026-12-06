@@ -635,10 +635,20 @@ simulation step is not a rollback transaction. Earlier bodies, solver rows,
 clock advances, and force integration may already have run when an exception
 escapes. Stop the failed step and restore a known state before continuing.
 
-The scalar coordinate limits do not define playable-world boundaries or grid
-walls. Hosts remain responsible for their own world limits and explicit
-coordinate-frame changes. Valid ordinary integration keeps multiply-then-add
-rounding.
+Define playable bounds comfortably inside the scalar coordinate limits with
+authored walls or deterministic host rules. For example, a host can recycle a
+projectile at a fixed-step boundary once it leaves the playable region, with
+enough clearance for a step of motion before the numeric limit. Plan any
+coordinate-frame changes explicitly. Valid ordinary integration keeps
+multiply-then-add rounding.
+
+If a projectile still overflows during a step, stop advancing the context and
+discard any outbound events you buffered for that step. Recover from a known
+completed frame and correct the offending input or configuration before
+replaying. A body record alone omits retained contact and solver state. If your
+checkpoint omits state needed for exact continuation, rebuild from a
+deterministic starting state and replay the ordered inputs up to the recovery
+point. See [serialization and replay](SERIALIZATION.md).
 
 ## Common Configuration
 
