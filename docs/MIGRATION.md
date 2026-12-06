@@ -1,6 +1,48 @@
 # Gravitas Migration Guide
 
-## Upcoming release
+## Migrating from Gravitas v2 to v3.0.0
+
+### Update the dependency set
+
+Keep one package profile across Gravitas and the LSF stack.
+
+| Dependency       | Standard                                                       | Lean                                                                                    |
+| ---------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Gravitas         | `Gravitas` 3.0.0                                               | `Gravitas.Lean` 3.0.0                                                                   |
+| FixedMathSharp   | `FixedMathSharp` and `FixedMathSharp.Chronicler` 9.1.1         | Corresponding Lean packages at 9.1.1                                                    |
+| SwiftCollections | `SwiftCollections` and `SwiftCollections.FixedMathSharp` 9.1.0 | Corresponding Lean packages at 9.1.0                                                    |
+| GridForge        | `GridForge` 12.0.0                                             | `GridForge.Lean` 12.0.0                                                                 |
+| Chronicler       | `Chronicler.Core` and `Chronicler.Diagnostics` 2.0.0           | `Chronicler.Core.Lean`, `Chronicler.Diagnostics`, and `Chronicler.MemoryPackShim` 2.0.0 |
+
+GridForge 12.0.0 requires FixedMathSharp 9.1.1. Update direct package pins in
+hosts and adapters, and rebuild them together with Gravitas. Gravitas uses
+release-coupled FixedMathSharp internals. For DLL-bundling hosts, replace the
+full output for the target framework and profile together, including the
+matching Chronicler, FixedMathSharp, SwiftCollections, and GridForge assemblies
+and the Standard MemoryPack runtime or Lean shim.
+
+For existing element access and copy starts, replace direct calls to the removed
+`ChronicleGuard.ThrowIfArrayIndexInvalid` with the appropriate guard.
+
+```csharp
+ChronicleGuard.ThrowIfElementIndexInvalid(index, items.Length);
+
+ChronicleGuard.ThrowIfCopyOffsetInvalid(offset, destination.Length);
+if (count < 0 || count > destination.Length - offset)
+    throw new ArgumentOutOfRangeException(nameof(count));
+```
+
+An empty copy can start at the end of the destination. Rebuild every assembly
+that called the removed method to avoid `MissingMethodException`.
+[Chronicler guard migration](https://github.com/mrdav30/Chronicler/blob/v2.0.0/docs/MIGRATION.md#migrating-to-v200)
+
+These dependency upgrades require no additional Gravitas snapshot conversion.
+Re-run save/load and deterministic replay checks because physics and grid fixes
+can change outcomes. If the host persists collection owners, voxel partitions,
+or raw structs directly, follow the corresponding migration instructions.
+[SwiftCollections migration](https://github.com/mrdav30/SwiftCollections/blob/v9.1.0/docs/MIGRATION.md)
+·
+[GridForge migration](https://github.com/mrdav30/GridForge/blob/v12.0.0/docs/MIGRATION.md)
 
 ### Voxel partition ownership
 
@@ -10,41 +52,43 @@ Replace direct property writes and lifecycle callback calls with the owning
 voxel's `TryRemovePartition<T>()` when detaching. Discard the reference when
 removal succeeds because the collision service can immediately reuse it.
 `PhysicsPartition` is now sealed. For custom voxel data, derive a separate
-partition type from `VoxelPartition` and attach it alongside the physics partition.
-Build Gravitas against the GridForge version that provides `VoxelPartition`.
-See [Context and grid](api/guides/HOST_INTEGRATION.md#context-and-grid).
+partition type from `VoxelPartition` and attach it alongside the physics
+partition. For host-owned partitions, replace manual `SetParentIndex` calls with
+`voxel.TryAddPartition(partition)`. `OnAddToVoxel` and `OnRemoveFromVoxel` are
+protected lifecycle hooks invoked by the voxel. Read `WorldIndex` after
+attachment and use `IsPartitioned` to check whether it is still attached.
+Restore host-owned partition payloads by rebuilding the partition object and
+attaching it to the live voxel.
+[Context and grid](site/guides/HOST_INTEGRATION.md#context-and-grid)
+
+```csharp
+if (voxel.TryRemovePartition<PhysicsPartition>())
+    partition = null; // The physics service may now reuse the old instance.
+```
 
 ### Collider element indices
 
-Mesh, polygon, and compound element accessors throw `ArgumentOutOfRangeException`
-for any index below zero or at or above the corresponding count. If your code
-caught `IndexOutOfRangeException` at the end of a vertex or triangle buffer,
-iterate only while `index < count`. In both dimensions, `GetPartId(PartCount)`
-now throws. Use indices from zero through `PartCount - 1` to obtain part IDs.
+Mesh, polygon, and compound element accessors throw
+`ArgumentOutOfRangeException` for any index below zero or at or above the
+corresponding count. If your code caught `IndexOutOfRangeException` at the end
+of a vertex or triangle buffer, iterate only while `index < count`. In both
+dimensions, `GetPartId(PartCount)` now throws. Use indices from zero through
+`PartCount - 1` to obtain part IDs.
 
 For `ColliderShapeDefinition.GetMeshTriangleIndex`, the bound is
-`MeshTriangleIndexCount`, the number of entries in the flat index buffer.
-For `PhysicsMesh.GetTriangleVertices`, the bound is `TriangleCount`.
-The world-space `TryGet` accessors still return `false` when a valid element's
-coordinates cannot be represented.
-
-Upgrade Gravitas and SwiftCollections together with the version of
-`Chronicler.Diagnostics` that provides `ThrowIfElementIndexInvalid` and
-`ThrowIfCopyOffsetInvalid`. Older Gravitas and SwiftCollections binaries can
-throw `MissingMethodException` when they call the removed `ThrowIfArrayIndexInvalid`.
-Until the coordinated packages are published, build the sibling sources with
-`UseLocalLsfStack=true`. Before releasing Gravitas, raise its minimum versions
-of `Chronicler.Diagnostics`, `SwiftCollections`, and `SwiftCollections.Lean`
-to the compatible releases.
+`MeshTriangleIndexCount`, the number of entries in the flat index buffer. For
+`PhysicsMesh.GetTriangleVertices`, the bound is `TriangleCount`. The world-space
+`TryGet` accessors still return `false` when a valid element's coordinates
+cannot be represented.
 
 ### Saved collision layers
 
-`PhysicsLayer` remains a mutable value type. Copies can be changed independently,
-and the default value selects layer 0. It now contains a managed reference so
-MemoryPack validates indices before restoring them. Rebuild hosts and regenerate
-serializers that embed the type. Use a signed 32-bit index in native interop,
-raw memory layouts, `stackalloc` buffers and APIs constrained to `unmanaged`.
-Construct a `PhysicsLayer` from that index at the managed boundary.
+`PhysicsLayer` remains a mutable value type. Copies can be changed
+independently, and the default value selects layer 0. It now contains a managed
+reference so MemoryPack validates indices before restoring them. Rebuild hosts
+and regenerate serializers that embed the type. Use a signed 32-bit index in
+native interop, raw memory layouts, `stackalloc` buffers and APIs constrained to
+`unmanaged`. Construct a `PhysicsLayer` from that index at the managed boundary.
 
 Valid standalone JSON layers keep the `_index` member and the configured naming
 policy. Standard MemoryPack keeps the original four-byte index for a layer and
@@ -54,38 +98,23 @@ layer in its own field and can be read directly.
 
 Version host-owned binary layouts separately. In particular, an old standalone
 `PhysicsLayer?` used the unmanaged nullable layout. Decode that payload as
-`int?` with MemoryPack, preserve null, and construct a layer for a present
-index before writing the new format. For an enclosing struct previously dumped
-as unmanaged bytes, read it with a legacy DTO matching the old field layout,
+`int?` with MemoryPack, preserve null, and construct a layer for a present index
+before writing the new format. For an enclosing struct previously dumped as
+unmanaged bytes, read it with a legacy DTO matching the old field layout,
 alignment and padding, then convert its indices. Select the reader by the host's
-saved schema version. Old and new nullable or aggregate payloads can overlap
-and a successful read alone cannot identify the encoding.
+saved schema version. Old and new nullable or aggregate payloads can overlap and
+a successful read alone cannot identify the encoding.
 
 ### FixedMathSharp v9 dependencies
 
-Use matching v9.0.0 `FixedMathSharp` and `FixedMathSharp.Chronicler` packages,
-including their Lean variants. Tests use the matching
-`FixedMathSharp.FluentAssertions` package. Rebuild consuming assemblies against
-the same dependency family: Gravitas also consumes release-coupled
-FixedMathSharp internals.
-
-FixedMathSharp v9 corrects math and geometry behavior, so verify saved-state
-round trips and deterministic replay results when upgrading. Investigate changed
-results before accepting a new replay baseline. The body rotation contract and
-schema-1 compatibility rule are described below.
+FixedMathSharp v9 corrects math and geometry behavior. Verify saved-state round
+trips and investigate changed replay results before accepting a new baseline.
+Use the matching `FixedMathSharp.FluentAssertions` package in tests. Seed
+`DeterministicRandom` before bounded draws in host code because 9.1.1 throws on
+unseeded bounded draws. The body rotation contract and schema-1 compatibility
+rule are described below.
 
 ### SwiftCollections v9 dependencies
-
-Use SwiftCollections 9.0.0 and its matching FixedMathSharp companion, including
-their Lean variants. Rebuild hosts and adapters against the same dependency
-family and verify released packages separately from local-source builds.
-
-The bounded physics-query implementation also requires the newer GridForge
-voxel-discovery contracts. Release that GridForge provider before releasing
-Gravitas against it, then update dependent adapters. The
-[released-chain recheck](https://github.com/mrdav30/Trailblazer/blob/develop/docs/feature-work/done/physicsQueryBudgetPlan.md#2026-11-24---released-package-dependency-chain-recheck)
-records the existing package prerequisite separately from this SwiftCollections
-dependency update.
 
 Applications that persist SwiftCollections comparer-owning collections directly
 must upgrade JSON and Standard MemoryPack readers and writers together. The new
@@ -159,8 +188,8 @@ Runtime colliders, standalone meshes and context query sources share an
 inclusive `4,096`-world-unit conservative reach budget. Effective scale is
 applied before admission, so large authored geometry can still be scaled down.
 World position and swept travel are independent of this size budget. The
-[supported geometry contract](api/guides/DIMENSIONS.md#supported-geometry) lists
-the shape formulas, attachment frames and mixed-thickness rule.
+[supported geometry contract](site/guides/DIMENSIONS.md#supported-geometry)
+lists the shape formulas, attachment frames and mixed-thickness rule.
 
 Split oversized terrain into admitted, recentered chunks or adopt consistent
 host length units. Do not group widely separated chunks under one body and
@@ -176,7 +205,7 @@ Numeric query sources and explicit ground-probe radii enforce the supported
 `4,096`-unit reach budget. Validate authored workloads before issuing queries;
 oversized geometry now throws instead of tracing. Long rays and travel of small
 sources retain their existing contracts. See
-[query geometry admission](api/guides/QUERY_SERVICES.md#query-geometry-admission)
+[query geometry admission](site/guides/QUERY_SERVICES.md#query-geometry-admission)
 for polygon, cone and mixed-slab measurements and batch failure semantics.
 
 Use a separate mutable `PhysicsSettings` instance for each simultaneous context.
@@ -204,7 +233,7 @@ at initialization. Saved-state loading preserves recorded sleep.
 
 Existing velocities and accepted accelerations are preserved. Inputs already
 converted to acceleration are not rescaled. See
-[host integration](api/guides/HOST_INTEGRATION.md#runtime-mass-changes) for the
+[host integration](site/guides/HOST_INTEGRATION.md#runtime-mass-changes) for the
 complete contract.
 
 ### Partition membership ownership
@@ -305,7 +334,7 @@ Replay hashes include the widened timing fields under the new domain schema. Old
 and new hashes are not comparable; regenerate expected traces from verified
 simulation inputs, not by replacing failing hash literals blindly.
 
-See [Runtime Architecture](api/guides/RUNTIME_ARCHITECTURE.md#clock-state),
-[Host Integration](api/guides/HOST_INTEGRATION.md), and
-[Serialization And Replay](api/guides/SERIALIZATION.md) for the current
+See [Runtime Architecture](site/guides/RUNTIME_ARCHITECTURE.md#clock-state),
+[Host Integration](site/guides/HOST_INTEGRATION.md), and
+[Serialization And Replay](site/guides/SERIALIZATION.md) for the current
 contracts.

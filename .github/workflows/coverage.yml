@@ -44,7 +44,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/*.slnx') }}
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/*.slnx', 'Directory.Build.props', 'dotnet-tools.json') }}
           restore-keys: |
             ${{ runner.os }}-nuget-
 
@@ -52,75 +52,25 @@ jobs:
         run: dotnet restore Gravitas.slnx --property:Configuration=Release
 
       - name: Build solution
-        run: dotnet build Gravitas.slnx --configuration Release --no-restore
+        # DocFX resolves dependencies beside the metadata input assembly.
+        run: dotnet build Gravitas.slnx --configuration Release --no-restore -p:CopyLocalLockFileAssemblies=true
 
       - name: Run tests with coverage
-        run: dotnet test tests/Gravitas.Tests/Gravitas.Tests.csproj --configuration Release --no-build --collect:"XPlat Code Coverage" --settings tests/Gravitas.Tests/coverlet.runsettings --results-directory artifacts/coverage
+        run: dotnet test tests/Gravitas.Tests/Gravitas.Tests.csproj --configuration Release --no-build --collect:"XPlat Code Coverage" --settings tests/Gravitas.Tests/coverlet.runsettings --results-directory artifacts/coverage -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Enforce full coverage
+        shell: pwsh
+        run: ./.assets/scripts/assert-full-coverage.ps1 -CoverageDirectory artifacts/coverage
 
       - name: Restore local tools
         run: dotnet tool restore
 
-      - name: Build API documentation
+      - name: Build documentation site
         run: |
-          test -f src/Gravitas/bin/Release/net10.0/Gravitas.dll
-          test -f src/Gravitas/bin/Release/net10.0/Gravitas.xml
-          dotnet tool run docfx docs/api/docfx.json --warningsAsErrors
-          test -f docs/api/obj/_site/index.html
-          test -f docs/api/obj/_site/api/Gravitas.html
-          test -f docs/api/obj/_site/api/Gravitas.Diagnostics.html
-          test -f docs/api/obj/_site/assets/icon_128x128.png
-          test -f docs/api/obj/_site/public/main.css
-          test -f docs/api/obj/_site/public/main.js
-          grep -Fq 'grv-hero' docs/api/obj/_site/index.html
-          grep -Fq 'id="guides"' docs/api/obj/_site/index.html
-          grep -Fq -- '--grv-violet-rgb' docs/api/obj/_site/public/main.css
-          grep -Fq 'github.com/mrdav30/Gravitas' docs/api/obj/_site/public/main.js
-          grep -Fq 'github.com/mrdav30/FixedMathSharp' docs/api/obj/_site/api/Gravitas.html
-
-          python3 - <<'PY'
-          from html.parser import HTMLParser
-          from pathlib import Path
-          from urllib.parse import unquote, urlsplit
-
-          site = Path("docs/api/obj/_site").resolve()
-          guides = Path("docs/api/guides")
-          for guide in guides.rglob("*.md"):
-              output = site / "guides" / guide.relative_to(guides).with_suffix(".html")
-              if guide.is_file() and not output.is_file():
-                  raise SystemExit(f"Missing rendered guide: {output.relative_to(site)}")
-
-          broken = []
-
-          class Links(HTMLParser):
-              def __init__(self):
-                  super().__init__()
-                  self.hrefs = []
-
-              def handle_starttag(self, tag, attrs):
-                  if tag == "a":
-                      href = dict(attrs).get("href")
-                      if href:
-                          self.hrefs.append(href)
-
-          for page in site.rglob("*.html"):
-              parser = Links()
-              parser.feed(page.read_text(encoding="utf-8"))
-              for href in parser.hrefs:
-                  parsed = urlsplit(href)
-                  if parsed.scheme or parsed.netloc or not parsed.path:
-                      continue
-
-                  path = unquote(parsed.path)
-                  target = site / path.lstrip("/") if path.startswith("/") else page.parent / path
-                  target = target.resolve()
-                  if target.is_dir():
-                      target /= "index.html"
-                  if not target.exists():
-                      broken.append(f"{page.relative_to(site)} -> {href}")
-
-          if broken:
-              raise SystemExit("Broken local links:\n" + "\n".join(sorted(broken)))
-          PY
+          # DocFX reads the Standard .NET 10 assembly and its adjacent XML contracts.
+          test -s src/Gravitas/bin/Release/net10.0/Gravitas.dll
+          test -s src/Gravitas/bin/Release/net10.0/Gravitas.xml
+          dotnet tool run docfx docs/site/docfx.json --warningsAsErrors
 
       - name: Install ReportGenerator
         run: dotnet tool install --global dotnet-reportgenerator-globaltool
@@ -139,21 +89,14 @@ jobs:
       - name: Add coverage summary to job
         run: cat artifacts/coverage-report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Enforce full coverage
-        shell: pwsh
-        run: ./.assets/scripts/assert-full-coverage.ps1 -CoverageDirectory artifacts/coverage
-
       - name: Assemble Pages site
         run: |
           mkdir -p artifacts/pages/coverage
-          cp -a docs/api/obj/_site/. artifacts/pages/
+          cp -a docs/site/obj/_site/. artifacts/pages/
           cp -a artifacts/coverage-report/. artifacts/pages/coverage/
-          test -f artifacts/pages/index.html
-          test -f artifacts/pages/api/Gravitas.html
-          test -f artifacts/pages/assets/icon_128x128.png
-          test -f artifacts/pages/public/main.css
-          test -f artifacts/pages/coverage/Summary.json
-          test -f artifacts/pages/coverage/badge_branchcoverage.svg
+
+      - name: Validate Pages artifact
+        run: python3 .assets/scripts/check-pages.py artifacts/pages docs/site/guides
 
       - name: Upload coverage artifact
         if: always()

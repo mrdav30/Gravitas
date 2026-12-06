@@ -73,7 +73,7 @@ host-facing need appears.
   - GridForge priority selects gameplay cells. A host that replaces terrain
     collision must update its colliders at the same fixed-step boundary.
     Independent bodies keep their
-    [resident partitions](../api/guides/COLLISION_BROAD_PHASE.md) across
+    [resident partitions](../site/guides/COLLISION_BROAD_PHASE.md) across
     overlays, including sparse holes.
   - The 2026-12-01 fixture measured the first mixed physics step after each
     topology batch. A unit rectangular base held 16 stationary 3D spheres at
@@ -114,14 +114,14 @@ host-facing need appears.
     stack, chain, ragdoll and save/populate continuation at 32 and 60 Hz,
     compared solver pass counts, and resolved the recurring spatial ragdoll
     recovery tails. The
-    [tuning guide](../api/guides/WORKLOAD_TUNING.md#compare-tick-rates-and-solver-passes)
+    [tuning guide](../site/guides/WORKLOAD_TUNING.md#compare-tick-rates-and-solver-passes)
     records supported settings, quality limits and host budget checks.
 
 - [`Evolving Game Capacity And Soak`](done/2026-10-06-evolving-game-capacity-and-soak-plan.md)
   - Verified two actor tiers in 2D and 3D, measured the X/Z cell-size tradeoff
     and first-use latency, and reproduced warmed frame tails and managed heap
     plateaus under churn. Published
-    [Workload And Tuning](../api/guides/WORKLOAD_TUNING.md). An MMO-zone capture
+    [Workload And Tuning](../site/guides/WORKLOAD_TUNING.md). An MMO-zone capture
     remains conditional on distinct actor-policy evidence.
 
 - [`Static Surface Continuity`](done/2026-10-15-static-surface-continuity-and-heightfield-plan.md)

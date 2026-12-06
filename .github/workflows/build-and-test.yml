@@ -49,28 +49,28 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: mrdav30/FixedMathSharp
-          ref: 62aba0f3b053fe99e81dbae759970df16c4a6328
+          ref: c2d7b88e1e6d68e66efb815ee6bc384c9b74167d
           path: FixedMathSharp
           persist-credentials: false
       - if: env.UseLocalLsfStack == 'true'
         uses: actions/checkout@v6
         with:
           repository: mrdav30/SwiftCollections
-          ref: f7d292e8cfd2fba2ce29c5e63b1c15dd3a850963
+          ref: 6c5efc63cca4d8faad72c03213608d3d0a276897
           path: SwiftCollections
           persist-credentials: false
       - if: env.UseLocalLsfStack == 'true'
         uses: actions/checkout@v6
         with:
           repository: mrdav30/GridForge
-          ref: 2ed23745b9d95525e87ca2df463820f1a5d2e9ac
+          ref: 7aa6a3ed47a5188737cd701c9775c7ab60cf3ca7
           path: GridForge
           persist-credentials: false
       - if: env.UseLocalLsfStack == 'true'
         uses: actions/checkout@v6
         with:
           repository: mrdav30/Chronicler
-          ref: a870a2321317fe63de14572cf85004ea76e2091b
+          ref: 59569c4d0b7cf9978e0b8b954a92b87ca98df15b
           path: Chronicler
           persist-credentials: false
 

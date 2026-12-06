@@ -1,0 +1,25 @@
+# Cyclomatic Complexity Exceptions
+
+Review a method when its cyclomatic complexity exceeds **10**. Keep a documented
+exception when the branches belong to a single dispatch table, transaction,
+deterministic ordering rule, or measured hot path whose invariants are clearer
+in one method. Record the method, the invariant that justifies its structure,
+and the change that would make a simpler implementation viable. Review
+compiler-generated iterator logic through its source body.
+
+All executable Gravitas code must meet **100% reported line, branch, and method
+coverage** in Standard and Lean. Use the raw coverage gate. Test reachable gaps
+and prove and remove unreachable branches. An exception documents complexity and
+grants no coverage waiver.
+
+Revisit an entry when its inputs, ordering rules, ownership, coverage, or
+measured cost change. Recheck complexity and coverage after a refactor and
+remove entries that no longer qualify. The register covers the methods reviewed
+below. Other methods above the threshold still require review when changed.
+
+| Method                                                                                                                                      | Rationale                                                                                                                                                 | Review trigger                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| [`ColliderSettings.GetCollisionType`](../src/Gravitas/Colliders/Definitions/ColliderSettings.cs)                                            | The switch keeps both orders of each supported shape pair and the unsupported fallback visible in one dispatch table.                                     | A shape family or dispatch rule changes, or a canonical key can express the matrix with the same hot-path cost.             |
+| [`StaticSurface.ReplaceMembers`](../src/Gravitas/Core/3D/StaticSurfaces/StaticSurface.cs)                                                   | One transaction validates membership, prepares joins, and publishes in stable registration order. A rejected replacement leaves the prior surface usable. | Boundary preparation, identity, or publication moves to another owner.                                                      |
+| [`StaticSurface2D.ReplaceMembers`](../src/Gravitas/Core/2D/StaticSurfaces/StaticSurface2D.cs)                                               | Admission and finite-edge preparation must complete before publishing planar membership and invalidating dependent contacts.                              | Planar membership or edge preparation gets a reusable transaction boundary.                                                 |
+| [`GravitasQueryMixedService.TrySweepCircleAgainstMesh`](../src/Gravitas/Queries/Mixed/GravitasQueryMixedService.CircleAgainst3DReducers.cs) | Initial overlap, certified patch admission, exact triangle fallback, and the winning finite witness share candidate scratch and ordered tie rules.        | Patch admission, witness production, or candidate order changes, or profiling identifies an independently measurable stage. |

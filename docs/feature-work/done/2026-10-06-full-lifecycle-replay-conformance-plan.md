@@ -87,7 +87,7 @@ Detailed captures remain under ignored `artifacts/replay-conformance-phase1/`.
 Body payloads do not restore the containing clock, object graph, coroutines or
 all solver caches. Restore fixtures must reconstruct supported shells and match
 the host timeline under the
-[serialization contract](../../api/guides/SERIALIZATION.md). This plan does not
+[serialization contract](../../site/guides/SERIALIZATION.md). This plan does not
 introduce a live-world rewind API.
 
 Completed 2026-10-06. Five version-1 fixtures cover 36 frames, all four modes,

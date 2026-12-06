@@ -40,18 +40,18 @@ Read these in order before making non-trivial changes:
    - [GridForge](https://github.com/mrdav30/GridForge)
    - [Chronicler](https://github.com/mrdav30/Chronicler) when serialization
      behavior is involved
-3. [`docs/api/guides/GETTING_STARTED.md`](docs/api/guides/GETTING_STARTED.md)
+3. [`docs/site/guides/GETTING_STARTED.md`](docs/site/guides/GETTING_STARTED.md)
    for the public integration path and
-   [`docs/api/guides/OVERVIEW.md`](docs/api/guides/OVERVIEW.md) for the
+   [`docs/site/guides/OVERVIEW.md`](docs/site/guides/OVERVIEW.md) for the
    technical map, then the matching guide for the area being changed:
-   [`HOST_INTEGRATION.md`](docs/api/guides/HOST_INTEGRATION.md),
-   [`RUNTIME_ARCHITECTURE.md`](docs/api/guides/RUNTIME_ARCHITECTURE.md),
-   [`COLLISION_PIPELINE.md`](docs/api/guides/COLLISION_PIPELINE.md),
-   [`DIMENSIONS.md`](docs/api/guides/DIMENSIONS.md),
-   [`QUERY_SERVICES.md`](docs/api/guides/QUERY_SERVICES.md),
-   [`SERIALIZATION.md`](docs/api/guides/SERIALIZATION.md), or
-   [`DIAGNOSTICS.md`](docs/api/guides/DIAGNOSTICS.md) and
-   [`DIAGNOSTIC_ADAPTERS.md`](docs/api/guides/DIAGNOSTIC_ADAPTERS.md).
+   [`HOST_INTEGRATION.md`](docs/site/guides/HOST_INTEGRATION.md),
+   [`RUNTIME_ARCHITECTURE.md`](docs/site/guides/RUNTIME_ARCHITECTURE.md),
+   [`COLLISION_PIPELINE.md`](docs/site/guides/COLLISION_PIPELINE.md),
+   [`DIMENSIONS.md`](docs/site/guides/DIMENSIONS.md),
+   [`QUERY_SERVICES.md`](docs/site/guides/QUERY_SERVICES.md),
+   [`SERIALIZATION.md`](docs/site/guides/SERIALIZATION.md), or
+   [`DIAGNOSTICS.md`](docs/site/guides/DIAGNOSTICS.md) and
+   [`DIAGNOSTIC_ADAPTERS.md`](docs/site/guides/DIAGNOSTIC_ADAPTERS.md).
 4. Feature-work coordination docs when a task belongs to an active design:
    - [`feature-work-overview.md`](docs/feature-work/feature-work-overview.md)
      for task scope, recommended ordering, and links to active plans.
@@ -83,9 +83,9 @@ workflow changes:
 
 - [`README.md`](README.md)
 - [`AGENTS.md`](AGENTS.md)
-- [`docs/api`](docs/api) for the generated API-site configuration, landing
+- [`docs/site`](docs/site) for the generated API-site configuration, landing
   content, namespace overrides, logo, repository link, and custom theme
-- [`docs/api/guides`](docs/api/guides), the conceptual documentation source,
+- [`docs/site/guides`](docs/site/guides), the conceptual documentation source,
   especially when runtime ownership, host integration, collision behavior, query
   behavior, serialization/replay behavior, lifecycle order, or known runtime
   boundaries change.
@@ -96,7 +96,7 @@ workflow changes:
   claims or hot paths change.
 - Relevant workflow files under [`.github/workflows`](.github/workflows).
 
-Keep links within `docs/api/guides` repository-friendly with `.md` extensions.
+Keep links within `docs/site/guides` repository-friendly with `.md` extensions.
 The guides publish alongside the API reference. Repository Markdown is the
 source of truth; there is no wiki synchronization workflow.
 
@@ -126,8 +126,8 @@ other libraries' documentation.
 | [Collision filtering](src/Gravitas/CollisionHandling/Filtering)    | Layer identifiers, masks, and collision and trigger filtering policies                                             | Layer matrix settings live in `Settings`.                                                                                                                      |
 | [`tests/Gravitas.Tests`](tests/Gravitas.Tests)                     | xUnit v3 test project                                                                                              | Covers runtime, settings, collision, partitions, queries, serialization, CCD, and authored shape behavior.                                                     |
 | [`tests/Gravitas.Benchmarks`](tests/Gravitas.Benchmarks)           | BenchmarkDotNet project                                                                                            | Covers context lifecycle, registration/partitioning, simulation, queries, diagnostics, mixed broad phase, 2D, meshes, and CCD scaling.                         |
-| [`docs/api`](docs/api)                                             | DocFX configuration, branded landing content, namespace overrides, and theme                                       | Generated output under `docs/api/obj` is ignored. Build with warnings as errors and preserve the logo, repository action, and local-link checks.               |
-| [`docs/api/guides`](docs/api/guides)                               | User guides plus developer-facing architecture and usage notes                                                     | Keep `GETTING_STARTED.md` approachable and align deeper pages with runtime, host integration, collision, query, serialization/replay, and diagnostics changes. |
+| [`docs/site`](docs/site)                                             | DocFX configuration, branded landing content, namespace overrides, and theme                                       | Generated output under `docs/site/obj` is ignored. Build with warnings as errors and preserve the logo, repository action, and local-link checks.               |
+| [`docs/site/guides`](docs/site/guides)                               | User guides plus developer-facing architecture and usage notes                                                     | Keep `GETTING_STARTED.md` approachable and align deeper pages with runtime, host integration, collision, query, serialization/replay, and diagnostics changes. |
 
 Ignore generated output when reviewing structure:
 
@@ -209,9 +209,9 @@ eligibility, supplier materials and finite boundaries distinct from response
 ownership. Membership is authoritative and recorded through typed links; joins
 and caches are derived. Preserve atomic replacement and neighbor/supplier
 invalidation. See the
-[host contract](docs/api/guides/HOST_INTEGRATION.md#continuous-static-surfaces)
+[host contract](docs/site/guides/HOST_INTEGRATION.md#continuous-static-surfaces)
 and
-[exact geometry contract](docs/api/guides/COLLISION_PIPELINE.md#continuous-static-surfaces).
+[exact geometry contract](docs/site/guides/COLLISION_PIPELINE.md#continuous-static-surfaces).
 
 Treat this architecture as intentionally evolvable. Context ownership, collider
 IDs, partition reuse, collision-pair ownership, and simulation phase ordering
@@ -230,7 +230,7 @@ publishing changed mass, invalidate contact/joint/CCD caches, and synchronize
 pure and mixed awake membership without changing role or registration. Equal
 mass is a no-op. Populate-existing loads bypass the waking setter and refresh
 derived state and caches while retaining saved sleep. See the
-[mass mutation contract](docs/api/guides/HOST_INTEGRATION.md#runtime-mass-changes).
+[mass mutation contract](docs/site/guides/HOST_INTEGRATION.md#runtime-mass-changes).
 
 Keep mutable `PhysicsSettings` bound to one context, releasing ownership on
 replacement/disposal. Preflight mode and mixed-thickness changes between fixed
@@ -246,7 +246,7 @@ vertices do not define collision geometry. Preserve exact authored placement and
 scale through admission and selection; round only final physical witnesses.
 Positive diagonal scale preserves source topology. Pose changes must not rebuild
 the BVH; switching between equivalent compact and source charts must rebuild it.
-See the [mesh coordinate contract](docs/api/guides/COLLIDER_SHAPE_REFERENCE.md).
+See the [mesh coordinate contract](docs/site/guides/COLLIDER_SHAPE_REFERENCE.md).
 
 ## Lockstep Host Lifecycle
 
@@ -348,7 +348,7 @@ partition/query approaches are acceptable if they:
 - are measured against a baseline with benchmarks when they touch hot paths.
 - improve or preserve time complexity, allocation behavior, and physical
   coherence.
-- are documented in `docs/api/guides` or a feature-work plan when the design
+- are documented in `docs/site/guides` or a feature-work plan when the design
   changes how the system should be understood.
 
 Do not reject a better design just because it is unusual. Do reject clever
@@ -478,7 +478,7 @@ remain `Fixed64`. Subtract timestamps before explicitly narrowing a bounded
 duration. Do not reintroduce a narrow absolute clock or reciprocal-based
 duration counting. Preserve preflight exhaustion checks and reset-lifetime
 invalidation for retained waits. See the clock contract in
-`docs/api/guides/RUNTIME_ARCHITECTURE.md`.
+`docs/site/guides/RUNTIME_ARCHITECTURE.md`.
 
 Any change that affects simulation order, iteration order, rounding, collision
 pair identity, partition traversal, contact generation, integration, or update
@@ -548,7 +548,7 @@ Optimization rules:
 ## Serialization
 
 Serialization is explicit deterministic state-transfer infrastructure. Read
-[`docs/api/guides/SERIALIZATION.md`](docs/api/guides/SERIALIZATION.md) before
+[`docs/site/guides/SERIALIZATION.md`](docs/site/guides/SERIALIZATION.md) before
 changing `RecordData`, settings snapshots, load defaults, or replay tests.
 
 Behavior defined by source:
@@ -614,7 +614,7 @@ Contributor expectations:
   failures. Keep internal member documentation focused on relevant invariants.
 - Check inherited comments in the generated HTML, especially overrides that
   rename parameters and implementations of external interfaces. For the site
-  and the other package targets, follow the [reference build](CONTRIBUTING.md#api-reference).
+  and the other package targets, follow the [reference build](CONTRIBUTING.md#formatting-and-documentation).
 - Add brief comments only where logic, invariants, or edge conditions are hard
   to infer from the code alone.
 - Preserve ASCII unless the file already requires otherwise.
@@ -676,7 +676,7 @@ the .NET 10 runtime installed to execute the `net10.0` tests and benchmarks.
 Use these baseline commands:
 
 ```bash
-dotnet restore Gravitas.slnx
+dotnet restore Gravitas.slnx -p:Configuration=Release
 dotnet build Gravitas.slnx --configuration Release
 dotnet test Gravitas.slnx --configuration Release
 ```
@@ -695,11 +695,12 @@ For focused test work, prefer the unit test project:
 dotnet test tests/Gravitas.Tests/Gravitas.Tests.csproj --configuration Release
 ```
 
-After a `Release` build, generate the local API site with:
+Generate the local API site from the Standard .NET 10 DLL and adjacent XML.
 
 ```bash
+dotnet build src/Gravitas/Gravitas.csproj -c Release -p:CopyLocalLockFileAssemblies=true
 dotnet tool restore
-dotnet tool run docfx docs/api/docfx.json --warningsAsErrors
+dotnet tool run docfx docs/site/docfx.json --warningsAsErrors
 ```
 
 Important notes:
@@ -744,12 +745,14 @@ Important notes:
 - Review cyclomatic complexity above 10. Accepted exceptions justify cohesive
   methods and their invariants, never uncovered code or a coverage waiver.
   Test reachable gaps or prove and remove unreachable runtime branches; do not
-  accept uncovered guards or add exclusions.
+  accept uncovered guards or add exclusions. See the
+  [complexity register](docs/complexity-exceptions.md).
 - After a successful `main` push, the
   [coverage workflow](.github/workflows/coverage.yml) enforces the same gate,
   builds DocFX with warnings as errors,
-  verifies the branded resources and local links, then publishes the DocFX site
-  and the coverage report beneath `/coverage` as one GitHub Pages artifact.
+  assembles the site with the coverage report beneath `/coverage`, then
+  validates required pages, local links and anchors before publishing.
+  See [release validation](docs/RELEASING.md#assemble-pages).
 
 ### Replay Conformance Captures
 
@@ -781,21 +784,10 @@ one altered frame that must return a nonzero exit code.
 
 ## Versioning And Release Workflow
 
-Gravitas uses GitVersion-driven deterministic versioning. The local release
-helper
-[`.assets/scripts/set-version-and-build.ps1`](.assets/scripts/set-version-and-build.ps1)
-sets the GitVersion environment values and builds the package outputs; CI uses
-the same GitVersion-derived values when building, testing, and publishing.
-
-Release expectations:
-
-- Do not hand-edit package versions for normal releases.
-- Validate both standard and Lean package paths before release-oriented work is
-  considered ready.
-- The repository owner handles commits, tags, package publishing, and GitHub
-  releases unless explicitly asking an agent to do one of those actions.
-- It is fine to prepare semantic commit messages and concise release notes when
-  asked, but do not create the commit, tag, or publish step by default.
+GitVersion derives release versions. Validate both the Standard and Lean
+profiles using [the release procedure](docs/RELEASING.md). The repository owner
+handles commits, tags, package publication, and GitHub releases unless the user
+explicitly authorizes those actions.
 
 ## Benchmark Workflow
 
@@ -904,7 +896,7 @@ For both humans and AI agents, use this order:
 11. Run the full `Release` suite before closing behavior work.
 12. Run `ReleaseLean` validation when package shape, serialization, or
     MemoryPack-related code changed.
-13. Update `docs/api/guides`, `docs/feature-work`, `README.md`, benchmark docs,
+13. Update `docs/site/guides`, `docs/feature-work`, `README.md`, benchmark docs,
     or workflow docs if public behavior, developer workflow, system
     architecture, collision behavior, query behavior, progress, or follow-up
     context changed.
@@ -954,10 +946,10 @@ If you are an automated coding agent working in this repository:
   pass.
 - Keep the root README concise and product-focused. Put installation, benefits,
   a small accurate example, and documentation routes there; move architecture,
-  lifecycle, and subsystem detail into `docs/api/guides` or the API reference.
+  lifecycle, and subsystem detail into `docs/site/guides` or the API reference.
 - If you change runtime architecture, host integration, collision flow, query
   behavior, lifecycle order, or known runtime boundaries, update the matching
-  page under `docs/api/guides`.
+  page under `docs/site/guides`.
 - If you add comments, comment the invariant or reason, not the syntax.
 - Do not leave generic helpers buried inside unrelated classes when they can
   stand alone as reusable support types.

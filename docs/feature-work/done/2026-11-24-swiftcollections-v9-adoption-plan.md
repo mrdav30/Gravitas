@@ -107,7 +107,7 @@ sleep-island, notification and pair tie order. If that blocks a profitable
 replacement, retain the slot map unless the user separately approves a concrete
 contract change. Do not silently rewrite expected hashes.
 
-Per the [serialization guide](../../api/guides/SERIALIZATION.md), context IDs,
+Per the [serialization guide](../../site/guides/SERIALIZATION.md), context IDs,
 service indices, partitions, pairs and query caches are derived runtime state;
 recorded bodies/settings and explicit declaration links remain authoritative. Do
 not serialize a newly introduced ticket merely because its collection offers a
@@ -133,7 +133,7 @@ is implied by choosing an index.
 
 The pure 2D GridForge Y=0 plane is storage identity. Mixed colliders have
 physical host-Y placement and finite `Mixed2DHalfThickness`/overrides. Preserve
-[`DIMENSIONS`](../../api/guides/DIMENSIONS.md) and dedicated mixed CCD bounds,
+[`DIMENSIONS`](../../site/guides/DIMENSIONS.md) and dedicated mixed CCD bounds,
 pair keys and reducers. Projected 3D circle queries are intentionally planar
 candidate queries followed by their existing physical reducers; that does not
 authorize flattening other 3D queries.

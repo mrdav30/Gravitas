@@ -55,7 +55,7 @@ scale-aware bounds; an unstable baseline does not become correct by definition.
 
 ### Free-Stack And Tilted-Capsule Checkpoint
 
-The opt-in [quality verifier](../../../tests/Gravitas.Benchmarks/README.md#opt-in-physics-quality-stacks)
+The opt-in [quality verifier](../../../tests/Gravitas.Benchmarks/SCENARIOS.md#opt-in-physics-quality-stacks)
 runs eight small fixtures on the released LSF packages. The first capture
 used Gravitas `3f1a83fb` with the benchmark changes below, .NET SDK 10.0.302
 and runtime 10.0.10 on Windows x64. Each fixture advances 256 complete steps
@@ -136,7 +136,7 @@ work checkpoints remain in Phase 1.
 
 ### 3D High-Mass Support Controls
 
-The [opt-in support verifier](../../../tests/Gravitas.Benchmarks/README.md#opt-in-physics-quality-stacks)
+The [opt-in support verifier](../../../tests/Gravitas.Benchmarks/SCENARIOS.md#opt-in-physics-quality-stacks)
 reuses the 3D cuboid stack, step settings, and replay checks from the
 checkpoint above. This capture used `d7ffa17b` plus the support verifier,
 .NET SDK 10.0.302, and runtime 10.0.10 on Windows x64 with released LSF
@@ -846,7 +846,7 @@ supplies the planar top-heavy baseline for Phase 2.
       Verify the scene still contains the intended dynamic bodies and contacts.
 - [x] Compare repeated command traces, then supported save/populate continuation
       into host-created matching shells and a matching clock timeline.
-- [x] Respect the [serialization contract](../../api/guides/SERIALIZATION.md): body
+- [x] Respect the [serialization contract](../../site/guides/SERIALIZATION.md): body
       records do not restore a world, arbitrary host/coroutine state or solver
       caches. Compare exact traces only where continuation state is equivalent.
       If population invalidates caches, use an equivalently cold-cache control
@@ -1452,7 +1452,7 @@ position in units, velocity in units/s and rotation in degrees.
 | 32 Hz | 0.000008148 / 0.000002542 | 0.000137051 / 0 | 0.000347353 / 0.000347353 | 0.000002335 |
 | 60 Hz | 0.000059131 / 0.000059131 | 0.002844395 / 0 | 0.001898659 / 0.001898633 | 0.000002702 |
 
-The [serialization guide](../../api/guides/SERIALIZATION.md#replay-workflow)
+The [serialization guide](../../site/guides/SERIALIZATION.md#replay-workflow)
 describes the distinction between body payloads and replay-relevant live
 state. The exact active-contact check uses matched clocks and pair history.
 The uninterrupted comparison measures the effect of clearing warm state.
@@ -1816,7 +1816,7 @@ coincident, limited joints in the opt-in quality scenes. Stronger correction
 changes their motion and newly visited partition roles. Counting rows or
 reporting a small terminal gap alone does not validate a resting workload.
 
-**Disposition 2026-11-11.** The [benchmark README](../../../tests/Gravitas.Benchmarks/README.md#legacy-constraint-contact-rows)
+**Disposition 2026-11-11.** The [benchmark README](../../../tests/Gravitas.Benchmarks/SCENARIOS.md#legacy-constraint-contact-rows)
 records these as finite, strained-anchor controls. The eight-second,
 physically checked opt-in scenes supply supported duration guidance. Reopen
 if a published or maintained BenchmarkDotNet result needs a sustained
@@ -1840,12 +1840,12 @@ reset policy and retain the strained input as a comparison control.
 - [x] Archive completed evidence in `done/`; retain only concrete unresolved
       issues or explicitly evidence-gated follow-ups in coordination documents.
 
-The [Workload And Tuning guide](../../api/guides/WORKLOAD_TUNING.md#compare-tick-rates-and-solver-passes)
+The [Workload And Tuning guide](../../site/guides/WORKLOAD_TUNING.md#compare-tick-rates-and-solver-passes)
 uses six passes as the starting point and pairs the 2/6/12 sweep with
 physical limits. It describes active-contact continuation, recovery-frame
 headroom, and first-use memory measurement. Benchmark commands and the
 legacy contact-window limit are in the
-[benchmark README](../../../tests/Gravitas.Benchmarks/README.md#opt-in-duration-and-continuation-quality).
+[benchmark README](../../../tests/Gravitas.Benchmarks/SCENARIOS.md#opt-in-duration-and-continuation-quality).
 The closeout changes documentation. The measured settings and public
 contracts carry forward from the verified runtime.
 

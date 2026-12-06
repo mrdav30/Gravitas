@@ -69,7 +69,7 @@ phase transitions and verified work counts in 2D and comparable 3D.
 
 ### 256-Actor 2D Checkpoint
 
-Run the [opt-in verifier](../../../tests/Gravitas.Benchmarks/README.md#opt-in-evolving-2d-strategy-workload).
+Run the [opt-in verifier](../../../tests/Gravitas.Benchmarks/SCENARIOS.md#opt-in-evolving-2d-strategy-workload).
 [`strategy-2d-256-v1`](../../../tests/Gravitas.Benchmarks/Physics2D/Strategy2DWorkload.cs)
 uses an explicit fixed-point layout and a frame-indexed command sequence with
 no random inputs. The scenario runs at 60 Hz with 8-unit rectangular cells,
@@ -148,7 +148,7 @@ later frame and soak captures to assess tick headroom and sustained behavior.
 
 ### 256-Actor 3D Checkpoint
 
-[`verify-strategy-3d`](../../../tests/Gravitas.Benchmarks/README.md#opt-in-evolving-3d-strategy-workload)
+[`verify-strategy-3d`](../../../tests/Gravitas.Benchmarks/SCENARIOS.md#opt-in-evolving-3d-strategy-workload)
 runs `strategy-3d-256-v1`. It preserves the X/Z positions, stage boundaries,
 churn, and query cadence of the 256-actor 2D workload. The 3D grid has 8-unit
 X/Z cells and 4-unit Y cells. Unit-mass radius-one spheres begin at Y=1 over
@@ -270,7 +270,7 @@ All four observation digests matched their Phase 1 baselines.
 Build the benchmark project with
 `dotnet build tests/Gravitas.Benchmarks/Gravitas.Benchmarks.csproj -c Release -f net10.0 -p:UseLocalLsfStack=false`.
 Set `$env:GRAVITAS_STRATEGY_FRAME_CSV = '1'` in PowerShell and run the four
-[verifier commands](../../../tests/Gravitas.Benchmarks/README.md#opt-in-evolving-2d-strategy-workload).
+[verifier commands](../../../tests/Gravitas.Benchmarks/SCENARIOS.md#opt-in-evolving-2d-strategy-workload).
 Keep separate stdout logs per process. Local raw captures and binary hashes
 are under ignored `artifacts/strategy-phase2-clean`.
 
@@ -458,7 +458,7 @@ The separate CPU profiles above show where crowded physics spent its time.
 ### Synthetic Curved-Contact Step Envelopes
 
 Run the opt-in
-[`verify-curved-workload`](../../../tests/Gravitas.Benchmarks/README.md#opt-in-curved-contact-step-envelopes)
+[`verify-curved-workload`](../../../tests/Gravitas.Benchmarks/SCENARIOS.md#opt-in-curved-contact-step-envelopes)
 on the same Windows x64 host and released dependency versions as the baseline.
 The clean timing runs used Release `net10.0` on Gravitas `91382799` with
 the benchmark changes in this plan. Each of the 16 cases reuses one checked
@@ -621,7 +621,7 @@ tracked defect. A clean warmed allocation counter alone cannot close this phase.
 ### Soak Protocol
 
 Use the package-backed Release build and the same host as Phase 2. The
-[`soak-strategy-2d` and `soak-strategy-3d` commands](../../../tests/Gravitas.Benchmarks/README.md#opt-in-evolving-strategy-soak)
+[`soak-strategy-2d` and `soak-strategy-3d` commands](../../../tests/Gravitas.Benchmarks/SCENARIOS.md#opt-in-evolving-strategy-soak)
 reuse the original strategy scene and commands in one owned context.
 Run 2D and 3D at both actor tiers and compare 8-unit and 16-unit X/Z cells
 at 1,024 actors in 3D with Y fixed at 4. The ordered command cycle is
@@ -794,7 +794,7 @@ recorded digests. Default BenchmarkDotNet discovery excludes the soak.
 - [x] Verify released-package replay and warm allocations for the measured
       workloads and the separately tracked lifetime fixes.
 - [x] Publish the measured setting tradeoffs and host acceptance method in
-      [Workload And Tuning](../../api/guides/WORKLOAD_TUNING.md).
+      [Workload And Tuning](../../site/guides/WORKLOAD_TUNING.md).
 - [x] Archive the plan and preserve the open benchmark follow-ups in their
       owning backlog.
 

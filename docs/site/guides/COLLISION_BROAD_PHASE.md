@@ -79,8 +79,7 @@ only for partition coverage; narrow phase always consumes the canonical shape.
 
 1. validates that the collider belongs to the service context.
 2. collects topology-aware voxel coverage across all resident grids with
-   `GridTracer.Resident.GetCoveredVoxelsInto(...)`. GridForge 10.2 exposes
-   the same resident operation as `GridTracer.GetCoveredVoxelsInto(...)`.
+   `GridTracer.Resident.GetCoveredVoxelsInto(...)` in both build modes.
 3. uses GridForge traversal state and topology metrics for conservative
    voxel-position padding.
 4. suppresses duplicate voxel visits with GridForge traversal helpers and
