@@ -1496,34 +1496,10 @@ public sealed class PhysicsMeshScaleTests
         vectorProduct.Should().Be(Vector3d.Zero);
 
         MeshCheckedMath.TryAdd(
-            new Vector3d((Fixed64)1500000000, Fixed64.Zero, Fixed64.Zero),
-            new Vector3d((Fixed64)1000000000, Fixed64.Zero, Fixed64.Zero),
-            out Vector3d vectorSum).Should().BeFalse();
-        vectorSum.Should().Be(Vector3d.Zero);
-
-        MeshCheckedMath.TryAdd(
             Fixed3x3.Identity * (Fixed64)1500000000,
             Fixed3x3.Identity * (Fixed64)1000000000,
             out Fixed3x3 matrixSum).Should().BeFalse();
         matrixSum.Should().Be(default(Fixed3x3));
-    }
-
-    [Fact]
-    public void CheckedMeshMath_ShouldAdmitExactFixed64DomainEndpoints()
-    {
-        Vector3d endpoint = new(
-            Fixed64.MaxValue,
-            Fixed64.MinValue,
-            Fixed64.Zero);
-
-        MeshCheckedMath.TrySubtract(
-                endpoint,
-                Vector3d.Zero,
-                out Vector3d difference)
-            .Should()
-            .BeTrue();
-        difference.Should().Be(endpoint);
-
     }
 
     private static PhysicsMesh CreateOffsetTriangleMesh() =>

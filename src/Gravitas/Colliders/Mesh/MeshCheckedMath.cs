@@ -23,9 +23,9 @@ internal static class MeshCheckedMath
         valid &= TryMultiply(offset.X, offset.Y, out Fixed64 xyProduct);
         valid &= TryMultiply(offset.X, offset.Z, out Fixed64 xzProduct);
         valid &= TryMultiply(offset.Y, offset.Z, out Fixed64 yzProduct);
-        valid &= TryAdd(yy, zz, out Fixed64 diagonalX);
-        valid &= TryAdd(xx, zz, out Fixed64 diagonalY);
-        valid &= TryAdd(xx, yy, out Fixed64 diagonalZ);
+        valid &= Fixed64.TryAdd(yy, zz, out Fixed64 diagonalX);
+        valid &= Fixed64.TryAdd(xx, zz, out Fixed64 diagonalY);
+        valid &= Fixed64.TryAdd(xx, yy, out Fixed64 diagonalZ);
         valid &= TryNegate(xyProduct, out Fixed64 xy);
         valid &= TryNegate(xzProduct, out Fixed64 xz);
         valid &= TryNegate(yzProduct, out Fixed64 yz);
@@ -35,12 +35,6 @@ internal static class MeshCheckedMath
         tensor = new Fixed3x3(diagonalX, xy, xz, xy, diagonalY, yz, xz, yz, diagonalZ);
         return true;
     }
-
-    internal static bool TryAdd(Vector3d first, Vector3d second, out Vector3d result) =>
-        Vector3d.TryAdd(first, second, out result);
-
-    internal static bool TrySubtract(Vector3d first, Vector3d second, out Vector3d result) =>
-        Vector3d.TrySubtract(first, second, out result);
 
     internal static bool TryMultiply(Vector3d first, Vector3d second, out Vector3d result)
     {
@@ -72,18 +66,6 @@ internal static class MeshCheckedMath
 
     internal static bool TrySubtract(Fixed3x3 first, Fixed3x3 second, out Fixed3x3 result) =>
         TryCreateMatrix(first, second, add: false, out result);
-
-    internal static bool TryAdd(
-        Fixed64 first,
-        Fixed64 second,
-        out Fixed64 result) =>
-        Fixed64.TryAdd(first, second, out result);
-
-    internal static bool TrySubtract(
-        Fixed64 first,
-        Fixed64 second,
-        out Fixed64 result) =>
-        Fixed64.TrySubtract(first, second, out result);
 
     internal static bool TryMultiply(
         Fixed64 first,
@@ -120,5 +102,5 @@ internal static class MeshCheckedMath
     }
 
     private static bool TryCombine(Fixed64 first, Fixed64 second, bool add, out Fixed64 result) =>
-        add ? TryAdd(first, second, out result) : TrySubtract(first, second, out result);
+        add ? Fixed64.TryAdd(first, second, out result) : Fixed64.TrySubtract(first, second, out result);
 }
