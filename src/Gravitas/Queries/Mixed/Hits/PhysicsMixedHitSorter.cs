@@ -39,12 +39,11 @@ internal static class PhysicsMixedHitSorter
 
     private static void SiftDown(SwiftList<PhysicsMixedHit> hits, int start, int root, int count)
     {
-        while (true)
+        // Compute child indices only for parents so doubling root cannot overflow.
+        int firstLeaf = count >> 1;
+        while (root < firstLeaf)
         {
-            int child = (root * 2) + 1;
-            if (child >= count)
-                return;
-
+            int child = (root << 1) + 1;
             int swapIndex = root;
             if (ComesBefore(hits[start + swapIndex], hits[start + child]))
                 swapIndex = child;

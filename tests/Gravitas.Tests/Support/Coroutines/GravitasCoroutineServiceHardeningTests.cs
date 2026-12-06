@@ -38,7 +38,7 @@ public sealed class GravitasCoroutineServiceHardeningTests
         int childSteps = 0;
         LSCoroutine sibling = null!;
         context.Coroutines.StartCoroutine(Parent());
-        sibling = context.Coroutines.StartCoroutine(WaitForever(context));
+        sibling = context.Coroutines.StartCoroutine(ParkCoroutine(context));
 
         context.Coroutines.Simulate();
 
@@ -67,7 +67,7 @@ public sealed class GravitasCoroutineServiceHardeningTests
     public void Simulate_ShouldReleaseSnapshotReferencesAfterTick()
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
-        context.Coroutines.StartCoroutine(WaitForever(context));
+        context.Coroutines.StartCoroutine(ParkCoroutine(context));
 
         context.Coroutines.Simulate();
 
@@ -85,12 +85,12 @@ public sealed class GravitasCoroutineServiceHardeningTests
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         var handles = new List<LSCoroutine>();
         for (int i = 0; i < 16; i++)
-            handles.Add(context.Coroutines.StartCoroutine(WaitForever(context)));
+            handles.Add(context.Coroutines.StartCoroutine(ParkCoroutine(context)));
 
         for (int i = 0; i < handles.Count; i++)
             context.Coroutines.StopCoroutine(handles[i]);
 
-        LSCoroutine restarted = context.Coroutines.StartCoroutine(WaitForever(context));
+        LSCoroutine restarted = context.Coroutines.StartCoroutine(ParkCoroutine(context));
         restarted.Index.Should().Be(0);
     }
 
@@ -100,7 +100,7 @@ public sealed class GravitasCoroutineServiceHardeningTests
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         int steps = 0;
         context.Coroutines.StartCoroutine(DisposableWait(context, context.Coroutines.Simulate));
-        context.Coroutines.StartCoroutine(CountAndDispose(() => steps++, () => { }));
+        context.Coroutines.StartCoroutine(CountAndDispose(2, () => steps++, () => { }));
         context.Coroutines.Simulate();
         steps.Should().Be(1);
 
@@ -132,10 +132,10 @@ public sealed class GravitasCoroutineServiceHardeningTests
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         for (int i = 0; i < 16; i++)
-            context.Coroutines.StartCoroutine(WaitForever(context));
+            context.Coroutines.StartCoroutine(ParkCoroutine(context));
 
         context.Coroutines.Reset();
-        LSCoroutine restarted = context.Coroutines.StartCoroutine(WaitForever(context));
+        LSCoroutine restarted = context.Coroutines.StartCoroutine(ParkCoroutine(context));
 
         restarted.Index.Should().Be(0);
     }
@@ -154,7 +154,7 @@ public sealed class GravitasCoroutineServiceHardeningTests
         disposed.Should().Be(1);
         context.Coroutines.ActiveCoroutineCount.Should().Be(0);
 
-        Action restart = () => context.Coroutines.StartCoroutine(WaitForever(context));
+        Action restart = () => context.Coroutines.StartCoroutine(ParkCoroutine(context));
         restart.Should().Throw<InvalidOperationException>();
     }
 
@@ -165,7 +165,7 @@ public sealed class GravitasCoroutineServiceHardeningTests
         context.Dispose();
 
         Action initialize = context.Coroutines.Initialize;
-        Action start = () => context.Coroutines.StartCoroutine(WaitForever(context));
+        Action start = () => context.Coroutines.StartCoroutine(ParkCoroutine(context));
 
         initialize.Should().Throw<InvalidOperationException>();
         start.Should().Throw<InvalidOperationException>();
@@ -193,7 +193,7 @@ public sealed class GravitasCoroutineServiceHardeningTests
 
         initializeException.Should().BeOfType<InvalidOperationException>();
         context.Coroutines.ActiveCoroutineCount.Should().Be(0);
-        Action start = () => context.Coroutines.StartCoroutine(WaitForever(context));
+        Action start = () => context.Coroutines.StartCoroutine(ParkCoroutine(context));
         start.Should().Throw<InvalidOperationException>();
     }
 
@@ -473,7 +473,7 @@ public sealed class GravitasCoroutineServiceHardeningTests
         {
             try
             {
-                nested = context.Coroutines.StartCoroutine(WaitForever(context));
+                nested = context.Coroutines.StartCoroutine(ParkCoroutine(context));
             }
             catch (Exception exception)
             {

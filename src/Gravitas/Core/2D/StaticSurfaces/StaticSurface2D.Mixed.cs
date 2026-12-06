@@ -67,29 +67,30 @@ public sealed partial class StaticSurface2D : IScaledConvexHullContactDomain
             && _mixedMovingDependency == (mover.CompoundOwner ?? mover).ContactDependencyVersion
             && _mixedMovingCenter == mover.Center && _mixedMovingRotation == mover.Rotation;
         if (!current) _mixedReach = mover.CanonicalCenteredProxyRadius * Fixed64.Two;
-        while (true)
+        _mixedRequestedReach = _mixedReach;
+        do
         {
+            _mixedReach = _mixedRequestedReach;
             GatherMixed(mover, _mixedReach);
             if (current && _mixedCurrent) break;
+            current = false;
             _mixedMoving = mover;
             _mixedMovingFrame = mover is LSMeshCollider mesh ? mesh.Mesh.GeometryFrame
                 : ScaledRigidFrame3d.Rigid(mover.Center, mover.Rotation);
             if (mover is LSCuboidCollider box) WideOrientedBox.GetBoxHullVertices(box.OrientedBox.HalfExtents, _mixedBox);
-            _mixedRequestedReach = _mixedReach;
             _mixedMovingFeature = -1;
             if (mover is LSCapsuleCollider capsule && capsule.AxisLength > Fixed64.Zero) BuildMixedCapsule();
             else if (mover is LSSphereCollider or LSCapsuleCollider) BuildMixedSphere();
             else if (mover is LSCylinderCollider or LSConeCollider) BuildMixedCurved();
             else BuildMixed();
-            if (_mixedRequestedReach > _mixedReach)
-            {
-                // A deep placement can project beyond the body's initial query.
-                // Grow only to a considered native SAT exit, never a guessed iteration budget.
-                _mixedReach = _mixedRequestedReach; current = false; continue;
-            }
+        }
+        // A deep placement can require a wider search. Each retry adopts an
+        // actual exit reach and strictly increases it up to Fixed64.MaxValue.
+        while (_mixedRequestedReach > _mixedReach);
+        if (!current)
+        {
             _mixedMovingBroad = mover.BroadPhaseVersion; _mixedMovingDependency = (mover.CompoundOwner ?? mover).ContactDependencyVersion;
             _mixedMovingCenter = mover.Center; _mixedMovingRotation = mover.Rotation; _mixedCurrent = true;
-            break;
         }
         for (int member = 0; member < _mixedLocal.Count; member++)
             // Keep a mesh's native patch inventory when it leaves the seam's

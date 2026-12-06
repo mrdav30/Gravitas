@@ -100,7 +100,7 @@ public sealed class GravitasCoroutineServiceTests
     {
         using GravitasWorldContext contextA = GravitasWorldContext.CreateOwned();
         using GravitasWorldContext contextB = GravitasWorldContext.CreateOwned();
-        LSCoroutine coroutine = contextA.Coroutines.StartCoroutine(WaitForever(contextA));
+        LSCoroutine coroutine = contextA.Coroutines.StartCoroutine(ParkCoroutine(contextA));
 
         Action wrongOwner = () => contextB.Coroutines.StopCoroutine(coroutine);
         wrongOwner.Should().Throw<ArgumentException>().WithParameterName("coroutine");
@@ -120,8 +120,8 @@ public sealed class GravitasCoroutineServiceTests
         int firstSteps = 0;
         int secondSteps = 0;
         int disposed = 0;
-        LSCoroutine first = context.Coroutines.StartCoroutine(CountAndDispose(() => firstSteps++, () => disposed++));
-        LSCoroutine second = context.Coroutines.StartCoroutine(CountAndDispose(() => secondSteps++, () => disposed++));
+        LSCoroutine first = context.Coroutines.StartCoroutine(CountAndDispose(2, () => firstSteps++, () => disposed++));
+        LSCoroutine second = context.Coroutines.StartCoroutine(CountAndDispose(3, () => secondSteps++, () => disposed++));
 
         context.Coroutines.Simulate();
         context.Coroutines.StopCoroutine(first);

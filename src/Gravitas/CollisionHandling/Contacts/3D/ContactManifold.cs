@@ -149,13 +149,22 @@ public sealed partial class ContactManifold : IEnumerable<ManifoldContact>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get
         {
+            int firstCount = _firstGroup.Count;
+            if ((uint)index < (uint)firstCount)
+                return _firstGroup[index];
+
             ChronicleGuard.ThrowIfListIndexInvalid(index, _count);
-            for (int group = 0; ; group++)
+            index -= firstCount;
+            // Active groups have positive counts that sum to the validated count.
+            ContactGroup[] additional = _additionalGroups!.InnerArray;
+            int group = 0;
+            ref ContactGroup current = ref additional[0];
+            while (index >= current.Count)
             {
-                ref ContactGroup current = ref GetGroup(group);
-                if (index < current.Count) return current[index];
                 index -= current.Count;
+                current = ref additional[++group];
             }
+            return current[index];
         }
     }
 

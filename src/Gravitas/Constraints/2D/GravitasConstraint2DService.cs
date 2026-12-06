@@ -70,14 +70,11 @@ public sealed class GravitasConstraint2DService
         if (!_jointIdsByBody.TryGetLast(body, out int jointId))
             return;
 
-        while (true)
+        do
         {
             _joints[jointId]!.ClearSolverCache();
-            if (!_jointIdsByBody.TryGetPrevious(body, jointId, out int previousJointId))
-                return;
-
-            jointId = previousJointId;
         }
+        while (_jointIdsByBody.TryGetPrevious(body, jointId, out jointId));
     }
 
     /// <summary>
@@ -89,13 +86,15 @@ public sealed class GravitasConstraint2DService
     /// <exception cref="System.ArgumentException">The bodies are identical, inactive or attached to another context, or the joint type, limits, motor or collision policy is incompatible.</exception>
     /// <exception cref="System.ArgumentNullException">A required body is missing.</exception>
     /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
+    /// <exception cref="System.OverflowException">The context has exhausted its joint IDs.</exception>
     public Joint2D RegisterJoint(in JointDefinition2D definition)
     {
         _context.ThrowIfDisposed();
         ValidateDefinition(definition);
 
-        int id = ++PeakJointCount;
-        EnsureJointCapacity(id + 1);
+        int id = PeakJointCount + 1;
+        ConstraintJointCapacity.EnsureCanStore(ref _joints, id);
+        PeakJointCount = id;
         var joint = new Joint2D(this, id, definition);
         _joints[id] = joint;
         _jointIdsByBody.Add(joint.BodyA, joint.BodyB, id);
@@ -449,18 +448,6 @@ public sealed class GravitasConstraint2DService
             writer.WriteInt32(ragdoll.LinkCount);
             writer.WriteInt32(ragdoll.JointCount);
         }
-    }
-
-    private void EnsureJointCapacity(int required)
-    {
-        if (required <= _joints.Length)
-            return;
-
-        int newSize = _joints.Length;
-        while (newSize < required)
-            newSize *= 2;
-
-        Array.Resize(ref _joints, newSize);
     }
 
     private void ValidateDefinition(in JointDefinition2D definition)

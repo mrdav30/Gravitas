@@ -27,7 +27,7 @@ internal sealed class ConstraintEndpointJointIndex<TBody>
             ReferenceEquals(bodyA, bodyB),
             nameof(bodyB),
             "A joint endpoint index requires two distinct bodies.");
-        EnsureJointCapacity(jointId + 1);
+        ConstraintJointCapacity.EnsureCanStore(ref _endpointsByJoint, jointId);
         ref JointEndpoints endpoints = ref _endpointsByJoint[jointId];
         ChronicleGuard.ThrowIfTrue(
             endpoints.IsRegistered,
@@ -125,18 +125,6 @@ internal sealed class ConstraintEndpointJointIndex<TBody>
             nameof(body),
             "Joint endpoint chain references an unrelated body.");
         return ref endpoints.EndpointB;
-    }
-
-    private void EnsureJointCapacity(int required)
-    {
-        if (required <= _endpointsByJoint.Length)
-            return;
-
-        int newSize = _endpointsByJoint.Length;
-        while (newSize < required)
-            newSize *= 2;
-
-        Array.Resize(ref _endpointsByJoint, newSize);
     }
 
     private struct EndpointChain

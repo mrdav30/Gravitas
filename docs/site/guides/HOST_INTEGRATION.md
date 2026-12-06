@@ -779,6 +779,10 @@ Enabled joints use `PhysicsSettings.DiscreteSolverIterations`. Linked sleep/wake
 behavior follows the island graph. Linked-collider collision suppression affects
 physical collision/CCD pair creation, not public query include-mask semantics.
 
+Each dimensional service assigns increasing joint IDs. If the next ID exceeds
+the joint storage limit of `1,073,741,823`, `RegisterJoint` throws
+`OverflowException` before it advances the ID or adds a joint.
+
 Ragdolls are authoring conveniences over the same joint model:
 
 ```csharp

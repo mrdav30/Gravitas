@@ -233,12 +233,11 @@ internal sealed class DynamicCcdCandidateIndex
 
     private void SiftDown(int root, int count)
     {
-        while (true)
+        // Compute child indices only for parents so doubling root cannot overflow.
+        int firstLeaf = count >> 1;
+        while (root < firstLeaf)
         {
             int child = (root << 1) + 1;
-            if (child >= count)
-                return;
-
             int swapIndex = root;
             if (Compare(_entries[swapIndex], _entries[child]) < 0)
                 swapIndex = child;

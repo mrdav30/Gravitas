@@ -68,14 +68,11 @@ public sealed class GravitasConstraint3DService
         if (!_jointIdsByBody.TryGetLast(body, out int jointId))
             return;
 
-        while (true)
+        do
         {
             _joints[jointId]!.ClearSolverCache();
-            if (!_jointIdsByBody.TryGetPrevious(body, jointId, out int previousJointId))
-                return;
-
-            jointId = previousJointId;
         }
+        while (_jointIdsByBody.TryGetPrevious(body, jointId, out jointId));
     }
 
     /// <summary>
@@ -87,6 +84,7 @@ public sealed class GravitasConstraint3DService
     /// <exception cref="System.ArgumentException">The bodies are identical, inactive or attached to another context, or the joint type, limits, motor or collision policy is incompatible.</exception>
     /// <exception cref="System.ArgumentNullException">A required body or local frame is missing.</exception>
     /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
+    /// <exception cref="System.OverflowException">The context has exhausted its joint IDs.</exception>
     public Joint3D RegisterJoint(in JointDefinition3D definition)
     {
         _context.ThrowIfDisposed();
@@ -94,8 +92,9 @@ public sealed class GravitasConstraint3DService
         JointFrame3D frameA = JointFrame3D.FromTransform(definition.LocalFrameA, nameof(definition.LocalFrameA));
         JointFrame3D frameB = JointFrame3D.FromTransform(definition.LocalFrameB, nameof(definition.LocalFrameB));
 
-        int id = ++PeakJointCount;
-        EnsureJointCapacity(id + 1);
+        int id = PeakJointCount + 1;
+        ConstraintJointCapacity.EnsureCanStore(ref _joints, id);
+        PeakJointCount = id;
         var joint = new Joint3D(this, id, definition, frameA, frameB);
         _joints[id] = joint;
         _jointIdsByBody.Add(joint.BodyA, joint.BodyB, id);
@@ -452,18 +451,6 @@ public sealed class GravitasConstraint3DService
             writer.WriteInt32(ragdoll.LinkCount);
             writer.WriteInt32(ragdoll.JointCount);
         }
-    }
-
-    private void EnsureJointCapacity(int required)
-    {
-        if (required <= _joints.Length)
-            return;
-
-        int newSize = _joints.Length;
-        while (newSize < required)
-            newSize *= 2;
-
-        Array.Resize(ref _joints, newSize);
     }
 
     private void ValidateDefinition(in JointDefinition3D definition)

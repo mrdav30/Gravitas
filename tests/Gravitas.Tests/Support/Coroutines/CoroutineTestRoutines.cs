@@ -6,10 +6,10 @@ namespace Gravitas.Tests.Support.Coroutines;
 
 internal static class CoroutineTestRoutines
 {
-    internal static IEnumerator<ILockedYieldInstruction> WaitForever(GravitasWorldContext context)
+    internal static IEnumerator<ILockedYieldInstruction> ParkCoroutine(GravitasWorldContext context)
     {
-        while (true)
-            yield return context.Coroutines.WaitForNextSimulate();
+        // These tests observe at most one tick before stopping the parked work.
+        yield return context.Coroutines.WaitForFrames(2);
     }
 
     internal static IEnumerator<ILockedYieldInstruction> DisposableWait(
@@ -26,11 +26,11 @@ internal static class CoroutineTestRoutines
         }
     }
 
-    internal static IEnumerator<ILockedYieldInstruction> CountAndDispose(Action onStep, Action onDispose)
+    internal static IEnumerator<ILockedYieldInstruction> CountAndDispose(int stepLimit, Action onStep, Action onDispose)
     {
         try
         {
-            while (true)
+            for (int step = 0; step < stepLimit; step++)
             {
                 onStep();
                 yield return null!;
