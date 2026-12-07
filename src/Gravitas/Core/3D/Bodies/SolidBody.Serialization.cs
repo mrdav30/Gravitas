@@ -53,7 +53,7 @@ public partial class SolidBody
             PhysicsEnvironment.ValidateDissipationCoefficient(linearDrag, nameof(LinearDragCoefficient));
             PhysicsEnvironment.ValidateDissipationCoefficient(angularDrag, nameof(AngularDragCoefficient));
             PhysicsEnvironment.ValidateDissipationCoefficient(dampingScale, nameof(AngularDampingScale));
-            ValidateLinearDragMode(linearDragMode, nameof(LinearDragMode));
+            QuadraticDragMath.ValidateMode(linearDragMode, nameof(LinearDragMode));
             PhysicsEnvironment.ValidateDissipationCoefficient(quadraticDrag, nameof(QuadraticDragCoefficient));
         }
 

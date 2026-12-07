@@ -22,7 +22,7 @@ public sealed partial class SolidBody2D
     private Fixed64 _angularDragCoefficient;
     private Fixed64 _angularDampingScale;
 
-    /// <summary>Gets or sets the empirical planar linear drag coefficient. Zero disables linear drag.</summary>
+    /// <summary>Gets or sets the empirical planar linear drag coefficient. Zero disables the empirical term.</summary>
     /// <remarks>Air density and projected width at unit reference depth determine the mass-independent decay rate.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The assigned value is negative.</exception>
     public Fixed64 LinearDragCoefficient
@@ -57,27 +57,40 @@ public sealed partial class SolidBody2D
             ? driveDelta
             : ProjectLinearMotion(RemoveIntoGroundComponent(_deltaAcceleration + gravity) * deltaTime);
         Vector2d drivenVelocity = RemoveIntoGroundComponent(_linearVelocity + driveDelta);
-        if (drivenVelocity != Vector2d.Zero)
+        if (drivenVelocity != Vector2d.Zero && TryApplyLinearDrag(drivenVelocity, density, deltaTime, out Vector2d retained))
         {
-            ExactMassWeight area = Collider.GetLinearDragArea(drivenVelocity.Normalized);
-            Fixed64 retention = GetDragRetention(area, _linearDragCoefficient, density, deltaTime);
-            if (retention != Fixed64.One)
-            {
-                // Subtract only the drag loss from the combined advance. The
-                // final support projection then runs once, even if the gravity
-                // contribution is near zero on a partially frozen body.
-                Vector2d retained = drivenVelocity * retention;
-                // Retention below one makes each retained component safe to negate.
-                if (!Vector2d.TrySubtractSums(
-                        _linearVelocity, combinedDelta, drivenVelocity, -retained, out Vector2d velocity))
-                    throw new OverflowException("Planar drag produces an unrepresentable velocity.");
-                _linearVelocity = RemoveIntoGroundComponent(velocity);
-                return;
-            }
+            // Subtract only the drag loss from the combined advance. A single
+            // final support projection covers both models. A radial loss affecting
+            // any component also moves a MinValue component away from MinValue.
+            if (!Vector2d.TrySubtractSums(
+                    _linearVelocity, combinedDelta, drivenVelocity, -retained, out Vector2d velocity))
+                throw new OverflowException("Planar drag produces an unrepresentable velocity.");
+            _linearVelocity = RemoveIntoGroundComponent(velocity);
+            return;
         }
 
         // A quantized no-op uses the same velocity projection as disabled drag.
         _linearVelocity = RemoveIntoGroundComponent(_linearVelocity + combinedDelta);
+    }
+
+    private bool TryApplyLinearDrag(Vector2d velocity, Fixed64 density, Fixed64 step, out Vector2d retained)
+    {
+        ExactMassWeight area = Collider.GetLinearDragArea(velocity.Normalized);
+        if (_linearDragMode == LinearDragMode.Quadratic)
+        {
+            retained = ApplyQuadraticDrag(velocity, area, density, step);
+            return retained != velocity;
+        }
+
+        Fixed64 retention = GetDragRetention(area, _linearDragCoefficient, density, step);
+        if (retention == Fixed64.One)
+        {
+            retained = velocity;
+            return false;
+        }
+
+        retained = velocity * retention;
+        return true;
     }
 
     private void ApplyAngularDissipation(Fixed64 deltaTime)
@@ -105,13 +118,17 @@ public sealed partial class SolidBody2D
     {
         // The area includes the mass-weight factor of six. Its Q128 numerator
         // times three Q32 factors is Q224, so the Q192 denominator returns raw Q32.
-        // The three nonnegative raw factors fit in 189 bits.
-        Signed192 factors = Signed192.NarrowValue(WideArithmetic.MultiplySigned192(
-            Fixed64.GetExactRawProduct(coefficient, density), Signed192.Raw(deltaTime)));
+        Signed192 factors = GetDragFactors(coefficient, density, deltaTime);
         Signed576 fraction = WideArithmetic.MultiplySigned320(area.Numerator, factors);
         return Fixed64.TryGetSignedRawRatio(fraction, DragFractionDenominator, out Fixed64 decay) && decay < Fixed64.One
             ? Fixed64.One - decay : Fixed64.Zero;
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Signed192 GetDragFactors(Fixed64 coefficient, Fixed64 density, Fixed64 step) =>
+        // The three nonnegative raw factors fit in 189 bits.
+        Signed192.NarrowValue(WideArithmetic.MultiplySigned192(
+            Fixed64.GetExactRawProduct(coefficient, density), Signed192.Raw(step)));
 
     /// <summary>
     /// Queues a planar force in mass-distance-per-time-squared units for

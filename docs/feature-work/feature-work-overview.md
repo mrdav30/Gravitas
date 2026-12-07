@@ -29,9 +29,9 @@ instead of burying it in notes.
 ## Active Coordination
 
 1. [Opt-In Mass-Dependent Linear Drag](2026-12-06-mass-dependent-linear-drag-plan.md)
-   has a locally verified 3D still-air slice with separate tuning. Final native
-   CI remains open. Use a representative planar workload to decide whether to
-   extend the force model to planar bodies.
+   verified the spatial slice in native CI and added an opt-in planar law
+   using authored reference depth in pure and Mixed worlds. Final native
+   CI on the planar revision remains open.
 
 ## Deferred Design
 

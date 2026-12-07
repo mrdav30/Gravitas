@@ -17,7 +17,7 @@ public sealed partial class SolidBody2D
     /// <summary>Records or restores deterministic body state through Chronicler.</summary>
     /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
     /// <exception cref="System.ArgumentException">Unsupported 2D freeze axis bits. Ground probe radius must not exceed 4,096 world units.</exception>
-    /// <exception cref="System.ArgumentOutOfRangeException">A recorded dissipation setting is negative.</exception>
+    /// <exception cref="System.ArgumentOutOfRangeException">A recorded dissipation coefficient or depth is negative, or the linear drag mode is unsupported.</exception>
     /// <remarks>Reading populates this body and refreshes derived state using its existing host binding. Host registration and object construction are separate from recording.</remarks>
     public void RecordData(IChronicler chronicler)
     {
@@ -28,14 +28,23 @@ public sealed partial class SolidBody2D
         Fixed64 linearDrag = _linearDragCoefficient;
         Fixed64 angularDrag = _angularDragCoefficient;
         Fixed64 dampingScale = _angularDampingScale;
+        LinearDragMode linearDragMode = _linearDragMode;
+        Fixed64 quadraticDrag = _quadraticDragCoefficient;
+        Fixed64 dragDepth = _quadraticDragReferenceDepth;
         RecordValues.Look(chronicler, ref linearDrag, nameof(LinearDragCoefficient), Fixed64.Zero);
         RecordValues.Look(chronicler, ref angularDrag, nameof(AngularDragCoefficient), Fixed64.Zero);
         RecordValues.Look(chronicler, ref dampingScale, nameof(AngularDampingScale), Fixed64.Zero);
+        RecordValues.Look(chronicler, ref linearDragMode, nameof(LinearDragMode), LinearDragMode.Empirical);
+        RecordValues.Look(chronicler, ref quadraticDrag, nameof(QuadraticDragCoefficient), Fixed64.Zero);
+        RecordValues.Look(chronicler, ref dragDepth, nameof(QuadraticDragReferenceDepth), Fixed64.Zero);
         if (chronicler.Mode == SerializationMode.Loading)
         {
             PhysicsEnvironment.ValidateDissipationCoefficient(linearDrag, nameof(LinearDragCoefficient));
             PhysicsEnvironment.ValidateDissipationCoefficient(angularDrag, nameof(AngularDragCoefficient));
             PhysicsEnvironment.ValidateDissipationCoefficient(dampingScale, nameof(AngularDampingScale));
+            QuadraticDragMath.ValidateMode(linearDragMode, nameof(LinearDragMode));
+            PhysicsEnvironment.ValidateDissipationCoefficient(quadraticDrag, nameof(QuadraticDragCoefficient));
+            ValidateQuadraticDragDepth(dragDepth, nameof(QuadraticDragReferenceDepth));
         }
         Vector2d gravity = Gravity;
         Fixed64 gravityScale = GravityScale;
@@ -118,6 +127,9 @@ public sealed partial class SolidBody2D
             // Restore saved sleep/motion; the public setter is a waking host mutation.
             _mass = mass;
             _linearDragCoefficient = linearDrag;
+            _linearDragMode = linearDragMode;
+            _quadraticDragCoefficient = quadraticDrag;
+            _quadraticDragReferenceDepth = dragDepth;
             _angularDragCoefficient = angularDrag;
             _angularDampingScale = dampingScale;
             // Restore policy without the public setters' cache/wake mutations.

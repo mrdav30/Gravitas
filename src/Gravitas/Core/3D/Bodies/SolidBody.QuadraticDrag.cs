@@ -24,7 +24,7 @@ public partial class SolidBody
         get => _linearDragMode;
         set
         {
-            ValidateLinearDragMode(value, nameof(value));
+            QuadraticDragMath.ValidateMode(value, nameof(value));
             _linearDragMode = value;
         }
     }
@@ -36,12 +36,6 @@ public partial class SolidBody
     {
         get => _quadraticDragCoefficient;
         set => _quadraticDragCoefficient = PhysicsEnvironment.ValidateDissipationCoefficient(value, nameof(value));
-    }
-
-    private static void ValidateLinearDragMode(LinearDragMode mode, string parameterName)
-    {
-        if (mode > LinearDragMode.Quadratic)
-            throw new ArgumentOutOfRangeException(parameterName, mode, "Unsupported spatial linear drag mode.");
     }
 
     private Vector3d ApplyQuadraticDrag(Vector3d velocity, Vector3d previousVelocity, Fixed64 density, Fixed64 step)
@@ -73,16 +67,8 @@ public partial class SolidBody
         var massTerm = new Signed320(0, 0, massRaw << 1, 0, 0);
         Signed576 denominator = WideArithmetic.AddSigned576(gain, Signed576.ExtendValue(massTerm));
         return new Vector3d(
-            ScaleByQuadraticRetention(x, massTerm, denominator),
-            ScaleByQuadraticRetention(y, massTerm, denominator),
-            ScaleByQuadraticRetention(z, massTerm, denominator));
-    }
-
-    private static Fixed64 ScaleByQuadraticRetention(Signed192 component, Signed320 massTerm, Signed576 denominator)
-    {
-        // The positive denominator is at least massTerm, so the result fits.
-        _ = Fixed64.TryGetSignedRawRatio(WideArithmetic.MultiplySigned320(massTerm, component), denominator,
-            out Fixed64 result);
-        return result;
+            QuadraticDragMath.RetainComponent(WideArithmetic.MultiplySigned320(massTerm, x), denominator),
+            QuadraticDragMath.RetainComponent(WideArithmetic.MultiplySigned320(massTerm, y), denominator),
+            QuadraticDragMath.RetainComponent(WideArithmetic.MultiplySigned320(massTerm, z), denominator));
     }
 }

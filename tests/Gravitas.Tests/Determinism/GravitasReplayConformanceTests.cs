@@ -249,6 +249,9 @@ public sealed class GravitasReplayConformanceTests
             sourceContext.Environment.AirDensity = restoredContext.Environment.AirDensity = Fixed64.One;
             sourceContext.Environment.DampingFactor = restoredContext.Environment.DampingFactor = Fixed64.Quarter;
             Assert.Equal(PhysicsMobilityType.Dynamic, source.MotionType);
+            source.LinearDragMode = restored.LinearDragMode = LinearDragMode.Quadratic;
+            source.QuadraticDragCoefficient = restored.QuadraticDragCoefficient = Fixed64.Half;
+            source.QuadraticDragReferenceDepth = restored.QuadraticDragReferenceDepth = Fixed64.Half;
             AdvanceBoth(sourceContext, restoredContext, frameCount: 4);
 
             source.LinearDragCoefficient = Fixed64.Half;
@@ -256,6 +259,7 @@ public sealed class GravitasReplayConformanceTests
             source.AngularDampingScale = Fixed64.Two;
             source.AddTorque((Fixed64)2);
             object payload = GravitasSerializationHarness.Serialize(source, transport);
+            restored.LinearDragMode = LinearDragMode.Empirical;
             restored.AddForce(Vector2d.Left);
             GravitasSerializationHarness.Populate(restored, payload, transport);
 

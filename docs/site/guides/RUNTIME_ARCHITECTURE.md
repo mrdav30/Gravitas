@@ -451,30 +451,40 @@ and support geometry.
 
 ### Opt-in quadratic linear drag
 
-Set `SolidBody.LinearDragMode` to `Quadratic` and configure
-`QuadraticDragCoefficient` to model still-air translational drag in 3D. The
+Set `LinearDragMode` to `Quadratic` and configure
+`QuadraticDragCoefficient` on a 3D or planar body to model still-air drag. The
 default `Empirical` uses `LinearDragCoefficient` and retains the existing
 mass-independent decay. Quadratic mode uses its own dimensionless coefficient
 `Cd`. A zero `Cd` or `AirDensity` disables quadratic decay. Angular drag and
-angular damping retain their own settings. Both spatial modes are available to
-3D bodies in `Mixed` worlds. Planar bodies use their empirical settings.
+angular damping retain their own settings. The same planar body owner applies
+the selected law in pure 2D and `Mixed` worlds.
 
 Use density in mass per cubic world unit and area in square world units. For
 prepared speed `s`, mass `m`, and reference area `A`, the body integrates
 `dv/dt = −(density × Cd × A / (2m)) × s × v` over the drag substep. The
-retained velocity is `v / (1 + density × Cd × A × s × dt / (2m))`. The body
-samples direction and area after queued drive, then applies drag once before
+retained velocity is `v / (1 + density × Cd × A × s × dt / (2m))`. In 3D,
+the body samples direction and area after queued drive and applies drag before
 ground friction, gravity and speed caps. The prepared motion also supplies CCD
-and moving-target sampling. Both settings take effect on the next unprepared
-frame and passive edits preserve sleep.
+and moving-target sampling. Passive edits take effect on the next unprepared
+frame and preserve sleep.
 
-The reference area uses the committed sphere disk, cuboid face projections,
+The spatial reference area uses the committed sphere disk, cuboid face projections,
 and cylinder and capsule profiles. The cone uses a weighted disk and triangle
 estimate. Compounds add part estimates, including overlaps. Meshes add the
 positively facing triangle projections, so winding affects open meshes and
 occluded triangles in a concave mesh can contribute. Primitive estimates and
 individual mesh projections use fixed-point area precision. Tiny areas can
 round to zero. The aggregate is kept wide for the drag ratio.
+
+On `SolidBody2D`, set `QuadraticDragReferenceDepth` to the effective authored
+out-of-plane depth in world units. The area is the committed width normal to
+travel times that depth. Depth defaults to zero and a zero depth disables the
+quadratic term. This allows a shared `Cd` across hulls of different depths.
+Mixed slab thickness and collider thickness overrides affect collision
+geometry. Planar drag uses its authored depth independently of them. The
+planar owner subtracts the quadratic drag loss from its support-filtered
+combined drive and gravity advance, then performs the final support
+projection. Both laws reuse the prepared trajectory in CCD.
 
 ## Coroutines And Hooks
 

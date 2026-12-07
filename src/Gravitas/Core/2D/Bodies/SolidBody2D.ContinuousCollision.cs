@@ -233,7 +233,7 @@ public sealed partial class SolidBody2D
         {
             Vector2d gravity = Gravity * _gravityScale;
             Fixed64 density = Context.Environment.AirDensity;
-            if (_linearDragCoefficient != Fixed64.Zero && density != Fixed64.Zero)
+            if (density != Fixed64.Zero && HasLinearDrag)
                 PrepareLinearMotionWithDrag(gravity, density, deltaTime);
             else
             {

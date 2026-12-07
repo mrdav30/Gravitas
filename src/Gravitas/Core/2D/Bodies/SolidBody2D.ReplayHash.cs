@@ -17,7 +17,7 @@ public sealed partial class SolidBody2D
         ref ChronicleHashWriter writer,
         GravitasReplayHashMode mode)
     {
-        writer.WriteSection("body.2d", 5);
+        writer.WriteSection("body.2d", 6);
         writer.WriteInt32(DynamicId);
         writer.WriteBool(Active);
         writer.WriteEnum(_freezeAxes);
@@ -38,6 +38,9 @@ public sealed partial class SolidBody2D
         writer.WriteInt32(_sleepFrameCount);
         writer.WriteFixed64(_mass);
         writer.WriteFixed64(LinearDragCoefficient);
+        writer.WriteEnum(_linearDragMode);
+        writer.WriteFixed64(_quadraticDragCoefficient);
+        writer.WriteFixed64(_quadraticDragReferenceDepth);
         writer.WriteFixed64(AngularDragCoefficient);
         writer.WriteFixed64(AngularDampingScale);
         writer.WriteVector2d(Gravity);

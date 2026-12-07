@@ -124,6 +124,12 @@ previously configured body. The reader rejects an unsupported mode or a
 negative coefficient before applying body fields. Both settings affect the
 `body.3d` v9 replay hash, including dormant quadratic tuning.
 
+Planar records also store `LinearDragMode`, `QuadraticDragCoefficient`, and
+`QuadraticDragReferenceDepth`. An older record restores empirical mode and
+zero coefficient and depth. All three fields contribute to the `body.2d` v6
+hash, including dormant tuning. The load validates them before applying body
+fields and preserves saved sleep.
+
 The 2D body does not persist its ground-check frame: its support lookup cache is
 invalidated on population and rebuilt by simulation. Neither body record
 restores the containing world's clock. Hosts must coordinate matching timeline

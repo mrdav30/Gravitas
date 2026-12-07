@@ -1,7 +1,7 @@
 # Opt-In Mass-Dependent Linear Drag
 
-**Status** — Active coordination. Phase 1 verified locally on 2026-12-07.
-Final native CI and the Phase 2 planar decision remain open.
+**Status** — Phase 1 passed native CI. Phase 2 verified locally on 2026-12-07.
+Final native CI for the planar slice remains open.
 Use [body dissipation parity and configuration](done/2026-10-16-body-dissipation-parity-and-configuration-plan.md)
 at `b578ce92` as the empirical motion and warm-performance baseline.
 
@@ -62,7 +62,8 @@ executable methods. ReleaseLean passed 8,637 tests and covered 54,997 lines,
 22,911 branches, and 5,836 executable methods. Both reached 100% reported
 coverage. DocFX built with zero warnings. Native Windows x64 captures matched
 all 63 fixture frames across the two configurations. Windows ARM64 and Linux
-x64/ARM64 in both configurations remain for native CI on the committed revision.
+x64/ARM64 in both configurations were later verified with the rest of the
+eight-lane matrix on [Phase 1 commit `c6f511fc`](https://github.com/mrdav30/Gravitas/actions/runs/47884390926).
 
 The public opt-in uses `SolidBody.LinearDragMode = LinearDragMode.Quadratic`
 and a separate dimensionless `QuadraticDragCoefficient`. The empirical path
@@ -137,3 +138,101 @@ Update the motion and serialization guides and migration notes. Run Release
 and ReleaseLean correctness and reachable line, branch and method coverage
 gates for each adopted slice. Compare native replay captures and record any
 omitted lanes. Record the phase evidence in this plan.
+
+### Phase 2 decision and workload
+
+Adopt the opt-in quadratic law in `SolidBody2D` for both pure 2D and `Mixed`.
+Use committed normal-projected width times an explicitly authored
+`QuadraticDragReferenceDepth`. A zero depth disables the quadratic term.
+Explicit depth lets one material `Cd` describe the shallow and deep hulls in
+the same workload. Mixed slab thickness and collider thickness overrides
+remain collision inputs. Existing empirical drag stays the default, with its
+existing unit-depth convention and rounding.
+
+The decision workload models top-down cargo sleds coasting toward a gate
+9 world units from launch. All five sleds use a radius-0.5 circle, density
+one, and `Cd` one. There is no drive, gravity, friction or contact in the coast
+measurement. Three sleds enter at speed 8 with `(mass, depth)` equal to
+`(1, 0.5)`, `(4, 0.5)`, and `(1, 1)`. Two others enter at speed 2 with depth
+0.5 and masses 1 and 4. Compare with one empirical coefficient calibrated
+to match the light, shallow hull's first fast step for each tick rate. The
+pilot delivered the oracle's velocity change through host impulses before
+each full step. The production regression runs native quadratic preparation
+and checks every raw coast position and speed against a decimal discrete
+oracle. It runs at 32 and 64 Hz in pure 2D and in Mixed with slab half-depths
+0.25 and 2. Both Mixed configurations match the same pre-contact oracle.
+
+| Distance after two seconds at 64 Hz | Empirical | Quadratic |
+| --- | ---: | ---: |
+| Fast light, depth 0.5 | 3.922112 | 6.388064 |
+| Fast heavy, depth 0.5 | 3.922112 | 11.059166 |
+| Fast light, depth 1 | 3.922112 | 4.339536 |
+| Slow light, depth 0.5 | 0.980528 | 2.764791 |
+| Slow heavy, depth 0.5 | 0.980528 | 3.567174 |
+
+Only the fast heavy quadratic hull clears the gate at either rate. The
+depth comparison changes the physical frontal area with the same `Cd`. A
+static spatial stop separately verifies that a quadratic prepared trajectory
+can produce an actual Mixed contact. Token tests verify that the continuous
+trajectory and velocity sampler reuse prepared motion. The adoption targets
+still-air movement with authored out-of-plane size and a desired mass- and
+speed-dependent coast.
+
+Both transports restore active continuation in pure and Mixed and preserve
+saved sleep. Mode, coefficient and depth are validated before body state is
+published. Missing keys restore empirical mode and zero coefficient and depth.
+Four actual Phase 1 records from `c6f511fc` cover the two modes and transports.
+Loading them into preconfigured quadratic bodies preserved saved sleep, reset
+the new fields to their defaults, and reproduced all 96 continuation frames.
+The `body.2d` replay hash moved to v6. Before updating expectations, all 63
+non-hash shared fixture frames matched Phase 1. Only 48 authoritative and 12
+solver-inclusive digests changed in the five planar-containing fixtures. The
+three pure-3D fixtures stayed byte-identical.
+
+### Phase 2 performance evidence
+
+`PlanarCargoDragBenchmarks` resets 64 cargo hulls and advances a full frame at
+64 Hz. It alternates circles and directional capsules, masses one and four,
+depths 0.5 and 1, and starting speeds 8 and 2. Eight circles advance into
+stationary stops. These are planar stops in `TwoD` and spatial stops in
+`Mixed`. The other 56 bodies coast in free flight.
+
+Two paired runs used the Phase 1 Windows x64 host and byte-matched local-stack
+dependency binaries across reference and candidate. Empirical and disabled
+controls compared against `c6f511fc` with matching output checksums. The opt-in
+runs compared the two laws in the candidate. Each process collected 12
+alternating AB/BA pairs per case after at least two seconds of warmup and reversed scenario
+order across launches. Each sample batched 48 cargo steps, 64 retained planar
+steps, or 32 spatial steps. All 240 pairs completed with zero allocation on
+the executing thread.
+
+| Warm 64-body full step | Launch 1 | Launch 2 | Pooled paired median |
+| --- | ---: | ---: | ---: |
+| Existing planar off/on controls vs. `c6f511fc` | −1.14% to +1.08% | −1.57% to −0.43% | −1.14% to −0.36% |
+| Spatial quadratic controls vs. `c6f511fc` | −1.48% to −1.18% | +0.42% to +1.97% | −0.70% to −0.60% |
+| Cargo pure 2D empirical vs. `c6f511fc` | −0.61% | +0.55% | −0.31% |
+| Cargo Mixed empirical vs. `c6f511fc` | +0.54% | +0.53% | +0.54% |
+| Cargo pure 2D quadratic vs. empirical | +5.84% | +5.56% | +5.84% |
+| Cargo Mixed quadratic vs. empirical | +3.20% | +3.54% | +3.46% |
+
+Opt-in median step times were 0.599 ms in pure 2D and 1.007 ms in Mixed,
+compared with 0.567 ms and 0.977 ms for the paired empirical sides. The
+retained Mixed cargo control's middle half spanned −0.90% to +1.17% and
+−0.87% to +2.26% in the two launches, so its small median shift did not
+resolve a slowdown above sample variation. The opt-in cost was consistent
+across launches. The fixture can be rerun with `UseLocalLsfStack=true` and
+`dotnet run -c Release --project tests/Gravitas.Benchmarks -- --filter '*PlanarCargoDragBenchmarks*'`.
+The paired samples are in local `artifacts/phase3-paired/planar-cargo-launch-1.csv`
+and `planar-cargo-launch-2.csv`.
+
+### Phase 2 validation
+
+Both solution configurations built with `UseLocalLsfStack=true`. Release
+passed 8,755 tests and covered 55,052 lines, 22,925 branches and 5,850
+executable methods. ReleaseLean passed 8,661 tests and covered 55,045 lines,
+22,921 branches and 5,847 executable methods. Both reached 100% reported
+coverage. DocFX built with zero warnings. On native Windows x64, the two
+configurations matched all 63 reviewed fixture frames and the Phase 1
+physical observations. The other
+six lanes, covering Windows ARM64 and Linux x64/ARM64 in both configurations,
+remain for CI on the committed Phase 2 revision.

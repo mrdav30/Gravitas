@@ -7,7 +7,7 @@
 
 namespace Gravitas;
 
-/// <summary>Selects the translational drag law for a spatial body.</summary>
+/// <summary>Selects the translational drag law for a physics body.</summary>
 public enum LinearDragMode : byte
 {
     /// <summary>Applies the existing mass-independent velocity decay.</summary>

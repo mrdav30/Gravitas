@@ -23,12 +23,13 @@ to version 8. Replay comparisons need matching builds and hash expectations.
 
 `SolidBody2D` now exposes the same three controls for pure and mixed 2D bodies.
 All default to zero, and older planar saves load those defaults when the keys
-are absent. The `body.2d` replay hash uses version 5.
+are absent. The dissipation parity work advanced the `body.2d` replay hash to
+version 5.
 
 When populating an existing 3D body, Gravitas preserves the saved linear and
 angular acceleration along the restored unfrozen axes.
 
-### Opt in to quadratic linear drag in 3D
+### Opt in to quadratic linear drag
 
 Existing 3D bodies and older records use `LinearDragMode.Empirical`. To opt in,
 set `LinearDragMode` to `Quadratic` and set a nonnegative, dimensionless
@@ -36,6 +37,13 @@ set `LinearDragMode` to `Quadratic` and set a nonnegative, dimensionless
 settings advance the `body.3d` replay hash from v8 to v9. Update stored 3D
 replay digests when updating your build. The shared default physical fixtures
 retain the same trajectories.
+
+For a planar body, set `LinearDragMode` to `Quadratic` and supply a positive
+`QuadraticDragCoefficient` and `QuadraticDragReferenceDepth` to enable drag.
+Depth is in world units and independent of `Mixed2DHalfThickness` and collider
+thickness overrides. Older planar records restore empirical mode and zero
+quadratic coefficient and depth. The `body.2d` replay hash advances from v5 to
+v6. Update stored digests for replay scenes containing planar bodies.
 
 ### Restore grounding skips
 
