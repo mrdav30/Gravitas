@@ -5,6 +5,7 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using FixedMathSharp;
 
 namespace Gravitas;
@@ -110,10 +111,20 @@ public sealed partial class PhysicsEnvironment
     /// </summary>
     public Fixed64 Gravity { get; set; }
 
-    /// <summary>
-    /// Gets or sets air density used by drag calculations.
-    /// </summary>
-    public Fixed64 AirDensity { get; set; }
+    private Fixed64 _airDensity;
+
+    /// <summary>Gets or sets air density used by drag calculations. Zero disables drag.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The assigned value is negative.</exception>
+    public Fixed64 AirDensity
+    {
+        get => _airDensity;
+        set
+        {
+            if (value < Fixed64.Zero)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "Air density must be nonnegative.");
+            _airDensity = value;
+        }
+    }
 
     /// <summary>
     /// Gets or sets the minimum speed treated as meaningful motion.
@@ -140,12 +151,24 @@ public sealed partial class PhysicsEnvironment
     /// </summary>
     public Fixed64 DecelerationMultiplier { get; set; }
 
+    private Fixed64 _dampingFactor;
+
     /// <summary>
     /// Gets or sets the opposing torque per unit angular velocity. This is not a
     /// per-frame retention factor: the body's inertia determines the response,
-    /// bounded at the kinetic-energy minimum for nonnegative damping.
+    /// bounded at the kinetic-energy minimum. Zero disables angular damping.
     /// </summary>
-    public Fixed64 DampingFactor { get; set; }
+    /// <exception cref="ArgumentOutOfRangeException">The assigned value is negative.</exception>
+    public Fixed64 DampingFactor
+    {
+        get => _dampingFactor;
+        set
+        {
+            if (value < Fixed64.Zero)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "Damping must be nonnegative.");
+            _dampingFactor = value;
+        }
+    }
 
     /// <summary>
     /// Gets or sets the maximum distance-based collision-culling score.

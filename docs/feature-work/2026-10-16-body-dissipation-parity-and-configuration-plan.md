@@ -1,7 +1,7 @@
 # Body Dissipation Parity And Configuration Plan
 
 **Date:** 2026-10-16  
-**Status:** Active coordination. Implementation pending.  
+**Status:** Active coordination. Phase 1 verified.  
 **Owner:** Gravitas dimensional body motion and configuration.  
 **Baseline:** Post-v3.0.0 `develop`, including the #137/#138 dissipation behavior.
 
@@ -167,33 +167,83 @@ file approaching the repository's 1,000-line warning threshold, not by phase:
 
 ## Phase 1: Coefficient Contract And 3D Configurability
 
-- [ ] Capture the exact pre-edit `develop` commit, dependency/runtime inputs
-      and ordinary warm controls. Reuse #138 workloads. Retained measurements
+- [x] Capture the exact pre-edit `develop` commit, dependency/runtime inputs and
+      ordinary warm controls. Reuse #138 workloads. Retained measurements
       require verified matching inputs and runtime binding.
-- [ ] Add failing tests for public angular configuration, both drag zero values,
+- [x] Add failing tests for public angular configuration, both drag zero values,
       damping scale zero/one, and negative-value rejection without mutation. Pin
       unchanged 3D defaults and same-geometry masses 1/4 with equal initial
       velocity: drag fractions match; force/impulse and torque damping still
       respond to mass/inertia. Cover equal assignments and sleeping bodies.
-- [ ] Implement validated 3D properties, `AngularDampingScale` and environment
+- [x] Implement validated 3D properties, `AngularDampingScale` and environment
       validation in their current owners. Apply scale to the existing bounded
       torque path; reuse the shared #138 arithmetic instead of another solver.
-- [ ] Preserve 3D record keys `LinearDragCoefficient`/`AngularDragCoefficient`
+- [x] Preserve 3D record keys `LinearDragCoefficient`/`AngularDragCoefficient`
       and their existing missing-key default of zero. Missing new scale loads
       as one. Validate coefficient locals before their publication and load
       backing state without waking saved sleepers. Exercise JSON and MemoryPack
       with v3.0.0 records, including an explicitly zero coefficient omitted
       by the writer.
-- [ ] Hash the new scale and version the affected section (`body.3d` currently
-      version 7). Test changed settings change authoritative hashes, round
-      trips, missing keys, rejected negative records and restored continuation.
-- [ ] Run focused red/green tests, full correctness/coverage and matched 3D warm
+- [x] Hash the new scale and version `body.3d` from 7 to 8. Test that changing
+      settings changes authoritative hashes, and verify round trips, missing
+      keys, rejected negative records and restored continuation.
+- [x] Run focused red/green tests, full correctness/coverage and matched 3D warm
       gates before accepting the phase. Independent ponytail review must include
       callers using public fields or `ref` recording and retirement
       opportunities.
 
 Exit: complete usable 3D configuration, preserved default trajectories and warm
 performance, validated persistence, and a reviewed compatibility note.
+
+### Phase 1 evidence
+
+- Baseline `9e1b3e3a` and candidate use `UseLocalLsfStack=true` with
+  FixedMathSharp `c2d7b88`, SwiftCollections `6c5efc6`, GridForge `7aa6a3e`, and
+  Chronicler `59569c4`. The host ran Windows 11 x64 on an i7-9700K with SDK
+  10.0.400 and runtime 10.0.11. FixedMathSharp's local SDK selector already
+  named 10.0.400.
+- The original build accepted negative linear drag and environment assignments.
+  It retained speed `0.5` for both large drag inputs whose expected retained
+  speeds were `0.25` and zero. Those four tests failed before the edit. Review
+  added checks at the exact scalar maximum for both drag and damping. Those
+  cases preserve per-product rounding to the raw unit.
+- Compared the published v3.0.0 build at `58771f9b` with the candidate for 24
+  steps each. A sphere ran at 32 Hz and a 1 × 2 × 3 cuboid with Euler angles
+  (15°, 30°, 45°) and frozen Z rotation ran at 64 Hz. Each started at Y=4 with
+  mass 1 and default dissipation. Applied +X linear impulse of 1/2 and +X/+Y
+  angular impulse of 1/16 per component every seventh frame, starting at frame
+  zero, and +Z force of 1/4 each frame. Raw position, rotation, linear and
+  angular velocity, and grounding matched across all 48 frames. A test pins the
+  first sphere step.
+- Loaded actual v3.0.0 JSON and MemoryPack saves for a sleeping body with linear
+  drag 1/2 and default angular drag, and another with both drag coefficients
+  zero and omitted. All four loads restored the drag coefficients, defaulted the
+  absent damping scale to one, and retained sleep. Compared 63 frames of shared
+  replay fixtures and confirmed identical physical state and ordered
+  observations. Replaced only versioned hash expectations in seven fixtures.
+- Native Windows x64 Release passed 8,669 tests. The final 115-test focused run
+  also passed, including the added default-trajectory regression. ReleaseLean
+  passed 8,581 tests. Release covered 54,854 lines, 22,851 branches, and 5,810
+  executable methods. ReleaseLean covered 54,847 lines, 22,847 branches, and
+  5,807 methods. Both profiles achieved 100% reported coverage and emitted
+  identical replay captures across all 63 frames. Both profiles also built
+  against published dependencies. DocFX built with zero warnings.
+- BenchmarkDotNet 0.15.8 completed all 18 child launches before and after with
+  zero bytes per operation. The five `BodyDissipationBenchmarks` and four
+  `GroundFrictionBenchmarks` scenarios each used two launches, four warmups,
+  and seven measured iterations. Separate runs showed +13.0% for angular drag,
+  +21.2% for default damping, and +10.5% for frozen anisotropic motion.
+- The follow-up alternated the same 64-body full-step workloads between
+  baseline and candidate in separate assembly load contexts with
+  byte-identical dependency binaries. Two processes ran the scenarios in
+  opposite orders. Each process collected 12 pairs of 32 full steps per
+  scenario, switching which build ran first. Checksums, sampled raw
+  velocities, and grounding matched. All timed steps allocated zero bytes.
+  Median paired changes were −0.09% for angular drag, +0.01% for default
+  damping, +0.28% for frozen anisotropic motion, −0.45% for grounded combined
+  motion, and −1.06% for linear drag. The four ground-friction controls
+  ranged from −1.94% to −0.08%. The initial slowdowns did not reproduce under
+  alternating measurement.
 
 ## Phase 2: Complete Pure And Mixed 2D Parity
 

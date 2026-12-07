@@ -18,6 +18,7 @@ public partial class SolidBody
     /// <summary>Records or restores deterministic body state through Chronicler.</summary>
     /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
     /// <exception cref="System.ArgumentException">Unsupported 3D freeze axis bits. Ground probe radius must not exceed 4,096 world units.</exception>
+    /// <exception cref="System.ArgumentOutOfRangeException">A recorded dissipation setting is negative.</exception>
     /// <exception cref="System.InvalidOperationException">The body schema is missing or unsupported, or recorded grounding timing is invalid.</exception>
     /// <remarks>Reading populates this body and refreshes derived state using its existing host binding. Host registration and object construction are separate from recording.</remarks>
     public void RecordData(IChronicler chronicler)
@@ -36,6 +37,19 @@ public partial class SolidBody
                 "The grounding frame must be nonnegative or the unset value -1.");
 
         RecordGroundingSkip(chronicler, out Fixed64 pendingSkip, out ChronicleTimestamp skipDeadline);
+
+        Fixed64 linearDrag = _linearDragCoefficient;
+        Fixed64 angularDrag = _angularDragCoefficient;
+        Fixed64 dampingScale = _angularDampingScale;
+        RecordValues.Look(chronicler, ref linearDrag, nameof(LinearDragCoefficient), Fixed64.Zero);
+        RecordValues.Look(chronicler, ref angularDrag, nameof(AngularDragCoefficient), Fixed64.Zero);
+        RecordValues.Look(chronicler, ref dampingScale, nameof(AngularDampingScale), Fixed64.One);
+        if (chronicler.Mode == SerializationMode.Loading)
+        {
+            ValidateDissipationCoefficient(linearDrag, nameof(LinearDragCoefficient));
+            ValidateDissipationCoefficient(angularDrag, nameof(AngularDragCoefficient));
+            ValidateDissipationCoefficient(dampingScale, nameof(AngularDampingScale));
+        }
 
         GroundingMode groundingMode = GroundingMode;
         GroundProbeMode groundProbeMode = GroundProbeMode;
@@ -106,14 +120,15 @@ public partial class SolidBody
         RecordValues.Look(chronicler, ref _angularSpeed, "AngularSpeed");
         RecordValues.Look(chronicler, ref _angularAccelerationStore, "AngularAccelerationStore");
         RecordValues.Look(chronicler, ref _angularAcceleration, "AngularAcceleration");
-        RecordValues.Look(chronicler, ref LinearDragCoefficient, "LinearDragCoefficient");
-        RecordValues.Look(chronicler, ref AngularDragCoefficient, "AngularDragCoefficient");
         RecordValues.Look(chronicler, ref _normalForce, "NormalForce");
         // Restore backing state without the public setter's host-mutation wake policy.
         RecordValues.Look(chronicler, ref _mass, "Mass");
 
         if (chronicler.Mode == SerializationMode.Loading)
         {
+            _linearDragCoefficient = linearDrag;
+            _angularDragCoefficient = angularDrag;
+            _angularDampingScale = dampingScale;
             ApplyLoadedMotionType(motionType);
             ContinuousCollisionMode = continuousCollisionMode;
             // Schema 1 already restored zero poses as identity.

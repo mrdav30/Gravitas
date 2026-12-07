@@ -8,6 +8,19 @@ namespace Gravitas.Tests.Settings;
 public sealed class PhysicsEnvironmentTests
 {
     [Fact]
+    public void NegativeDissipationInputs_ShouldRejectWithoutChangingTheEnvironment()
+    {
+        PhysicsEnvironment environment = PhysicsEnvironment.Default();
+        Action setDensity = () => environment.AirDensity = -Fixed64.Epsilon;
+        Action setDamping = () => environment.DampingFactor = -Fixed64.Epsilon;
+
+        setDensity.Should().Throw<ArgumentOutOfRangeException>();
+        setDamping.Should().Throw<ArgumentOutOfRangeException>();
+        environment.AirDensity.Should().Be(PhysicsEnvironment.DefaultAirDensity);
+        environment.DampingFactor.Should().Be(PhysicsEnvironment.DefaultDampingFactor);
+    }
+
+    [Fact]
     public void Default_ShouldMatchStandardPhysicsConstants()
     {
         PhysicsEnvironment environment = PhysicsEnvironment.Default();

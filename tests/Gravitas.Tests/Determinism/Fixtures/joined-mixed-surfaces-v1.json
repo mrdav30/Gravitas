@@ -436,8 +436,8 @@
     {
       "FrameCount": 1,
       "LateToken": 1,
-      "Authoritative": "88d5f0d41e85f41a74905b96660f4628",
-      "SolverCaches": "c499854437f4b1864b19c181726ae619",
+      "Authoritative": "b862b6035d2c0510b37a9cad2d9b232d",
+      "SolverCaches": "43da7486c3dab615d8b6abbb7a4a74ac",
       "Bodies": [
         {
           "Actor": 10,
@@ -590,8 +590,8 @@
     {
       "FrameCount": 2,
       "LateToken": 2,
-      "Authoritative": "86bfeecb5d2e5a3d93bfa048ecb55c87",
-      "SolverCaches": "80c2da58cd0897b73a9ed3a16f417ef8",
+      "Authoritative": "ce81b7fa8ad1f020f983597e2a68c5dc",
+      "SolverCaches": "d92712d07b03d4dc80d4ab6d27fc2770",
       "Bodies": [
         {
           "Actor": 10,
@@ -740,8 +740,8 @@
     {
       "FrameCount": 3,
       "LateToken": 3,
-      "Authoritative": "b89f865d8b295eb22f5140f39c9694e7",
-      "SolverCaches": "d29dc8675abfc36680ff9b7b9546f4ae",
+      "Authoritative": "c31b3c012ae2a2ccce221136956b4fcf",
+      "SolverCaches": "5cecda2e976a6cd5329492d595341fe0",
       "Bodies": [
         {
           "Actor": 10,
@@ -890,8 +890,8 @@
     {
       "FrameCount": 4,
       "LateToken": 4,
-      "Authoritative": "cb06d3e3fc05bcbb78c7f72a4cfbd7e9",
-      "SolverCaches": "55997524d8eb201b637e6a3148edb7fd",
+      "Authoritative": "b6c6be2c48672e0b9f7babeedc663de1",
+      "SolverCaches": "c86cd8c705082a4cf63e34dbcd95c73e",
       "Bodies": [
         {
           "Actor": 10,
@@ -1040,8 +1040,8 @@
     {
       "FrameCount": 5,
       "LateToken": 5,
-      "Authoritative": "a057a083700e43ff28a6886894671fd5",
-      "SolverCaches": "32b6efc935edf626e10951080ddfab52",
+      "Authoritative": "148e73a178abff6f45885b7a2c641bcd",
+      "SolverCaches": "b18a404f8428a3128da8b99ca2c1aa36",
       "Bodies": [
         {
           "Actor": 10,
@@ -1190,8 +1190,8 @@
     {
       "FrameCount": 6,
       "LateToken": 6,
-      "Authoritative": "be6bda09bd677fb01783c404a02813f1",
-      "SolverCaches": "4aa0fdcd4b74899a0699ebb1b0d3a60d",
+      "Authoritative": "8abaa57954d7ada4aa6632ee40af8ac7",
+      "SolverCaches": "31c457fe3b328a823e84453021660499",
       "Bodies": [
         {
           "Actor": 10,
@@ -1348,8 +1348,8 @@
     {
       "FrameCount": 7,
       "LateToken": 7,
-      "Authoritative": "ebce25946460f18fa204a4038a63fb53",
-      "SolverCaches": "a3b55d656ef1c5cbbff0d20a15e85636",
+      "Authoritative": "3225bf67317b7ac143cce198bdc66fba",
+      "SolverCaches": "beaeeeb260999bdd11f2ea21fda2de63",
       "Bodies": [
         {
           "Actor": 10,
@@ -1502,8 +1502,8 @@
     {
       "FrameCount": 8,
       "LateToken": 8,
-      "Authoritative": "6e53be701e256e95b9ab76eceee82517",
-      "SolverCaches": "4e63ffa770b1f18aea73243e27088238",
+      "Authoritative": "41c24dce5f96481dfeac06f667f3575d",
+      "SolverCaches": "7eb80bf3ffce690e53308b0e6d27b7d1",
       "Bodies": [
         {
           "Actor": 10,
@@ -1652,8 +1652,8 @@
     {
       "FrameCount": 9,
       "LateToken": 9,
-      "Authoritative": "653f715b0f00d1f15be87ca60c9a5f33",
-      "SolverCaches": "3583f04416fc1be5128b7bdaad386b49",
+      "Authoritative": "da980fbb4a56e6d0e02f930ff4969956",
+      "SolverCaches": "2d479318e6b17d2bc354470d53a5df49",
       "Bodies": [
         {
           "Actor": 10,
@@ -1802,8 +1802,8 @@
     {
       "FrameCount": 10,
       "LateToken": 10,
-      "Authoritative": "ab1f0558e5ae7021f3ca7e734bab3b86",
-      "SolverCaches": "df57ce3de7ef3d32fa8e3095cef91e2c",
+      "Authoritative": "277e234ddd7214b56c5f1367f959a1d2",
+      "SolverCaches": "1af032cdc31cf105b7b6674c55c44fcd",
       "Bodies": [
         {
           "Actor": 10,
@@ -1952,8 +1952,8 @@
     {
       "FrameCount": 11,
       "LateToken": 11,
-      "Authoritative": "707c3175284e85afb1491805cb8e64d6",
-      "SolverCaches": "946f14741b47916e3fa40e0b0eaabed7",
+      "Authoritative": "cb1244d99203280e506897a02402fba5",
+      "SolverCaches": "26edf62d4c4449f45bd996a710ecdd0d",
       "Bodies": [
         {
           "Actor": 10,
@@ -2102,8 +2102,8 @@
     {
       "FrameCount": 12,
       "LateToken": 12,
-      "Authoritative": "37bbfe6b6e56a8865a441dde4aaac502",
-      "SolverCaches": "5025972970fd485d9b2b87e63d455d6b",
+      "Authoritative": "eecfc882f6f907dd6eecd1d7f3f25fc3",
+      "SolverCaches": "5504ac2d93985ba5ec93bdb0ad343ed1",
       "Bodies": [
         {
           "Actor": 10,

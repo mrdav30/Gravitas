@@ -51,6 +51,88 @@ public sealed class SolidBodySerializationTests
 
     [Theory]
     [MemberData(nameof(Transports))]
+    public void Populate_DissipationSettings_ShouldRetainSleepAndContinue(GravitasSerializationTransport transport)
+    {
+        using var sourceScenario = PhysicsScenarioBuilder.Create();
+        SolidBody source = sourceScenario.CreateSphere(Vector3d.Zero).Body;
+        source.LinearDragCoefficient = Fixed64.Half;
+        source.AngularDragCoefficient = Fixed64.Quarter;
+        source.AngularDampingScale = Fixed64.Two;
+        source.CheckGround();
+        source.Sleep();
+        object payload = GravitasSerializationHarness.Serialize(source, transport);
+
+        using var targetScenario = PhysicsScenarioBuilder.Create();
+        SolidBody target = targetScenario.CreateSphere(Vector3d.Zero).Body;
+        GravitasSerializationHarness.Populate(target, payload, transport);
+
+        target.IsSleeping.Should().BeTrue();
+        target.LinearDragCoefficient.Should().Be(Fixed64.Half);
+        target.AngularDragCoefficient.Should().Be(Fixed64.Quarter);
+        target.AngularDampingScale.Should().Be(Fixed64.Two);
+        targetScenario.Context.ComputeReplayHash().Should().Be(sourceScenario.Context.ComputeReplayHash());
+
+        foreach (SolidBody body in new[] { source, target })
+        {
+            body.AddLinearImpulse(Vector3d.Right);
+            body.AddAngularImpulse(Vector3d.Up * Fixed64.FromFraction(1, 16));
+            body.Context.Simulate();
+            body.Context.LateSimulate();
+        }
+        targetScenario.Context.ComputeReplayHash().Should().Be(sourceScenario.Context.ComputeReplayHash());
+    }
+
+    [Theory]
+    [MemberData(nameof(Transports))]
+    public void Populate_OmittedDissipationSettings_ShouldUseLegacyDefaults(GravitasSerializationTransport transport)
+    {
+        using var sourceScenario = PhysicsScenarioBuilder.Create();
+        SolidBody source = sourceScenario.CreateSphere(Vector3d.Zero).Body;
+        source.LinearDragCoefficient = Fixed64.Zero;
+        source.AngularDragCoefficient = Fixed64.Zero;
+        source.Sleep();
+        // Both v3 drag keys are omitted at zero. The new scale is likewise omitted at its schema default.
+        object payload = GravitasSerializationHarness.Serialize(source, transport);
+
+        using var targetScenario = PhysicsScenarioBuilder.Create();
+        SolidBody target = targetScenario.CreateSphere(Vector3d.Zero).Body;
+        target.AngularDampingScale = Fixed64.Two;
+        GravitasSerializationHarness.Populate(target, payload, transport);
+
+        target.IsSleeping.Should().BeTrue();
+        target.LinearDragCoefficient.Should().Be(Fixed64.Zero);
+        target.AngularDragCoefficient.Should().Be(Fixed64.Zero);
+        target.AngularDampingScale.Should().Be(Fixed64.One);
+    }
+
+    [Theory]
+    [MemberData(nameof(Transports))]
+    public void Populate_NegativeDissipationSetting_ShouldRejectBeforePublishing(GravitasSerializationTransport transport)
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        SolidBody body = scene.CreateSphere(Vector3d.Zero).Body;
+        body.Sleep();
+        var originalHash = scene.Context.ComputeReplayHash();
+        object saved = GravitasSerializationHarness.Serialize(body, transport);
+
+        foreach (string key in new[]
+            { nameof(SolidBody.LinearDragCoefficient), nameof(SolidBody.AngularDragCoefficient), nameof(SolidBody.AngularDampingScale) })
+        {
+            object payload = transport == GravitasSerializationTransport.Json
+                ? SerializationPayloadEditor.SetJsonValue((string)saved, -Fixed64.Epsilon, key)
+#if !GRAVITAS_DISABLE_MEMORYPACK
+                : SerializationPayloadEditor.SetMemoryPackValue((byte[])saved, -Fixed64.Epsilon, key);
+#else
+                : throw new NotSupportedException();
+#endif
+            Action populate = () => GravitasSerializationHarness.Populate(body, payload, transport);
+            populate.Should().Throw<ArgumentOutOfRangeException>().WithParameterName(key);
+            scene.Context.ComputeReplayHash().Should().Be(originalHash);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Transports))]
     public void Populate_GroundNormalThreshold_ShouldRetainSavedSleepAndProbeTiming(GravitasSerializationTransport transport)
     {
         using PhysicsScenarioBuilder sourceScenario = PhysicsScenarioBuilder.Create();

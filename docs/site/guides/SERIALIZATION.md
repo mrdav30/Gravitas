@@ -110,6 +110,12 @@ and MemoryPack. Unversioned narrow-frame body snapshots are not accepted. Schema
 1 loads a legacy zero body rotation as identity before publishing the restored
 pose.
 
+3D body records include `LinearDragCoefficient`, `AngularDragCoefficient`, and
+`AngularDampingScale`. Missing drag keys load as zero and a missing scale loads
+as one. Population validates all three before assigning them and preserves
+recorded sleep. Hosts restore context environment values separately for matching
+continuation.
+
 The 2D body does not persist its ground-check frame: its support lookup cache is
 invalidated on population and rebuilt by simulation. Its record shape is
 unchanged. Neither body record restores the containing world's clock. Hosts must
@@ -272,13 +278,13 @@ policies each contribute one byte. Frame and late-phase stamps are signed 64-bit
 values, and elapsed time is ordered whole seconds (`long`) then fractional
 seconds (`uint`). Affected body, pair, manifold, and cache sections are
 versioned independently for their widened stamps. The `body.3d` section is
-version 7 and includes the automatic support-normal threshold; `body.2d` remains
-version 4. A pending or active 3D skip adds the independently versioned
-`body.3d.grounding-skip` section, which records the pending duration or the
-deadline. Hashes for bodies without a skip retain their existing layout. The
-`pair.mixed` section is version 9 and records retained contact-geometry
-freshness without hashing historical publication counters or poses. Hashes from
-older schema versions are not comparable.
+version 8 and includes the automatic support-normal threshold and all three
+dissipation controls. The `body.2d` section remains version 4. A pending or
+active 3D skip adds the independently versioned `body.3d.grounding-skip`
+section, which records the pending duration or deadline. The `pair.mixed`
+section is version 9 and records retained contact-geometry freshness without
+hashing historical publication counters or poses. Hashes from older schema
+versions are not comparable.
 
 Sparse transports that omit a default-valued `MotionType` deterministically
 resolve it to `Dynamic`. Both body recorders validate `GroundMinNormalDot` in

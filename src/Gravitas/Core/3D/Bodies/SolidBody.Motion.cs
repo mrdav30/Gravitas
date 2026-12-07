@@ -14,6 +14,44 @@ namespace Gravitas;
 /// <content>Projects spatial motion, applies forces and impulses, and updates the body pose and sleep state.</content>
 public partial class SolidBody
 {
+    private Fixed64 _linearDragCoefficient = (Fixed64)0.75f;
+    private Fixed64 _angularDragCoefficient = (Fixed64)0.75f;
+    private Fixed64 _angularDampingScale = Fixed64.One;
+
+    /// <summary>Gets or sets the empirical linear drag coefficient. Zero disables linear drag.</summary>
+    /// <remarks>Air density and frontal area convert this coefficient to a decay rate independent of mass.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The assigned value is negative.</exception>
+    public Fixed64 LinearDragCoefficient
+    {
+        get => _linearDragCoefficient;
+        set => _linearDragCoefficient = ValidateDissipationCoefficient(value, nameof(value));
+    }
+
+    /// <summary>Gets or sets the empirical angular drag coefficient. Zero disables angular drag.</summary>
+    /// <remarks>Air density and frontal area convert this coefficient to a decay rate independent of inertia.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The assigned value is negative.</exception>
+    public Fixed64 AngularDragCoefficient
+    {
+        get => _angularDragCoefficient;
+        set => _angularDragCoefficient = ValidateDissipationCoefficient(value, nameof(value));
+    }
+
+    /// <summary>Gets or sets the multiplier on the environment's angular damping torque coefficient.</summary>
+    /// <remarks>Zero disables angular damping. One applies the environment coefficient directly.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The assigned value is negative.</exception>
+    public Fixed64 AngularDampingScale
+    {
+        get => _angularDampingScale;
+        set => _angularDampingScale = ValidateDissipationCoefficient(value, nameof(value));
+    }
+
+    private static Fixed64 ValidateDissipationCoefficient(Fixed64 value, string parameterName)
+    {
+        if (value < Fixed64.Zero)
+            throw new ArgumentOutOfRangeException(parameterName, value, "Dissipation coefficients must be nonnegative.");
+        return value;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal Vector3d ProjectLinearMotion(Vector3d value)
     {
@@ -454,7 +492,21 @@ public partial class SolidBody
             return velocity;
 
         Vector3d direction = velocity == previousVelocity ? previousDirection : velocity.Normalized;
-        Fixed64 fraction = coefficient * density * Collider.GetFrontalArea(direction) * Context.DeltaTime;
+        Fixed64 area = Collider.GetFrontalArea(direction);
+        Fixed64 time = Context.DeltaTime;
+        Fixed64 densityWeighted = coefficient * density;
+        if (densityWeighted == Fixed64.MaxValue
+            && !Fixed64.TryMultiplyAdd(coefficient, density, Fixed64.Zero, out _))
+        {
+            // A small area can bring a saturated density product back below the stopping threshold.
+            _ = Fixed64.TryMultiplySubtractClamped(
+                Fixed64.One, Fixed64.One, Fixed64.One, Fixed64.One,
+                coefficient, density, area, time, out Fixed64 retention);
+            return velocity * retention;
+        }
+
+        // The smallest admitted step exceeds epsilon, so a saturated area rate still stops motion.
+        Fixed64 fraction = densityWeighted * area * time;
         // The existing drag law is linear in speed. Bound its radial decay before it reverses motion.
         return fraction >= Fixed64.One ? Vector3d.Zero : velocity * (Fixed64.One - fraction);
     }
@@ -535,7 +587,8 @@ public partial class SolidBody
     private Vector3d ApplyAngularDamping(Vector3d velocity)
     {
         Fixed64 damping = Context.Environment.DampingFactor;
-        if (damping == Fixed64.Zero || velocity == Vector3d.Zero)
+        Fixed64 scale = _angularDampingScale;
+        if (damping == Fixed64.Zero || scale == Fixed64.Zero || velocity == Vector3d.Zero)
             return velocity;
 
         Vector3d direction = velocity;
@@ -547,7 +600,32 @@ public partial class SolidBody
         }
         else
             direction.NormalizeInPlace(out speed);
-        return ApplyAngularDissipation(velocity, direction, damping * speed * Context.DeltaTime);
+        Fixed64 time = Context.DeltaTime;
+        Fixed64 scaledDamping = scale == Fixed64.One ? damping : damping * scale;
+        Fixed64 impulseRate = scaledDamping * speed;
+        Fixed64 impulse = impulseRate * time;
+        // The scalar endpoint can also be a valid rounded product.
+        if (((scaledDamping == Fixed64.MaxValue) | (impulseRate == Fixed64.MaxValue) | (impulse == Fixed64.MaxValue))
+            && !(Fixed64.TryMultiplyAdd(damping, scale, Fixed64.Zero, out _)
+                & Fixed64.TryMultiplyAdd(scaledDamping, speed, Fixed64.Zero, out _)
+                & Fixed64.TryMultiplyAdd(impulseRate, time, Fixed64.Zero, out _)))
+        {
+            return ApplyWideAngularDamping(velocity, direction, damping, scale, speed, time);
+        }
+        return ApplyAngularDissipation(velocity, direction, impulse);
+    }
+
+    private Vector3d ApplyWideAngularDamping(
+        Vector3d velocity, Vector3d direction, Fixed64 damping, Fixed64 scale, Fixed64 speed, Fixed64 time)
+    {
+        Signed320 impulse = WideArithmetic.MultiplySigned192(
+            Fixed64.GetExactRawProduct(damping, scale), Fixed64.GetExactRawProduct(speed, time));
+        if (Fixed64.TryRoundNonnegativeQ128(impulse, out Fixed64 representableImpulse))
+            return ApplyAngularDissipation(velocity, direction, representableImpulse);
+
+        // A wide impulse may produce a partial, representable velocity change on a high-inertia body.
+        Vector3d response = ProjectAngularMotion(_inverseInertiaTensor * direction);
+        return ApplyConstrainedAngularDissipation(velocity, response, Fixed64.Zero, impulse);
     }
 
     private Vector3d ApplyAngularDissipation(Vector3d velocity, Vector3d direction, Fixed64 impulse)
@@ -558,7 +636,8 @@ public partial class SolidBody
             : ApplyBoundedDissipation(velocity, direction, response, impulse);
     }
 
-    private Vector3d ApplyConstrainedAngularDissipation(Vector3d velocity, Vector3d response, Fixed64 impulse)
+    private Vector3d ApplyConstrainedAngularDissipation(
+        Vector3d velocity, Vector3d response, Fixed64 impulse, in Signed320 wideImpulse = default)
     {
         // Projection and rotated inertia do not commute. Keep M*r exact: supported
         // slender bodies can overflow both this intermediate and its energy dot products.
@@ -575,10 +654,16 @@ public partial class SolidBody
         if ((work.Sign <= 0) | (curvature.Sign <= 0))
             return velocity;
 
-        // Two-factor sums fit 130 bits; energy products fit 196 and completed
-        // velocity numerators fit 260. Existing fixed-width math owns all limbs/rounding.
-        Signed576 budget = WideArithmetic.MultiplySigned320(curvature, Signed192.Raw(impulse));
-        Signed576 minimum = WideArithmetic.MultiplySigned320(work, Signed192.One);
+        // Energy products fit 196 bits. The widened Q128 impulse uses up to 252 bits,
+        // so its comparison with the energy minimum fits in the same 576-bit domain.
+        bool useWideImpulse = !wideImpulse.IsZero;
+        Signed320 impulseUnit = new(0UL, 0UL, 1UL, 0UL, 0UL); // 2^128
+        Signed576 budget = useWideImpulse
+            ? WideArithmetic.MultiplySigned320(curvature, wideImpulse)
+            : WideArithmetic.MultiplySigned320(curvature, Signed192.Raw(impulse));
+        Signed576 minimum = useWideImpulse
+            ? WideArithmetic.MultiplySigned320(work, impulseUnit)
+            : WideArithmetic.MultiplySigned320(work, Signed192.One);
         if (WideArithmetic.SubtractSigned576(budget, minimum).Sign >= 0)
         {
             return new Vector3d(
@@ -586,6 +671,14 @@ public partial class SolidBody
                 ResolveConstrainedDissipativeVelocity(velocity.Y, response.Y, work, curvature),
                 ResolveConstrainedDissipativeVelocity(velocity.Z, response.Z, work, curvature));
         }
+        if (useWideImpulse)
+        {
+            return new Vector3d(
+                ResolveConstrainedDissipativeVelocity(velocity.X, response.X, wideImpulse, impulseUnit),
+                ResolveConstrainedDissipativeVelocity(velocity.Y, response.Y, wideImpulse, impulseUnit),
+                ResolveConstrainedDissipativeVelocity(velocity.Z, response.Z, wideImpulse, impulseUnit));
+        }
+
         return new Vector3d(
             ResolveDissipativeVelocity(velocity.X, response.X, impulse, Fixed64.One),
             ResolveDissipativeVelocity(velocity.Y, response.Y, impulse, Fixed64.One),

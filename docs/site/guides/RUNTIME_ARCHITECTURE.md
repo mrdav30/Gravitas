@@ -403,20 +403,27 @@ ignore.
 density, speed caps, friction transition speed, damping, and culling scores.
 Environment values are mutable per context.
 
-`SolidBody` drag is an empirical, linear-in-speed model. Both linear and angular
-drag use the body coefficient, air density and collider frontal area to form a
-decay rate, independent of mass or inertia. After queued driving inputs, each
-step removes at most the remaining velocity, preserving its direction and frozen
-axes. Gravity retains its separate integration after linear drag and ground
-friction. This is not a quadratic aerodynamic model.
+`SolidBody` drag is an empirical, linear-in-speed model. The independent
+`LinearDragCoefficient` and `AngularDragCoefficient` default to `0.75`. Each
+combines with `PhysicsEnvironment.AirDensity` and collider frontal area to give
+a decay rate in inverse seconds, independent of mass or inertia. Zero air
+density disables both drag terms, and a zero coefficient disables its own term.
+After queued driving inputs, each drag term removes at most the remaining
+velocity, preserving its direction and frozen axes. Gravity follows linear drag
+and ground friction.
 
-Angular damping instead applies an opposing torque proportional to the current
-angular velocity, after angular drag and ground friction. `DampingFactor` is a
-torque coefficient, not a per-frame velocity-retention factor: inertia affects
-the response. Its impulse stops at the kinetic-energy minimum using the same
+Angular damping applies an opposing torque proportional to the current angular
+velocity, after angular drag and ground friction. The dimensionless
+`AngularDampingScale` multiplies the environment's torque coefficient,
+`DampingFactor`, which defaults to `0.95`. A scale of one uses the environment
+coefficient, and zero disables the body's torque damping. Inertia determines the
+response. Its impulse stops at the kinetic-energy minimum using the same
 tensor-aware bound as angular ground friction, including partially frozen axes.
-These dissipative guarantees require nonnegative coefficients, air density and
-damping. Pure 2D and mixed 2D bodies have no corresponding body-level terms.
+
+All five settings require nonnegative values. Apply changes at a deterministic
+command boundary before stepping. A body reads them when it next prepares
+motion, and changing them leaves its sleep state intact. Pure 2D and mixed 2D
+bodies have no corresponding body-level terms.
 
 ## Coroutines And Hooks
 

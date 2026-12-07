@@ -562,17 +562,6 @@ public partial class SolidBody : IRecordable
     /// <summary>Gets the angular acceleration measured during the latest integration step.</summary>
     public Vector3d AngularAcceleration => _angularAcceleration;
 
-
-    /// <summary>
-    /// Controls empirical linear-in-speed drag. Multiplied by air density and
-    /// frontal area, it forms a velocity-decay rate independent of mass.
-    /// Nonnegative values remove at most the remaining motion per fixed step;
-    /// the coefficient is not constrained to [0, 1].
-    /// </summary>
-    public Fixed64 LinearDragCoefficient = (Fixed64)0.75f;
-
-    private Fixed64 AngularDragCoefficient = (Fixed64)0.75f;
-
     /// <summary>
     /// Represents the normal force on the object.
     /// It's usually perpendicular to the contact surface and prevents the object from "falling" into the surface.

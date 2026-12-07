@@ -1,3 +1,4 @@
+using System;
 using FixedMathSharp;
 using FluentAssertions;
 using Gravitas.Colliders;
@@ -8,6 +9,198 @@ namespace Gravitas.Tests.Core;
 
 public sealed class SolidBodyDissipationTests
 {
+    [Fact]
+    public void DefaultDissipation_ShouldPreserveTheV3Trajectory()
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        scene.Context.SetFrameRate(32);
+        SolidBody body = scene.CreateSphere(Vector3d.Up * (Fixed64)4).Body;
+        body.AddLinearImpulse(Vector3d.Right * Fixed64.Half);
+        body.AddAngularImpulse((Vector3d.Right + Vector3d.Up) * Fixed64.FromFraction(1, 16));
+        body.AddForce(Vector3d.Forward * Fixed64.Quarter);
+
+        scene.Context.Simulate();
+        scene.Context.LateSimulate();
+
+        // Exact first-frame observations from v3.0.0 with the default environment and body tuning.
+        body.LinearVelocity.X.m_rawValue.Should().Be(2_099_058_927L);
+        body.Position3d.Y.m_rawValue.Should().Be(17_138_765_004L);
+        body.AngularVelocity.X.m_rawValue.Should().Be(1_844_876_022L);
+        body.Rotation.X.m_rawValue.Should().Be(28_824_890L);
+    }
+
+    [Fact]
+    public void NegativeLinearDrag_ShouldRejectWithoutChangingTheCoefficient()
+    {
+        using var scene = CreateScene(PhysicsRuntimeMode.ThreeD, 64);
+        SolidBody body = scene.CreateCuboid(Vector3d.Zero).Body;
+        Action assign = () => body.LinearDragCoefficient = -Fixed64.Epsilon;
+
+        assign.Should().Throw<ArgumentOutOfRangeException>();
+        body.LinearDragCoefficient.Should().Be((Fixed64)0.75f);
+    }
+
+    [Fact]
+    public void PassiveConfiguration_ShouldRejectNegativeValuesAndLeaveSleepingBodiesAsleep()
+    {
+        using var scene = CreateScene(PhysicsRuntimeMode.ThreeD, 64);
+        SolidBody body = scene.CreateCuboid(Vector3d.Zero).Body;
+        body.AngularDragCoefficient.Should().Be((Fixed64)0.75f);
+        body.AngularDampingScale.Should().Be(Fixed64.One);
+        body.Sleep();
+
+        Action angularDrag = () => body.AngularDragCoefficient = -Fixed64.Epsilon;
+        Action dampingScale = () => body.AngularDampingScale = -Fixed64.Epsilon;
+        angularDrag.Should().Throw<ArgumentOutOfRangeException>();
+        dampingScale.Should().Throw<ArgumentOutOfRangeException>();
+        body.AngularDragCoefficient.Should().Be((Fixed64)0.75f);
+        body.AngularDampingScale.Should().Be(Fixed64.One);
+
+        var originalHash = scene.Context.ComputeReplayHash();
+        body.LinearDragCoefficient = Fixed64.Zero;
+        var linearDragHash = scene.Context.ComputeReplayHash();
+        linearDragHash.Should().NotBe(originalHash);
+        body.AngularDragCoefficient = Fixed64.Zero;
+        var angularDragHash = scene.Context.ComputeReplayHash();
+        angularDragHash.Should().NotBe(linearDragHash);
+        body.AngularDampingScale = Fixed64.Zero;
+        var dampingHash = scene.Context.ComputeReplayHash();
+        dampingHash.Should().NotBe(angularDragHash);
+
+        body.LinearDragCoefficient = Fixed64.Zero;
+        body.AngularDragCoefficient = Fixed64.Zero;
+        body.AngularDampingScale = Fixed64.Zero;
+        scene.Context.ComputeReplayHash().Should().Be(dampingHash);
+        scene.Context.Simulate();
+        scene.Context.LateSimulate();
+        body.IsSleeping.Should().BeTrue();
+        body.LinearVelocity.Should().Be(Vector3d.Zero);
+        body.AngularVelocity.Should().Be(Vector3d.Zero);
+    }
+
+    [Theory]
+    [InlineData(8, 0)]
+    [InlineData(3, 1)]
+    public void LargeDragProduct_ShouldUseTheCompletedDecayFraction(int density, int retainedQuarters)
+    {
+        using var scene = CreateScene(PhysicsRuntimeMode.ThreeD, 64);
+        scene.Context.Environment.AirDensity = (Fixed64)density;
+        Fixed64 side = Fixed64.FromFraction(1, 8192);
+        SolidBody body = scene.CreateBody(new LSCuboidCollider { Size = new Vector3d(Fixed64.One, side, side) },
+            Vector3d.Zero, FixedQuaternion.Identity).Body;
+        body.LinearDragCoefficient = (Fixed64)(1 << 30);
+        body.ApplyCollisionLinearVelocityDelta(Vector3d.Right);
+
+        scene.Context.Simulate();
+        scene.Context.LateSimulate();
+
+        // Area is 2^-26 and dt is 1/64, so the exact decay fraction is density / 4.
+        body.LinearVelocity.Should().Be(Vector3d.Right * Fixed64.FromFraction(retainedQuarters, 4));
+    }
+
+    [Fact]
+    public void RepresentableMaxDragProduct_ShouldPreserveSequentialRounding()
+    {
+        using var scene = CreateScene(PhysicsRuntimeMode.ThreeD, 44);
+        scene.Context.Environment.AirDensity = Fixed64.MaxValue;
+        var collider = new LSCuboidCollider
+        {
+            Size = new Vector3d(Fixed64.One, Fixed64.FromFraction(67, 65536), Fixed64.FromFraction(1, 65536))
+        };
+        SolidBody body = scene.CreateBody(collider, Vector3d.Zero, FixedQuaternion.Identity).Body;
+        body.LinearDragCoefficient = Fixed64.One;
+        body.ApplyCollisionLinearVelocityDelta(Vector3d.Right);
+
+        scene.Context.Simulate();
+        scene.Context.LateSimulate();
+
+        // The coefficient-density product exactly equals MaxValue. Rounding the area rate
+        // before multiplying by the step consumes one more raw unit than fusing the products.
+        body.LinearVelocity.X.m_rawValue.Should().Be(Fixed64.One.m_rawValue - 3_270_031_916L);
+    }
+
+    [Theory]
+    [InlineData(8, 1, 4)]
+    [InlineData(8, 32, 128)]
+    [InlineData(32, 32, 0)]
+    [InlineData(1, 4, 30)]
+    public void LargeDampingProduct_ShouldResolveAgainstInertia(int scale, int speed, int retainedEighths)
+    {
+        using var scene = CreateScene(PhysicsRuntimeMode.ThreeD, 64);
+        scene.Context.Environment.DampingFactor = (Fixed64)(1 << 30);
+        SolidBody body = CreateHighInertiaCube(scene);
+        body.FreezeAxes = BodyFreezeAxes3D.RotationY;
+        body.AngularDampingScale = (Fixed64)scale;
+        body.ApplyCollisionAngularVelocityDelta(Vector3d.Right * (Fixed64)speed);
+
+        body.EnsureContinuousCollisionFramePrepared(scene.Context.LateSimulateToken).Should().BeTrue();
+
+        // The cube's principal inertia is 2^28. Compare the completed impulse to that
+        // inertia at 64 Hz, including requests wider than Fixed64.
+        body.AngularVelocity.Should().Be(Vector3d.Right * Fixed64.FromFraction(retainedEighths, 8));
+    }
+
+    [Fact]
+    public void RepresentableMaxDampingProduct_ShouldPreserveSequentialRounding()
+    {
+        using var scene = CreateScene(PhysicsRuntimeMode.ThreeD, 56);
+        scene.Context.Environment.DampingFactor = Fixed64.MaxValue;
+        SolidBody body = CreateHighInertiaCube(scene);
+        body.FreezeAxes = BodyFreezeAxes3D.RotationY;
+        body.ApplyCollisionAngularVelocityDelta(Vector3d.Right * Fixed64.FromRaw(89_478_483L));
+
+        body.EnsureContinuousCollisionFramePrepared(scene.Context.LateSimulateToken).Should().BeTrue();
+
+        // With inertia 2^28, the sequential impulse at 56 Hz leaves this raw speed.
+        // Fusing the representable products leaves one additional raw unit.
+        body.AngularVelocity.X.m_rawValue.Should().Be(76_695_842L);
+    }
+
+    [Fact]
+    public void Drag_ShouldMatchAcrossMassesWhileForcesAndDampingRetainInertia()
+    {
+        using var scene = CreateScene(PhysicsRuntimeMode.ThreeD, 64);
+        scene.Context.Environment.AirDensity = Fixed64.One;
+        scene.Context.Environment.DampingFactor = Fixed64.Quarter;
+        SolidBody light = scene.CreateCuboid(Vector3d.Left * (Fixed64)4, mass: Fixed64.One).Body;
+        SolidBody heavy = scene.CreateCuboid(Vector3d.Right * (Fixed64)4, mass: (Fixed64)4).Body;
+        foreach (SolidBody body in new[] { light, heavy })
+        {
+            body.AngularDampingScale = Fixed64.Zero;
+            body.ApplyCollisionLinearVelocityDelta(Vector3d.Right);
+            body.ApplyCollisionAngularVelocityDelta(Vector3d.Up);
+        }
+
+        scene.Context.Simulate();
+        scene.Context.LateSimulate();
+
+        Vector3d afterDrag = light.LinearVelocity;
+        afterDrag.X.Should().BeLessThan(Fixed64.One);
+        light.AngularVelocity.Y.Should().BeLessThan(Fixed64.One);
+        heavy.LinearVelocity.Should().Be(afterDrag);
+        heavy.AngularVelocity.Should().Be(light.AngularVelocity);
+
+        scene.Context.Environment.AirDensity = Fixed64.Zero;
+        foreach (SolidBody body in new[] { light, heavy })
+        {
+            body.AngularDampingScale = Fixed64.One;
+            body.AddForce(Vector3d.Right * (Fixed64)4);
+        }
+        scene.Context.Simulate();
+        scene.Context.LateSimulate();
+
+        (light.LinearVelocity - afterDrag).Should().Be(Vector3d.Right * Fixed64.FromFraction(1, 16));
+        (heavy.LinearVelocity - afterDrag).Should().Be(Vector3d.Right * Fixed64.FromFraction(1, 64));
+        light.AngularVelocity.Y.Should().BeLessThan(heavy.AngularVelocity.Y);
+
+        Vector3d lightBeforeImpulse = light.LinearVelocity;
+        Vector3d heavyBeforeImpulse = heavy.LinearVelocity;
+        light.AddLinearImpulse(Vector3d.Right);
+        heavy.AddLinearImpulse(Vector3d.Right);
+        (light.LinearVelocity - lightBeforeImpulse).Should().Be(Vector3d.Right);
+        (heavy.LinearVelocity - heavyBeforeImpulse).Should().Be(Vector3d.Right * Fixed64.Quarter);
+    }
+
     [Theory]
     [InlineData("linear", PhysicsRuntimeMode.ThreeD)]
     [InlineData("angular", PhysicsRuntimeMode.ThreeD)]
@@ -178,10 +371,19 @@ public sealed class SolidBodyDissipationTests
         var segment = body.GetContinuousCollisionTrajectorySegment(0);
         segment.AngularVelocity.Should().Be(angular);
         segment.Displacement.Should().Be(linear * scene.Context.DeltaTime);
+        body.LinearDragCoefficient = Fixed64.Zero;
+        body.AngularDragCoefficient = Fixed64.Zero;
+        body.AngularDampingScale = Fixed64.Zero;
         body.EnsureContinuousCollisionFramePrepared(token).Should().BeTrue();
+        body.GetContinuousCollisionTrajectorySegment(0).Should().Be(segment);
         body.ApplyContinuousCollisionHandoff(body.Position3d, Vector3d.Zero,
             scene.Context.DeltaTime * Fixed64.Half).Should().BeTrue();
         scene.Context.Physics.ProcessQueuedContinuousCollisionHandoffs(iterationBudget: 1).Should().Be(1);
+        body.AngularVelocity.Should().Be(angular);
+        body.LinearVelocity.Should().Be(linear);
+
+        scene.Context.Simulate();
+        scene.Context.LateSimulate();
         body.AngularVelocity.Should().Be(angular);
         body.LinearVelocity.Should().Be(linear);
     }
@@ -222,6 +424,10 @@ public sealed class SolidBodyDissipationTests
         scene.Context.Environment.MaxSpeed = (Fixed64)100;
         return scene;
     }
+
+    private static SolidBody CreateHighInertiaCube(PhysicsScenarioBuilder scene) =>
+        scene.CreateBody(new LSCuboidCollider { Size = Vector3d.One * (Fixed64)64 },
+            Vector3d.Zero, FixedQuaternion.Identity, mass: (Fixed64)393216).Body;
 
     private static void ConfigureTerm(GravitasWorldContext context, SolidBody body, string term, bool strong)
     {

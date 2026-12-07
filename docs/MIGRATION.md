@@ -2,6 +2,27 @@
 
 ## Updating from Gravitas v3.0.0
 
+### Configure 3D body dissipation
+
+`SolidBody.LinearDragCoefficient` is now a validated property. Ordinary reads,
+writes, and object initializers keep their syntax. Rebuild assemblies that used
+the field. Replace `ref` or `out` field access with a local value and assign the
+result through the property.
+
+New 3D bodies still use `0.75` for both drag coefficients.
+`AngularDragCoefficient` is now public, and `AngularDampingScale` defaults to
+`1`. The three body properties and the environment's `AirDensity` and
+`DampingFactor` throw on negative assignments. Replace negative settings or
+edited record values before loading. A zero value disables the corresponding
+term.
+
+3D body saves retain both drag keys and their missing-key default of zero. A
+missing `AngularDampingScale` loads as one, including when populating an already
+configured body. The `body.3d` replay hash uses version 8. Replay comparisons
+need matching builds and hash expectations.
+
+### Restore grounding skips
+
 `SolidBody.SkipGrounding` now saves its pending duration or active deadline.
 Restore the body at the matching simulation clock time. A v3.0.0 save still
 loads, but an active `SkipGroundingCheck` flag alone resumes automatic probes at
