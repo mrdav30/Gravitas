@@ -28,14 +28,10 @@ instead of burying it in notes.
 
 ## Active Coordination
 
-1. [Body Dissipation Parity and Configuration](2026-10-16-body-dissipation-parity-and-configuration-plan.md)
-   adds validated empirical drag and angular damping controls across 3D and
-   pure/mixed 2D. Phase 3 hardened planar support and fixed spatial replay
-   after loading.
-   Archival requires native CI on the final Phase 3 revision.
-2. [Opt-In Mass-Dependent Linear Drag](2026-12-06-mass-dependent-linear-drag-plan.md)
-   follows parity. Prove a separately tuned 3D still-air model before deciding
-   whether to extend it to planar bodies.
+1. [Opt-In Mass-Dependent Linear Drag](2026-12-06-mass-dependent-linear-drag-plan.md)
+   is ready for a separately tuned 3D still-air slice. Use the empirical
+   dissipation baseline to measure motion and warm step cost before deciding
+   whether to extend the force model to planar bodies.
 
 ## Deferred Design
 
@@ -111,6 +107,12 @@ host-facing need appears.
     [GridForge priority closeout](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/named-grids-and-priority-lookup-plan.md#phase-3--validate-and-close).
 
 ## Recently Completed
+
+- [`Body Dissipation Parity and Configuration`](done/2026-10-16-body-dissipation-parity-and-configuration-plan.md)
+  - 3D and pure/mixed 2D expose validated linear drag, angular drag and angular
+    damping controls. The native replay matrix verifies the retained default
+    trajectories. The [benchmark record](benchmark-signal-hardening-backlog.md#grv-benchmark-042)
+    gives the measured cost of enabling planar dissipation.
 
 - [`SwiftCollections v9 Adoption Evaluation`](done/2026-11-24-swiftcollections-v9-adoption-plan.md)
   - A bounded follow-up selects one native planar BVH backend with

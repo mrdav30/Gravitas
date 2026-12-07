@@ -1,7 +1,7 @@
 # Body Dissipation Parity And Configuration Plan
 
 **Date:** 2026-10-16  
-**Status:** Phase 3 verified locally. Final native CI pending.  
+**Status:** Completed 2026-12-07. Phases 1–3 verified through `b578ce92`.  
 **Owner:** Gravitas dimensional body motion and configuration.  
 **Baseline:** Post-v3.0.0 `develop`, including the #137/#138 dissipation behavior.
 
@@ -12,10 +12,9 @@ dissipation without replacing the existing drag law. Expose angular drag, define
 coefficient validation/defaults, and add complete planar integration, recording,
 replay and lifecycle support. Record concise phase results here.
 
-Complete this work before the
-[opt-in mass-dependent linear drag slice](2026-12-06-mass-dependent-linear-drag-plan.md).
-The follow-up uses the verified empirical behavior, configuration and
-velocity-preparation contract established here.
+The [opt-in mass-dependent linear drag slice](../2026-12-06-mass-dependent-linear-drag-plan.md)
+uses this verified empirical behavior, configuration and velocity-preparation
+contract as its baseline.
 
 ## Retained Physics Contract
 
@@ -163,8 +162,8 @@ file approaching the repository's 1,000-line warning threshold, not by phase:
 - `tests/Gravitas.Benchmarks/Core/BodyDissipationBenchmarks.cs`, existing ground
   friction/full-step/response/query controls and focused planar counterparts.
 - Evergreen `RUNTIME_ARCHITECTURE.md`, `DIMENSIONS.md`, `HOST_INTEGRATION.md`
-  and `SERIALIZATION.md` under [`docs/site/guides`](../site/guides/), plus
-  [`docs/MIGRATION.md`](../MIGRATION.md) for the API and saved-state compatibility
+  and `SERIALIZATION.md` under [`docs/site/guides`](../../site/guides/), plus
+  [`docs/MIGRATION.md`](../../MIGRATION.md) for the API and saved-state compatibility
   changes. Update only pages whose contract changes.
 
 ## Phase 1: Coefficient Contract And 3D Configurability
@@ -339,7 +338,7 @@ correct range/geometry handling, and measured enabled cost.
       hash-schema changes: review/version fixture expectations for that reason,
       while independently proving retained default physical trajectories and
       ordered observations. Never blindly regenerate fixtures to hide drift.
-- [ ] Retain captures for native Windows/Linux x64/ARM64 Release/Lean
+- [x] Retain captures for native Windows/Linux x64/ARM64 Release/Lean
       comparison. Report local omitted lanes explicitly; full matrix success
       requires CI or actual native execution, not emulation or source
       inspection.
@@ -365,7 +364,7 @@ correct range/geometry handling, and measured enabled cost.
       owning tracker; newly introduced defects remain this plan's
       responsibility.
 - [x] Append concise phase evidence here.
-- [ ] When all gates pass, mark complete, archive this plan in `done/` and
+- [x] When all gates pass, mark complete, archive this plan in `done/` and
       update incoming and relative links.
 
 ### Phase 3 Evidence (2026-12-07)
@@ -394,18 +393,21 @@ correct range/geometry handling, and measured enabled cost.
   All 504 authoritative digests and 152 solver-inclusive digests changed with
   the added settings (spatial body section v8, planar v5).
 - The final worktree captures on native Windows x64 Release and ReleaseLean
-  match each other, the reviewed fixtures, and the committed Phase 2 captures
-  across all 63 frames, including both digest fields. Source-mode dependency
-  pins were FixedMathSharp `c2d7b88`, SwiftCollections `6c5efc6`, GridForge
-  `7aa6a3e`, and Chronicler `59569c4`. Windows ARM64 and Linux x64/ARM64, each
-  in both configurations, remain unexecuted for the final revision. Keep this
-  plan active until native CI confirms that revision.
+  matched each other, the reviewed fixtures and the Phase 2 captures. Source-mode
+  dependency pins were FixedMathSharp `c2d7b88`, SwiftCollections `6c5efc6`,
+  GridForge `7aa6a3e`, and Chronicler `59569c4`.
+- [Final CI on `b578ce92`](https://github.com/mrdav30/Gravitas/actions/runs/47865948672)
+  passed tests and the full coverage gate in all eight native Windows/Linux
+  x64/ARM64 Release/ReleaseLean lanes. The repository comparator passed on the
+  downloaded artifacts. All 504 frames matched `1309cc4c` including both digest
+  fields and matched `9e1b3e3a` in every non-hash field. All required native
+  lanes ran on the final revision.
 - The planar gain calculation groups three raw scalar factors before one wide
   area product. The exact numerator and final rounding are identical. Ordinary
   spatial drag retains its staged rounding. Independent review reproduced two
   inherited spatial range and rounding limits on `9e1b3e3a`, now tracked as
-  [GRV-Issue-169](issue-tracker.md#grv-issue-169--legacy-3d-drag-loses-representable-decay-before-bounding)
-  and [GRV-Issue-170](issue-tracker.md#grv-issue-170--final-tensor-damping-rounding-can-raise-rotational-energy).
+  [GRV-Issue-169](../issue-tracker.md#grv-issue-169--legacy-3d-drag-loses-representable-decay-before-bounding)
+  and [GRV-Issue-170](../issue-tracker.md#grv-issue-170--final-tensor-damping-rounding-can-raise-rotational-energy).
   The review considered combining the two planar polygon support scans. The
   measured workloads do not isolate a polygon bottleneck, so the geometry API
   and upstream arithmetic boundary stay as they are.
@@ -420,7 +422,7 @@ completed all 17 scenarios. All 408 pairs matched workload checksums and
 measured zero allocated bytes on both sides. Raw samples are in local
 `artifacts/phase3-paired/launch-1.csv` and `launch-2.csv`.
 
-The table reports median paired time changes, candidate relative to `9e1b3e3a`
+The table reports median paired time changes, `b578ce92` relative to `9e1b3e3a`
 for retained workloads and to `1309cc4c` for enabled planar workloads. Ranges
 span the individual scenarios in a group.
 
@@ -439,3 +441,25 @@ candidate. For enabled Mixed, the corresponding values were 0.8149 ms and
 0.7990 ms, with different directions between launches. These timings measure
 the complete Phase 3 change. Phase 2 records the separate cost of enabling
 planar dissipation.
+
+### GRV-Benchmark-042 Disposition
+
+The 64-body Phase 2 `ResetAndStep64` workload measured a mean opt-in cost of
+97.8 µs per step in `TwoD` and 121.1 µs in `Mixed` at `1309cc4c`. Paired
+medians were +23.23% and +13.59%. Both phases measured zero warmed allocations
+in these workloads. The final Phase 3 comparison found no repeatable regression
+in the retained 3D or default-disabled planar controls. The opt-in measurements
+are a baseline for follow-up work. No runtime fix is queued.
+
+Reproduce the four on/off cases at either revision from the repository root:
+
+```powershell
+$env:UseLocalLsfStack = 'true'
+dotnet run -c Release --project tests/Gravitas.Benchmarks -- --filter '*PlanarBodyDissipationBenchmarks*' --launchCount 2 --warmupCount 4 --iterationCount 6
+```
+
+Reopen [GRV-Benchmark-042](../benchmark-signal-hardening-backlog.md#grv-benchmark-042)
+if a representative dissipation-enabled scene misses its step budget and
+profiling attributes a material share to dissipation, or if repeated matched
+controls show a regression against this baseline. Compare enabled and disabled
+steps at the same body count, shape mix, commands and tick rate.

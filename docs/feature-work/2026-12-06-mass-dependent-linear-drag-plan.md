@@ -1,8 +1,8 @@
 # Opt-In Mass-Dependent Linear Drag
 
-**Status** — Active coordination. Implementation follows
-[body dissipation parity and configuration](2026-10-16-body-dissipation-parity-and-configuration-plan.md).
-Use its verified result as the empirical motion and warm-performance baseline.
+**Status** — Active coordination. Ready for the Phase 1 spatial slice.
+Use [body dissipation parity and configuration](done/2026-10-16-body-dissipation-parity-and-configuration-plan.md)
+at `b578ce92` as the empirical motion and warm-performance baseline.
 
 Keep the existing velocity decay and its tuning as the default. Evaluate a
 separately tuned per-body mode that models translational drag force in still
