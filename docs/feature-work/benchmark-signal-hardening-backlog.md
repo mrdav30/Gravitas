@@ -1,16 +1,16 @@
 # Benchmark Signal Hardening Backlog
 
-Track measured performance, allocation, scaling, and benchmark-evidence
-concerns outside active feature plans. Report correctness defects in the
+Track measured performance, allocation, scaling, and benchmark-evidence concerns
+outside active feature plans. Report correctness defects in the
 [issue tracker](issue-tracker.md).
 
 ## Intake Rules
 
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
   `GRV-Benchmark-042`. Keep IDs and anchors through promotion and closure.
-- Require a benchmark, profiler trace, allocation guard, or repeated
-  validation run. Record the revision, profile, command, affected workload,
-  measurements, impact, and smallest experiment that could change the decision.
+- Require a benchmark, profiler trace, allocation guard, or repeated validation
+  run. Record the revision, profile, command, affected workload, measurements,
+  impact, and smallest experiment that could change the decision.
 - Order active work by impact on representative workloads. Promote
   cross-subsystem work to a dated plan once the runtime phase and scope are
   reproducible.
@@ -28,37 +28,70 @@ impact on representative scenes, then by evidence needed to justify work.
 
 #### GRV-Benchmark-033 — 1,024-Actor 3D Partition Cost And First-Wake Spike
 
-A first wake took 21.23–34.68 ms and allocated about 5.48 MB at X/Z cell size 16. The warmed crowded p99 was 12.66 ms. If a representative scene misses its budget, repeat the alternating fresh-process `verify-strategy-3d 1024 8` and `1024 16` runs and collect frame-65 allocation stacks. Use the warmed soak and matched replay as controls. [Measurements and setup](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#matched-1024-actor-3d-xz-cell-sizes)
+A first wake took 21.23–34.68 ms and allocated about 5.48 MB at X/Z cell
+size 16. The warmed crowded p99 was 12.66 ms. If a representative scene misses
+its budget, repeat the alternating fresh-process `verify-strategy-3d 1024 8` and
+`1024 16` runs and collect frame-65 allocation stacks. Use the warmed soak and
+matched replay as controls.
+[Measurements and setup](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#matched-1024-actor-3d-xz-cell-sizes)
 
 #### GRV-Benchmark-036 — First Dynamic Membership In A Planar Floor Partition
 
-An eight-second ragdoll drop allocates 384 B on its first dynamic membership in a floor-only partition. Reproduce on `d749e815` with `verify-quality-ragdoll-duration --strict`. If representative first-touch bursts exceed the host budget, compare first and repeated entry before choosing a reservation policy. [Reproduction and attribution](benchmark-signal-evidence.md#grv-benchmark-036--first-dynamic-membership-in-a-planar-floor-partition)
+An eight-second ragdoll drop allocates 384 B on its first dynamic membership in
+a floor-only partition. Reproduce on `d749e815` with
+`verify-quality-ragdoll-duration --strict`. If representative first-touch bursts
+exceed the host budget, compare first and repeated entry before choosing a
+reservation policy.
+[Reproduction and attribution](done/benchmark-signal-evidence.md#grv-benchmark-036--first-dynamic-membership-in-a-planar-floor-partition)
 
 <a id="grv-benchmark-039"></a>
 
 #### GRV-Benchmark-039 — First-Use Allocation In Spatial Heavy-Tip Chains
 
-The six-pass 100:1 spatial chain allocates 3,024 B once after warmup. Run `verify-quality-chain-duration` on `bb84d855` in either profile. If first visits exceed the host budget, capture allocation stacks on frame 156 at 32 Hz and frame 289 at 60 Hz and compare with repeat visits. [Duration record](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#duration-quality-at-2612-passes)
+The six-pass 100:1 spatial chain allocates 3,024 B once after warmup. Run
+`verify-quality-chain-duration` on `bb84d855` in either profile. If first visits
+exceed the host budget, capture allocation stacks on frame 156 at 32 Hz and
+frame 289 at 60 Hz and compare with repeat visits.
+[Duration record](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#duration-quality-at-2612-passes)
 
 #### GRV-Benchmark-024 — Curved-Contact Workload Frequency And Step Cost
 
-Synthetic curved contacts cost up to 1.997 ms for one forced-contact warm reset and step at 0 B/op. The 1,024-actor strategy scene performed zero work in the instrumented curved paths. Use `verify-curved-workload` as a geometry control and profile representative pair frequency and full-step tails before selecting an optimization. [Workloads and retained measurements](benchmark-signal-evidence.md#grv-benchmark-024--curved-contact-workload-frequency-and-step-cost)
+Synthetic curved contacts cost up to 1.997 ms for one forced-contact warm reset
+and step at 0 B/op. The 1,024-actor strategy scene performed zero work in the
+instrumented curved paths. Use `verify-curved-workload` as a geometry control
+and profile representative pair frequency and full-step tails before selecting
+an optimization.
+[Workloads and retained measurements](done/benchmark-signal-evidence.md#grv-benchmark-024--curved-contact-workload-frequency-and-step-cost)
 
 #### GRV-Benchmark-014 — Exact Triangle-Pair Contacts Regress Dense Concave-Mesh Throughput
 
-Exact 64-pair concave mesh rows remain about 2.9–3.7× slower than the original scalar controls after the retained arithmetic optimizations. Re-run the matched mesh rows if representative dense mesh contacts exceed budget. Investigate reducing complete exact SAT evaluations through topology or exact classification. [Throughput experiments and original baseline](benchmark-signal-evidence.md#grv-benchmark-014--exact-triangle-pair-contacts-regress-dense-concave-mesh-throughput)
+Exact 64-pair concave mesh rows remain about 2.9–3.7× slower than the original
+scalar controls after the retained arithmetic optimizations. Re-run the matched
+mesh rows if representative dense mesh contacts exceed budget. Investigate
+reducing complete exact SAT evaluations through topology or exact
+classification.
+[Throughput experiments and original baseline](done/benchmark-signal-evidence.md#grv-benchmark-014--exact-triangle-pair-contacts-regress-dense-concave-mesh-throughput)
 
 <a id="grv-benchmark-040"></a>
 
 #### GRV-Benchmark-040 — Persistent Planar BVH Topology Under Relocation
 
-At 128 bodies the selected BVH was 4.3% slower in the measured full relocation/query frame. Freeze one evolved scene from the documented lane-permutation workload and compare refitted and rebuilt trees if persistent queries materialize as a host bottleneck. Check ordered hits, witnesses, allocations, and total rebuild cost. [Reproduction and measurements](benchmark-signal-evidence.md#grv-benchmark-040)
+At 128 bodies the selected BVH was 4.3% slower in the measured full
+relocation/query frame. Freeze one evolved scene from the documented
+lane-permutation workload and compare refitted and rebuilt trees if persistent
+queries materialize as a host bottleneck. Check ordered hits, witnesses,
+allocations, and total rebuild cost.
+[Reproduction and measurements](done/benchmark-signal-evidence.md#grv-benchmark-040)
 
 <a id="grv-benchmark-041"></a>
 
 #### GRV-Benchmark-041 — High-Hit Planar Candidate Ordering Cost
 
-Sorting cost is an open attribution question. Start with the six `planar-ccd-frame` controls and profile a real many-hit consumer. If repeated bounds lookup is material, compare sorting IDs with resolving bounds once per candidate and verify ordering, warm allocation and retained memory. [Reproduction and decision gate](benchmark-signal-evidence.md#grv-benchmark-041)
+Sorting cost is an open attribution question. Start with the six
+`planar-ccd-frame` controls and profile a real many-hit consumer. If repeated
+bounds lookup is material, compare sorting IDs with resolving bounds once per
+candidate and verify ordering, warm allocation and retained memory.
+[Reproduction and decision gate](done/benchmark-signal-evidence.md#grv-benchmark-041)
 
 <a id="closed-signals"></a>
 
@@ -75,10 +108,10 @@ signal anchors remain on the rows below.
 
 | Signal                                                                                                                                                                                                    | Closed     | Outcome                                                                                                                                                                                    | Evidence                                                                                                                                 |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="grv-benchmark-037"></a><a id="grv-benchmark-037--finite-duration-of-legacy-constraint-contact-benchmarks"></a>GRV-Benchmark-037 — Finite duration of legacy constraint contact benchmarks | 2026-11-11 | Documented the legacy rows as finite, strained-anchor controls and established the checked duration fixtures as the supported workload reference. | [Disposition](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#grv-benchmark-037-disposition) |
-| <a id="grv-benchmark-038"></a><a id="grv-benchmark-038--supported-ragdoll-full-step-tails-at-60-hz"></a>GRV-Benchmark-038 — Supported ragdoll full-step tails at 60 Hz | 2026-11-11 | Factored, bounded exact rounding removes the recurring spatial ragdoll overruns at 32/60 Hz in the matched host runs. Rounding, replay and warm allocations match. | [Closeout](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#grv-benchmark-038-closeout) |
-| <a id="grv-benchmark-035"></a>GRV-Benchmark-035 — Warm pair growth in rotated cuboid stacks | 2026-11-09 | Rejects all 20 disjoint acquisitions in the mixed-load stack capture and cuts warm allocation from 66,032 B to 7,752 B. | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-035) |
-| <a id="grv-benchmark-034"></a><a id="grv-benchmark-034--rotated-cuboid-support-step-cost"></a>GRV-Benchmark-034 — Rotated cuboid support step cost | 2026-11-09 | Shared-frame exact levers reduce step cost with matching replay and allocations. The dense stress case remains above the 60 Hz interval. | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-034) |
+| <a id="grv-benchmark-037"></a><a id="grv-benchmark-037--finite-duration-of-legacy-constraint-contact-benchmarks"></a>GRV-Benchmark-037 — Finite duration of legacy constraint contact benchmarks          | 2026-11-11 | Documented the legacy rows as finite, strained-anchor controls and established the checked duration fixtures as the supported workload reference.                                          | [Disposition](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#grv-benchmark-037-disposition)                            |
+| <a id="grv-benchmark-038"></a><a id="grv-benchmark-038--supported-ragdoll-full-step-tails-at-60-hz"></a>GRV-Benchmark-038 — Supported ragdoll full-step tails at 60 Hz                                    | 2026-11-11 | Factored, bounded exact rounding removes the recurring spatial ragdoll overruns at 32/60 Hz in the matched host runs. Rounding, replay and warm allocations match.                         | [Closeout](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#grv-benchmark-038-closeout)                                  |
+| <a id="grv-benchmark-035"></a>GRV-Benchmark-035 — Warm pair growth in rotated cuboid stacks                                                                                                               | 2026-11-09 | Rejects all 20 disjoint acquisitions in the mixed-load stack capture and cuts warm allocation from 66,032 B to 7,752 B.                                                                    | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-035)                                                              |
+| <a id="grv-benchmark-034"></a><a id="grv-benchmark-034--rotated-cuboid-support-step-cost"></a>GRV-Benchmark-034 — Rotated cuboid support step cost                                                        | 2026-11-09 | Shared-frame exact levers reduce step cost with matching replay and allocations. The dense stress case remains above the 60 Hz interval.                                                   | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-034)                                                              |
 | <a id="grv-benchmark-031--ordinary-open-mesh-mixed-full-step-cost"></a>GRV-Benchmark-031 — Ordinary open-mesh mixed full step                                                                             | 2026-11-01 | Certified patch/prism contacts reduce the ordinary step from 4.52 ms to 115 us at zero warm allocation; exit/group selection and small-control limits retained.                            | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-031--ordinary-open-mesh-mixed-full-step-cost)                     |
 | <a id="grv-benchmark-030--pure-2d-bodyless-static-population-refresh-cost"></a>GRV-Benchmark-030 — Pure 2D static population refresh                                                                      | 2026-11-01 | Exact unit-basis sampling cuts 64-static 2D full-step time by 46–52% at zero warm allocation; transform freshness and small-control limits retained.                                       | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-030--pure-2d-bodyless-static-population-refresh-cost)             |
 | <a id="grv-benchmark-029--dense-mesh-sweep-cost-after-exact-contact-hardening"></a>GRV-Benchmark-029 — Dense mesh sweep cost                                                                              | 2026-10-31 | Certified patches/carriers and duplicate reuse cut query time by 96.6–99.9% at 2,048 triangles, with zero warm allocation; finite geometry and small-control limits retained.              | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-029--dense-mesh-sweep-cost-after-exact-contact-hardening)         |
@@ -114,26 +147,29 @@ signal anchors remain on the rows below.
 
 - **Fresh-context 256-actor planar tails.** Three of 320 active frames exceeded
   16.67 ms in one of five fresh processes, with a 42.45 ms maximum. The warmed
-  soak recorded zero misses in 20,480 frames. If misses recur under matched
-  host conditions, repeat `verify-strategy-2d` in fresh processes and collect
+  soak recorded zero misses in 20,480 frames. If misses recur under matched host
+  conditions, repeat `verify-strategy-2d` in fresh processes and collect
   frame-level timing, work counts and allocation evidence around the affected
-  stages. [Baseline and soak record](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#baseline-frame-captures)
+  stages.
+  [Baseline and soak record](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#baseline-frame-captures)
 - **Sixteen awake rotated stacks.** All 768 six-pass homogeneous steps per side
   in the final #038 retake exceeded 16.67 ms despite matching support and zero
   warm allocation. No 2/6/12 setting met the interval in every earlier launch,
   and two passes lost support in the mixed-load control. If representative
   density exceeds the host's reserved budget, follow [#034](#grv-benchmark-034)
-  and isolate the six-pass compact-normal rejections with equal-work replay
-  and support checks. Mixed-load membership and scratch growth has its own
+  and isolate the six-pass compact-normal rejections with equal-work replay and
+  support checks. Mixed-load membership and scratch growth has its own
   recurrence condition in [#035](#grv-benchmark-035).
-  [Density sweep](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#sustained-rotated-stack-density) ·
+  [Density sweep](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#sustained-rotated-stack-density)
+  ·
   [#038 retake](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#grv-benchmark-038-closeout)
 - **Long-duration heavy-tip chain travel.** The six-pass 2D and 3D controls
   reach about 1.146–1.151 units against the provisional one-unit tip travel
-  bound at 32 and 60 Hz. Anchor gaps and the input-work energy bounds hold.
-  If a host needs a tighter travel bound, compare axial and lateral travel
-  with actual anchor separation and a zero-input control. The unrestricted
-  chain can move about its pinned root. [Duration quality results](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#duration-quality-at-2612-passes)
+  bound at 32 and 60 Hz. Anchor gaps and the input-work energy bounds hold. If a
+  host needs a tighter travel bound, compare axial and lateral travel with
+  actual anchor separation and a zero-input control. The unrestricted chain can
+  move about its pinned root.
+  [Duration quality results](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#duration-quality-at-2612-passes)
 - Mixed full-runtime CCD rows were heavier than pure 2D or pure 3D rows at
   `1024` bodies. This is expected because mixed mode exercises both dimensions
   and the mixed broad phase. Revisit if the gap grows after the 3D allocation

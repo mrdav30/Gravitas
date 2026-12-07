@@ -1,22 +1,21 @@
 # Body Dissipation Parity And Configuration Plan
 
 **Date:** 2026-10-16  
-**Status:** Plan reviewed; implementation deferred while the coordination
-trackers are cleared.  
+**Status:** Active coordination. Implementation pending.  
 **Owner:** Gravitas dimensional body motion and configuration.  
-**Baseline:** Committed #137/#138 behavior; preserve the ordinary warm baseline.
+**Baseline:** Post-v3.0.0 `develop`, including the #137/#138 dissipation behavior.
 
 ## Goal And Scope
 
 Give 3D and pure/mixed 2D bodies consistent, independently configurable passive
 dissipation without replacing the existing drag law. Expose angular drag, define
 coefficient validation/defaults, and add complete planar integration, recording,
-replay and lifecycle support. This document contains the design and phased plan;
-record concise results at each phase's end rather than create separate reports.
+replay and lifecycle support. Record concise phase results here.
 
-The user reviewed this focused plan and deferred its implementation. It does not
-change #133's issue-queue position; do not bundle mesh-seam work into
-dissipation.
+Complete this work before the
+[opt-in mass-dependent linear drag slice](2026-12-06-mass-dependent-linear-drag-plan.md).
+The follow-up uses the verified empirical behavior, configuration and
+velocity-preparation contract established here.
 
 ## Retained Physics Contract
 
@@ -26,24 +25,18 @@ decay to angular velocity. #138 bounds the discrete decay at rest and evaluates
 drag after queued driving input. Preserve that law, rounding and 3D defaults; do
 not reinterpret existing coefficients as dimensionless aerodynamic `Cd`.
 
-Mass-independent decay is an intentional tuning capability for this scope. For
-identical geometry, coefficients and initial velocity, masses 1 and 4 lose the
-same velocity fraction through drag. Mass still affects acceleration from the
-same applied force and the response to impulses. That does not make drag itself
-mass-dependent. Physical fluid resistance would instead apply a force and derive
-acceleration through inverse mass. Adding inverse mass would be cheap; it would
-change semantics and tuning rather than provide a performance optimization or a
-universal accuracy improvement.
+For identical geometry, coefficients and initial velocity, masses 1 and 4 lose
+the same velocity fraction through empirical drag. Applied forces and impulses
+still use mass for their response.
 
-Angular damping remains distinct: opposing torque proportional to angular
+Angular damping applies an opposing torque proportional to angular
 velocity, integrated through inertia and bounded at the kinetic-energy minimum.
-Retain #138's 3D tensor-aware response and exact constrained intermediates. The
-scalar 2D counterpart needs its own moment of inertia, not a 3D tensor.
+Retain #138's 3D tensor-aware response and exact constrained intermediates.
+Use scalar moment of inertia for the planar counterpart.
 
-Quadratic/Stokes drag, fluid viscosity/flow fields, physical aerodynamic torque,
-new drag-model selectors and a mass-dependent replacement are outside this plan.
-They require an explicit workload and separate physical units/contracts. The
-existing empirical model remains useful without claiming fluid accuracy.
+This plan covers empirical drag and inertia-dependent angular damping. The
+linked follow-up owns the opt-in translational drag law, its mode selection and
+its separate tuning.
 
 ## Proposed Public Configuration
 
@@ -69,10 +62,16 @@ Both body types expose these `Fixed64` properties:
   drag coefficients produce a decay rate after density/area weighting; damping
   scale is dimensionless and scales an inertia-dependent torque coefficient.
 - Replace the existing public linear field with a validated property and expose
-  the private angular field through the same contract. Document
-  field-to-property binary/`ref` access compatibility and rejection of negative
-  legacy settings. Do not add a compatibility field that bypasses validation, a
-  settings object, nullable override, enable flag or additional damping mode.
+  the private angular field through the same contract. Treat the field
+  replacement as a major-version API change. Existing compiled callers need
+  a rebuild, and source callers taking a field reference must migrate. Document
+  rejection of negative legacy settings.
+- Strong coefficients and large geometry can overflow intermediate products
+  even when the completed decay is representable. For an arithmetic check, a
+  coefficient of `2^30`, density of `8`, area of `2^-26` and step of `1/64`
+  give a decay fraction of `2` before bounding. Saturating the first product
+  yields about `0.5` and leaves motion. Keep ordinary 3D multiplication order
+  and rounding where the intermediates fit.
 
 ### Mutation And Sleep
 
@@ -119,16 +118,19 @@ The fixed depth is an empirical planar convention, not an assertion that a 2D
 body is physically a unit-thick 3D object. Document its units and avoid
 promising equivalent drag for arbitrary 2D/3D shape representations.
 
-For enabled 2D dissipation: integrate queued drive, apply bounded linear drag,
-then the existing gravity/support contribution and speed-limit handling.
+For enabled 2D linear drag, integrate queued drive in the permitted axes and
+apply `RemoveIntoGroundComponent` before evaluating drag. After bounded decay,
+apply gravity under the existing support policy, then apply the final support
+projection and speed refresh. The planar speed refresh clears near-rest motion.
 Integrate queued yaw torque, bounded angular drag, then bounded scalar damping
 using `DampingFactor * AngularDampingScale` and inverse moment of inertia.
 Frozen axes remain frozen; fully frozen/static/kinematic bodies retain their
 existing ownership and do not receive dynamic decay.
 
-With linear drag disabled, retain the exact existing sequence: combine queued
-acceleration and scaled gravity, apply `RemoveIntoGroundComponent`, multiply by
-the step, apply `ProjectLinearMotion`, add to velocity, then apply
+With linear drag disabled by a zero coefficient or zero air density, retain
+the exact existing sequence. Combine queued acceleration and scaled gravity,
+apply `RemoveIntoGroundComponent`, multiply by the step, apply
+`ProjectLinearMotion`, add to velocity, then apply
 `RemoveIntoGroundComponent` to velocity before refreshing speed. Splitting that
 sum can change rounding even with all coefficients zero. Retain this route
 without a second integrator or general mode framework, including when only yaw
@@ -159,16 +161,15 @@ file approaching the repository's 1,000-line warning threshold, not by phase:
 - `tests/Gravitas.Benchmarks/Core/BodyDissipationBenchmarks.cs`, existing ground
   friction/full-step/response/query controls and focused planar counterparts.
 - Evergreen `RUNTIME_ARCHITECTURE.md`, `DIMENSIONS.md`, `HOST_INTEGRATION.md`
-  and `SERIALIZATION.md` under `docs/wiki`, plus `docs/MIGRATION.md` for the API
-  and saved-state compatibility changes. Update only pages whose contract
-  changes.
+  and `SERIALIZATION.md` under [`docs/site/guides`](../site/guides/), plus
+  [`docs/MIGRATION.md`](../MIGRATION.md) for the API and saved-state compatibility
+  changes. Update only pages whose contract changes.
 
 ## Phase 1: Coefficient Contract And 3D Configurability
 
-- [ ] Freeze committed #138 source/runtime inputs and ordinary warm controls
-      before production edits. Retained artifacts are reusable only with
-      verified workload and runtime binding; avoid uncontrolled before/after
-      comparisons.
+- [ ] Capture the exact pre-edit `develop` commit, dependency/runtime inputs
+      and ordinary warm controls. Reuse #138 workloads. Retained measurements
+      require verified matching inputs and runtime binding.
 - [ ] Add failing tests for public angular configuration, both drag zero values,
       damping scale zero/one, and negative-value rejection without mutation. Pin
       unchanged 3D defaults and same-geometry masses 1/4 with equal initial
@@ -177,10 +178,12 @@ file approaching the repository's 1,000-line warning threshold, not by phase:
 - [ ] Implement validated 3D properties, `AngularDampingScale` and environment
       validation in their current owners. Apply scale to the existing bounded
       torque path; reuse the shared #138 arithmetic instead of another solver.
-- [ ] Preserve 3D record keys `LinearDragCoefficient`/`AngularDragCoefficient`.
-      Missing new scale loads as one. Validate coefficient locals before their
-      publication and load backing state without waking saved sleepers. Do not
-      introduce a general transaction layer or promise whole-record rollback.
+- [ ] Preserve 3D record keys `LinearDragCoefficient`/`AngularDragCoefficient`
+      and their existing missing-key default of zero. Missing new scale loads
+      as one. Validate coefficient locals before their publication and load
+      backing state without waking saved sleepers. Exercise JSON and MemoryPack
+      with v3.0.0 records, including an explicitly zero coefficient omitted
+      by the writer.
 - [ ] Hash the new scale and version the affected section (`body.3d` currently
       version 7). Test changed settings change authoritative hashes, round
       trips, missing keys, rejected negative records and restored continuation.
@@ -211,10 +214,12 @@ performance, validated persistence, and a reviewed compatibility note.
       changed direction, strong coefficients, frozen axes and anisotropic planar
       shapes. Require no passive reversal or energy gain before unrelated solver
       work; verify representative complete host steps and real contact behavior.
-- [ ] Pin exact disabled traces with nonzero gravity and queued drive, not only
-      empty free flight. Compare selected matching unit-box/3D yaw cases with
-      equal reference areas/inertia using the existing dimensional sign mapping.
-      Do not impose arbitrary shape-equivalence or identical dimensional hashes.
+- [ ] Pin exact traces with nonzero gravity and queued drive for a zero
+      coefficient and for zero density with a positive coefficient. Cover
+      grounded motion as well as free flight. For enabled drag, check oblique
+      support with a frozen axis and both inward and separating drive.
+      Compare selected unit-box/3D yaw cases with equal reference areas and
+      inertia using the existing dimensional sign mapping.
 - [ ] Verify same-token CCD preparation, moving-target sampling and handoff do
       not apply decay twice; changing coefficients takes effect next
       preparation. Prove mixed thickness changes cannot alter planar drag
@@ -267,7 +272,3 @@ correct range/geometry handling, and measured enabled cost.
       responsibility.
 - [ ] Append concise phase evidence here. When all gates pass, mark complete,
       archive this plan in `done/` and update incoming/relative links.
-
-No runtime implementation, tests or benchmark changes are part of this planning
-revision. Approval of the plan does not authorize switching to physical fluid
-drag, a quadratic default or a new aerodynamic subsystem.
