@@ -302,6 +302,14 @@ public sealed class LSCompoundCollider : LSCollider
         return area;
     }
 
+    internal override Signed192 GetQuadraticDragArea(Vector3d direction)
+    {
+        Signed192 area = default;
+        for (int i = 0; i < _parts.Length; i++)
+            area = WideArithmetic.AddSigned192(area, _partColliders[i].GetQuadraticDragArea(direction));
+        return area;
+    }
+
     /// <inheritdoc/>
     public override Vector3d ClosestPointOnSurface(Vector3d other)
     {

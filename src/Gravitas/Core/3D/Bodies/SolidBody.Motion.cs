@@ -18,7 +18,7 @@ public partial class SolidBody
     private Fixed64 _angularDragCoefficient = (Fixed64)0.75f;
     private Fixed64 _angularDampingScale = Fixed64.One;
 
-    /// <summary>Gets or sets the empirical linear drag coefficient. Zero disables linear drag.</summary>
+    /// <summary>Gets or sets the empirical linear drag coefficient. Zero disables the empirical term.</summary>
     /// <remarks>Air density and frontal area convert this coefficient to a decay rate independent of mass.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The assigned value is negative.</exception>
     public Fixed64 LinearDragCoefficient
@@ -525,7 +525,9 @@ public partial class SolidBody
         Vector3d lastVelocity = _linearVelocity;
 
         _linearVelocity += ProjectLinearMotion(_linearAccelerationStore * deltaTime);
-        _linearVelocity = ApplyDrag(_linearVelocity, LinearDragCoefficient, lastVelocity, _linearDirection);
+        _linearVelocity = _linearDragMode == LinearDragMode.Empirical
+            ? ApplyDrag(_linearVelocity, LinearDragCoefficient, lastVelocity, _linearDirection)
+            : ApplyQuadraticDrag(_linearVelocity, lastVelocity, environment.AirDensity, deltaTime);
         ApplyGroundLinearFriction();
 
         // Reset stores for the next frame

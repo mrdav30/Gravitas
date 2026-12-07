@@ -1,6 +1,7 @@
 # Opt-In Mass-Dependent Linear Drag
 
-**Status** — Active coordination. Ready for the Phase 1 spatial slice.
+**Status** — Active coordination. Phase 1 verified locally on 2026-12-07.
+Final native CI and the Phase 2 planar decision remain open.
 Use [body dissipation parity and configuration](done/2026-10-16-body-dissipation-parity-and-configuration-plan.md)
 at `b578ce92` as the empirical motion and warm-performance baseline.
 
@@ -52,6 +53,75 @@ angular drag and damping controls follow the parity plan.
   reference area, and the reciprocal mass/division if material. Keep extra
   caching conditional on a measured benefit. Preserve empirical warm timing
   within measured uncertainty and require zero added warmed allocations.
+
+### Phase 1 evidence
+
+Both local solution configurations built with `UseLocalLsfStack=true`.
+Release passed 8,730 tests and covered 55,004 lines, 22,915 branches, and 5,839
+executable methods. ReleaseLean passed 8,637 tests and covered 54,997 lines,
+22,911 branches, and 5,836 executable methods. Both reached 100% reported
+coverage. DocFX built with zero warnings. Native Windows x64 captures matched
+all 63 fixture frames across the two configurations. Windows ARM64 and Linux
+x64/ARM64 in both configurations remain for native CI on the committed revision.
+
+The public opt-in uses `SolidBody.LinearDragMode = LinearDragMode.Quadratic`
+and a separate dimensionless `QuadraticDragCoefficient`. The empirical path
+continues to use its existing coefficient and arithmetic. Quadratic velocity
+preparation keeps the completed ratio wide and rounds each final component
+once. At fixed committed area, flooring the full raw speed changes the exact
+result by less than one quarter of a raw unit before final rounding. A
+`BigInteger` oracle checks exact-speed cases and an independent nonsquare-speed
+oracle allows one raw unit. Tests cover pre-cap speed outside the scalar
+range, subquantum retention, weak products, aggregate area, the gravity split
+at 32/64 Hz and an explicit fall cap, mass changes, frozen translation, and
+prepared CCD motion in 3D and Mixed.
+
+The reference-area contract reuses the committed primitive estimates. Sphere,
+cuboid, cylinder and capsule use their projected profiles. Cone uses the
+existing disk-plus-triangle estimate. Compound parts and mesh triangles keep
+their Q32 estimates and are added without a scalar aggregate limit. The mesh
+sum includes positively facing projections, so open meshes depend on winding.
+Primitive and individual triangle contributions can round to zero at the
+chosen area resolution. The empirical area path is unchanged.
+
+Saved mode and tuning use named fields in body schema 1 and default to
+`Empirical` and zero. Both fields contribute to the `body.3d` v9 hash even when
+empirical drag is selected. Both transports passed active continuation,
+retained sleep, omitted-key and invalid-setting cases. A disposable reader
+loaded four actual v3.0.0 `58771f9` payloads and four emitted by parity revision
+`b578ce92`, each pair including a disabled and tuned sleeper in JSON and
+MemoryPack. All restored empirical mode and zero tuning into a preconfigured
+quadratic body while preserving the prior coefficients and sleep. The 48
+default-motion frames matched both references exactly. Shared fixtures matched
+all 63 non-hash observations before the 55 authoritative and 19 solver-inclusive
+3D digests were updated. The pure-2D fixture stayed byte-identical.
+
+Two independent paired runs used Windows x64, Core i7-9700K, SDK 10.0.400,
+runtime 10.0.11 and the local LSF stack. Dependency assembly hashes matched
+between `b578ce92` and the candidate. Each run collected 12 alternating AB/BA
+pairs per case after at least two seconds of warmup, with reversed scenario
+order across runs. Samples batched 32 steps for the retained controls and
+64 for the sphere and cuboid comparisons. All 216 timed pairs measured zero
+bytes allocated on the executing thread on both sides.
+Empirical checksums matched. The quadratic workload validated bounded motion
+and greater decay for mass one than for mass four at the same input speed.
+
+| Warm 64-body reset and full step | Launch 1 | Launch 2 | Pooled paired median |
+| --- | ---: | ---: | ---: |
+| Five retained dissipation controls vs. `b578ce92` | −2.06% to +0.19% | −1.26% to +1.21% | −0.91% to +0.13% |
+| Sphere empirical vs. `b578ce92` | −1.65% | −0.69% | −0.86% |
+| Cuboid empirical vs. `b578ce92` | −1.98% | −2.63% | −1.98% |
+| Sphere quadratic vs. empirical in the candidate | +5.09% | +4.89% | +5.09% |
+| Cuboid quadratic vs. empirical in the candidate | +1.30% | +1.58% | +1.58% |
+
+The opt-in median times were 1.470 ms for spheres and 2.939 ms for cuboids,
+compared with 1.403 ms and 2.894 ms for their paired empirical controls. These
+scenes mix masses one and four, use the same diagonal input speed, and run at
+64 Hz. Isolate arithmetic and geometry costs if a representative workload
+exceeds budget. Repeat the on/off fixtures with
+`dotnet run -c Release --project tests/Gravitas.Benchmarks -- --filter '*QuadraticDragBenchmarks*'`
+and `UseLocalLsfStack=true`. Paired samples are retained locally as
+`artifacts/phase3-paired/quadratic-launch-1.csv` and `quadratic-launch-2.csv`.
 
 ## Phase 2 — Decide the planar contract
 

@@ -58,6 +58,8 @@ public sealed class SolidBodySerializationTests
         source.LinearDragCoefficient = Fixed64.Half;
         source.AngularDragCoefficient = Fixed64.Quarter;
         source.AngularDampingScale = Fixed64.Two;
+        source.LinearDragMode = LinearDragMode.Quadratic;
+        source.QuadraticDragCoefficient = Fixed64.Half;
         source.CheckGround();
         source.Sleep();
         object payload = GravitasSerializationHarness.Serialize(source, transport);
@@ -70,6 +72,8 @@ public sealed class SolidBodySerializationTests
         target.LinearDragCoefficient.Should().Be(Fixed64.Half);
         target.AngularDragCoefficient.Should().Be(Fixed64.Quarter);
         target.AngularDampingScale.Should().Be(Fixed64.Two);
+        target.LinearDragMode.Should().Be(LinearDragMode.Quadratic);
+        target.QuadraticDragCoefficient.Should().Be(Fixed64.Half);
         targetScenario.Context.ComputeReplayHash().Should().Be(sourceScenario.Context.ComputeReplayHash());
 
         foreach (SolidBody body in new[] { source, target })
@@ -97,12 +101,16 @@ public sealed class SolidBodySerializationTests
         using var targetScenario = PhysicsScenarioBuilder.Create();
         SolidBody target = targetScenario.CreateSphere(Vector3d.Zero).Body;
         target.AngularDampingScale = Fixed64.Two;
+        target.LinearDragMode = LinearDragMode.Quadratic;
+        target.QuadraticDragCoefficient = Fixed64.Half;
         GravitasSerializationHarness.Populate(target, payload, transport);
 
         target.IsSleeping.Should().BeTrue();
         target.LinearDragCoefficient.Should().Be(Fixed64.Zero);
         target.AngularDragCoefficient.Should().Be(Fixed64.Zero);
         target.AngularDampingScale.Should().Be(Fixed64.One);
+        target.LinearDragMode.Should().Be(LinearDragMode.Empirical);
+        target.QuadraticDragCoefficient.Should().Be(Fixed64.Zero);
     }
 
     [Theory]
@@ -116,7 +124,8 @@ public sealed class SolidBodySerializationTests
         object saved = GravitasSerializationHarness.Serialize(body, transport);
 
         foreach (string key in new[]
-            { nameof(SolidBody.LinearDragCoefficient), nameof(SolidBody.AngularDragCoefficient), nameof(SolidBody.AngularDampingScale) })
+            { nameof(SolidBody.LinearDragCoefficient), nameof(SolidBody.AngularDragCoefficient),
+              nameof(SolidBody.AngularDampingScale), nameof(SolidBody.QuadraticDragCoefficient) })
         {
             object payload = transport == GravitasSerializationTransport.Json
                 ? SerializationPayloadEditor.SetJsonValue((string)saved, -Fixed64.Epsilon, key)
@@ -129,6 +138,31 @@ public sealed class SolidBodySerializationTests
             populate.Should().Throw<ArgumentOutOfRangeException>().WithParameterName(key);
             scene.Context.ComputeReplayHash().Should().Be(originalHash);
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(Transports))]
+    public void Populate_UnknownLinearDragMode_ShouldRejectBeforePublishing(GravitasSerializationTransport transport)
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        SolidBody body = scene.CreateSphere(Vector3d.Zero).Body;
+        body.Sleep();
+        var originalHash = scene.Context.ComputeReplayHash();
+        object saved = GravitasSerializationHarness.Serialize(body, transport);
+        const string key = nameof(SolidBody.LinearDragMode);
+        var invalidMode = (LinearDragMode)byte.MaxValue;
+        object payload = transport == GravitasSerializationTransport.Json
+            ? SerializationPayloadEditor.SetJsonValue((string)saved, invalidMode, key)
+#if !GRAVITAS_DISABLE_MEMORYPACK
+            : SerializationPayloadEditor.SetMemoryPackValue((byte[])saved, invalidMode, key);
+#else
+            : throw new NotSupportedException();
+#endif
+
+        Action populate = () => GravitasSerializationHarness.Populate(body, payload, transport);
+
+        populate.Should().Throw<ArgumentOutOfRangeException>().WithParameterName(key);
+        scene.Context.ComputeReplayHash().Should().Be(originalHash);
     }
 
     [Theory]

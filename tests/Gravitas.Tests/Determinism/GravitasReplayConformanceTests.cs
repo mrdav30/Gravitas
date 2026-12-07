@@ -212,6 +212,8 @@ public sealed class GravitasReplayConformanceTests
 
         sourceScenario.Context.Environment.AirDensity = restoredScenario.Context.Environment.AirDensity = Fixed64.One;
         sourceScenario.Context.Environment.DampingFactor = restoredScenario.Context.Environment.DampingFactor = Fixed64.Quarter;
+        source.Body.LinearDragMode = LinearDragMode.Quadratic;
+        source.Body.QuadraticDragCoefficient = Fixed64.Half;
         source.Body.AddForce(new Vector3d((Fixed64)3, Fixed64.Zero, Fixed64.Zero));
         restored.Body.AddForce(new Vector3d((Fixed64)3, Fixed64.Zero, Fixed64.Zero));
         AdvanceBoth(sourceScenario.Context, restoredScenario.Context, frameCount: 4);

@@ -20,6 +20,8 @@ diagnostics.
   explicit mixed 2D/3D contacts.
 - **Build your scene.** Use primitive, mesh, and compound colliders, along with
   joints, rigid bodies, and continuous collision detection for fast movers.
+  Spatial bodies can opt into
+  [mass-dependent quadratic drag](docs/site/guides/RUNTIME_ARCHITECTURE.md#opt-in-quadratic-linear-drag).
 - **Inspect and replay it.** Use ordered spatial queries, replay hashes, and
   diagnostics that your host can render or log.
 

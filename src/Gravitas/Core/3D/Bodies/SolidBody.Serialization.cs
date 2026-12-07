@@ -18,7 +18,7 @@ public partial class SolidBody
     /// <summary>Records or restores deterministic body state through Chronicler.</summary>
     /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
     /// <exception cref="System.ArgumentException">Unsupported 3D freeze axis bits. Ground probe radius must not exceed 4,096 world units.</exception>
-    /// <exception cref="System.ArgumentOutOfRangeException">A recorded dissipation setting is negative.</exception>
+    /// <exception cref="System.ArgumentOutOfRangeException">A recorded dissipation coefficient is negative or the linear drag mode is unsupported.</exception>
     /// <exception cref="System.InvalidOperationException">The body schema is missing or unsupported, or recorded grounding timing is invalid.</exception>
     /// <remarks>Reading populates this body and refreshes derived state using its existing host binding. Host registration and object construction are separate from recording.</remarks>
     public void RecordData(IChronicler chronicler)
@@ -41,14 +41,20 @@ public partial class SolidBody
         Fixed64 linearDrag = _linearDragCoefficient;
         Fixed64 angularDrag = _angularDragCoefficient;
         Fixed64 dampingScale = _angularDampingScale;
+        LinearDragMode linearDragMode = _linearDragMode;
+        Fixed64 quadraticDrag = _quadraticDragCoefficient;
         RecordValues.Look(chronicler, ref linearDrag, nameof(LinearDragCoefficient), Fixed64.Zero);
         RecordValues.Look(chronicler, ref angularDrag, nameof(AngularDragCoefficient), Fixed64.Zero);
         RecordValues.Look(chronicler, ref dampingScale, nameof(AngularDampingScale), Fixed64.One);
+        RecordValues.Look(chronicler, ref linearDragMode, nameof(LinearDragMode), LinearDragMode.Empirical);
+        RecordValues.Look(chronicler, ref quadraticDrag, nameof(QuadraticDragCoefficient), Fixed64.Zero);
         if (chronicler.Mode == SerializationMode.Loading)
         {
             PhysicsEnvironment.ValidateDissipationCoefficient(linearDrag, nameof(LinearDragCoefficient));
             PhysicsEnvironment.ValidateDissipationCoefficient(angularDrag, nameof(AngularDragCoefficient));
             PhysicsEnvironment.ValidateDissipationCoefficient(dampingScale, nameof(AngularDampingScale));
+            ValidateLinearDragMode(linearDragMode, nameof(LinearDragMode));
+            PhysicsEnvironment.ValidateDissipationCoefficient(quadraticDrag, nameof(QuadraticDragCoefficient));
         }
 
         GroundingMode groundingMode = GroundingMode;
@@ -129,6 +135,8 @@ public partial class SolidBody
             _linearDragCoefficient = linearDrag;
             _angularDragCoefficient = angularDrag;
             _angularDampingScale = dampingScale;
+            _linearDragMode = linearDragMode;
+            _quadraticDragCoefficient = quadraticDrag;
             ApplyLoadedMotionType(motionType);
             ContinuousCollisionMode = continuousCollisionMode;
             // Schema 1 already restored zero poses as identity.

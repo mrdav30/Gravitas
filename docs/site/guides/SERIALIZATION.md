@@ -118,6 +118,12 @@ context environment values separately for matching continuation.
 3D body population also retains the last step's recorded acceleration along
 the restored unfrozen axes.
 
+Spatial records also store `LinearDragMode` and `QuadraticDragCoefficient`.
+Missing keys restore `Empirical` and zero, including when populating a
+previously configured body. The reader rejects an unsupported mode or a
+negative coefficient before applying body fields. Both settings affect the
+`body.3d` v9 replay hash, including dormant quadratic tuning.
+
 The 2D body does not persist its ground-check frame: its support lookup cache is
 invalidated on population and rebuilt by simulation. Neither body record
 restores the containing world's clock. Hosts must coordinate matching timeline

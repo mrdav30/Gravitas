@@ -337,6 +337,21 @@ namespace Gravitas.Colliders
             return totalArea;
         }
 
+        internal Signed192 GetQuadraticDragArea(Vector3d direction)
+        {
+            Signed192 totalArea = default;
+            for (int i = 0; i < _triangleCount; i++)
+            {
+                Fixed64 projection = Vector3d.Dot(GetFaceNormalWorld(i), direction);
+                if (projection > Fixed64.Zero)
+                {
+                    Fixed64 area = _scaledFaceAreas[i] * FixedMath.Min(projection, Fixed64.One);
+                    totalArea = WideArithmetic.AddSigned192(totalArea, Signed192.Raw(area));
+                }
+            }
+            return totalArea;
+        }
+
         /// <summary>Gets one triangle's vertices in world space.</summary>
         /// <param name="index">Zero-based index into the triangle sequence.</param>
         /// <param name="first">Triangle vertex at the corresponding position in winding order.</param>

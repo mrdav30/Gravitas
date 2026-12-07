@@ -29,9 +29,9 @@ instead of burying it in notes.
 ## Active Coordination
 
 1. [Opt-In Mass-Dependent Linear Drag](2026-12-06-mass-dependent-linear-drag-plan.md)
-   is ready for a separately tuned 3D still-air slice. Use the empirical
-   dissipation baseline to measure motion and warm step cost before deciding
-   whether to extend the force model to planar bodies.
+   has a locally verified 3D still-air slice with separate tuning. Final native
+   CI remains open. Use a representative planar workload to decide whether to
+   extend the force model to planar bodies.
 
 ## Deferred Design
 

@@ -449,6 +449,33 @@ frontal-area estimate. The planar path retains exact part measures through
 the bounded fraction. Each law uses the corresponding dimension's inertia
 and support geometry.
 
+### Opt-in quadratic linear drag
+
+Set `SolidBody.LinearDragMode` to `Quadratic` and configure
+`QuadraticDragCoefficient` to model still-air translational drag in 3D. The
+default `Empirical` uses `LinearDragCoefficient` and retains the existing
+mass-independent decay. Quadratic mode uses its own dimensionless coefficient
+`Cd`. A zero `Cd` or `AirDensity` disables quadratic decay. Angular drag and
+angular damping retain their own settings. Both spatial modes are available to
+3D bodies in `Mixed` worlds. Planar bodies use their empirical settings.
+
+Use density in mass per cubic world unit and area in square world units. For
+prepared speed `s`, mass `m`, and reference area `A`, the body integrates
+`dv/dt = −(density × Cd × A / (2m)) × s × v` over the drag substep. The
+retained velocity is `v / (1 + density × Cd × A × s × dt / (2m))`. The body
+samples direction and area after queued drive, then applies drag once before
+ground friction, gravity and speed caps. The prepared motion also supplies CCD
+and moving-target sampling. Both settings take effect on the next unprepared
+frame and passive edits preserve sleep.
+
+The reference area uses the committed sphere disk, cuboid face projections,
+and cylinder and capsule profiles. The cone uses a weighted disk and triangle
+estimate. Compounds add part estimates, including overlaps. Meshes add the
+positively facing triangle projections, so winding affects open meshes and
+occluded triangles in a concave mesh can contribute. Primitive estimates and
+individual mesh projections use fixed-point area precision. Tiny areas can
+round to zero. The aggregate is kept wide for the drag ratio.
+
 ## Coroutines And Hooks
 
 `GravitasCoroutineService` runs lockstep coroutines during `context.Simulate()`.

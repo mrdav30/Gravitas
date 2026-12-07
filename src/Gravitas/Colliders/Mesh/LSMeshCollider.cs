@@ -305,6 +305,8 @@ public sealed class LSMeshCollider : LSCollider
     public override Fixed64 GetFrontalArea(Vector3d direction) =>
         Mesh.GetFrontalArea(direction);
 
+    internal override Signed192 GetQuadraticDragArea(Vector3d direction) => Mesh.GetQuadraticDragArea(direction);
+
     /// <summary>Writes triangle indices near a world-space point into a caller-owned buffer.</summary>
     /// <param name="queryPoint">Position to query in world coordinates.</param>
     /// <param name="result">Caller-owned list cleared before candidate triangle indices are written. A candidate can still require an exact intersection test.</param>

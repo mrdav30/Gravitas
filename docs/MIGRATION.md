@@ -18,8 +18,8 @@ term.
 
 3D body saves retain both drag keys and their missing-key default of zero. A
 missing `AngularDampingScale` loads as one, including when populating an already
-configured body. The `body.3d` replay hash uses version 8. Replay comparisons
-need matching builds and hash expectations.
+configured body. The dissipation parity work advanced the `body.3d` replay hash
+to version 8. Replay comparisons need matching builds and hash expectations.
 
 `SolidBody2D` now exposes the same three controls for pure and mixed 2D bodies.
 All default to zero, and older planar saves load those defaults when the keys
@@ -27,6 +27,15 @@ are absent. The `body.2d` replay hash uses version 5.
 
 When populating an existing 3D body, Gravitas preserves the saved linear and
 angular acceleration along the restored unfrozen axes.
+
+### Opt in to quadratic linear drag in 3D
+
+Existing 3D bodies and older records use `LinearDragMode.Empirical`. To opt in,
+set `LinearDragMode` to `Quadratic` and set a nonnegative, dimensionless
+`QuadraticDragCoefficient`. Missing quadratic tuning loads as zero. The new
+settings advance the `body.3d` replay hash from v8 to v9. Update stored 3D
+replay digests when updating your build. The shared default physical fixtures
+retain the same trajectories.
 
 ### Restore grounding skips
 

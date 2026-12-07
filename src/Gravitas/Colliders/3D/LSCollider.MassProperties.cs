@@ -18,6 +18,10 @@ public abstract partial class LSCollider
     /// <returns>Projected area estimate in square world units.</returns>
     public virtual Fixed64 GetFrontalArea(Vector3d direction) => Area;
 
+    // The caller supplies unit travel direction. Aggregates retain the sum of
+    // their committed Q32 area estimates without narrowing to a scalar.
+    internal virtual Signed192 GetQuadraticDragArea(Vector3d direction) => Signed192.Raw(GetFrontalArea(direction));
+
     /// <summary>
     /// Calculates the body-local center of mass offset implied by this collider's current shape state.
     /// </summary>
