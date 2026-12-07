@@ -422,8 +422,20 @@ tensor-aware bound as angular ground friction, including partially frozen axes.
 
 All five settings require nonnegative values. Apply changes at a deterministic
 command boundary before stepping. A body reads them when it next prepares
-motion, and changing them leaves its sleep state intact. Pure 2D and mixed 2D
-bodies have no corresponding body-level terms.
+motion, and changing them leaves its sleep state intact.
+
+`SolidBody2D` exposes the same three controls in pure and mixed runtime modes.
+All three default to zero. Linear drag uses projected width perpendicular to
+travel multiplied by one world unit of reference depth. Angular drag uses the
+occupied planar area. Compounds sum their part measurements, including
+overlaps. Mixed slab thickness controls collision geometry independently of
+the planar drag area.
+
+Planar drag applies to prepared motion after queued drive. With linear drag
+enabled, supported gravity follows drag. With a zero linear coefficient or
+zero air density, the body combines drive and gravity before applying the
+timestep, preserving the existing fixed-point rounding. Yaw damping follows
+angular drag and uses the body's scalar moment of inertia.
 
 ## Coroutines And Hooks
 

@@ -8,12 +8,97 @@
 using System;
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
+using Gravitas.Colliders;
 
 namespace Gravitas;
 
 /// <content>Applies planar forces, impulses, and pose changes and updates motion, mobility, and sleep state.</content>
 public sealed partial class SolidBody2D
 {
+    private static readonly Signed576 DragFractionDenominator = WideArithmetic.MultiplySigned576(
+        Signed576.ExtendValue(ExactMassWeight.One.Numerator), Signed192.One, Signed192.One);
+
+    private Fixed64 _linearDragCoefficient;
+    private Fixed64 _angularDragCoefficient;
+    private Fixed64 _angularDampingScale;
+
+    /// <summary>Gets or sets the empirical planar linear drag coefficient. Zero disables linear drag.</summary>
+    /// <remarks>Air density and projected width at unit reference depth determine the mass-independent decay rate.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The assigned value is negative.</exception>
+    public Fixed64 LinearDragCoefficient
+    {
+        get => _linearDragCoefficient;
+        set => _linearDragCoefficient = ValidateDissipationCoefficient(value, nameof(value));
+    }
+
+    /// <summary>Gets or sets the empirical yaw drag coefficient. Zero disables angular drag.</summary>
+    /// <remarks>Air density and occupied planar area determine the inertia-independent decay rate.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The assigned value is negative.</exception>
+    public Fixed64 AngularDragCoefficient
+    {
+        get => _angularDragCoefficient;
+        set => _angularDragCoefficient = ValidateDissipationCoefficient(value, nameof(value));
+    }
+
+    /// <summary>Gets or sets the multiplier on the environment's angular damping torque coefficient.</summary>
+    /// <remarks>Zero disables yaw damping. One applies the environment coefficient directly.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The assigned value is negative.</exception>
+    public Fixed64 AngularDampingScale
+    {
+        get => _angularDampingScale;
+        set => _angularDampingScale = ValidateDissipationCoefficient(value, nameof(value));
+    }
+
+    private static Fixed64 ValidateDissipationCoefficient(Fixed64 value, string parameterName)
+    {
+        if (value < Fixed64.Zero)
+            throw new ArgumentOutOfRangeException(parameterName, value, "Dissipation coefficients must be nonnegative.");
+        return value;
+    }
+
+    private void PrepareLinearMotionWithDrag(Vector2d gravity, Fixed64 density, Fixed64 deltaTime)
+    {
+        _linearVelocity = RemoveIntoGroundComponent(
+            _linearVelocity + ProjectLinearMotion(_deltaAcceleration * deltaTime));
+        if (_linearVelocity != Vector2d.Zero)
+        {
+            ExactMassWeight area = Collider.GetLinearDragArea(_linearVelocity.Normalized);
+            _linearVelocity *= GetDragRetention(area, _linearDragCoefficient, density, deltaTime);
+        }
+        _linearVelocity += ProjectLinearMotion(RemoveIntoGroundComponent(gravity) * deltaTime);
+    }
+
+    private void ApplyAngularDissipation(Fixed64 deltaTime)
+    {
+        PhysicsEnvironment environment = Context.Environment;
+        Fixed64 density = environment.AirDensity;
+        if (_angularDragCoefficient != Fixed64.Zero && density != Fixed64.Zero)
+            _angularVelocity *= GetDragRetention(Collider.GetAngularDragArea(), _angularDragCoefficient, density, deltaTime);
+
+        Fixed64 damping = environment.DampingFactor;
+        if (_angularDampingScale == Fixed64.Zero || damping == Fixed64.Zero || _angularVelocity == Fixed64.Zero)
+            return;
+
+        // The scalar inertia response is a velocity fraction. Bound the
+        // completed Q128 product before scaling spin, even when torque alone is huge.
+        Signed320 fraction = WideArithmetic.MultiplySigned192(
+            Fixed64.GetExactRawProduct(damping, _angularDampingScale),
+            Fixed64.GetExactRawProduct(_inverseMomentOfInertia, deltaTime));
+        _angularVelocity = Fixed64.TryRoundNonnegativeQ128(fraction, out Fixed64 decay) && decay < Fixed64.One
+            ? _angularVelocity * (Fixed64.One - decay) : Fixed64.Zero;
+    }
+
+    private static Fixed64 GetDragRetention(
+        ExactMassWeight area, Fixed64 coefficient, Fixed64 density, Fixed64 deltaTime)
+    {
+        // The area includes the mass-weight factor of six. Its Q128 numerator
+        // times three Q32 factors is Q224, so the Q192 denominator returns raw Q32.
+        Signed576 fraction = WideArithmetic.MultiplySigned576(Signed576.ExtendValue(area.Numerator),
+            Signed192.Raw(coefficient), Signed192.Raw(density), Signed192.Raw(deltaTime));
+        return Fixed64.TryGetSignedRawRatio(fraction, DragFractionDenominator, out Fixed64 decay) && decay < Fixed64.One
+            ? Fixed64.One - decay : Fixed64.Zero;
+    }
+
     /// <summary>
     /// Queues a planar force in mass-distance-per-time-squared units for
     /// integration during the next fixed step.

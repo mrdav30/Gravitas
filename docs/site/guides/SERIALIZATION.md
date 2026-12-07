@@ -110,17 +110,16 @@ and MemoryPack. Unversioned narrow-frame body snapshots are not accepted. Schema
 1 loads a legacy zero body rotation as identity before publishing the restored
 pose.
 
-3D body records include `LinearDragCoefficient`, `AngularDragCoefficient`, and
-`AngularDampingScale`. Missing drag keys load as zero and a missing scale loads
-as one. Population validates all three before assigning them and preserves
-recorded sleep. Hosts restore context environment values separately for matching
-continuation.
+Both body records include `LinearDragCoefficient`, `AngularDragCoefficient`,
+and `AngularDampingScale`. Missing drag keys load as zero. A missing damping
+scale loads as one for a 3D body and zero for a planar body. Population validates
+all three before assigning them and preserves recorded sleep. Hosts restore
+context environment values separately for matching continuation.
 
 The 2D body does not persist its ground-check frame: its support lookup cache is
-invalidated on population and rebuilt by simulation. Its record shape is
-unchanged. Neither body record restores the containing world's clock. Hosts must
-coordinate matching timeline and runtime-shell state before continuation; there
-is no live-world rewind API.
+invalidated on population and rebuilt by simulation. Neither body record
+restores the containing world's clock. Hosts must coordinate matching timeline
+and runtime-shell state before continuation; there is no live-world rewind API.
 
 `SolidBody.SkipGrounding` records a pending duration before the first simulation
 step or an exact elapsed-time deadline after that step. Restore the body into
@@ -279,7 +278,8 @@ values, and elapsed time is ordered whole seconds (`long`) then fractional
 seconds (`uint`). Affected body, pair, manifold, and cache sections are
 versioned independently for their widened stamps. The `body.3d` section is
 version 8 and includes the automatic support-normal threshold and all three
-dissipation controls. The `body.2d` section remains version 4. A pending or
+dissipation controls. The `body.2d` section is version 5 and includes all three
+planar dissipation controls. A pending or
 active 3D skip adds the independently versioned `body.3d.grounding-skip`
 section, which records the pending duration or deadline. The `pair.mixed`
 section is version 9 and records retained contact-geometry freshness without

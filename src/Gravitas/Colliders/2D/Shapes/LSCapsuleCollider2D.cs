@@ -235,6 +235,13 @@ public sealed class LSCapsuleCollider2D : LSCollider2D
             worldNormal,
             out surfacePoint);
 
+    internal override ExactMassWeight GetLinearDragArea(Vector2d direction)
+    {
+        Vector2d normal = new(-direction.Y, direction.X);
+        return ExactMassWeight.FromMeasure(ScaledRadius * 2)
+            .Add(ExactMassProperties.CreateProjectedSpanWeight(Vector2d.Forward * AxisLength, Rotation, normal));
+    }
+
     internal override ExactMassWeight CalculateAreaForMassProperties()
     {
         GetMassPropertyGeometry(

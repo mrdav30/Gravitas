@@ -17,6 +17,7 @@ public sealed partial class SolidBody2D
     /// <summary>Records or restores deterministic body state through Chronicler.</summary>
     /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
     /// <exception cref="System.ArgumentException">Unsupported 2D freeze axis bits. Ground probe radius must not exceed 4,096 world units.</exception>
+    /// <exception cref="System.ArgumentOutOfRangeException">A recorded dissipation setting is negative.</exception>
     /// <remarks>Reading populates this body and refreshes derived state using its existing host binding. Host registration and object construction are separate from recording.</remarks>
     public void RecordData(IChronicler chronicler)
     {
@@ -24,6 +25,18 @@ public sealed partial class SolidBody2D
         BodyFreezeAxes2D freezeAxes = FreezeAxes;
         PhysicsMobilityType motionType = MotionType;
         Fixed64 mass = Mass;
+        Fixed64 linearDrag = _linearDragCoefficient;
+        Fixed64 angularDrag = _angularDragCoefficient;
+        Fixed64 dampingScale = _angularDampingScale;
+        RecordValues.Look(chronicler, ref linearDrag, nameof(LinearDragCoefficient), Fixed64.Zero);
+        RecordValues.Look(chronicler, ref angularDrag, nameof(AngularDragCoefficient), Fixed64.Zero);
+        RecordValues.Look(chronicler, ref dampingScale, nameof(AngularDampingScale), Fixed64.Zero);
+        if (chronicler.Mode == SerializationMode.Loading)
+        {
+            ValidateDissipationCoefficient(linearDrag, nameof(LinearDragCoefficient));
+            ValidateDissipationCoefficient(angularDrag, nameof(AngularDragCoefficient));
+            ValidateDissipationCoefficient(dampingScale, nameof(AngularDampingScale));
+        }
         Vector2d gravity = Gravity;
         Fixed64 gravityScale = GravityScale;
         bool sleepEnabled = SleepEnabled;
@@ -104,6 +117,9 @@ public sealed partial class SolidBody2D
             _freezeAxes = freezeAxes;
             // Restore saved sleep/motion; the public setter is a waking host mutation.
             _mass = mass;
+            _linearDragCoefficient = linearDrag;
+            _angularDragCoefficient = angularDrag;
+            _angularDampingScale = dampingScale;
             // Restore policy without the public setters' cache/wake mutations.
             _gravity = gravity;
             GravityScale = gravityScale;

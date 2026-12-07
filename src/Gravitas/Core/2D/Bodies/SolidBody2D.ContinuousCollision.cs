@@ -231,10 +231,17 @@ public sealed partial class SolidBody2D
         Fixed64 deltaTime = Context.DeltaTime;
         if (CanTranslate)
         {
-            _linearAccelerationStore = RemoveIntoGroundComponent(
-                _deltaAcceleration + Gravity * _gravityScale);
+            Vector2d gravity = Gravity * _gravityScale;
+            Fixed64 density = Context.Environment.AirDensity;
+            if (_linearDragCoefficient != Fixed64.Zero && density != Fixed64.Zero)
+                PrepareLinearMotionWithDrag(gravity, density, deltaTime);
+            else
+            {
+                // Combining drive and gravity retains the pre-drag planar rounding.
+                _linearAccelerationStore = RemoveIntoGroundComponent(_deltaAcceleration + gravity);
+                _linearVelocity += ProjectLinearMotion(_linearAccelerationStore * deltaTime);
+            }
             _deltaAcceleration = Vector2d.Zero;
-            _linearVelocity += ProjectLinearMotion(_linearAccelerationStore * deltaTime);
             _linearVelocity = RemoveIntoGroundComponent(_linearVelocity);
             _linearAccelerationStore = Vector2d.Zero;
             RefreshLinearSpeed();
@@ -250,6 +257,8 @@ public sealed partial class SolidBody2D
             _angularAccelerationStore = _deltaAngularAcceleration;
             _deltaAngularAcceleration = Fixed64.Zero;
             _angularVelocity += _angularAccelerationStore * deltaTime;
+            if ((_angularDragCoefficient != Fixed64.Zero || _angularDampingScale != Fixed64.Zero) && _angularVelocity != Fixed64.Zero)
+                ApplyAngularDissipation(deltaTime);
             RefreshAngularSpeed();
         }
         else

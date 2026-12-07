@@ -121,6 +121,11 @@ public abstract partial class LSCollider2D
     /// <returns>World-space support point with maximum projection along the direction.</returns>
     public abstract Vector2d GetSupportPoint(Vector2d direction);
 
+    // Direction is the normalized planar travel vector. Projected width uses one world unit of reference depth.
+    internal abstract ExactMassWeight GetLinearDragArea(Vector2d direction);
+
+    internal virtual ExactMassWeight GetAngularDragArea() => CalculateAreaForMassProperties();
+
     internal int VertexCount
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

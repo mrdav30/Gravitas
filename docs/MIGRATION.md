@@ -2,7 +2,7 @@
 
 ## Updating from Gravitas v3.0.0
 
-### Configure 3D body dissipation
+### Configure body dissipation
 
 `SolidBody.LinearDragCoefficient` is now a validated property. Ordinary reads,
 writes, and object initializers keep their syntax. Rebuild assemblies that used
@@ -20,6 +20,10 @@ term.
 missing `AngularDampingScale` loads as one, including when populating an already
 configured body. The `body.3d` replay hash uses version 8. Replay comparisons
 need matching builds and hash expectations.
+
+`SolidBody2D` now exposes the same three controls for pure and mixed 2D bodies.
+All default to zero, and older planar saves load those defaults when the keys
+are absent. The `body.2d` replay hash uses version 5.
 
 ### Restore grounding skips
 

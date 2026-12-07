@@ -130,6 +130,20 @@ internal static class ExactMassProperties
         return CreateWeightCore(first, second, third, fourth);
     }
 
+    internal static ExactMassWeight CreateProjectedSpanWeight(Vector2d span, Fixed64 rotation, Vector2d direction)
+    {
+        WideVector2dTransform.GetRotationNumerators(span, Vector2d.Zero,
+            FixedMath.Cos(rotation), FixedMath.Sin(rotation), out Signed320 x, out Signed320 y);
+        Signed576 projection = WideArithmetic.AddSigned576(
+            WideArithmetic.MultiplySigned320(x, Signed192.Raw(direction.X)),
+            WideArithmetic.MultiplySigned320(y, Signed192.Raw(direction.Y)));
+        if (projection.Sign < 0)
+            projection = WideArithmetic.SubtractSigned576(default, projection);
+
+        // Keep Q96 projection precision through the conversion to a 6 × Q128 weight.
+        return new ExactMassWeight(Signed320.NarrowValue(WideArithmetic.MultiplySigned576(projection, WeightFactor, One)));
+    }
+
     internal static ExactMassWeight CreateAreaWeight(
         Signed320 signedDoubleArea)
     {

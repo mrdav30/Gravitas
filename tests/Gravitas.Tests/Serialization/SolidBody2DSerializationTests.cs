@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using Chronicler.Serialization;
 using FixedMathSharp;
 using FluentAssertions;
 using Gravitas.Colliders;
@@ -14,6 +15,82 @@ namespace Gravitas.Tests.Serialization;
 public sealed class SolidBody2DSerializationTests
 {
     public static TheoryData<GravitasSerializationTransport> Transports => GravitasSerializationTransportCases.All();
+
+    [Theory]
+    [MemberData(nameof(Transports))]
+    public void Populate_PlanarDissipation_ShouldRestoreSettingsAndContinuation(GravitasSerializationTransport transport)
+    {
+        using var original = PhysicsScenarioBuilder.Create();
+        SolidBody2D source = CreateDynamicCircle(original.Context);
+        source.LinearDragCoefficient = Fixed64.Half;
+        source.AngularDragCoefficient = Fixed64.Quarter;
+        source.AngularDampingScale = Fixed64.Two;
+        source.Sleep();
+        object payload = GravitasSerializationHarness.Serialize(source, transport);
+
+        using var restored = PhysicsScenarioBuilder.Create();
+        SolidBody2D target = CreateDynamicCircle(restored.Context);
+        GravitasSerializationHarness.Populate(target, payload, transport);
+        target.IsSleeping.Should().BeTrue();
+        target.LinearDragCoefficient.Should().Be(Fixed64.Half);
+        target.AngularDragCoefficient.Should().Be(Fixed64.Quarter);
+        target.AngularDampingScale.Should().Be(Fixed64.Two);
+        restored.Context.ComputeReplayHash().Should().Be(original.Context.ComputeReplayHash());
+
+        foreach (SolidBody2D body in new[] { source, target })
+        {
+            body.AddLinearImpulse(Vector2d.Right);
+            body.AddAngularImpulse(body.MomentOfInertia);
+            body.Context.Simulate();
+            body.Context.LateSimulate();
+        }
+        restored.Context.ComputeReplayHash().Should().Be(original.Context.ComputeReplayHash());
+    }
+
+    [Theory]
+    [MemberData(nameof(Transports))]
+    public void Populate_OmittedPlanarDissipation_ShouldRestoreZeroDefaults(GravitasSerializationTransport transport)
+    {
+        using var original = PhysicsScenarioBuilder.Create();
+        SolidBody2D source = CreateDynamicCircle(original.Context);
+        source.Sleep();
+        object payload = GravitasSerializationHarness.Serialize(source, transport);
+        using var restored = PhysicsScenarioBuilder.Create();
+        SolidBody2D target = CreateDynamicCircle(restored.Context);
+        target.LinearDragCoefficient = Fixed64.One;
+        target.AngularDragCoefficient = Fixed64.One;
+        target.AngularDampingScale = Fixed64.One;
+        GravitasSerializationHarness.Populate(target, payload, transport);
+        target.LinearDragCoefficient.Should().Be(Fixed64.Zero);
+        target.AngularDragCoefficient.Should().Be(Fixed64.Zero);
+        target.AngularDampingScale.Should().Be(Fixed64.Zero);
+        target.IsSleeping.Should().BeTrue();
+    }
+
+    [Theory]
+    [MemberData(nameof(Transports))]
+    public void Populate_NegativePlanarDissipation_ShouldRejectBeforePublishing(GravitasSerializationTransport transport)
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        SolidBody2D body = CreateDynamicCircle(scene.Context);
+        body.Sleep();
+        var originalHash = scene.Context.ComputeReplayHash();
+        object saved = GravitasSerializationHarness.Serialize(body, transport);
+        foreach (string key in new[]
+            { nameof(SolidBody2D.LinearDragCoefficient), nameof(SolidBody2D.AngularDragCoefficient), nameof(SolidBody2D.AngularDampingScale) })
+        {
+            object payload = transport == GravitasSerializationTransport.Json
+                ? SerializationPayloadEditor.SetJsonValue((string)saved, -Fixed64.Epsilon, key)
+#if !GRAVITAS_DISABLE_MEMORYPACK
+                : SerializationPayloadEditor.SetMemoryPackValue((byte[])saved, -Fixed64.Epsilon, key);
+#else
+                : throw new NotSupportedException();
+#endif
+            Action populate = () => GravitasSerializationHarness.Populate(body, payload, transport);
+            populate.Should().Throw<ArgumentOutOfRangeException>().WithParameterName(key);
+            scene.Context.ComputeReplayHash().Should().Be(originalHash);
+        }
+    }
 
     public static TheoryData<GravitasSerializationTransport, PhysicsMobilityType, PhysicsMobilityType> CrossRoleTransports
     {

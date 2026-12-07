@@ -673,6 +673,8 @@ public sealed class ColliderExactScaleAdmissionTests
 
         public override Vector2d GetSupportPoint(Vector2d direction) => Center;
 
+        internal override ExactMassWeight GetLinearDragArea(Vector2d direction) => ExactMassWeight.Zero;
+
         internal override Fixed64 CalculateCenterOfMassMoment(
             Fixed64 mass) =>
             Fixed64.Zero;

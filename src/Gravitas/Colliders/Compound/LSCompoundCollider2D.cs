@@ -34,6 +34,8 @@ public sealed class LSCompoundCollider2D : LSCollider2D
     private Vector2d _momentReferencePoint;
     private Signed576 _momentGeometry;
     private Signed704 _momentDenominator;
+    private ExactMassWeight _preparedDragArea;
+    private ExactMassWeight _dragArea;
 
     /// <summary>Creates a runtime compound collider from authored pure 2D parts.</summary>
     /// <param name="parts">Nonempty array of authored parts copied in source order. Later changes to the array do not change this collider.</param>
@@ -207,6 +209,17 @@ public sealed class LSCompoundCollider2D : LSCollider2D
         return ExactMassPoint2D.FromPoint(center);
     }
 
+    internal override ExactMassWeight GetLinearDragArea(Vector2d direction)
+    {
+        ExactMassWeight total = ExactMassWeight.Zero;
+        foreach (LSCollider2D part in _partColliders)
+            total = total.Add(part.GetLinearDragArea(direction));
+        return total;
+    }
+
+    internal override ExactMassWeight GetAngularDragArea() =>
+        HasCommittedShape ? _dragArea : CalculateAreaForMassProperties();
+
     internal override ExactMassWeight CalculateAreaForMassProperties() =>
         CalculateAggregateMassWeight(usePrepared: false);
 
@@ -375,7 +388,7 @@ public sealed class LSCompoundCollider2D : LSCollider2D
         }
 
         _ = CalculatePreparedLocalMassPoint();
-        _ = CalculatePreparedAreaForMassProperties();
+        _preparedDragArea = CalculatePreparedAreaForMassProperties();
         SetPreparedGeometryReach(reach);
         SetPreparedBounds(FixedBoundArea.FromMinMax(min, max));
     }
@@ -390,6 +403,7 @@ public sealed class LSCompoundCollider2D : LSCollider2D
                 part.LocalScale,
                 PreparedContext);
         }
+        _dragArea = _preparedDragArea;
     }
 
     private static LSCollider2D MaterializePartCollider(CompoundColliderPart2D part)

@@ -165,6 +165,15 @@ public sealed class LSPolygonCollider2D : LSCollider2D, IConvexVertexSource2D
             _preparedMassProperties.Centroid);
     }
 
+    internal override ExactMassWeight GetLinearDragArea(Vector2d direction)
+    {
+        Vector2d normal = new(-direction.Y, direction.X);
+        Vector2d span = GetConvexSupportAnchor(normal).LocalPoint - GetConvexSupportAnchor(-normal).LocalPoint;
+        // Both support vertices share the committed local chart. Project their
+        // difference using the same rotation as support selection.
+        return ExactMassProperties.CreateProjectedSpanWeight(span, Rotation, normal);
+    }
+
     internal override ExactMassWeight CalculateAreaForMassProperties()
     {
         return GetMassProperties().Weight;

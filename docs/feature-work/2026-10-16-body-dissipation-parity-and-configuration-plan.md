@@ -1,7 +1,7 @@
 # Body Dissipation Parity And Configuration Plan
 
 **Date:** 2026-10-16  
-**Status:** Active coordination. Phase 1 verified.  
+**Status:** Active coordination. Phase 2 verified.  
 **Owner:** Gravitas dimensional body motion and configuration.  
 **Baseline:** Post-v3.0.0 `develop`, including the #137/#138 dissipation behavior.
 
@@ -247,42 +247,84 @@ performance, validated persistence, and a reviewed compatibility note.
 
 ## Phase 2: Complete Pure And Mixed 2D Parity
 
-- [ ] Add failing geometry tests for the two internal estimates: unit circle,
+- [x] Add geometry regressions for the two internal estimates: unit circle,
       unit box, rotated/scaled polygon and stadium, and overlapping/disconnected
       compounds with explicit additive expectations. Cover direction reversal,
       supported thin/large geometry and translations near coordinate limits.
       Include an admitted aggregate area exceeding `Fixed64` with small and
       large coefficients, proving representable fractional and complete decay.
-- [ ] Implement the internal estimates through existing geometry/math owners.
+- [x] Implement the internal estimates through existing geometry/math owners.
       Prefer existing cached area and support data; no new public query API or
       upstream wide-arithmetic owner without a demonstrated production need.
-- [ ] Add the same validated body properties with all three 2D defaults zero.
+- [x] Add the same validated body properties with all three 2D defaults zero.
       Integrate all enabled terms in the existing preparation owner with the
       disabled rounding/order contract above and scalar inertia-aware damping.
-- [ ] Exercise `TwoD`, `Both` and `Mixed` appropriately: rates 4/64 Hz, unit and
+- [x] Exercise `TwoD`, `Both` and `Mixed` appropriately: rates 4/64 Hz, unit and
       one-eighth scales, both signs, input from rest/cancellation/reversal,
       changed direction, strong coefficients, frozen axes and anisotropic planar
       shapes. Require no passive reversal or energy gain before unrelated solver
       work; verify representative complete host steps and real contact behavior.
-- [ ] Pin exact traces with nonzero gravity and queued drive for a zero
+- [x] Pin exact traces with nonzero gravity and queued drive for a zero
       coefficient and for zero density with a positive coefficient. Cover
       grounded motion as well as free flight. For enabled drag, check oblique
       support with a frozen axis and both inward and separating drive.
       Compare selected unit-box/3D yaw cases with equal reference areas and
       inertia using the existing dimensional sign mapping.
-- [ ] Verify same-token CCD preparation, moving-target sampling and handoff do
+- [x] Verify same-token CCD preparation, moving-target sampling and handoff do
       not apply decay twice; changing coefficients takes effect next
       preparation. Prove mixed thickness changes cannot alter planar drag
       estimates or decay.
-- [ ] Record/hash all new 2D coefficients; missing keys load as zero and
-      preserve saved sleep. Version `body.2d` (currently 4), test load
+- [x] Record/hash all new 2D coefficients; missing keys load as zero and
+      preserve saved sleep. Version `body.2d` from 4 to 5, test load
       validation and deterministic save/populate continuation using host-created
       shells.
-- [ ] Measure enabled and disabled pure/mixed planar full steps and warmed
+- [x] Measure enabled and disabled pure/mixed planar full steps and warmed
       allocations, then obtain independent ponytail review before phase handoff.
 
 Exit: complete configurable planar behavior with unchanged disabled physics,
 correct range/geometry handling, and measured enabled cost.
+
+### Phase 2 evidence
+
+- Baseline `f11602cc` and candidate use the Phase 1 local dependency revisions
+  on native Windows x64. All 63 shared replay frames retained raw body state
+  and ordered observations with planar dissipation disabled. Only the hash
+  values changed in the five fixtures with planar bodies.
+- The area checks covered all planar shapes, large translations, rotated and
+  scaled geometry, and overlapping and disconnected compound parts. A
+  4096-unit stadium spine preserved the contribution of a near-parallel
+  direction, and 64 overlapping circles of radius 4096 preserved a yaw decay
+  fraction of π/16 despite an area larger than `Fixed64`. A stronger
+  coefficient stopped rotation without reversing it.
+- Independent review caught early rounding of the stadium projection and
+  inward gravity attenuating separating velocity during grounded drag. The
+  corrections use a shared exact rotated-span projection and filter gravity
+  through retained planar support. Focused tests also covered opposing drive,
+  zero-density and zero-coefficient rounding, mixed contacts at two slab
+  thicknesses, and reuse of prepared motion through CCD handoff.
+- Both record transports restored the three settings and saved sleep. Records
+  with omitted coefficients restored zero, and loaded bodies continued with
+  matching authoritative replay hashes.
+- Release passed 8,697 tests and covered 54,935 lines, 22,891 branches, and
+  5,829 executable methods. ReleaseLean passed 8,605 tests and covered 54,928
+  lines, 22,887 branches, and 5,826 methods. Both achieved 100% reported
+  coverage and produced identical hashes and observations in all 63 replay
+  frames. Both profiles also built against published dependencies. DocFX
+  built with zero warnings.
+- `PlanarBodyDissipationBenchmarks` resets and drives 64 bodies split between
+  circles and rotated capsules at 64 Hz. The mixed workload registers a
+  distant static 3D sphere, exercising mixed service overhead. Mixed
+  contacts are exercised by a separate regression. BenchmarkDotNet completed
+  two launches, four warmups, and six measured iterations per scenario. Mean
+  full-step timings were 437.9 to 535.7 µs when enabling dissipation in
+  `TwoD`, and 762.5 to 883.6 µs in `Mixed`. Each measured 0 B/op.
+- The initial short paired timing varied across launches. The longer rerun
+  alternated 128-step samples across two processes after 1,280 warm steps
+  per side. Disabled motion checksums matched the baseline. Across 24
+  pairs per comparison, disabled median paired changes were −1.52% in
+  `TwoD` and −1.03% in `Mixed` against `f11602cc`. Within the candidate,
+  enabled median paired costs were +23.23% and +13.59%, respectively. All
+  paired samples measured 0 B/op.
 
 ## Phase 3: Conformance, Performance And Product Closeout
 

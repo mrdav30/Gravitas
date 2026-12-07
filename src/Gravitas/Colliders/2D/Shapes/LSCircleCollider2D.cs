@@ -121,6 +121,9 @@ public sealed class LSCircleCollider2D : LSCollider2D
             "The circle support point is outside the Fixed64 coordinate domain.");
     }
 
+    internal override ExactMassWeight GetLinearDragArea(Vector2d direction) =>
+        ExactMassWeight.FromMeasure(ScaledRadius * 2);
+
     internal override ExactMassWeight CalculateAreaForMassProperties()
     {
         Fixed64 radius = GetMassPropertyRadius();

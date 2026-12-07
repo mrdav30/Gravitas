@@ -172,6 +172,13 @@ public sealed class LSAABBoxCollider2D : LSCollider2D, IConvexVertexSource2D
         offsets[3] = new Vector2d(-halfExtents.X, halfExtents.Y);
     }
 
+    internal override ExactMassWeight GetLinearDragArea(Vector2d direction)
+    {
+        Vector2d halfExtents = ScaledHalfExtents;
+        return ExactMassWeight.FromProduct(halfExtents.X * 2, direction.Y.Abs())
+            .Add(ExactMassWeight.FromProduct(halfExtents.Y * 2, direction.X.Abs()));
+    }
+
     internal override ExactMassWeight CalculateAreaForMassProperties()
     {
         Vector2d halfExtents = ScaledHalfExtents;
