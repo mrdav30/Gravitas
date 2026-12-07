@@ -28,10 +28,7 @@ instead of burying it in notes.
 
 ## Active Coordination
 
-1. [Opt-In Mass-Dependent Linear Drag](2026-12-06-mass-dependent-linear-drag-plan.md)
-   verified the spatial slice in native CI and added an opt-in planar law
-   using authored reference depth in pure and Mixed worlds. Final native
-   CI on the planar revision remains open.
+No feature plans are currently active.
 
 ## Deferred Design
 
@@ -107,6 +104,13 @@ host-facing need appears.
     [GridForge priority closeout](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/named-grids-and-priority-lookup-plan.md#phase-3--validate-and-close).
 
 ## Recently Completed
+
+- [`Opt-In Mass-Dependent Linear Drag`](done/2026-12-06-mass-dependent-linear-drag-plan.md)
+  - Adds quadratic still-air drag for 3D and pure/mixed 2D bodies. Planar
+    reference depth is authored independently of the mixed collision slab.
+    Native replay preserves empirical default trajectories. The
+    [benchmark record](benchmark-signal-hardening-backlog.md#grv-benchmark-043)
+    records the cost of opting in for each workload.
 
 - [`Body Dissipation Parity and Configuration`](done/2026-10-16-body-dissipation-parity-and-configuration-plan.md)
   - 3D and pure/mixed 2D expose validated linear drag, angular drag and angular

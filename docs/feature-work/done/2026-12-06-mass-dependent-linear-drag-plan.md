@@ -1,8 +1,7 @@
 # Opt-In Mass-Dependent Linear Drag
 
-**Status** — Phase 1 passed native CI. Phase 2 verified locally on 2026-12-07.
-Final native CI for the planar slice remains open.
-Use [body dissipation parity and configuration](done/2026-10-16-body-dissipation-parity-and-configuration-plan.md)
+**Status** — Completed 2026-12-07. Both phases verified through `c69e24ad`.
+Use [body dissipation parity and configuration](2026-10-16-body-dissipation-parity-and-configuration-plan.md)
 at `b578ce92` as the empirical motion and warm-performance baseline.
 
 Keep the existing velocity decay and its tuning as the default. Evaluate a
@@ -233,6 +232,36 @@ executable methods. ReleaseLean passed 8,661 tests and covered 55,045 lines,
 22,921 branches and 5,847 executable methods. Both reached 100% reported
 coverage. DocFX built with zero warnings. On native Windows x64, the two
 configurations matched all 63 reviewed fixture frames and the Phase 1
-physical observations. The other
-six lanes, covering Windows ARM64 and Linux x64/ARM64 in both configurations,
-remain for CI on the committed Phase 2 revision.
+physical observations.
+
+[Final CI on `c69e24ad`](https://github.com/mrdav30/Gravitas/actions/runs/47891357616)
+passed the tests and full coverage gate in all eight native Windows/Linux
+x64/ARM64 Release/ReleaseLean lanes. The repository comparator passed on the
+downloaded artifacts. The 504 default fixture frames matched `b578ce92` and
+`c6f511fc` in every non-hash field. The 120 pure-3D fixture frames also matched
+`c6f511fc` including the hashes. All required native lanes ran on the final
+revision.
+
+### GRV-Benchmark-043 disposition
+
+The warm 64-body comparisons measured the following median paired costs for
+quadratic drag relative to empirical drag within each slice.
+
+| Workload | Revision | Warm step, empirical to quadratic | Paired change |
+| --- | --- | ---: | ---: |
+| 3D spheres | `c6f511fc` | 1.403 to 1.470 ms | +5.09% |
+| 3D cuboids | `c6f511fc` | 2.894 to 2.939 ms | +1.58% |
+| Pure 2D cargo | `c69e24ad` | 0.567 to 0.599 ms | +5.84% |
+| Mixed cargo | `c69e24ad` | 0.977 to 1.007 ms | +3.46% |
+
+The paired samples measured zero warmed allocation. Retained controls showed
+no slowdown resolved above sample variation. The spatial quadratic controls
+also stayed within run variation when the planar slice was added. These costs
+describe the measured reset and full-step fixtures.
+
+Repeat the recorded `QuadraticDragBenchmarks` and `PlanarCargoDragBenchmarks`
+filters with matched inputs and dependencies. Reopen
+[GRV-Benchmark-043](../benchmark-signal-hardening-backlog.md#grv-benchmark-043)
+if a representative drag-enabled workload exceeds its step budget and
+profiling attributes material cost to drag, or matched controls detect a
+repeatable regression against this baseline.

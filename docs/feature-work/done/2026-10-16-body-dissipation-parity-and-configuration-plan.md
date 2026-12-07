@@ -12,7 +12,7 @@ dissipation without replacing the existing drag law. Expose angular drag, define
 coefficient validation/defaults, and add complete planar integration, recording,
 replay and lifecycle support. Record concise phase results here.
 
-The [opt-in mass-dependent linear drag slice](../2026-12-06-mass-dependent-linear-drag-plan.md)
+The [opt-in mass-dependent linear drag slice](2026-12-06-mass-dependent-linear-drag-plan.md)
 uses this verified empirical behavior, configuration and velocity-preparation
 contract as its baseline.
 
