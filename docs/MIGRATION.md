@@ -1,5 +1,18 @@
 # Gravitas Migration Guide
 
+## Updating from Gravitas v3.0.0
+
+`SolidBody.SkipGrounding` now saves its pending duration or active deadline.
+Restore the body at the matching simulation clock time. A v3.0.0 save still
+loads, but an active `SkipGroundingCheck` flag alone resumes automatic probes at
+the next eligible check. If you need to reproduce the old skip from that save,
+replay the jump input from before it began.
+
+Negative durations now throw from `SkipGrounding` before it clears support.
+Overlapping calls replace the previous wait. Replay comparisons that include
+pending or active skips need matching builds and new expectations. Existing
+hashes without skip state retain their layout.
+
 ## Migrating from Gravitas v2 to v3.0.0
 
 ### Update the dependency set

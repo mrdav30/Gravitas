@@ -116,6 +116,12 @@ unchanged. Neither body record restores the containing world's clock. Hosts must
 coordinate matching timeline and runtime-shell state before continuation; there
 is no live-world rewind API.
 
+`SolidBody.SkipGrounding` records a pending duration before the first simulation
+step or an exact elapsed-time deadline after that step. Restore the body into
+the matching simulation timeline to keep the same first eligible ground probe.
+Older saves that contain only `SkipGroundingCheck` carry no deadline. A body
+with automatic grounding enabled resumes on its next eligible probe.
+
 | Type                                    | What it records                                                                                                                                                                                         | What it does not own                                             |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `SolidBody`                             | 3D position/height, rotation, motion type, freeze axes, motion stores, mass, COM, gravity scale, sleep, CCD, grounding/probe state, owned collider state.                                               | `FixedTransform` identity, service IDs, partitions, pairs.       |
@@ -267,9 +273,12 @@ values, and elapsed time is ordered whole seconds (`long`) then fractional
 seconds (`uint`). Affected body, pair, manifold, and cache sections are
 versioned independently for their widened stamps. The `body.3d` section is
 version 7 and includes the automatic support-normal threshold; `body.2d` remains
-version 4. The `pair.mixed` section is version 9 and records retained
-contact-geometry freshness without hashing historical publication counters or
-poses. Hashes from older schema versions are not comparable.
+version 4. A pending or active 3D skip adds the independently versioned
+`body.3d.grounding-skip` section, which records the pending duration or the
+deadline. Hashes for bodies without a skip retain their existing layout. The
+`pair.mixed` section is version 9 and records retained contact-geometry
+freshness without hashing historical publication counters or poses. Hashes from
+older schema versions are not comparable.
 
 Sparse transports that omit a default-valued `MotionType` deterministically
 resolve it to `Dynamic`. Both body recorders validate `GroundMinNormalDot` in

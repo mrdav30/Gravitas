@@ -37,6 +37,8 @@ public sealed partial class GravitasWorldContext : IDisposable
 
     private readonly GravitasLifecycleHooks _hooks = new();
 
+    private readonly SwiftList<SolidBody> _pendingGroundingSkips = new();
+
     private readonly bool _ownsWorld;
 
     private bool _disposed;
@@ -294,6 +296,37 @@ public sealed partial class GravitasWorldContext : IDisposable
         return _clock.Lifetime;
     }
 
+    internal bool TryReadClockLifetime(object? lifetime, out ChronicleTimestamp elapsedTime)
+    {
+        // Recording an old body may still read its clock after the host releases its grid.
+        elapsedTime = _clock.ElapsedTime;
+        return !_disposed && ReferenceEquals(lifetime, _clock.Lifetime);
+    }
+
+    internal void QueueGroundingSkip(SolidBody body) => _pendingGroundingSkips.Add(body);
+
+    internal void CancelGroundingSkip(SolidBody body)
+    {
+        for (int i = 0; i < _pendingGroundingSkips.Count; i++)
+        {
+            if (!ReferenceEquals(_pendingGroundingSkips[i], body))
+                continue;
+            _pendingGroundingSkips.RemoveAt(i);
+            return;
+        }
+    }
+
+    private void StartPendingGroundingSkips()
+    {
+        // Requests from host coroutines and hooks start on the following step.
+        for (int i = _pendingGroundingSkips.Count - 1; i >= 0; i--)
+        {
+            SolidBody body = _pendingGroundingSkips[i];
+            _pendingGroundingSkips.RemoveAt(i);
+            body.StartGroundingSkip(_clock.ElapsedTime);
+        }
+    }
+
     internal void ValidateClockLifetime(object lifetime)
     {
         ThrowIfDisposed();
@@ -372,8 +405,8 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// Advances this context's deterministic simulation clock and ordered simulate hooks.
     /// </summary>
     /// <exception cref="InvalidOperationException">The frame counter or required late-simulation phase counter is exhausted. The bound grid world is inactive.</exception>
-    /// <exception cref="OverflowException">The next elapsed timestamp is unrepresentable.</exception>
-    /// <remarks>Timing exhaustion rejects before this call changes world state.</remarks>
+    /// <exception cref="OverflowException">The next elapsed timestamp or a queued grounding deadline is unrepresentable.</exception>
+    /// <remarks>Frame and clock exhaustion reject before state changes. A queued grounding deadline is resolved after the clock advances.</remarks>
     /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
     public void Simulate()
     {
@@ -397,6 +430,7 @@ public sealed partial class GravitasWorldContext : IDisposable
             if (runtimeMode.RunsMixedContacts())
                 MixedCollisions.Simulate();
 
+            StartPendingGroundingSkips();
             Coroutines.Simulate();
             _hooks.InvokeSimulate();
         }
@@ -562,6 +596,7 @@ public sealed partial class GravitasWorldContext : IDisposable
         ThrowIfDisposed();
         _lateSimulateToken = 0;
         _clock.Reset();
+        _pendingGroundingSkips.Clear();
         Constraints3D.Reset();
         Constraints2D.Reset();
         Collisions.Reset();
@@ -689,6 +724,7 @@ public sealed partial class GravitasWorldContext : IDisposable
             World.OnChangeCommitted -= OnQueryPartitionWorldChange;
             Settings.Owner = null;
             _disposed = true;
+            _pendingGroundingSkips.Clear();
             try
             {
                 Coroutines.Deactivate();

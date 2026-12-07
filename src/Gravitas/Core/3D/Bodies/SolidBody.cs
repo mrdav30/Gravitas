@@ -664,7 +664,7 @@ public partial class SolidBody : IRecordable
         _isGrounded = false;
         _wasGrounded = false;
         _groundedTransitionCapturedForStep = false;
-        _skipGroundingCheck = false;
+        ClearGroundingSkip();
         _lastGroundCheckFrame = -1;
         ResetGroundCalculations();
 
@@ -873,6 +873,7 @@ public partial class SolidBody : IRecordable
         if (!ReferenceEquals(Collider.Body, this))
             return;
 
+        ClearGroundingSkip();
         DiscardContinuousCollisionHandoff();
         InvalidateContinuousCollisionTrajectory();
         Collider.DeactivateRuntimeRegistration();

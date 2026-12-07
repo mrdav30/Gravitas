@@ -6,6 +6,8 @@
 //=======================================================================
 
 using Chronicler.Hashing;
+using Chronicler.Timing;
+using FixedMathSharp;
 using FixedMathSharp.Chronicler;
 
 namespace Gravitas;
@@ -33,7 +35,17 @@ public partial class SolidBody
         writer.WriteEnum(GroundProbeMode);
         writer.WriteFixed64(GroundProbeRadius);
         writer.WriteFixed64(GroundMinNormalDot);
-        writer.WriteBool(_skipGroundingCheck);
+        GetGroundingSkip(out Fixed64 pendingSkip, out ChronicleTimestamp skipDeadline);
+        bool skipActive = pendingSkip != Fixed64.Zero || skipDeadline != ChronicleTimestamp.Zero;
+        writer.WriteBool(skipActive);
+        if (skipActive)
+        {
+            // Keep the existing layout for bodies with no pending or active skip.
+            writer.WriteSection("body.3d.grounding-skip", 1);
+            writer.WriteFixed64(pendingSkip);
+            writer.WriteInt64(skipDeadline.WholeSeconds);
+            writer.WriteUInt32(skipDeadline.FractionalSecond);
+        }
         writer.WriteInt64(_lastGroundCheckFrame);
         writer.WriteFixed64(StepOffset);
         writer.WriteVector3d(_groundNormal);

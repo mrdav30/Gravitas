@@ -6,6 +6,7 @@
 //=======================================================================
 
 using Chronicler;
+using Chronicler.Timing;
 using FixedMathSharp;
 using Gravitas.Colliders;
 
@@ -17,7 +18,7 @@ public partial class SolidBody
     /// <summary>Records or restores deterministic body state through Chronicler.</summary>
     /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
     /// <exception cref="System.ArgumentException">Unsupported 3D freeze axis bits. Ground probe radius must not exceed 4,096 world units.</exception>
-    /// <exception cref="System.InvalidOperationException">The body schema is missing or unsupported. The grounding frame must be nonnegative or the unset value -1.</exception>
+    /// <exception cref="System.InvalidOperationException">The body schema is missing or unsupported, or recorded grounding timing is invalid.</exception>
     /// <remarks>Reading populates this body and refreshes derived state using its existing host binding. Host registration and object construction are separate from recording.</remarks>
     public void RecordData(IChronicler chronicler)
     {
@@ -33,6 +34,8 @@ public partial class SolidBody
         if (chronicler.Mode == SerializationMode.Loading)
             ChronicleGuard.ThrowIfTrue(lastGroundCheckFrame < -1, nameof(SolidBody),
                 "The grounding frame must be nonnegative or the unset value -1.");
+
+        RecordGroundingSkip(chronicler, out Fixed64 pendingSkip, out ChronicleTimestamp skipDeadline);
 
         GroundingMode groundingMode = GroundingMode;
         GroundProbeMode groundProbeMode = GroundProbeMode;
@@ -72,7 +75,6 @@ public partial class SolidBody
         if (chronicler.Mode == SerializationMode.Loading)
             ChronicleGuard.ThrowIfArgument(groundProbeRadius > ColliderGeometryPolicy.MaximumGeometryReach,
                 nameof(GroundProbeRadius), "Ground probe radius must not exceed 4,096 world units.");
-        RecordValues.Look(chronicler, ref _skipGroundingCheck, "SkipGroundingCheck", false);
         RecordValues.Look(chronicler, ref StepOffset, "StepOffset");
         RecordValues.Look(chronicler, ref _groundNormal, "GroundNormal");
         RecordValues.Look(chronicler, ref _hitPlatformPosition, "HitPlatformPosition");
@@ -133,11 +135,31 @@ public partial class SolidBody
 
         if (chronicler.Mode == SerializationMode.Loading)
         {
+            SetGroundingSkip(pendingSkip, skipDeadline);
             ApplyLoadedState();
             if (!active || Collider.Id < 0)
                 Deactivate();
             _groundingStateVersion++;
         }
+    }
+
+    private void RecordGroundingSkip(IChronicler chronicler, out Fixed64 pendingSkip, out ChronicleTimestamp skipDeadline)
+    {
+        // v3.0.0 only stored a flag. Missing timing fields restore with no skip.
+        GetGroundingSkip(out pendingSkip, out skipDeadline);
+        long deadlineSeconds = skipDeadline.WholeSeconds;
+        uint deadlineFraction = skipDeadline.FractionalSecond;
+        RecordValues.Look(chronicler, ref pendingSkip, "PendingGroundingSkipDuration", Fixed64.Zero);
+        RecordValues.Look(chronicler, ref deadlineSeconds, "GroundingSkipDeadlineSeconds", 0L);
+        RecordValues.Look(chronicler, ref deadlineFraction, "GroundingSkipDeadlineFraction", 0u);
+        if (chronicler.Mode != SerializationMode.Loading)
+            return;
+
+        ChronicleGuard.ThrowIfTrue(pendingSkip < Fixed64.Zero || deadlineSeconds < 0,
+            nameof(SolidBody), "Grounding skip timing must be nonnegative.");
+        skipDeadline = new ChronicleTimestamp(deadlineSeconds, deadlineFraction);
+        ChronicleGuard.ThrowIfTrue(pendingSkip != Fixed64.Zero && skipDeadline != ChronicleTimestamp.Zero,
+            nameof(SolidBody), "A grounding skip cannot be both pending and started.");
     }
 
     private void ApplyLoadedState()

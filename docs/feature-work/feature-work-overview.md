@@ -28,8 +28,7 @@ instead of burying it in notes.
 
 ## Active Coordination
 
-- [Timed grounding suppression restore](issue-tracker.md#grv-issue-168--timed-grounding-suppression-does-not-survive-restore)
-  tracks a saved-state and replay defect independent of shared timing design.
+No active coordination items at this time.
 
 ## Deferred Design
 

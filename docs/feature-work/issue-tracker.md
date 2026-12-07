@@ -21,15 +21,28 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
+No active issues.
+
+## Resolved Issues
+
+Dates retain the recorded resolution/closure, which may precede the commit date.
+Outcomes include documented later superseding corrections; in particular, 021
+and 044 retain their original closure dates. Verification and remaining limits
+are historical, not a claim of a fresh rerun or package release.
+
+**Closeout** links point to maintained completion records or pin pre-compaction
+entries in committed Git history, preserving reproducers, root causes,
+validation, tradeoffs and links to focused records.
+
 ### GRV-Issue-168 — Timed grounding suppression does not survive restore
 
-**Priority** — High. Reproduced against v3.0.0 (`58771f9b`) on Windows x64
-with .NET 10 and published dependencies in Release and ReleaseLean.
+**Resolved** — 2026-12-06. Reproduced against v3.0.0 (`58771f9b`) on Windows x64
+with .NET 10 and published dependencies in both profiles.
 
-`SolidBody.SkipGrounding` records and hashes the flag that disables automatic
-grounding. Its expiry lives in a pending coroutine, which is outside both the
-record and replay hash. This can leave automatic probes disabled after a restore
-and let equal replay hashes conceal different future grounding results.
+`SolidBody.SkipGrounding` recorded and hashed the flag that disabled automatic
+grounding. Its expiry lived in a pending coroutine outside both the record and
+replay hash. This left automatic probes disabled after restore and let equal
+replay hashes conceal different future grounding results.
 [Grounding code](../../src/Gravitas/Core/3D/Bodies/SolidBody.Grounding.cs) ·
 [Recording code](../../src/Gravitas/Core/3D/Bodies/SolidBody.Serialization.cs) ·
 [Replay hash](../../src/Gravitas/Core/3D/Bodies/SolidBody.ReplayHash.cs)
@@ -51,23 +64,22 @@ replay hashes after frame 1 and different grounding results at frame 2. A
 negative duration cleared grounding immediately, then threw `ArgumentException`
 from the next step and left probes suppressed with no pending coroutine.
 
-Keep the deadline in body-owned recorded and hashed state. Validate before
-mutating grounding, preserve the existing valid single-call timing, and define
-the overlap and reset rules. Cover restore, replay, invalid durations, and both
-transports where supported. A v3.0.0 record with an active flag has no expiry to
-recover, so document how it loads. The fix can land independently of
+The body now records and hashes pending durations and active deadlines. Negative
+durations reject before changing support. A new request replaces the previous
+wait, and manual grounding, teardown, and context reset cancel it. Old flag-only
+snapshots resume probes at the next eligible check. The fix is independent of
 [shared timing evaluation](2026-12-06-shared-simulation-timing-evaluation.md).
+Reopen if the same timeline and ordered inputs produce different probe timing
+after restoration.
 
-## Resolved Issues
+Release and ReleaseLean passed their full test and coverage gates on Windows
+x64 using published dependencies. JSON and Standard MemoryPack preserve pending
+and fractional deadlines. Existing replay fixtures without skips still match.
+[Grounding regressions](../../tests/Gravitas.Tests/Core/SolidBodyGroundingTests.cs)
+·
+[Timing record validation](../../tests/Gravitas.Tests/Serialization/BodyTimingSerializationTests.cs)
 
-Dates retain the recorded resolution/closure, which may precede the commit date.
-Outcomes include documented later superseding corrections; in particular, 021
-and 044 retain their original closure dates. Verification and remaining limits
-are historical, not a claim of a fresh rerun or package release.
-
-**Closeout** links point to maintained completion records or pin pre-compaction
-entries in committed Git history, preserving reproducers, root causes,
-validation, tradeoffs and links to focused records.
+### Earlier resolutions
 
 | Issue                                                                                                                                                                                           | Resolved/closed | Outcome                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

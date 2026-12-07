@@ -1,8 +1,11 @@
 using System;
+using Chronicler.Serialization;
+using Chronicler.Timing;
 using FixedMathSharp;
 using FluentAssertions;
 using Gravitas.Colliders;
 using Gravitas.Support;
+using Gravitas.Tests.Serialization;
 using Gravitas.Tests.Support;
 using GridForge.Configuration;
 using GridForge.Grids.Topology;
@@ -12,6 +15,8 @@ namespace Gravitas.Tests.Core;
 
 public sealed class SolidBodyGroundingTests
 {
+    public static TheoryData<GravitasSerializationTransport> Transports => GravitasSerializationTransportCases.All();
+
     [Fact]
     public void Initialize_WithGroundBelow_ShouldProbeGroundImmediately()
     {
@@ -120,7 +125,6 @@ public sealed class SolidBodyGroundingTests
         scenario.Context.LateSimulate();
 
         body.Body.IsGrounded.Should().BeFalse();
-        scenario.Context.Coroutines.ActiveCoroutineCount.Should().Be(0);
 
         for (int i = 0; i < 8; i++)
         {
@@ -131,6 +135,294 @@ public sealed class SolidBodyGroundingTests
         body.Body.IsGrounded.Should().BeTrue();
         body.Body.WasGrounded.Should().BeFalse();
         body.Body.HitPoint.Y.Should().Be(Fixed64.Zero);
+    }
+
+    [Theory]
+    [MemberData(nameof(Transports))]
+    public void SkipGrounding_ShouldRestoreStartedDeadline(GravitasSerializationTransport transport) =>
+        AssertGroundingSkipContinuation(transport, startBeforeSave: true);
+
+    [Theory]
+    [MemberData(nameof(Transports))]
+    public void SkipGrounding_ShouldRestorePendingWaitBeforeRateChange(GravitasSerializationTransport transport) =>
+        AssertGroundingSkipContinuation(transport, startBeforeSave: false);
+
+    private static void AssertGroundingSkipContinuation(
+        GravitasSerializationTransport transport, bool startBeforeSave)
+    {
+        using var source = PhysicsScenarioBuilder.Create();
+        using var target = PhysicsScenarioBuilder.Create();
+        SolidBody uninterrupted = CreateGroundedSphere(source);
+        SolidBody restored = CreateGroundedSphere(target);
+
+        if (startBeforeSave)
+        {
+            source.Context.SetFrameRate(2);
+            target.Context.SetFrameRate(2);
+        }
+        uninterrupted.SkipGrounding(Fixed64.FromFraction(3, 4));
+        if (startBeforeSave)
+        {
+            Step(source.Context);
+            Step(target.Context);
+        }
+        GravitasSerializationHarness.Populate(restored,
+            GravitasSerializationHarness.Serialize(uninterrupted, transport), transport);
+        restored.CheckGround();
+        uninterrupted.CheckGround();
+        Assert.False(restored.IsGrounded);
+        Assert.Equal(source.Context.ComputeReplayHash(), target.Context.ComputeReplayHash());
+
+        if (!startBeforeSave)
+        {
+            // The first step may use a different rate than the step at request time.
+            source.Context.SetFrameRate(2);
+            target.Context.SetFrameRate(2);
+            Step(source.Context);
+            Step(target.Context);
+        }
+        Step(source.Context);
+        Step(target.Context);
+        uninterrupted.CheckGround();
+        restored.CheckGround();
+        Assert.False(uninterrupted.IsGrounded);
+        Assert.False(restored.IsGrounded);
+        Assert.Equal(source.Context.ComputeReplayHash(), target.Context.ComputeReplayHash());
+
+        Step(source.Context);
+        Step(target.Context);
+        uninterrupted.CheckGround();
+        restored.CheckGround();
+        Assert.True(uninterrupted.IsGrounded);
+        Assert.True(restored.IsGrounded);
+        Assert.Equal(source.Context.ComputeReplayHash(), target.Context.ComputeReplayHash());
+    }
+
+    [Fact]
+    public void SkipGrounding_ShouldHashDifferentDeadlines()
+    {
+        using var source = PhysicsScenarioBuilder.Create();
+        using var target = PhysicsScenarioBuilder.Create();
+        SolidBody shorter = CreateGroundedSphere(source);
+        SolidBody longer = CreateGroundedSphere(target);
+        shorter.SkipGrounding(Fixed64.One);
+        longer.SkipGrounding(Fixed64.Two);
+        Assert.NotEqual(source.Context.ComputeReplayHash(), target.Context.ComputeReplayHash());
+        Step(source.Context);
+        Step(target.Context);
+
+        Assert.False(shorter.IsGrounded);
+        Assert.False(longer.IsGrounded);
+        Assert.NotEqual(source.Context.ComputeReplayHash(), target.Context.ComputeReplayHash());
+    }
+
+    [Fact]
+    public void SkipGrounding_NegativeDurationShouldRejectBeforeClearingGround()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        SolidBody body = CreateGroundedSphere(scenario);
+        var before = scenario.Context.ComputeReplayHash();
+
+        Assert.Throws<ArgumentException>(() => body.SkipGrounding(-Fixed64.One));
+
+        Assert.True(body.IsGrounded);
+        Assert.Equal(before, scenario.Context.ComputeReplayHash());
+    }
+
+    [Fact]
+    public void SkipGrounding_ReplacementShouldSurviveTheEarlierDeadline()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        SolidBody body = CreateGroundedSphere(scenario);
+        body.SkipGrounding(Fixed64.Zero);
+        Step(scenario.Context);
+        body.CheckGround();
+        Assert.False(body.IsGrounded);
+
+        body.SkipGrounding(Fixed64.One);
+        Step(scenario.Context);
+        body.CheckGround();
+        Assert.False(body.IsGrounded);
+
+        Step(scenario.Context);
+        body.CheckGround();
+        Assert.True(body.IsGrounded);
+    }
+
+    [Theory]
+    [MemberData(nameof(Transports))]
+    public void SkipGrounding_LegacyActiveFlagShouldResumeAutomaticGrounding(
+        GravitasSerializationTransport transport)
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        SolidBody body = CreateGroundedSphere(scenario);
+        body.SkipGrounding(Fixed64.One);
+        object saved = GravitasSerializationHarness.Serialize(body, transport);
+        object legacy = transport == GravitasSerializationTransport.Json
+            ? SerializationPayloadEditor.SetJsonValue(
+                SerializationPayloadEditor.RemoveJsonProperty((string)saved, "PendingGroundingSkipDuration"),
+                true, "SkipGroundingCheck")
+#if !GRAVITAS_DISABLE_MEMORYPACK
+            : SerializationPayloadEditor.SetMemoryPackValue(
+                SerializationPayloadEditor.RemoveMemoryPackEntry((byte[])saved, "PendingGroundingSkipDuration"),
+                true, "SkipGroundingCheck");
+#else
+            : throw new ArgumentOutOfRangeException(nameof(transport));
+#endif
+        GravitasSerializationHarness.Populate(body, legacy, transport);
+        Step(scenario.Context);
+        body.CheckGround();
+        Assert.True(body.IsGrounded);
+    }
+
+    [Fact]
+    public void SkipGrounding_ShouldExpireAcrossWideClockRangeWithPhysicsDisabled()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        SolidBody body = CreateGroundedSphere(scenario);
+        TimingTestUtility.SetClock(scenario.Context, (long)int.MaxValue + 1,
+            new ChronicleTimestamp((long)int.MaxValue + 10, 0));
+        scenario.Context.Physics.SimulatePhysics = false;
+        body.SkipGrounding(Fixed64.One);
+
+        Step(scenario.Context);
+        body.CheckGround();
+        Assert.False(body.IsGrounded);
+
+        Step(scenario.Context);
+        body.CheckGround();
+        Assert.True(body.IsGrounded);
+    }
+
+    [Fact]
+    public void SkipGrounding_OverflowShouldRejectAnImpossibleWaitAndCancelAFailedStart()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        SolidBody body = CreateGroundedSphere(scenario);
+        TimingTestUtility.SetClock(scenario.Context, 10, new ChronicleTimestamp(long.MaxValue - 1, 0));
+        var before = scenario.Context.ComputeReplayHash();
+        Assert.Throws<OverflowException>(() => body.SkipGrounding(Fixed64.Two));
+        Assert.Equal(before, scenario.Context.ComputeReplayHash());
+        Assert.True(body.IsGrounded);
+
+        body.SkipGrounding(Fixed64.One);
+        Assert.Throws<OverflowException>(scenario.Context.Simulate);
+        body.CheckGround();
+        Assert.True(body.IsGrounded);
+    }
+
+    [Fact]
+    public void SkipGrounding_ManualCancellationShouldRemoveOnlyTheSameBody()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        scenario.Context.SetFrameRate(1);
+        scenario.Context.Environment.Gravity = Fixed64.Zero;
+        CreateGround(scenario, new PhysicsLayer(1));
+        scenario.Context.Settings.GroundCheckLayerMask = PhysicsLayerMask.FromLayer(1);
+        SolidBody first = CreateEqualBody(Vector3d.Zero);
+        SolidBody second = CreateEqualBody(Vector3d.Right * Fixed64.Two);
+        first.SkipGrounding(Fixed64.One);
+        second.SkipGrounding(Fixed64.One);
+        second.UseManualGrounding();
+        second.UseAutomaticGrounding();
+
+        Step(scenario.Context);
+        first.CheckGround();
+        Assert.False(first.IsGrounded);
+        Assert.True(second.IsGrounded);
+
+        Step(scenario.Context);
+        first.CheckGround();
+        Assert.True(first.IsGrounded);
+
+        SolidBody CreateEqualBody(Vector3d position)
+        {
+            var transform = new FixedTransform(position, FixedQuaternion.Identity, Vector3d.One);
+            var body = new EqualBody(new TestMatterAgent(scenario.Context, transform),
+                new LSSphereCollider { LocalOffset = Vector3d.Up * Fixed64.Two });
+            body.Initialize(position, FixedQuaternion.Identity, PhysicsMobilityType.Dynamic);
+            body.GroundProbeMode = GroundProbeMode.Ray;
+            body.CheckGround();
+            Assert.True(body.IsGrounded);
+            return body;
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void SkipGrounding_EndedContextShouldNotSaveItsWait(bool started, bool dispose)
+    {
+        using var source = PhysicsScenarioBuilder.Create();
+        SolidBody body = CreateGroundedSphere(source);
+        body.SkipGrounding(Fixed64.Two);
+        if (started)
+            Step(source.Context);
+
+        if (dispose)
+            source.Context.Dispose();
+        else
+            source.Context.Reset();
+
+        string saved = JsonRecordSerializer.Serialize(body);
+        using var target = PhysicsScenarioBuilder.Create();
+        SolidBody restored = CreateGroundedSphere(target);
+        JsonRecordSerializer.Populate(restored, saved);
+        restored.CheckGround();
+        Assert.True(restored.IsGrounded);
+
+        body.UseManualGrounding(clearGrounding: false);
+        Assert.Equal(GroundingMode.Manual, body.GroundingMode);
+    }
+
+    [Fact]
+    public void SkipGrounding_InactiveGridShouldStillAllowAnActiveWaitToBeSaved()
+    {
+        using var source = PhysicsScenarioBuilder.Create();
+        using var target = PhysicsScenarioBuilder.Create();
+        SolidBody body = CreateGroundedSphere(source);
+        SolidBody restored = CreateGroundedSphere(target);
+        body.SkipGrounding(Fixed64.One);
+        Step(source.Context);
+        Step(target.Context);
+        source.Context.World.Dispose();
+
+        JsonRecordSerializer.Populate(restored, JsonRecordSerializer.Serialize(body));
+        restored.CheckGround();
+        Assert.False(restored.IsGrounded);
+        Step(target.Context);
+        restored.CheckGround();
+        Assert.True(restored.IsGrounded);
+    }
+
+    private sealed class EqualBody(IMatterAgent agent, LSCollider collider) : SolidBody(agent, collider)
+    {
+        public override bool Equals(object? obj) => obj is EqualBody;
+
+        public override int GetHashCode() => 0;
+    }
+
+    private static SolidBody CreateGroundedSphere(PhysicsScenarioBuilder scenario)
+    {
+        scenario.Context.SetFrameRate(1);
+        scenario.Context.Environment.Gravity = Fixed64.Zero;
+        CreateGround(scenario, new PhysicsLayer(1));
+        scenario.Context.Settings.GroundCheckLayerMask = PhysicsLayerMask.FromLayer(1);
+        // Probe from the feet while the raised collider stays separated from the floor.
+        SolidBody body = scenario.CreateBody(
+            new LSSphereCollider { LocalOffset = Vector3d.Up * Fixed64.Two },
+            Vector3d.Zero, FixedQuaternion.Identity).Body;
+        body.GroundProbeMode = GroundProbeMode.Ray;
+        body.CheckGround();
+        Assert.True(body.IsGrounded);
+        return body;
+    }
+
+    private static void Step(GravitasWorldContext context)
+    {
+        context.Simulate();
+        context.LateSimulate();
     }
 
     [Fact]

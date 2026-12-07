@@ -6,13 +6,13 @@
 //=======================================================================
 
 using System;
-using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using Chronicler.Timing;
 using FixedMathSharp;
+using FixedMathSharp.Chronicler;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
 using Gravitas.Queries;
-using Gravitas.Support;
 using SwiftCollections;
 
 namespace Gravitas;
@@ -22,7 +22,9 @@ public partial class SolidBody
 {
     #region Grounding
 
-    private bool _skipGroundingCheck = false;
+    private Fixed64 _pendingGroundingSkipDuration;
+    private ChronicleTimestamp _groundingSkipDeadline;
+    private object? _groundingSkipLifetime;
 
     /// <summary>
     /// Selects whether Gravitas probes for ground automatically or preserves host-supplied grounding state.
@@ -190,12 +192,22 @@ public partial class SolidBody
 
     /// <summary>Temporarily disables automatic ground probes and clears grounded state.</summary>
     /// <param name="secs">Duration in seconds of simulation time.</param>
+    /// <remarks>
+    /// The latest request replaces any earlier skip. The duration starts on the next
+    /// simulate phase before host coroutines run. A zero duration suppresses that step's
+    /// probes and expires on the next clock advance. Manual grounding cancels the skip.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The duration is negative.</exception>
+    /// <exception cref="OverflowException">The deadline exceeds the simulation clock range.</exception>
     public void SkipGrounding(Fixed64 secs)
     {
-        _skipGroundingCheck = true;
+        ChronicleGuard.ThrowIfArgument(secs < Fixed64.Zero, nameof(secs), "Wait duration cannot be negative.");
+        // One clock quantum keeps even a zero wait active during its first phase.
+        Fixed64 duration = FixedMath.Max(secs, Fixed64.FromRaw(1));
+        _ = Context.ElapsedTime + FixedChronicleTime.FromFixed64(duration);
+        SetGroundingSkip(duration, default);
         CaptureGroundedTransitionState();
         ClearGrounding();
-        Context.Coroutines.StartCoroutine(SkipGroundingCoroutine(secs));
     }
 
     /// <summary>
@@ -205,7 +217,7 @@ public partial class SolidBody
     public void UseManualGrounding(bool clearGrounding = true)
     {
         GroundingMode = GroundingMode.Manual;
-        _skipGroundingCheck = false;
+        ClearGroundingSkip();
         if (clearGrounding)
         {
             CaptureGroundedTransitionState();
@@ -239,7 +251,7 @@ public partial class SolidBody
             "Manual grounding normal must be non-zero.");
 
         GroundingMode = GroundingMode.Manual;
-        _skipGroundingCheck = false;
+        ClearGroundingSkip();
         CaptureGroundedTransitionState();
         SetGroundingState(hitPoint, groundNormal.Normalized, hitPlatform);
     }
@@ -250,15 +262,63 @@ public partial class SolidBody
     public void ClearManualGrounding()
     {
         GroundingMode = GroundingMode.Manual;
-        _skipGroundingCheck = false;
+        ClearGroundingSkip();
         CaptureGroundedTransitionState();
         ClearGrounding();
     }
 
-    private IEnumerator<ILockedYieldInstruction> SkipGroundingCoroutine(Fixed64 secs)
+    internal void StartGroundingSkip(ChronicleTimestamp startTime)
     {
-        yield return Context.Coroutines.WaitForRealSeconds(secs);
-        _skipGroundingCheck = false;
+        Fixed64 duration = _pendingGroundingSkipDuration;
+        _pendingGroundingSkipDuration = Fixed64.Zero;
+        _groundingSkipDeadline = startTime + FixedChronicleTime.FromFixed64(duration);
+    }
+
+    private void ClearGroundingSkip()
+    {
+        if (_pendingGroundingSkipDuration != Fixed64.Zero)
+            Context.CancelGroundingSkip(this);
+        _pendingGroundingSkipDuration = Fixed64.Zero;
+        _groundingSkipDeadline = default;
+        _groundingSkipLifetime = null;
+    }
+
+    private void SetGroundingSkip(Fixed64 pendingDuration, ChronicleTimestamp deadline)
+    {
+        ClearGroundingSkip();
+        if (pendingDuration == Fixed64.Zero && deadline == ChronicleTimestamp.Zero)
+            return;
+
+        _groundingSkipLifetime = Context.CaptureClockLifetime();
+        _pendingGroundingSkipDuration = pendingDuration;
+        _groundingSkipDeadline = deadline;
+        if (pendingDuration != Fixed64.Zero)
+            Context.QueueGroundingSkip(this);
+    }
+
+    private void GetGroundingSkip(out Fixed64 pendingDuration, out ChronicleTimestamp deadline)
+    {
+        pendingDuration = Fixed64.Zero;
+        deadline = default;
+        if (!Context.TryReadClockLifetime(_groundingSkipLifetime, out ChronicleTimestamp elapsedTime))
+            return;
+
+        pendingDuration = _pendingGroundingSkipDuration;
+        if (_groundingSkipDeadline > elapsedTime)
+            deadline = _groundingSkipDeadline;
+    }
+
+    private bool IsGroundingSkipped()
+    {
+        if (_groundingSkipLifetime == null)
+            return false;
+
+        GetGroundingSkip(out Fixed64 pendingDuration, out ChronicleTimestamp deadline);
+        if (pendingDuration != Fixed64.Zero || deadline != ChronicleTimestamp.Zero)
+            return true;
+
+        ClearGroundingSkip();
+        return false;
     }
 
     /// <summary>Immediately refreshes automatic grounded state.</summary>
@@ -334,7 +394,7 @@ public partial class SolidBody
         if (GroundingMode == GroundingMode.Manual)
             return;
 
-        if (_skipGroundingCheck || World is null)
+        if (IsGroundingSkipped())
         {
             ClearGrounding();
             return;

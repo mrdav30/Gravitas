@@ -916,6 +916,15 @@ same limit range against planar resolved up for both probes and contact support.
 Actual changes to its limit or effective up direction invalidate automatic
 support and wake the body; manual grounding remains host-owned.
 
+`SolidBody.SkipGrounding(seconds)` clears the body's grounded state immediately
+and suspends automatic probes. The latest call replaces any earlier request. The
+duration starts at the next simulation step before host coroutines run, so the
+step's actual frame rate determines when it starts. Probes can resume on the
+step whose elapsed time reaches the deadline. A zero duration skips the first
+step, and a negative duration rejects before changing support. Switching to
+manual grounding, deactivating the body, or resetting the context cancels the
+skip.
+
 ### Keep Sleeping Support Current
 
 An established solid contact is also a sleep dependency. Removing that contact,

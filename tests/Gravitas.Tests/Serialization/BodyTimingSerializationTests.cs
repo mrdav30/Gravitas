@@ -51,6 +51,40 @@ public sealed class BodyTimingSerializationTests
         }
     }
 
+    [Theory]
+    [MemberData(nameof(Transports))]
+    public void InvalidGroundingSkipTimingRejectsBeforeBodyMutation(GravitasSerializationTransport transport)
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        SolidBody body = scenario.CreateSphere(Vector3d.Right).Body;
+        body.SkipGrounding(Fixed64.One);
+        var before = scenario.Context.ComputeReplayHash();
+        var records = new GroundingSkipTimingRecord[]
+        {
+            new(-Fixed64.One, 0),
+            new(Fixed64.Zero, -1),
+            new(Fixed64.One, 1)
+        };
+        foreach (var record in records)
+        {
+            object payload = GravitasSerializationHarness.Serialize(record, transport);
+            Assert.Throws<InvalidOperationException>(() => GravitasSerializationHarness.Populate(body, payload, transport));
+            Assert.Equal(before, scenario.Context.ComputeReplayHash());
+            Assert.Equal(Vector3d.Right, body.Position3d);
+        }
+    }
+
+    private sealed class GroundingSkipTimingRecord(Fixed64 pending, long seconds) : IRecordable
+    {
+        public void RecordData(IChronicler chronicler)
+        {
+            int version = 1;
+            RecordValues.Look(chronicler, ref version, "BodySchemaVersion", 0);
+            RecordValues.Look(chronicler, ref pending, "PendingGroundingSkipDuration");
+            RecordValues.Look(chronicler, ref seconds, "GroundingSkipDeadlineSeconds");
+        }
+    }
+
     private static long ReadGroundingFrame(SolidBody body) =>
         (long)typeof(SolidBody).GetField("_lastGroundCheckFrame", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(body)!;
 
