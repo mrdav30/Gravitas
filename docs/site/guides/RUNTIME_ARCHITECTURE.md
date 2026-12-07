@@ -412,13 +412,18 @@ After queued driving inputs, each drag term removes at most the remaining
 velocity, preserving its direction and frozen axes. Gravity follows linear drag
 and ground friction.
 
+If a host expresses density in mass per cubic world unit, these empirical
+coefficients use world units per mass-second. The product with density and area
+sets a decay rate per second. The coefficients tune the linear decay model.
+
 Angular damping applies an opposing torque proportional to the current angular
 velocity, after angular drag and ground friction. The dimensionless
 `AngularDampingScale` multiplies the environment's torque coefficient,
 `DampingFactor`, which defaults to `0.95`. A scale of one uses the environment
-coefficient, and zero disables the body's torque damping. Inertia determines the
-response. Its impulse stops at the kinetic-energy minimum using the same
-tensor-aware bound as angular ground friction, including partially frozen axes.
+coefficient, and zero disables the body's torque damping. `DampingFactor` uses
+moment of inertia per second. The spatial solver bounds the impulse at the
+tensor energy minimum, including partially frozen axes, then rounds velocity
+components to fixed-point values.
 
 All five settings require nonnegative values. Apply changes at a deterministic
 command boundary before stepping. A body reads them when it next prepares
@@ -431,11 +436,18 @@ occupied planar area. Compounds sum their part measurements, including
 overlaps. Mixed slab thickness controls collision geometry independently of
 the planar drag area.
 
-Planar drag applies to prepared motion after queued drive. With linear drag
-enabled, supported gravity follows drag. With a zero linear coefficient or
-zero air density, the body combines drive and gravity before applying the
-timestep, preserving the existing fixed-point rounding. Yaw damping follows
-angular drag and uses the body's scalar moment of inertia.
+The planar body calculates drag loss from its velocity after support-filtered
+drive. It subtracts that loss from the velocity advanced by the combined,
+support-filtered drive and gravity, then applies the final support projection.
+The range check applies to the completed velocity. With a zero linear
+coefficient, zero air density, or retention that rounds to one, the body uses
+the combined increment and its original rounding. Yaw damping follows angular
+drag and uses the body's scalar moment of inertia.
+
+Spatial drag retains staged fixed-point rounding through its existing
+frontal-area estimate. The planar path retains exact part measures through
+the bounded fraction. Each law uses the corresponding dimension's inertia
+and support geometry.
 
 ## Coroutines And Hooks
 

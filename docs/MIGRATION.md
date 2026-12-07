@@ -25,6 +25,9 @@ need matching builds and hash expectations.
 All default to zero, and older planar saves load those defaults when the keys
 are absent. The `body.2d` replay hash uses version 5.
 
+When populating an existing 3D body, Gravitas preserves the saved linear and
+angular acceleration along the restored unfrozen axes.
+
 ### Restore grounding skips
 
 `SolidBody.SkipGrounding` now saves its pending duration or active deadline.

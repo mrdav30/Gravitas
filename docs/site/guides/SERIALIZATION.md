@@ -115,6 +115,8 @@ and `AngularDampingScale`. Missing drag keys load as zero. A missing damping
 scale loads as one for a 3D body and zero for a planar body. Population validates
 all three before assigning them and preserves recorded sleep. Hosts restore
 context environment values separately for matching continuation.
+3D body population also retains the last step's recorded acceleration along
+the restored unfrozen axes.
 
 The 2D body does not persist its ground-check frame: its support lookup cache is
 invalidated on population and rebuilt by simulation. Neither body record

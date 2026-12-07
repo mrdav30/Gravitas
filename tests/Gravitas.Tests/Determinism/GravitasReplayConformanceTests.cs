@@ -142,6 +142,60 @@ public sealed class GravitasReplayConformanceTests
     }
 
     [Theory]
+    [InlineData(PhysicsRuntimeMode.ThreeD)]
+    [InlineData(PhysicsRuntimeMode.TwoD)]
+    [InlineData(PhysicsRuntimeMode.Both)]
+    [InlineData(PhysicsRuntimeMode.Mixed)]
+    public void ReplayHashTrace_ShouldMatchWithActiveDissipationAndOrderedDrive(PhysicsRuntimeMode mode)
+    {
+        ReplayConformanceHarness.AssertRepeatedRunsMatch(
+            () =>
+            {
+                var scene = PhysicsScenarioBuilder.Create();
+                var context = scene.Context;
+                context.Settings.RuntimeMode = mode;
+                context.SetFrameRate(64);
+                context.Environment.Gravity = Fixed64.Zero;
+                context.Environment.AirDensity = Fixed64.One;
+                context.Environment.DampingFactor = Fixed64.Quarter;
+                if (mode != PhysicsRuntimeMode.TwoD)
+                {
+                    SolidBody body = scene.CreateCuboid(Vector3d.Up * (Fixed64)4).Body;
+                    body.AngularDragCoefficient = Fixed64.Quarter;
+                    body.AngularDampingScale = Fixed64.Half;
+                }
+                if (mode != PhysicsRuntimeMode.ThreeD)
+                {
+                    SolidBody2D body = CreateCircle2D(context, Vector2d.Zero);
+                    body.AngularDragCoefficient = Fixed64.Quarter;
+                    body.AngularDampingScale = Fixed64.Half;
+                }
+                return context;
+            },
+            frameCount: 24,
+            beforeFrame: (context, frame) =>
+            {
+                Fixed64 coefficient = frame % 4 == 0 ? Fixed64.Zero : Fixed64.Half;
+                Fixed64 drive = frame % 8 < 4 ? Fixed64.One : -Fixed64.One;
+                if (mode != PhysicsRuntimeMode.TwoD)
+                {
+                    Assert.True(context.Physics.TryGetColliderById(0, out var spatial));
+                    var body3D = Assert.IsType<SolidBody>(spatial!.Body);
+                    body3D.LinearDragCoefficient = coefficient;
+                    body3D.AddForce(Vector3d.Right * drive);
+                    body3D.AddTorque(Vector3d.Up * drive);
+                }
+                if (mode != PhysicsRuntimeMode.ThreeD)
+                {
+                    SolidBody2D body2D = GetBody2D(context, colliderId: 0);
+                    body2D.LinearDragCoefficient = coefficient;
+                    body2D.AddForce(Vector2d.Right * drive);
+                    body2D.AddTorque(drive);
+                }
+            });
+    }
+
+    [Theory]
     [MemberData(nameof(Transports))]
     public void ReplayHashTrace_ShouldMatchAfterChroniclerRestore3D(
         GravitasSerializationTransport transport)
@@ -156,14 +210,21 @@ public sealed class GravitasReplayConformanceTests
             Vector3d.Zero,
             mass: Fixed64.One);
 
+        sourceScenario.Context.Environment.AirDensity = restoredScenario.Context.Environment.AirDensity = Fixed64.One;
+        sourceScenario.Context.Environment.DampingFactor = restoredScenario.Context.Environment.DampingFactor = Fixed64.Quarter;
         source.Body.AddForce(new Vector3d((Fixed64)3, Fixed64.Zero, Fixed64.Zero));
         restored.Body.AddForce(new Vector3d((Fixed64)3, Fixed64.Zero, Fixed64.Zero));
         AdvanceBoth(sourceScenario.Context, restoredScenario.Context, frameCount: 4);
 
+        source.Body.LinearDragCoefficient = Fixed64.Half;
+        source.Body.AngularDragCoefficient = Fixed64.Half;
+        source.Body.AngularDampingScale = Fixed64.Two;
         source.Body.AddTorque(new Vector3d(Fixed64.Zero, (Fixed64)2, Fixed64.Zero));
+        Assert.NotEqual(Vector3d.Zero, source.Body.LinearAcceleration);
         object payload = GravitasSerializationHarness.Serialize(source.Body, transport);
         restored.Body.AddForce(Vector3d.Left);
         GravitasSerializationHarness.Populate(restored.Body, payload, transport);
+        Assert.Equal(source.Body.LinearAcceleration, restored.Body.LinearAcceleration);
 
         ReplayConformanceHarness.AssertNextFramesMatch(
             sourceScenario.Context,
@@ -176,24 +237,28 @@ public sealed class GravitasReplayConformanceTests
     public void ReplayHashTrace_ShouldMatchAfterChroniclerRestore2D(
         GravitasSerializationTransport transport)
     {
-        using GravitasWorldContext sourceContext = CreatePure2DReplayScenario();
-        SolidBody2D source = GetBody2D(sourceContext, colliderId: 0);
+        foreach (bool mixed in new[] { false, true })
+        {
+            using GravitasWorldContext sourceContext = mixed ? CreateMixedReplayScenario() : CreatePure2DReplayScenario();
+            using GravitasWorldContext restoredContext = mixed ? CreateMixedReplayScenario() : CreatePure2DReplayScenario();
+            SolidBody2D source = GetBody2D(sourceContext, colliderId: 0);
+            SolidBody2D restored = GetBody2D(restoredContext, colliderId: 0);
 
-        using GravitasWorldContext restoredContext = CreatePure2DReplayScenario();
-        SolidBody2D restored = GetBody2D(restoredContext, colliderId: 0);
+            sourceContext.Environment.AirDensity = restoredContext.Environment.AirDensity = Fixed64.One;
+            sourceContext.Environment.DampingFactor = restoredContext.Environment.DampingFactor = Fixed64.Quarter;
+            Assert.Equal(PhysicsMobilityType.Dynamic, source.MotionType);
+            AdvanceBoth(sourceContext, restoredContext, frameCount: 4);
 
-        Assert.Equal(PhysicsMobilityType.Dynamic, source.MotionType);
-        AdvanceBoth(sourceContext, restoredContext, frameCount: 4);
+            source.LinearDragCoefficient = Fixed64.Half;
+            source.AngularDragCoefficient = Fixed64.Half;
+            source.AngularDampingScale = Fixed64.Two;
+            source.AddTorque((Fixed64)2);
+            object payload = GravitasSerializationHarness.Serialize(source, transport);
+            restored.AddForce(Vector2d.Left);
+            GravitasSerializationHarness.Populate(restored, payload, transport);
 
-        source.AddTorque((Fixed64)2);
-        object payload = GravitasSerializationHarness.Serialize(source, transport);
-        restored.AddForce(Vector2d.Left);
-        GravitasSerializationHarness.Populate(restored, payload, transport);
-
-        ReplayConformanceHarness.AssertNextFramesMatch(
-            sourceContext,
-            restoredContext,
-            frameCount: 16);
+            ReplayConformanceHarness.AssertNextFramesMatch(sourceContext, restoredContext, frameCount: 16);
+        }
     }
 
     [Fact]

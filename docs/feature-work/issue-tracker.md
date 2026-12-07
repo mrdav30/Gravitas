@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-169`. Check Git history before correcting the counter and leave
+  `GRV-Issue-171`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -21,7 +21,48 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-No active issues.
+### GRV-Issue-169 — Legacy 3D drag loses representable decay before bounding
+
+**Open** — Low priority. Reproduced on pre-feature `9e1b3e3a` using the
+local LSF stack on Windows x64, .NET 10.0.11.
+
+Use 4 Hz, zero gravity and ambient damping, a mass-one spatial body, and
+unit initial +X velocity. Step once through `Simulate` and `LateSimulate`.
+
+- A compound with 64 coincident radius-4096 spheres, unit density, and a
+  linear coefficient of one raw unit returns `Fixed64.MaxValue` from
+  `GetFrontalArea`. The measured X speed is raw 3,758,096,384 (7/8).
+  The complete additive area gives decay π/16 and expected speed raw
+  3,451,652,440.
+- A single radius-4096 sphere with density 2⁻¹⁷ and coefficient 2⁻¹⁶
+  retains its full X speed of raw 4,294,967,296. The completed product
+  gives decay π/2048 and expected speed raw 4,288,378,899. The intermediate
+  coefficient-density product rounds to zero.
+
+The 2D path already retains oversized measures and subquantum intermediate
+products. Investigate the 3D compound and mesh scalar area estimators and
+the staged scalar decay separately. Preserve the public area contracts and
+ordinary 3D fixed-point traces while evaluating a wider internal path.
+[3D motion](../../src/Gravitas/Core/3D/Bodies/SolidBody.Motion.cs) ·
+[Compound area](../../src/Gravitas/Colliders/Compound/LSCompoundCollider.cs)
+
+### GRV-Issue-170 — Final tensor damping rounding can raise rotational energy
+
+**Open** — Low priority. Reproduced on pre-feature `9e1b3e3a` using the
+local LSF stack on Windows x64, .NET 10.0.11.
+
+Use a spatial cuboid of size (1, 32, 1) and mass 3/2, rotated about +Z by
+π/12, with Z rotation frozen. Set 64 Hz, zero gravity and air density, and
+ambient damping to raw 64. Set angular velocity to (+1, 0, 0) using the
+internal collision velocity update and prepare one motion token before
+gyroscopic integration. The result is raw (4,294,967,296, 1, 0).
+Evaluating ωᵀIω with the actual world tensor and integer raw values gives a
+Q96 increase of 1,179,438,696,738,113,023,019.
+
+The impulse is one raw unit. Coordinate rounding removes none of the +X
+spin while introducing +Y spin along a coupled inertia axis. Review final
+tensor-aware materialization with an exact energy oracle and ordinary
+rotation controls. [Tensor damping](../../src/Gravitas/Core/3D/Bodies/SolidBody.Motion.cs)
 
 ## Resolved Issues
 

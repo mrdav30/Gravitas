@@ -240,9 +240,9 @@ public sealed partial class SolidBody2D
                 // Combining drive and gravity retains the pre-drag planar rounding.
                 _linearAccelerationStore = RemoveIntoGroundComponent(_deltaAcceleration + gravity);
                 _linearVelocity += ProjectLinearMotion(_linearAccelerationStore * deltaTime);
+                _linearVelocity = RemoveIntoGroundComponent(_linearVelocity);
             }
             _deltaAcceleration = Vector2d.Zero;
-            _linearVelocity = RemoveIntoGroundComponent(_linearVelocity);
             _linearAccelerationStore = Vector2d.Zero;
             RefreshLinearSpeed();
         }

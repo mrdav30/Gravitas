@@ -151,6 +151,13 @@ public sealed partial class PhysicsEnvironment
     /// </summary>
     public Fixed64 DecelerationMultiplier { get; set; }
 
+    internal static Fixed64 ValidateDissipationCoefficient(Fixed64 value, string parameterName)
+    {
+        if (value < Fixed64.Zero)
+            throw new ArgumentOutOfRangeException(parameterName, value, "Dissipation coefficients must be nonnegative.");
+        return value;
+    }
+
     private Fixed64 _dampingFactor;
 
     /// <summary>

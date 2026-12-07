@@ -28,7 +28,7 @@ public sealed partial class SolidBody2D
     public Fixed64 LinearDragCoefficient
     {
         get => _linearDragCoefficient;
-        set => _linearDragCoefficient = ValidateDissipationCoefficient(value, nameof(value));
+        set => _linearDragCoefficient = PhysicsEnvironment.ValidateDissipationCoefficient(value, nameof(value));
     }
 
     /// <summary>Gets or sets the empirical yaw drag coefficient. Zero disables angular drag.</summary>
@@ -37,7 +37,7 @@ public sealed partial class SolidBody2D
     public Fixed64 AngularDragCoefficient
     {
         get => _angularDragCoefficient;
-        set => _angularDragCoefficient = ValidateDissipationCoefficient(value, nameof(value));
+        set => _angularDragCoefficient = PhysicsEnvironment.ValidateDissipationCoefficient(value, nameof(value));
     }
 
     /// <summary>Gets or sets the multiplier on the environment's angular damping torque coefficient.</summary>
@@ -46,26 +46,38 @@ public sealed partial class SolidBody2D
     public Fixed64 AngularDampingScale
     {
         get => _angularDampingScale;
-        set => _angularDampingScale = ValidateDissipationCoefficient(value, nameof(value));
-    }
-
-    private static Fixed64 ValidateDissipationCoefficient(Fixed64 value, string parameterName)
-    {
-        if (value < Fixed64.Zero)
-            throw new ArgumentOutOfRangeException(parameterName, value, "Dissipation coefficients must be nonnegative.");
-        return value;
+        set => _angularDampingScale = PhysicsEnvironment.ValidateDissipationCoefficient(value, nameof(value));
     }
 
     private void PrepareLinearMotionWithDrag(Vector2d gravity, Fixed64 density, Fixed64 deltaTime)
     {
-        _linearVelocity = RemoveIntoGroundComponent(
-            _linearVelocity + ProjectLinearMotion(_deltaAcceleration * deltaTime));
-        if (_linearVelocity != Vector2d.Zero)
+        Vector2d drive = RemoveIntoGroundComponent(_deltaAcceleration);
+        Vector2d driveDelta = ProjectLinearMotion(drive * deltaTime);
+        Vector2d combinedDelta = gravity == Vector2d.Zero
+            ? driveDelta
+            : ProjectLinearMotion(RemoveIntoGroundComponent(_deltaAcceleration + gravity) * deltaTime);
+        Vector2d drivenVelocity = RemoveIntoGroundComponent(_linearVelocity + driveDelta);
+        if (drivenVelocity != Vector2d.Zero)
         {
-            ExactMassWeight area = Collider.GetLinearDragArea(_linearVelocity.Normalized);
-            _linearVelocity *= GetDragRetention(area, _linearDragCoefficient, density, deltaTime);
+            ExactMassWeight area = Collider.GetLinearDragArea(drivenVelocity.Normalized);
+            Fixed64 retention = GetDragRetention(area, _linearDragCoefficient, density, deltaTime);
+            if (retention != Fixed64.One)
+            {
+                // Subtract only the drag loss from the combined advance. The
+                // final support projection then runs once, even if the gravity
+                // contribution is near zero on a partially frozen body.
+                Vector2d retained = drivenVelocity * retention;
+                // Retention below one makes each retained component safe to negate.
+                if (!Vector2d.TrySubtractSums(
+                        _linearVelocity, combinedDelta, drivenVelocity, -retained, out Vector2d velocity))
+                    throw new OverflowException("Planar drag produces an unrepresentable velocity.");
+                _linearVelocity = RemoveIntoGroundComponent(velocity);
+                return;
+            }
         }
-        _linearVelocity += ProjectLinearMotion(RemoveIntoGroundComponent(gravity) * deltaTime);
+
+        // A quantized no-op uses the same velocity projection as disabled drag.
+        _linearVelocity = RemoveIntoGroundComponent(_linearVelocity + combinedDelta);
     }
 
     private void ApplyAngularDissipation(Fixed64 deltaTime)
@@ -93,8 +105,10 @@ public sealed partial class SolidBody2D
     {
         // The area includes the mass-weight factor of six. Its Q128 numerator
         // times three Q32 factors is Q224, so the Q192 denominator returns raw Q32.
-        Signed576 fraction = WideArithmetic.MultiplySigned576(Signed576.ExtendValue(area.Numerator),
-            Signed192.Raw(coefficient), Signed192.Raw(density), Signed192.Raw(deltaTime));
+        // The three nonnegative raw factors fit in 189 bits.
+        Signed192 factors = Signed192.NarrowValue(WideArithmetic.MultiplySigned192(
+            Fixed64.GetExactRawProduct(coefficient, density), Signed192.Raw(deltaTime)));
+        Signed576 fraction = WideArithmetic.MultiplySigned320(area.Numerator, factors);
         return Fixed64.TryGetSignedRawRatio(fraction, DragFractionDenominator, out Fixed64 decay) && decay < Fixed64.One
             ? Fixed64.One - decay : Fixed64.Zero;
     }

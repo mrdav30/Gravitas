@@ -30,7 +30,9 @@ instead of burying it in notes.
 
 1. [Body Dissipation Parity and Configuration](2026-10-16-body-dissipation-parity-and-configuration-plan.md)
    adds validated empirical drag and angular damping controls across 3D and
-   pure/mixed 2D. Preserve default trajectories and measure the warm baseline.
+   pure/mixed 2D. Phase 3 hardened planar support and fixed spatial replay
+   after loading.
+   Archival requires native CI on the final Phase 3 revision.
 2. [Opt-In Mass-Dependent Linear Drag](2026-12-06-mass-dependent-linear-drag-plan.md)
    follows parity. Prove a separately tuned 3D still-air model before deciding
    whether to extend it to planar bodies.

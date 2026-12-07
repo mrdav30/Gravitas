@@ -33,9 +33,9 @@ public sealed partial class SolidBody2D
         RecordValues.Look(chronicler, ref dampingScale, nameof(AngularDampingScale), Fixed64.Zero);
         if (chronicler.Mode == SerializationMode.Loading)
         {
-            ValidateDissipationCoefficient(linearDrag, nameof(LinearDragCoefficient));
-            ValidateDissipationCoefficient(angularDrag, nameof(AngularDragCoefficient));
-            ValidateDissipationCoefficient(dampingScale, nameof(AngularDampingScale));
+            PhysicsEnvironment.ValidateDissipationCoefficient(linearDrag, nameof(LinearDragCoefficient));
+            PhysicsEnvironment.ValidateDissipationCoefficient(angularDrag, nameof(AngularDragCoefficient));
+            PhysicsEnvironment.ValidateDissipationCoefficient(dampingScale, nameof(AngularDampingScale));
         }
         Vector2d gravity = Gravity;
         Fixed64 gravityScale = GravityScale;

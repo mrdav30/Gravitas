@@ -24,7 +24,7 @@ public partial class SolidBody
     public Fixed64 LinearDragCoefficient
     {
         get => _linearDragCoefficient;
-        set => _linearDragCoefficient = ValidateDissipationCoefficient(value, nameof(value));
+        set => _linearDragCoefficient = PhysicsEnvironment.ValidateDissipationCoefficient(value, nameof(value));
     }
 
     /// <summary>Gets or sets the empirical angular drag coefficient. Zero disables angular drag.</summary>
@@ -33,7 +33,7 @@ public partial class SolidBody
     public Fixed64 AngularDragCoefficient
     {
         get => _angularDragCoefficient;
-        set => _angularDragCoefficient = ValidateDissipationCoefficient(value, nameof(value));
+        set => _angularDragCoefficient = PhysicsEnvironment.ValidateDissipationCoefficient(value, nameof(value));
     }
 
     /// <summary>Gets or sets the multiplier on the environment's angular damping torque coefficient.</summary>
@@ -42,14 +42,7 @@ public partial class SolidBody
     public Fixed64 AngularDampingScale
     {
         get => _angularDampingScale;
-        set => _angularDampingScale = ValidateDissipationCoefficient(value, nameof(value));
-    }
-
-    private static Fixed64 ValidateDissipationCoefficient(Fixed64 value, string parameterName)
-    {
-        if (value < Fixed64.Zero)
-            throw new ArgumentOutOfRangeException(parameterName, value, "Dissipation coefficients must be nonnegative.");
-        return value;
+        set => _angularDampingScale = PhysicsEnvironment.ValidateDissipationCoefficient(value, nameof(value));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -135,14 +128,12 @@ public partial class SolidBody
         _linearVelocity = ProjectLinearMotion(_linearVelocity);
         _linearAccelerationStore = ProjectLinearMotion(_linearAccelerationStore);
         _deltaAcceleration = ProjectLinearMotion(_deltaAcceleration);
-        _linearAcceleration = ProjectLinearMotion(_linearAcceleration);
         RefreshLinearMotionState(lastLinearVelocity);
 
         Vector3d lastAngularVelocity = _angularVelocity;
         _angularVelocity = ProjectAngularMotion(_angularVelocity);
         _deltaTorque = ProjectAngularMotion(_deltaTorque);
         _angularAccelerationStore = ProjectAngularMotion(_angularAccelerationStore);
-        _angularAcceleration = ProjectAngularMotion(_angularAcceleration);
         RefreshAngularMotionState(lastAngularVelocity);
     }
 

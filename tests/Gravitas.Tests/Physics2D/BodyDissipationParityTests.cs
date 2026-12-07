@@ -141,7 +141,7 @@ public sealed class BodyDissipationParityTests
 
     [Theory]
     [InlineData(1, 0.75)]
-    [InlineData(-1, -0.0972)]
+    [InlineData(-1, -0.117936)]
     public void EnabledPlanarDrag_ShouldRespectObliqueGroundAndFrozenAxis(int sign, double expected)
     {
         using var scene = PhysicsScenarioBuilder.Create();
@@ -173,6 +173,85 @@ public sealed class BodyDissipationParityTests
         scene.Context.LateSimulate();
 
         body.LinearVelocity.Should().Be(Vector2d.Forward * Fixed64.FromFraction(3, 4));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void SupportedDrive_ShouldRetainForceBalanceWhenDragIsEnabled(bool separating, bool subquantumDrag)
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        SolidBody2D body = CreateBody(scene.Context, PhysicsRuntimeMode.TwoD, 4, 1);
+        scene.Context.Environment.AirDensity = Fixed64.One;
+        body.LinearDragCoefficient = subquantumDrag ? Fixed64.FromRaw(1) : Fixed64.One;
+        body.SetManualGrounding(Vector2d.Zero, Vector2d.Forward);
+        if (separating)
+        {
+            body.AddLinearImpulse(Vector2d.Forward);
+            body.AddForce(-Vector2d.Forward);
+        }
+        else
+        {
+            body.Gravity = -Vector2d.Forward;
+            body.AddForce(Vector2d.Forward);
+        }
+
+        scene.Context.Simulate();
+        scene.Context.LateSimulate();
+
+        body.LinearVelocity.Should().Be(separating ? Vector2d.Forward : Vector2d.Zero);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    public void PlanarDrag_ShouldProjectObliqueSupportOnceAtFinalVelocity(long gravityRaw)
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        SolidBody2D body = CreateBody(scene.Context, PhysicsRuntimeMode.TwoD, 4, 1);
+        body.FreezeAxes = BodyFreezeAxes2D.PositionY;
+        body.SetManualGrounding(Vector2d.Zero, new Vector2d(Fixed64.FromFraction(3, 5), Fixed64.FromFraction(4, 5)));
+        body.Gravity = Vector2d.Right * Fixed64.FromRaw(gravityRaw);
+        body.LinearDragCoefficient = Fixed64.One;
+        scene.Context.Environment.AirDensity = Fixed64.One;
+        body.AddLinearImpulse(-Vector2d.Right);
+
+        body.EnsureContinuousCollisionFramePrepared(scene.Context.LateSimulateToken).Should().BeTrue();
+
+        // Compute drag from the supported -0.64 speed. Its +0.16 correction
+        // precedes one final projection of -0.84, independent of the tiny gravity.
+        ((double)body.LinearVelocity.X).Should().BeApproximately(-0.5376, 0.000001);
+        body.LinearVelocity.Y.Should().Be(Fixed64.Zero);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlanarDrag_ShouldNarrowTheCompletedSupportedVelocity(bool retryAfterOverflow)
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        SolidBody2D body = CreateBody(scene.Context, PhysicsRuntimeMode.TwoD, 1, 1);
+        body.SetManualGrounding(Vector2d.Zero, new Vector2d(Fixed64.FromFraction(5, 13), Fixed64.FromFraction(12, 13)));
+        body.Gravity = new Vector2d(-2_000_000_000, 1_600_000_000);
+        body.AddForce(new Vector2d(500_000_000, -2_000_000_000));
+        scene.Context.Environment.AirDensity = Fixed64.One;
+        long token = scene.Context.LateSimulateToken;
+        if (retryAfterOverflow)
+        {
+            body.LinearDragCoefficient = Fixed64.One;
+            Action prepare = () => body.EnsureContinuousCollisionFramePrepared(token);
+            prepare.Should().Throw<OverflowException>();
+            body.LinearVelocity.Should().Be(Vector2d.Zero);
+        }
+
+        body.LinearDragCoefficient = Fixed64.Quarter;
+        body.EnsureContinuousCollisionFramePrepared(token).Should().BeTrue();
+
+        // Supported drive projects to D, and supported total acceleration to
+        // -D. The completed -1.25D fits even though the standalone -2D does not.
+        ((double)body.LinearVelocity.X).Should().BeApproximately(-1_420_118_343, 8);
+        ((double)body.LinearVelocity.Y).Should().BeApproximately(591_715_976, 8);
     }
 
     [Fact]

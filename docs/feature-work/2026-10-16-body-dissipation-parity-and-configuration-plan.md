@@ -1,7 +1,7 @@
 # Body Dissipation Parity And Configuration Plan
 
 **Date:** 2026-10-16  
-**Status:** Active coordination. Phase 2 verified.  
+**Status:** Phase 3 verified locally. Final native CI pending.  
 **Owner:** Gravitas dimensional body motion and configuration.  
 **Baseline:** Post-v3.0.0 `develop`, including the #137/#138 dissipation behavior.
 
@@ -118,18 +118,20 @@ The fixed depth is an empirical planar convention, not an assertion that a 2D
 body is physically a unit-thick 3D object. Document its units and avoid
 promising equivalent drag for arbitrary 2D/3D shape representations.
 
-For enabled 2D linear drag, integrate queued drive in the permitted axes and
-apply `RemoveIntoGroundComponent` before evaluating drag. After bounded decay,
-apply gravity under the existing support policy, then apply the final support
-projection and speed refresh. The planar speed refresh clears near-rest motion.
+For enabled 2D linear drag, calculate the drag loss from the support-filtered
+driven velocity in the permitted axes. Subtract that loss from the advance
+computed with support-filtered combined drive and gravity. Fuse the sum so the
+range check applies to the completed velocity. Apply the final support
+projection once and refresh speed, which clears near-rest motion. This keeps
+the existing support force balance when drive and gravity oppose each other.
 Integrate queued yaw torque, bounded angular drag, then bounded scalar damping
 using `DampingFactor * AngularDampingScale` and inverse moment of inertia.
 Frozen axes remain frozen; fully frozen/static/kinematic bodies retain their
 existing ownership and do not receive dynamic decay.
 
-With linear drag disabled by a zero coefficient or zero air density, retain
-the exact existing sequence. Combine queued acceleration and scaled gravity,
-apply `RemoveIntoGroundComponent`, multiply by the step, apply
+With a zero linear coefficient, zero air density, or drag retention that rounds
+to one, retain the exact existing sequence. Combine queued acceleration and
+scaled gravity, apply `RemoveIntoGroundComponent`, multiply by the step, apply
 `ProjectLinearMotion`, add to velocity, then apply
 `RemoveIntoGroundComponent` to velocity before refreshing speed. Splitting that
 sum can change rounding even with all coefficients zero. Retain this route
@@ -328,11 +330,11 @@ correct range/geometry handling, and measured enabled cost.
 
 ## Phase 3: Conformance, Performance And Product Closeout
 
-- [ ] Run both solution configurations and raw 100% reachable line/branch/method
+- [x] Run both solution configurations and raw 100% reachable line/branch/method
       coverage. Use `UseLocalLsfStack=true` throughout local builds/tests and
       inherited benchmark builds; released-package validation remains a release
       gate. Preserve source pins and validate changed upstream owners if needed.
-- [ ] Compare repeated full-loop commands, observations and supported restored
+- [x] Compare repeated full-loop commands, observations and supported restored
       continuation across dimensional paths. New authoritative settings require
       hash-schema changes: review/version fixture expectations for that reason,
       while independently proving retained default physical trajectories and
@@ -341,26 +343,99 @@ correct range/geometry handling, and measured enabled cost.
       comparison. Report local omitted lanes explicitly; full matrix success
       requires CI or actual native execution, not emulation or source
       inspection.
-- [ ] Reuse #138's ordinary motion and unaffected response/query controls,
+- [x] Reuse #138's ordinary motion and unaffected response/query controls,
       adding disabled/enabled 2D workloads at representative counts. New enabled
       2D work has an explicit measured cost; comparing it with the old absent
       feature does not demonstrate a free performance improvement. Keep
       correctness failure fixtures separate from ordinary speed gates.
-- [ ] Require zero added warmed allocations and no resolved regression in
+- [x] Require zero added warmed allocations and no resolved regression in
       retained 3D/default-disabled 2D workloads beyond measured uncertainty.
       Preserve raw observations and independent launch evidence. Refine
       introduced costs in this work; do not defer them as a new benchmark
       signal. Bring a material unavoidable tradeoff back before phase
       acceptance.
-- [ ] Publish coefficient units/defaults, empirical model limits, planar
+- [x] Publish coefficient units/defaults, empirical model limits, planar
       reference depth/area, independent zero switches, mutation timing and sleep
       semantics in evergreen guides. Document field/property, negative-input,
       missing-record defaults and hash-version compatibility in migration
       guidance.
-- [ ] Obtain final independent review of the complete change, including new
+- [x] Obtain final independent review of the complete change, including new
       files and any siblings. Leave changes unstaged/uncommitted with
       recommended commit messages. Capture confirmed out-of-scope defects in the
       owning tracker; newly introduced defects remain this plan's
       responsibility.
-- [ ] Append concise phase evidence here. When all gates pass, mark complete,
-      archive this plan in `done/` and update incoming/relative links.
+- [x] Append concise phase evidence here.
+- [ ] When all gates pass, mark complete, archive this plan in `done/` and
+      update incoming and relative links.
+
+### Phase 3 Evidence (2026-12-07)
+
+- Both solution configurations built with `UseLocalLsfStack=true`. Release
+  passed 8,708 tests and covered 54,946 lines, 22,895 branches, and 5,828
+  executable methods. ReleaseLean passed 8,616 tests and covered 54,939 lines,
+  22,891 branches, and 5,825 executable methods. Raw coverage was 100% in both
+  configurations. DocFX built with zero warnings.
+- Independent reviews covered `f11602cc`, `1309cc4c`, and the final hardening.
+  Enabled planar drag now keeps the existing support treatment of the combined
+  drive-and-gravity advance. The focused failures covered supported cancellation,
+  separating velocity, quantized no-op drag, oblique frozen-axis support, and
+  wide intermediate arithmetic. An unrepresentable completed velocity raises
+  before publishing the result and leaves the motion token retryable.
+- Enabled settings have repeatable 24-step runs in `ThreeD`, `TwoD`, `Both`,
+  and `Mixed`. Tests also compare 16-step restored continuation with both
+  Chronicler transports in `ThreeD`, `TwoD`, and `Mixed`. Spatial population
+  preserves saved linear and angular acceleration observations while refreshing
+  derived motion. Existing shared fixture expectations needed no Phase 3 edits.
+- The native Windows/Linux x64/ARM64 Release and Lean comparator passed at the
+  [pre-feature baseline `9e1b3e3a`](https://github.com/mrdav30/Gravitas/actions/runs/47747934938)
+  and the [Phase 2 commit `1309cc4c`](https://github.com/mrdav30/Gravitas/actions/runs/47850132927).
+  Across all eight lanes and 63 frames per lane, raw body observations,
+  ordered events and ordered query results matched between the two revisions.
+  All 504 authoritative digests and 152 solver-inclusive digests changed with
+  the added settings (spatial body section v8, planar v5).
+- The final worktree captures on native Windows x64 Release and ReleaseLean
+  match each other, the reviewed fixtures, and the committed Phase 2 captures
+  across all 63 frames, including both digest fields. Source-mode dependency
+  pins were FixedMathSharp `c2d7b88`, SwiftCollections `6c5efc6`, GridForge
+  `7aa6a3e`, and Chronicler `59569c4`. Windows ARM64 and Linux x64/ARM64, each
+  in both configurations, remain unexecuted for the final revision. Keep this
+  plan active until native CI confirms that revision.
+- The planar gain calculation groups three raw scalar factors before one wide
+  area product. The exact numerator and final rounding are identical. Ordinary
+  spatial drag retains its staged rounding. Independent review reproduced two
+  inherited spatial range and rounding limits on `9e1b3e3a`, now tracked as
+  [GRV-Issue-169](issue-tracker.md#grv-issue-169--legacy-3d-drag-loses-representable-decay-before-bounding)
+  and [GRV-Issue-170](issue-tracker.md#grv-issue-170--final-tensor-damping-rounding-can-raise-rotational-energy).
+  The review considered combining the two planar polygon support scans. The
+  measured workloads do not isolate a polygon bottleneck, so the geometry API
+  and upstream arithmetic boundary stay as they are.
+
+The Release paired runs used Windows x64, Core i7-9700K, .NET SDK 10.0.400
+and runtime 10.0.11. `UseLocalLsfStack=true` produced matching dependency
+binaries across references and candidate. Two independent processes used
+opposite scenario order, at least two seconds of warmup per scenario, and 12
+alternating AB/BA pairs per launch. Each sample batched 32 spatial body steps,
+128 planar body steps, or 16 post-response control invocations. Both launches
+completed all 17 scenarios. All 408 pairs matched workload checksums and
+measured zero allocated bytes on both sides. Raw samples are in local
+`artifacts/phase3-paired/launch-1.csv` and `launch-2.csv`.
+
+The table reports median paired time changes, candidate relative to `9e1b3e3a`
+for retained workloads and to `1309cc4c` for enabled planar workloads. Ranges
+span the individual scenarios in a group.
+
+| Workload | Launch 1 | Launch 2 | Pooled |
+| --- | ---: | ---: | ---: |
+| 3D dissipation and ground friction, nine 64-body scenarios | −1.85% to +0.13% | −2.58% to +2.01% | −1.05% to +0.28% |
+| Post-response controls, four 3D or Mixed cases with and without queries | −5.66% to −0.93% | −3.82% to +0.30% | −5.10% to −0.68% |
+| `TwoDOff`, 64 bodies | −3.07% | −1.68% | −2.81% |
+| `MixedOff`, 64 bodies | −2.58% | −1.78% | −2.18% |
+| `TwoDOn`, 64 bodies | −2.82% | −1.60% | −2.17% |
+| `MixedOn`, 64 bodies | −4.24% | +1.50% | −1.24% |
+
+Retained workloads showed no regression resolved across launches. Median
+enabled pure-2D step time was 0.5375 ms at `1309cc4c` and 0.5288 ms in the
+candidate. For enabled Mixed, the corresponding values were 0.8149 ms and
+0.7990 ms, with different directions between launches. These timings measure
+the complete Phase 3 change. Phase 2 records the separate cost of enabling
+planar dissipation.

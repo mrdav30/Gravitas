@@ -46,9 +46,9 @@ public partial class SolidBody
         RecordValues.Look(chronicler, ref dampingScale, nameof(AngularDampingScale), Fixed64.One);
         if (chronicler.Mode == SerializationMode.Loading)
         {
-            ValidateDissipationCoefficient(linearDrag, nameof(LinearDragCoefficient));
-            ValidateDissipationCoefficient(angularDrag, nameof(AngularDragCoefficient));
-            ValidateDissipationCoefficient(dampingScale, nameof(AngularDampingScale));
+            PhysicsEnvironment.ValidateDissipationCoefficient(linearDrag, nameof(LinearDragCoefficient));
+            PhysicsEnvironment.ValidateDissipationCoefficient(angularDrag, nameof(AngularDragCoefficient));
+            PhysicsEnvironment.ValidateDissipationCoefficient(dampingScale, nameof(AngularDampingScale));
         }
 
         GroundingMode groundingMode = GroundingMode;
@@ -198,7 +198,13 @@ public partial class SolidBody
 
         if (Collider.HasHostBinding)
             RefreshMassPropertiesFromColliderShape();
+        // Velocity constraints refresh derived motion. Retain the acceleration
+        // measured in the saved step instead of measuring the population itself.
+        Vector3d linearAcceleration = ProjectLinearMotion(_linearAcceleration);
+        Vector3d angularAcceleration = ProjectAngularMotion(_angularAcceleration);
         ApplyFreezeConstraintsToMotion();
+        _linearAcceleration = linearAcceleration;
+        _angularAcceleration = angularAcceleration;
 
         if (Active)
         {
