@@ -359,9 +359,8 @@ public sealed partial class SolidBody2DColliderReconfigurationTests
 
     [Theory]
     [InlineData(PhysicsRuntimeMode.ThreeD)]
-    [InlineData(PhysicsRuntimeMode.Both)]
     [InlineData(PhysicsRuntimeMode.Mixed)]
-    public void NonPureTwoD_ShouldRejectWithoutMutation(PhysicsRuntimeMode mode)
+    public void UnsupportedRuntimeMode_ShouldRejectWithoutMutation(PhysicsRuntimeMode mode)
     {
         using GravitasWorldContext context = CreateContext();
         SolidBody2D body = CreateBody(context, new LSCircleCollider2D(Fixed64.Half));

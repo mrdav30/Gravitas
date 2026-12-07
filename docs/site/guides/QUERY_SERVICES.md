@@ -501,14 +501,17 @@ latency separately on representative workloads.
 
 `SolidBody2D.TryReconfigureCollider` and `SolidBody.TryReconfigureCollider`
 also accept a budget and scratch. The bounded overloads admit same-family
-circle or capsule replacements in pure 2D and sphere or capsule replacements
-in pure 3D. Use the synchronous overload for 3D finite-cylinder replacement.
+circle or capsule replacements in `TwoD` or `Both`, and sphere or capsule
+replacements in `ThreeD` or `Both`. Use the synchronous overload for 3D
+finite-cylinder replacement.
 
-Clearance checks registered blockers in registration order, including colliders
-outside the grid. The first proven penetration completes the query with that
-blocker. Exact touching permits clearance. An incomplete query leaves the collider, body
-pose, memberships, and publication untouched. On completion, the nullable
-reconfiguration result distinguishes applied, unchanged, and blocked. The
+Clearance checks registered blockers in the owning dimension's registration
+order, including colliders outside the grid. The first proven penetration
+completes the query with that blocker. Exact touching permits clearance.
+In `Both`, publication readiness still applies to the whole context. An
+incomplete query leaves the collider, body pose, memberships, and publication
+untouched. On completion, the nullable reconfiguration result distinguishes
+applied, unchanged, and blocked. The
 work allowance covers candidate preparation and clearance. Successful
 publication and its host callbacks are part of the same posture transaction
 and occur after that decision.

@@ -28,7 +28,9 @@ instead of burying it in notes.
 
 ## Active Coordination
 
-No feature plans are currently active.
+- [`Collider Reconfiguration Across Runtime Modes`](2026-12-06-collider-reconfiguration-runtime-mode-plan.md)
+  - Adds native posture changes in independent `Both` worlds first. Mixed
+    blocker reporting and clearance have their own phase.
 
 ## Deferred Design
 
@@ -59,9 +61,6 @@ host-facing need appears.
     bounded, allocation-free, fixed-point deterministic, benchmarked, and
     adopted only where it improves contact quality without replacing stronger
     existing solvers.
-- [`Collider Reconfiguration Across Runtime Modes`](2026-12-06-collider-reconfiguration-runtime-mode-plan.md)
-  - Enable native posture changes in independent `Both` mode first. Design
-    explicit mixed blocker reporting and clearance as a second slice.
 - [`LSF Utilities and Shared Simulation Timing`](2026-12-06-shared-simulation-timing-evaluation.md)
   - Plan a downstream utility library for lifecycle hooks and Trailblazer's
     transient-state helpers. Use jump suppression to evaluate shared scheduling.

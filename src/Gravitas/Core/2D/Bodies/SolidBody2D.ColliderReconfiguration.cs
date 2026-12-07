@@ -17,13 +17,17 @@ namespace Gravitas;
 /// <content>Owns transactional native 2D collider replacement.</content>
 public sealed partial class SolidBody2D
 {
+    private bool SupportsNativeColliderReconfiguration =>
+        Context.Settings.RuntimeMode is PhysicsRuntimeMode.TwoD or PhysicsRuntimeMode.Both;
+
     /// <summary>
     /// Attempts to publish replacement native 2D geometry and a body-root pose
     /// without replacing body, collider, or host identity.
     /// </summary>
     /// <remarks>
-    /// Supports circle-to-circle and capsule-to-capsule replacement only in
-    /// <see cref="PhysicsRuntimeMode.TwoD"/>. The definition contributes geometry;
+    /// Supports circle-to-circle and capsule-to-capsule replacement in
+    /// <see cref="PhysicsRuntimeMode.TwoD"/> and <see cref="PhysicsRuntimeMode.Both"/>.
+    /// Clearance considers native 2D colliders. The definition contributes geometry;
     /// material, filters, hierarchy, events, rotation, motion, and host world Y
     /// are retained. Exact touching is allowed; any positive penetration,
     /// even below one raw unit, against an eligible registered collider rejects
@@ -55,9 +59,9 @@ public sealed partial class SolidBody2D
         ThrowIfRuntimeRegistrationMissing();
         Context.ThrowIfFixedStepMutationNotAllowed();
         ChronicleGuard.ThrowIfTrue(
-            Context.Settings.RuntimeMode != PhysicsRuntimeMode.TwoD,
+            !SupportsNativeColliderReconfiguration,
             nameof(Context.Settings.RuntimeMode),
-            "Native 2D collider reconfiguration requires pure TwoD runtime mode.");
+            "Native 2D collider reconfiguration requires TwoD or Both runtime mode.");
         ValidateReconfigurationFamily(definition);
         bool representable = TryGetReconfigurationWorldPosition(position, out Vector3d worldPosition);
         ChronicleGuard.ThrowIfTrue(!representable, nameof(position),
@@ -84,6 +88,7 @@ public sealed partial class SolidBody2D
 
     /// <summary>Attempts to replace registered circle or capsule geometry and its root pose within a bounded clearance query.</summary>
     /// <remarks>
+    /// Supports native 2D clearance in <see cref="PhysicsRuntimeMode.TwoD"/> and <see cref="PhysicsRuntimeMode.Both"/>.
     /// The caller serializes this operation with world and collider mutation. An incomplete query leaves the
     /// live state unchanged and clears outcome outputs. Work limits cover detached preparation and clearance.
     /// Successful publication, mass properties, pair cleanup, and host notifications follow clearance.
@@ -115,7 +120,7 @@ public sealed partial class SolidBody2D
         ChronicleGuard.ThrowIfNull(scratch, nameof(scratch));
         definition.EnsureDefined();
         ThrowIfRuntimeRegistrationMissing();
-        if (Context.Settings.RuntimeMode != PhysicsRuntimeMode.TwoD)
+        if (!SupportsNativeColliderReconfiguration)
             return PhysicsQueryExecutionStatus.UnsupportedRuntimeMode;
         ValidateReconfigurationFamily(definition);
 

@@ -7,7 +7,7 @@ outside active feature plans. Report correctness defects in the
 ## Intake Rules
 
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
-  `GRV-Benchmark-044`. Keep IDs and anchors through promotion and closure.
+  `GRV-Benchmark-045`. Keep IDs and anchors through promotion and closure.
 - Require a benchmark, profiler trace, allocation guard, or repeated validation
   run. Record the revision, profile, command, affected workload, measurements,
   impact, and smallest experiment that could change the decision.
@@ -92,6 +92,18 @@ Sorting cost is an open attribution question. Start with the six
 bounds lookup is material, compare sorting IDs with resolving bounds once per
 candidate and verify ordering, warm allocation and retained memory.
 [Reproduction and decision gate](done/benchmark-signal-evidence.md#grv-benchmark-041)
+
+<a id="grv-benchmark-044"></a>
+
+#### GRV-Benchmark-044 — Accepted spatial posture publication allocation
+
+Warmed bounded spatial capsule replacements allocate 40 B per accepted call
+in both `ThreeD` and `Both`. Rejected spatial calls and both planar cases
+measured 0 B. The existing pair-retirement path creates a local snapshot
+list for deferred callbacks. Capture allocation stacks to confirm attribution
+if representative posture bursts exceed the host allocation budget. Keep
+callback reentry and pair retirement behavior as controls.
+[Workload, commands and paired data](2026-12-06-collider-reconfiguration-runtime-mode-plan.md#warm-bounded-transaction-comparison)
 
 <a id="closed-signals"></a>
 

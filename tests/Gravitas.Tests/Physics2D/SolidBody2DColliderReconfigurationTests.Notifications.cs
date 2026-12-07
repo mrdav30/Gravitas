@@ -69,10 +69,13 @@ public sealed partial class SolidBody2DColliderReconfigurationTests
         context.Physics2D.ColliderCount.Should().Be(0);
     }
 
-    [Fact]
-    public void AcceptedReplacement_ShouldPublishBeforeCallbacksAndRetireAllPairsDespiteFailures()
+    [Theory]
+    [InlineData(PhysicsRuntimeMode.TwoD)]
+    [InlineData(PhysicsRuntimeMode.Both)]
+    public void AcceptedReplacement_ShouldPublishBeforeCallbacksAndRetireAllPairsDespiteFailures(PhysicsRuntimeMode mode)
     {
         using GravitasWorldContext context = CreateContext();
+        context.Settings.RuntimeMode = mode;
         var circle = new LSCircleCollider2D(Fixed64.Half);
         SolidBody2D body = CreateBody(context, circle);
         var first = CreateObstacle(context, new LSCircleCollider2D(Fixed64.One) { IsTrigger = true }, Vector2d.Zero);

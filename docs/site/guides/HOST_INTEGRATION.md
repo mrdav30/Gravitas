@@ -512,18 +512,21 @@ rather than partially publishing state.
 The native counterpart is `SolidBody2D.TryReconfigureCollider(...)`, with
 `ColliderShapeDefinition2D`, planar `Vector2d` offset/root position, and an
 `LSCollider2D` blocker. It supports circle-to-circle and capsule-to-capsule
-replacement in pure `TwoD` mode. A capsule with height `2 * radius` is a compact
-posture of the same collider, not a replacement identity. Host world Y and the
-accepted rotation are retained. Other runtime modes reject rather than omit
-potential cross-dimensional blockers.
+replacement in `TwoD` and `Both`, using native 2D clearance. A capsule with
+height `2 * radius` is a compact posture of the same collider. Host world Y
+and the accepted rotation are retained. The two simulations in `Both` are
+independent, so only the owning dimension supplies blockers. The planar
+operation rejects `Mixed` mode.
 
 #### Bounding Posture Clearance
 
 Supply a `PhysicsQueryBudget` and reusable `PhysicsQueryScratch` to opt in to
 bounded clearance. The bounded overload accepts circle and capsule changes in
-pure `TwoD`, and sphere and capsule changes in pure `ThreeD`. It tests all
-physically eligible registered colliders, including those outside voxel
-coverage. Registration order is retained through removal and ID reuse.
+`TwoD` or `Both`, and sphere and capsule changes in `ThreeD` or `Both`. It
+tests physically eligible registered colliders in the owning dimension,
+including those outside voxel coverage. Registration order is retained through
+removal and ID reuse. In `Mixed`, the bounded overloads return
+`UnsupportedRuntimeMode`.
 
 `PhysicsQueryExecutionStatus.Completed` carries `Applied`, `Unchanged`, or
 `Blocked` in the nullable transaction result. Any other execution status clears

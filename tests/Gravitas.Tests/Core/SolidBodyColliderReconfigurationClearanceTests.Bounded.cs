@@ -4,6 +4,8 @@ using FluentAssertions;
 using Gravitas.Colliders;
 using Gravitas.Constraints;
 using Gravitas.Queries;
+using Gravitas.Tests.Determinism;
+using Gravitas.Tests.Serialization;
 using Gravitas.Tests.Support;
 using Xunit;
 
@@ -11,6 +13,90 @@ namespace Gravitas.Tests.Core;
 
 public sealed partial class SolidBodyColliderReconfigurationClearanceTests
 {
+    [Fact]
+    public void BoundedSpatialPosture_ShouldMatchPureClearanceInBoth()
+    {
+        Exercise(PhysicsRuntimeMode.Both).Should().Be(Exercise(PhysicsRuntimeMode.ThreeD));
+
+        (PhysicsQueryWork Blocked, PhysicsQueryWork Applied, Vector3d Position, Fixed64 Radius) Exercise(PhysicsRuntimeMode mode)
+        {
+            using var scene = PhysicsScenarioBuilder.Create();
+            GravitasWorldContext context = scene.Context;
+            SolidBody body = CreateSpatialPostureScene(scene, mode, out LSCollider native);
+
+            var posture = ColliderShapeDefinition.Sphere(Fixed64.One);
+            var scratch = new PhysicsQueryScratch(0, 0);
+            var budget = new PhysicsQueryBudget(2, 32, 128);
+            var before = context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
+            int id = body.Collider.Id;
+            Vector3d touching = Vector3d.Right;
+            Vector3d penetrating = touching + Vector3d.Right * Fixed64.FromRaw(1);
+            body.TryReconfigureCollider(posture, Vector3d.Zero, penetrating, budget, scratch,
+                out var result, out var blocker, out var failure, out var blockedWork).Should().Be(PhysicsQueryExecutionStatus.Completed);
+            result.Should().Be(ColliderReconfigurationStatus.Blocked);
+            blocker.Should().BeSameAs(native);
+            failure.Should().BeNull();
+            context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches).Should().Be(before);
+
+            var shortBudget = new PhysicsQueryBudget(2, blockedWork.Candidates - 1, blockedWork.Geometry);
+            body.TryReconfigureCollider(posture, Vector3d.Zero, penetrating, shortBudget, scratch,
+                out result, out blocker, out failure, out _).Should().Be(PhysicsQueryExecutionStatus.WorkBudgetExceeded);
+            result.Should().BeNull();
+            blocker.Should().BeNull();
+            failure.Should().BeNull();
+            context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches).Should().Be(before);
+
+            body.TryReconfigureCollider(posture, Vector3d.Zero, touching, budget, scratch,
+                out result, out blocker, out failure, out var appliedWork).Should().Be(PhysicsQueryExecutionStatus.Completed);
+            result.Should().Be(ColliderReconfigurationStatus.Applied);
+            blocker.Should().BeNull();
+            failure.Should().BeNull();
+            body.Collider.Id.Should().Be(id);
+            body.Agent.Transform.WorldPosition.Should().Be(touching);
+            body.Position3d.Should().Be(touching);
+            body.Collider.ScaledRadius.Should().Be(Fixed64.One);
+            return (blockedWork, appliedWork, body.Position3d, body.Collider.ScaledRadius);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(SolidBodySerializationTests.Transports), MemberType = typeof(SolidBodySerializationTests))]
+    public void AcceptedSpatialBothPosture_ShouldRestoreAndContinueInTheSameMode(GravitasSerializationTransport transport)
+    {
+        using var source = PhysicsScenarioBuilder.Create();
+        SolidBody body = CreateSpatialPostureScene(source, PhysicsRuntimeMode.Both, out _);
+        body.TryReconfigureCollider(ColliderShapeDefinition.Sphere(Fixed64.One), Vector3d.Zero, Vector3d.Right,
+            new PhysicsQueryBudget(2, 32, 128), new PhysicsQueryScratch(0, 0), out var result, out _, out _, out _)
+            .Should().Be(PhysicsQueryExecutionStatus.Completed);
+        result.Should().Be(ColliderReconfigurationStatus.Applied);
+
+        using var restored = PhysicsScenarioBuilder.Create();
+        SolidBody target = CreateSpatialPostureScene(restored, PhysicsRuntimeMode.Both, out _);
+        GravitasSerializationHarness.Populate(target, GravitasSerializationHarness.Serialize(body, transport), transport);
+        target.Position3d.Should().Be(body.Position3d);
+        target.Agent.Transform.WorldPosition.Should().Be(body.Agent.Transform.WorldPosition);
+        target.Collider.ScaledRadius.Should().Be(body.Collider.ScaledRadius);
+
+        ReplayConformanceHarness.AssertNextFramesMatch(source.Context, restored.Context, frameCount: 4);
+    }
+
+    private static SolidBody CreateSpatialPostureScene(PhysicsScenarioBuilder scene, PhysicsRuntimeMode mode, out LSCollider native)
+    {
+        GravitasWorldContext context = scene.Context;
+        context.Settings.RuntimeMode = mode;
+        SolidBody body = scene.CreateSphere(Vector3d.Zero, isKinematic: true).Body;
+        native = scene.CreateSphere(new Vector3d(Fixed64.FromFraction(5, 2), Fixed64.Zero, Fixed64.Zero),
+            immovable: true).Collider;
+        if (mode == PhysicsRuntimeMode.Both)
+        {
+            var opposite = new LSCircleCollider2D(Fixed64.One);
+            opposite.InitializeWithNoBody(new TestMatterAgent(context, new FixedTransform(
+                Vector3d.Right, FixedQuaternion.Identity, Vector3d.One)));
+            opposite.IsPartitioned.Should().BeTrue();
+        }
+        return body;
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
@@ -103,8 +189,10 @@ public sealed partial class SolidBodyColliderReconfigurationClearanceTests
     }
 
     [Theory]
-    [InlineData(PhysicsRuntimeMode.Both, PhysicsQueryExecutionStatus.UnsupportedRuntimeMode)]
+    [InlineData(PhysicsRuntimeMode.Mixed, PhysicsQueryExecutionStatus.UnsupportedRuntimeMode)]
+    [InlineData(PhysicsRuntimeMode.TwoD, PhysicsQueryExecutionStatus.UnsupportedRuntimeMode)]
     [InlineData(PhysicsRuntimeMode.ThreeD, PhysicsQueryExecutionStatus.UnsupportedGeometry)]
+    [InlineData(PhysicsRuntimeMode.Both, PhysicsQueryExecutionStatus.UnsupportedGeometry)]
     public void BoundedCylinderReplacementRejectsBeforeClearance(
         PhysicsRuntimeMode mode, PhysicsQueryExecutionStatus expected)
     {

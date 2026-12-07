@@ -47,8 +47,10 @@ public sealed partial class SolidBody2DColliderReconfigurationTests
         context.ComputeReplayHash().Should().Be(before);
     }
 
-    [Fact]
-    public void BoundedPostureRequiresPureRuntimeAndPublishedPhysics()
+    [Theory]
+    [InlineData(PhysicsRuntimeMode.TwoD)]
+    [InlineData(PhysicsRuntimeMode.Both)]
+    public void BoundedPostureRequiresNativeRuntimeAndPublishedPhysics(PhysicsRuntimeMode mode)
     {
         using GravitasWorldContext context = CreateContext();
         var body = CreateBody(context, new LSCircleCollider2D(Fixed64.Half));
@@ -56,9 +58,9 @@ public sealed partial class SolidBody2DColliderReconfigurationTests
         var posture = ColliderShapeDefinition2D.Circle(Fixed64.One);
         var budget = new PhysicsQueryBudget(2, 8, 8);
 
-        context.Settings.RuntimeMode = PhysicsRuntimeMode.Both;
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
         Reject(PhysicsQueryExecutionStatus.UnsupportedRuntimeMode);
-        context.Settings.RuntimeMode = PhysicsRuntimeMode.TwoD;
+        context.Settings.RuntimeMode = mode;
         context.Simulate();
         Reject(PhysicsQueryExecutionStatus.WorldNotReady);
         context.LateSimulate();
@@ -135,11 +137,13 @@ public sealed partial class SolidBody2DColliderReconfigurationTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void BoundedPosture_ShouldKeepFirstBlockerAndWorkAcrossRegistrationReuse(bool capsuleBlockers)
+    [InlineData(false, PhysicsRuntimeMode.TwoD)]
+    [InlineData(true, PhysicsRuntimeMode.TwoD)]
+    [InlineData(true, PhysicsRuntimeMode.Both)]
+    public void BoundedPosture_ShouldKeepFirstBlockerAndWorkAcrossRegistrationReuse(bool capsuleBlockers, PhysicsRuntimeMode mode)
     {
         using GravitasWorldContext context = CreateContext(withGrid: false);
+        context.Settings.RuntimeMode = mode;
         SolidBody2D body = CreateBody(context, new LSCircleCollider2D(Fixed64.Half));
         var removed = CreateObstacle(context, new LSCircleCollider2D(Fixed64.Half), new Vector2d(8, 0));
         var older = CreateObstacle(context, BlockerShape(), Vector2d.Right);
@@ -150,6 +154,7 @@ public sealed partial class SolidBody2DColliderReconfigurationTests
         replacement.Id.Should().Be(retiredId);
 
         using GravitasWorldContext rebuilt = CreateContext(withGrid: false);
+        rebuilt.Settings.RuntimeMode = mode;
         SolidBody2D rebuiltBody = CreateBody(rebuilt, new LSCircleCollider2D(Fixed64.Half));
         var rebuiltOlder = CreateObstacle(rebuilt, BlockerShape(), Vector2d.Right);
         CreateObstacle(rebuilt, BlockerShape(), -Vector2d.Right);

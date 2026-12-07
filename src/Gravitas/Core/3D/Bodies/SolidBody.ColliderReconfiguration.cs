@@ -100,7 +100,8 @@ public partial class SolidBody
 
     /// <summary>Attempts to replace registered sphere or capsule geometry and its root pose within a bounded clearance query.</summary>
     /// <remarks>
-    /// Requires pure 3D. The caller serializes this operation with world and collider mutation. An incomplete
+    /// Supports native 3D clearance in <see cref="PhysicsRuntimeMode.ThreeD"/> and <see cref="PhysicsRuntimeMode.Both"/>.
+    /// The caller serializes this operation with world and collider mutation. An incomplete
     /// query leaves the live state unchanged and clears outcome outputs. Work limits cover detached preparation
     /// and clearance. Successful publication, mass properties, pair cleanup, and host notifications follow clearance.
     /// </remarks>
@@ -131,7 +132,7 @@ public partial class SolidBody
         ChronicleGuard.ThrowIfNull(scratch, nameof(scratch));
         definition.EnsureDefined();
         ThrowIfRuntimeRegistrationMissing();
-        if (Context.Settings.RuntimeMode != PhysicsRuntimeMode.ThreeD)
+        if (Context.Settings.RuntimeMode is not (PhysicsRuntimeMode.ThreeD or PhysicsRuntimeMode.Both))
             return PhysicsQueryExecutionStatus.UnsupportedRuntimeMode;
         ValidateReconfigurationFamily(definition);
         if (definition.Kind == ColliderShapeDefinitionKind.Cylinder)

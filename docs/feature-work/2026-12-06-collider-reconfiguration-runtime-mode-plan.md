@@ -1,13 +1,13 @@
 # Collider Reconfiguration Across Runtime Modes
 
-**Status** — Proposed. **Baseline** — Gravitas v3.0.0.
+**Status** — Phase 1 verified locally on 2026-12-07. Phase 2 covers Mixed clearance.
+**Baseline** — Gravitas v3.0.0.
 
-Hosts can change a registered 2D actor's posture in `TwoD`. A host that also
-runs an independent 3D simulation needs the same operation in `Both`. In
-`Mixed`, expanding a planar collider must also account for eligible 3D blockers.
-The synchronous 3D API already refreshes mixed membership, while its blocker
-check is native 3D only. The bounded overloads currently admit their respective
-pure modes. See the
+Hosts can change a registered 2D actor's posture in `TwoD` and in the
+independent `Both` mode. The bounded spatial overload accepts `ThreeD` and
+`Both`. A future `Mixed` clearance request needs to consider eligible blockers
+in both dimensions. The synchronous 3D API already refreshes mixed membership
+after its native 3D clearance check. See the
 [reconfiguration contract](../site/guides/HOST_INTEGRATION.md#reconfiguring-a-registered-body).
 
 ## Phase 1 — Native clearance in Both
@@ -24,6 +24,69 @@ pure modes. See the
 - Cover successful changes and blocked attempts through the public entry points.
   Verify restored shape and pose, replay observations, and warmed bounded time
   and allocation against the pure-mode control.
+
+### Phase 1 evidence
+
+The new regressions failed at the old mode gates on `c4e16aa9`. In the
+candidate, synchronous and bounded planar calls use the same native registry
+in `TwoD` and `Both`, and bounded spatial calls do the same in `ThreeD` and
+`Both`. Explicit mode checks keep both bounded overloads and the planar
+synchronous overload out of `Mixed`.
+
+The planar capsule and spatial sphere tests put a partitioned collider from
+the opposite dimension inside the proposed shape. Native exact touching is
+accepted, one raw unit of native penetration is blocked, and the first native
+blocker and bounded work match the corresponding pure mode. Exhausted budgets
+leave authoritative and solver-cache hashes intact. The registration-reuse
+test retains the original native first blocker. The 2D notification test
+verifies that an accepted transaction remains visible and all captured pairs
+retire despite throwing callbacks. Accepted planar and spatial postures restore
+shape and pose through JSON and MemoryPack and then match four authoritative
+frames in a fresh `Both` context.
+
+Both solutions built with `UseLocalLsfStack=true`. Release passed 8,766 tests
+and covered 55,053 lines, 22,931 branches and 5,851 executable methods.
+ReleaseLean passed 8,670 tests and covered 55,046 lines, 22,927 branches and
+5,848 executable methods. Both reached 100% reported coverage. DocFX built
+with zero warnings. On native
+Windows x64, both configurations reproduced all 63 shared fixture frames and
+their hashes from `c69e24ad`. The six Windows ARM64 and Linux x64/ARM64 lanes
+in Release and ReleaseLean remain for CI on the committed Phase 1 revision.
+
+#### Warm bounded transaction comparison
+
+The disposable probe builds from `artifacts/phase1-native-posture/Probe.csproj`
+in Release with `UseLocalLsfStack=true`, then launches `Probe.dll` twice, the
+second time with `reverse`. Run from the repository root. It uses a published
+64 Hz world, one registered kinematic capsule and 32 native obstacles, then
+adds 40 opposite-dimensional colliders only in `Both`, including one at the
+capsule. Applied trials alternate same-family heights 1 and 3 at radius 0.5,
+moving the tall center one world unit along the capsule axis. Blocked trials
+repeat the tall request with a native radius-0.5 blocker centered 2.75 world
+units along the axis. Work, result, blocker, shape and registration are checked
+for every transaction. The probe reuses scratch and times the posture call
+including accepted publication, with the simulation step outside the sample.
+
+The Windows x64 Core i7-9700K host used SDK 10.0.400 and runtime 10.0.11.
+Two process launches used opposite scenario order, at least two seconds of
+warmup per case, and 16 alternating
+AB/BA pairs per case per launch. Each timed sample contained 160 calls. The
+128 pairs are under `artifacts/phase1-native-posture/launch-1.csv` and
+`launch-2.csv`. This table shows the native control and `Both` medians in
+microseconds, with percentage changes calculated from each paired sample.
+
+| Bounded posture | Pure median | Both median | Paired change | Warm B/call, pure and Both |
+| --- | ---: | ---: | ---: | ---: |
+| Planar applied | 4.957 | 4.987 | −0.30% | 0 |
+| Planar blocked | 3.631 | 3.644 | +0.65% | 0 |
+| Spatial applied | 14.476 | 14.493 | +0.19% | 40 |
+| Spatial blocked | 6.140 | 6.115 | −0.68% | 0 |
+
+Work was identical across modes. Each call charged 2 discovery and 33 candidate
+units, with 33 geometry units for applied postures and 34 for blocked ones.
+All four paired interquartile ranges crossed zero. The existing 40 B spatial
+accepted-publication cost is recorded under
+[GRV-Benchmark-044](benchmark-signal-hardening-backlog.md#grv-benchmark-044).
 
 ## Phase 2 — Mixed clearance and publication
 
