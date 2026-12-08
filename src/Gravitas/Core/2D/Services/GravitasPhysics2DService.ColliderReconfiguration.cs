@@ -18,7 +18,7 @@ public sealed partial class GravitasPhysics2DService
     internal void InvalidatePairsForColliderReconfiguration(
         LSCollider2D collider, ref SwiftList<Exception>? notificationExceptions)
     {
-        if (_context.IsDisposed)
+        if (_context.IsDisposed || (collider.CollisionPairCount == 0 && collider.CollisionPairHolderCount == 0))
             return;
         object contextLifetime = _context.CaptureClockLifetime();
 

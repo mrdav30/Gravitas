@@ -19,8 +19,26 @@ outside active feature plans. Report correctness defects in the
 
 ## Active Signals
 
-No runtime fixes are queued. The investigations below are ordered by measured
-impact on representative scenes, then by evidence needed to justify work.
+### Active Investigations
+
+<a id="grv-benchmark-045"></a>
+
+#### GRV-Benchmark-045 — Repeated Mixed posture pair retirement
+
+The warm allocation is resolved in the one-trigger workload. The posture call
+went from 448 B to 0 B for planar and from 488 B to 0 B for spatial. The
+following fixed step allocated 0 B in both revisions.
+
+In the balanced follow-up, the planar fixed step after a request still cost
+121–124 µs more than the paired step without a request. A sampled-thread trace
+attributed about 46% of the planar workload to the exact cuboid–capsule slab
+contact solver during pair recreation. Profile and compare exact SAT axis
+deduplication in FixedMathSharp, with closed touching and identical witnesses,
+manifolds, trigger notifications, and replay as acceptance controls. The
+spatial trial uses a sphere–circle pair and also spends time updating its
+partition memberships during the call. Treat its publication cost separately
+from the planar contact solve.
+[Phase split, profile and paired data](2026-12-06-collider-reconfiguration-runtime-mode-plan.md#mixed-pair-retirement-follow-up)
 
 ### Experimental Signals
 
@@ -93,31 +111,6 @@ bounds lookup is material, compare sorting IDs with resolving bounds once per
 candidate and verify ordering, warm allocation and retained memory.
 [Reproduction and decision gate](done/benchmark-signal-evidence.md#grv-benchmark-041)
 
-<a id="grv-benchmark-044"></a>
-
-#### GRV-Benchmark-044 — Accepted spatial posture publication allocation
-
-Warmed bounded spatial capsule replacements allocate 40 B per accepted call
-in both `ThreeD` and `Both`. Rejected spatial calls and both planar cases
-measured 0 B. The existing pair-retirement path creates a local snapshot
-list for deferred callbacks. Capture allocation stacks to confirm attribution
-if representative posture bursts exceed the host allocation budget. Keep
-callback reentry and pair retirement behavior as controls.
-[Workload, commands and paired data](2026-12-06-collider-reconfiguration-runtime-mode-plan.md#warm-bounded-transaction-comparison)
-
-<a id="grv-benchmark-045"></a>
-
-#### GRV-Benchmark-045 — Repeated Mixed posture pair retirement
-
-At one accepted posture change per step with one existing Mixed trigger pair,
-the warmed workload measured 448 B/step for planar and 488 B/step for spatial.
-The no-pair applied controls measured 0 and 40 B/step, respectively. Paired
-full-step deltas versus stepping without a request were +151 µs planar and
-+66 µs spatial in the one-trigger workloads. Capturing allocation stacks and
-timing retirement and pair recreation separately can establish which costs
-matter for hosts that change posture while contacts remain active.
-[Workload, commands and paired data](2026-12-06-collider-reconfiguration-runtime-mode-plan.md#warm-mixed-posture-and-full-step-comparison)
-
 <a id="closed-signals"></a>
 
 ## Resolved Signals
@@ -133,6 +126,7 @@ signal anchors remain on the rows below.
 
 | Signal                                                                                                                                                                                                    | Closed     | Outcome                                                                                                                                                                                    | Evidence                                                                                                                                 |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="grv-benchmark-044"></a>GRV-Benchmark-044 — Accepted spatial posture publication allocation | 2026-12-07 | Skipping empty native snapshots removes the measured 40 B per accepted spatial call. The warmed no-pair controls measured 0 B in ThreeD, Both, and Mixed. | [Allocation follow-up](2026-12-06-collider-reconfiguration-runtime-mode-plan.md#mixed-pair-retirement-follow-up) |
 | <a id="grv-benchmark-043"></a>GRV-Benchmark-043 — Opt-in quadratic drag step cost | 2026-12-07 | Warm 64-body steps cost +5.09% for 3D spheres, +1.58% for 3D cuboids, +5.84% for pure 2D cargo and +3.46% for Mixed cargo versus empirical drag. Measured warmed allocation was 0 B/op. | [Measurements and reopening criteria](done/2026-12-06-mass-dependent-linear-drag-plan.md#grv-benchmark-043-disposition) |
 | <a id="grv-benchmark-042"></a>GRV-Benchmark-042 — Opt-in planar dissipation step cost | 2026-12-07 | Enabling dissipation at 64 bodies added about 98 µs per pure 2D step and 121 µs per Mixed step at Phase 2. Phase 3 found no repeatable regression in retained 3D or default-disabled planar cases. Warm allocation was 0 B/op. | [Baseline and reopening criteria](done/2026-10-16-body-dissipation-parity-and-configuration-plan.md#grv-benchmark-042-disposition) |
 | <a id="grv-benchmark-037"></a><a id="grv-benchmark-037--finite-duration-of-legacy-constraint-contact-benchmarks"></a>GRV-Benchmark-037 — Finite duration of legacy constraint contact benchmarks          | 2026-11-11 | Documented the legacy rows as finite, strained-anchor controls and established the checked duration fixtures as the supported workload reference.                                          | [Disposition](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#grv-benchmark-037-disposition)                            |

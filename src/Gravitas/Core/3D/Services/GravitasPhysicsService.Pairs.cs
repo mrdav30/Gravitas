@@ -115,8 +115,9 @@ public sealed partial class GravitasPhysicsService
         LSCollider collider,
         ref SwiftList<Exception>? notificationExceptions)
     {
-        if (!_context.IsDisposed)
-            RemovePairsForCollider(collider, _context.CaptureClockLifetime(), ref notificationExceptions);
+        if (_context.IsDisposed || (collider.CollisionPairCount == 0 && collider.CollisionPairHolderCount == 0))
+            return;
+        RemovePairsForCollider(collider, _context.CaptureClockLifetime(), ref notificationExceptions);
     }
 
     private void RemovePairsForCollider(

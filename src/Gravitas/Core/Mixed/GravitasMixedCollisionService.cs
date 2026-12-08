@@ -183,6 +183,7 @@ internal sealed partial class GravitasMixedCollisionService
         _queryColliderRedundancy.Clear();
         _pairs.Clear();
         _pairsToRemove.Clear(clearRetainedReferences: true);
+        _idleReconfigurationSnapshot = null;
         _cachedPairs.Clear();
         _mixedResponsePairs.Clear(clearRetainedReferences: true);
         _mixedIslandNodes.Clear(clearRetainedReferences: true);

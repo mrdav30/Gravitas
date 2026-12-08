@@ -16,6 +16,88 @@ public sealed partial class MixedResponseTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void MixedReconfiguration_ShouldReuseWarmedPairSnapshot(bool planar)
+    {
+        using var context = CreateMixedContext();
+        var actor2D = planar ? CreateCircle2D(context, Vector2d.Zero) : null;
+        var actor3D = planar ? null : CreateSphere3D(context, Vector3d.Zero).Body;
+        if (planar)
+            CreateBodylessSphere3D(context, Vector3d.Zero).IsTrigger = true;
+        else
+            CreateBodylessCircle2D(context, Vector2d.Zero, isTrigger: true);
+        Step(context);
+        var budget = new PhysicsQueryBudget(2, 64, 128);
+        var scratch = new PhysicsQueryScratch(0, 0);
+        for (int i = 0; i < 16; i++) ChangeAndStep(i);
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 16; i++) ChangeAndStep(i);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        allocated.Should().Be(0);
+
+        void ChangeAndStep(int i)
+        {
+            Fixed64 radius = (i & 1) == 0 ? Fixed64.One : Fixed64.Half;
+            ColliderReconfigurationStatus? outcome;
+            Exception? notification;
+            var status = actor2D != null
+                ? actor2D.TryReconfigureColliderMixed(ColliderShapeDefinition2D.Circle(radius),
+                    Vector2d.Zero, Vector2d.Zero, budget, scratch, out outcome, out _, out notification, out _)
+                : actor3D!.TryReconfigureColliderMixed(ColliderShapeDefinition.Sphere(radius),
+                    Vector3d.Zero, Vector3d.Zero, budget, scratch, out outcome, out _, out notification, out _);
+            if (status != PhysicsQueryExecutionStatus.Completed || outcome != ColliderReconfigurationStatus.Applied
+                || notification != null || context.MixedCollisions.ActivePairCount != 0)
+                throw new InvalidOperationException("Expected one mixed pair to retire during posture publication.", notification);
+
+            Step(context);
+            if (context.MixedCollisions.ActivePairCount != 1)
+                throw new InvalidOperationException("Expected the mixed trigger pair to be recreated.");
+        }
+    }
+
+    [Fact]
+    public void MixedReconfiguration_NestedExitShouldKeepOuterAndInnerPairSnapshotsSeparate()
+    {
+        using var context = CreateMixedContext();
+        var outer = CreateCircle2D(context, new Vector2d(-4, 0));
+        var inner = CreateCircle2D(context, new Vector2d(4, 0));
+        var outerFirst = CreateBodylessSphere3D(context, new Vector3d(-4, 0, 0));
+        var outerSecond = CreateBodylessSphere3D(context, new Vector3d(-4, 0, 0));
+        var innerFirst = CreateBodylessSphere3D(context, new Vector3d(4, 0, 0));
+        var innerSecond = CreateBodylessSphere3D(context, new Vector3d(4, 0, 0));
+        outerFirst.IsTrigger = outerSecond.IsTrigger = innerFirst.IsTrigger = innerSecond.IsTrigger = true;
+        Step(context);
+        Change(outer, new Vector2d(-4, 0));
+        Step(context);
+        context.MixedCollisions.ActivePairCount.Should().Be(4);
+        var exits = new List<LSCollider>();
+        inner.Collider.OnMixedTriggerExit += exits.Add;
+        outer.Collider.OnMixedTriggerExit += other =>
+        {
+            exits.Add(other);
+            if (ReferenceEquals(other, outerFirst))
+                Change(inner, new Vector2d(4, 5));
+        };
+
+        Change(outer, new Vector2d(-4, 5));
+
+        exits.Should().Equal(outerFirst, innerFirst, innerSecond, outerSecond);
+        context.MixedCollisions.ActivePairCount.Should().Be(0);
+
+        void Change(SolidBody2D body, Vector2d position)
+        {
+            body.TryReconfigureColliderMixed(ColliderShapeDefinition2D.Circle(Fixed64.One), Vector2d.Zero,
+                position, new PhysicsQueryBudget(2, 64, 128), new PhysicsQueryScratch(0, 0),
+                out var result, out _, out var failure, out _).Should().Be(PhysicsQueryExecutionStatus.Completed);
+            result.Should().Be(ColliderReconfigurationStatus.Applied);
+            failure.Should().BeNull();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void MixedReconfiguration_ShouldPublishBeforeOrderedExitsAndCollectFailures(bool planar)
     {
         using var context = CreateMixedContext();

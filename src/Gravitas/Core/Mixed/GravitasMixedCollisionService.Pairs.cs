@@ -18,6 +18,7 @@ namespace Gravitas;
 internal sealed partial class GravitasMixedCollisionService
 {
     private static readonly MixedPairLifetimeComparer PairLifetimeComparer = new();
+    private SwiftList<MixedPairLifetimeToken>? _idleReconfigurationSnapshot;
 
     internal void RemovePairsFor3DCollider(LSCollider collider)
     {
@@ -40,40 +41,55 @@ internal sealed partial class GravitasMixedCollisionService
         foreach (var entry in _pairs)
         {
             CollisionPairMixed pair = entry.Value;
-            if (ReferenceEquals(pair.Collider3D, spatial) || ReferenceEquals(pair.Collider2D, planar))
-                (pending ??= new()).Add(new MixedPairLifetimeToken(pair));
+            if (!ReferenceEquals(pair.Collider3D, spatial) && !ReferenceEquals(pair.Collider2D, planar))
+                continue;
+            if (pending == null)
+            {
+                pending = _idleReconfigurationSnapshot ?? new();
+                _idleReconfigurationSnapshot = null;
+            }
+            pending.Add(new MixedPairLifetimeToken(pair));
         }
 
         if (pending == null)
             return;
 
-        pending.SortInPlace(PairLifetimeComparer);
         object contextLifetime = _context.CaptureClockLifetime();
-        foreach (MixedPairLifetimeToken token in pending)
+        try
         {
-            if (!IsCurrentPair(token))
-                continue;
+            pending.SortInPlace(PairLifetimeComparer);
+            foreach (MixedPairLifetimeToken token in pending)
+            {
+                if (!IsCurrentPair(token))
+                    continue;
 
-            CollisionPairMixed pair = token.Pair;
-            _pairs.Remove(pair.Key);
-            bool contextIsCurrent;
-            try
-            {
-                pair.MarkSeparated();
-            }
-            catch (Exception exception)
-            {
-                CollisionNotificationExceptions.Capture(ref notificationExceptions, exception);
-            }
-            finally
-            {
-                contextIsCurrent = _context.TryReadClockLifetime(contextLifetime, out _);
-                if (contextIsCurrent)
-                    RecyclePair(pair);
-            }
+                CollisionPairMixed pair = token.Pair;
+                _pairs.Remove(pair.Key);
+                bool contextIsCurrent;
+                try
+                {
+                    pair.MarkSeparated();
+                }
+                catch (Exception exception)
+                {
+                    CollisionNotificationExceptions.Capture(ref notificationExceptions, exception);
+                }
+                finally
+                {
+                    contextIsCurrent = _context.TryReadClockLifetime(contextLifetime, out _);
+                    if (contextIsCurrent)
+                        RecyclePair(pair);
+                }
 
-            if (!contextIsCurrent)
-                return;
+                if (!contextIsCurrent)
+                    return;
+            }
+        }
+        finally
+        {
+            pending.Clear();
+            if (_context.TryReadClockLifetime(contextLifetime, out _))
+                _idleReconfigurationSnapshot = pending;
         }
     }
 

@@ -206,7 +206,70 @@ and `observed-2.csv`.
 The no-pair spatial result matches the 40 B accepted-publication signal in
 [GRV-Benchmark-044](benchmark-signal-hardening-backlog.md#grv-benchmark-044).
 Both one-trigger workloads added another 448 B per cycle. The Mixed pair
-snapshot is the likely allocation source. The trigger timing includes the
-narrow-phase work to recreate the pair and needs a profile to attribute.
+snapshot was the likely allocation source in this first comparison. The
+trigger timing includes the narrow-phase work to recreate the pair.
 [GRV-Benchmark-045](benchmark-signal-hardening-backlog.md#grv-benchmark-045)
 tracks that repeated retirement workload.
+
+### Mixed pair retirement follow-up
+
+The follow-up on `bb7c483a` split each cycle into the posture request and
+the following full fixed step. It reused the same body counts, grid, sizes,
+pose, and 64 Hz settings as above. Both the trigger and disjoint trials used
+dynamic actors. The disjoint obstacle was 6 units away. Each measured trigger
+cycle verified exactly one exit during the request and one enter during the
+step. Controls stepped the compact actor in the matching scene without a request.
+
+Build `artifacts/mixed-posture-retirement/Probe.csproj` in Release using the
+released dependencies. Preserve the baseline and candidate binaries in separate
+directories and run baseline, candidate, candidate, baseline, reversing case
+order for half the launches. Each case warmed for at least one second and each
+launch captured 15 alternating sample pairs of 240 operations. The host was
+Windows x64 Core i7-9700K with SDK 10.0.400 and runtime 10.0.11. Timings below
+show the range of launch medians or paired median deltas. The allocation column
+measures the posture call. All following steps and controls measured 0 B.
+
+| Workload | Baseline B/call | Candidate B/call | Baseline call (µs) | Candidate call (µs) | Candidate next-step paired delta (µs) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Planar, disjoint | 0 | 0 | 15.13–20.57 | 13.37–21.16 | +3.02 to +5.12 |
+| Planar, one trigger | 448 | 0 | 16.27–18.29 | 16.04–17.00 | +121.44 to +124.32 |
+| Spatial, disjoint | 40 | 0 | 37.69–38.58 | 36.29–36.63 | +14.49 to +15.47 |
+| Spatial, one trigger | 488 | 0 | 38.39–67.71 | 38.53–65.89 | +21.49 to +34.16 |
+
+The same allocation results repeated in both matched launches. An earlier
+baseline launch order yielded 40 B for the disjoint planar call before the
+paired captures. The empty native-snapshot guard removed that allocation as
+well. Raw split samples are `artifacts/mixed-posture-retirement/paired-*.csv`.
+The timings did not establish a repeatable latency improvement.
+
+The source and split allocation readings isolate the 448 B in Mixed retirement.
+On x64 the list and its first eight-slot array account for 40 + 24 + 8 × 48 B.
+The context now keeps one cleared idle snapshot. An invocation checks it out
+through callbacks, then returns it only while its context lifetime is current.
+Nested calls can allocate another snapshot while the outer invocation holds
+its own. Empty native snapshots are skipped for both body dimensions. The
+warmed allocation test failed on the baseline and passed with the fix, and a
+primed nested-call test checks independent snapshots and ordered exits.
+Rerunning the Phase 1 spatial applied capsule probe against the candidate
+confirmed 0 B per accepted call in both `ThreeD` and `Both` across 32 paired
+samples in two opposite launch orders. This closes the measured no-pair cost
+in [GRV-Benchmark-044](benchmark-signal-hardening-backlog.md#grv-benchmark-044).
+The native path still takes a snapshot when native pairs need retiring.
+
+To attribute the planar timing, run
+`dotnet-trace collect --profile dotnet-sampled-thread-time -- dotnet Probe.dll profile-planar`
+with the baseline binary and repeat with `profile-spatial`. Version 10.0.750501
+captured about 46% of the sampled planar main-thread time in
+`WideOrientedBox.TryGetCenteredCapsuleSlabContact`, called during Mixed
+candidate processing. Trigger events keep the contact details that diagnostics
+and replay consume. A boolean overlap check would change that contract. Exact
+duplicate-axis elimination in the geometry owner has a narrower proof surface.
+A vertical box's upper and lower corners can generate identical planar axes,
+and the two capsule core endpoints coincide at zero length. The spatial trace
+instead gave substantial weight to 3D partition work during publication.
+The backlog keeps both timings attached to their measured shape pairs.
+
+Release passed 8,794 tests and ReleaseLean passed 8,697 against the released
+dependency graph. Both met the full reported line, branch, and executable-method
+coverage gate and reproduced the 63 Windows x64 shared replay frames from
+Phase 2.
