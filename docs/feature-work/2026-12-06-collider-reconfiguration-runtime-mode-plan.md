@@ -339,3 +339,69 @@ profiles. Both Gravitas profiles reproduced all 63 shared Windows x64 replay
 frames. After the FixedMathSharp commit lands, advance the Gravitas local-stack
 CI pin to that revision. The package build can consume the speedup after the
 upstream package is published.
+
+<a id="remaining-mixed-contact-rebuild-cost"></a>
+
+### Remaining Mixed contact rebuild cost
+
+The next profile used Gravitas `7abd9e5c` and its pinned FixedMathSharp
+`0f75be4`. The sampled-thread traces compared the overlapping trigger resize,
+the same resize with a disjoint obstacle, and the trigger scene stepped without
+requests. The baseline trigger trace included the exact cuboid–capsule slab
+solver on 29.8% of samples and its radial comparator on 23.1%. The candidate
+recorded 19.6% and 12.1% respectively. These are inclusive shares of sampled
+time. Grounding was present in all three scenarios, including the quiet
+control, and the matched disjoint resize added only about 2–4 µs to its
+following step in the confirmation run.
+
+The solver now skips its later box and cross axes when the box quaternion is
+exactly identity and the rotated capsule direction has exactly one zero
+component. World up, the capsule axis, and its normal have already tested
+all three cardinals. Along a cardinal, axis length and the radial square root
+scale exactly. The later axes therefore have identical separation, depth,
+and tie results, including clamping, and the previously selected witnesses
+retain their original precedence. A one-raw-unit oblique component keeps the
+full box pass. Selectively skipping cardinals for arbitrary box orientations
+performed similarly on this workload, and a shared two-radical comparison
+shortcut gave inconsistent timings. The local box-pass reduction is the
+retained change.
+
+The split probe in `artifacts/mixed-posture-residual/Probe.csproj` used
+Release and `UseLocalLsfStack=true`, with the same 64 Hz world and sample
+layout as the preceding follow-up. The baseline and candidate used bit-identical
+Gravitas assemblies and distinct FixedMathSharp assemblies. The confirmation
+launches used baseline, candidate, candidate, baseline, with opposite case
+orders. These ranges show launch medians and paired median deltas.
+
+| Planar one-trigger workload | Baseline | Candidate |
+| --- | ---: | ---: |
+| Posture request and next step (µs) | 121.21–124.44 | 98.03–103.04 |
+| Paired request and step delta (µs) | +83.91 to +85.67 | +61.66 to +65.21 |
+| Posture request alone (µs) | 15.35–16.25 | 14.72–15.91 |
+| Next step alone (µs) | 105.82–108.01 | 83.46–87.25 |
+| Paired next-step delta (µs) | +68.56 to +69.47 | +47.09 to +48.80 |
+| Warm allocation per cycle (B) | 0 | 0 |
+
+All four matched orders reduced the trigger cycle's paired delta. The earlier
+comparison ranged from 4.51 to 23.62 µs of improvement with larger variation
+in the disjoint controls. Its CSVs are `baseline-3.csv`,
+`baseline-4.csv`, `final-1.csv`, and `final-2.csv`. Confirmation data are
+`baseline-5.csv`, `baseline-6.csv`, `final-5.csv`, and `final-6.csv` in the
+residual probe directory.
+
+Use `dotnet-trace collect --profile dotnet-sampled-thread-time -- dotnet Probe.dll profile-planar`
+with each frozen binary. The baseline variants `profile-control` and
+`profile-disjoint` isolate the cached trigger and disjoint resize scenes.
+The geometry probe compared raw fields across 8,231 queries, with both
+cardinal signs and one-raw oblique axes, rotated boxes, short cores, and
+scalar-boundary fixtures. All output bytes matched, including exact anchor
+terms, normals, depth, and clamping. The workloads also matched all 256
+authoritative-with-solver-caches hashes around posture publication and the
+next fixed step.
+
+FixedMathSharp passed 7,477 Release and 7,455 ReleaseLean core tests plus
+49 Chronicler tests per profile. Gravitas passed 8,794 and 8,697 tests with
+`UseLocalLsfStack=true`. Both libraries met the full reported line, branch,
+and executable-method coverage gates in both profiles. Both Gravitas profiles
+reproduced all 63 shared Windows x64 replay frames. Advance the Gravitas
+local-stack CI pin after the upstream solver change lands.
