@@ -273,3 +273,69 @@ Release passed 8,794 tests and ReleaseLean passed 8,697 against the released
 dependency graph. Both met the full reported line, branch, and executable-method
 coverage gate and reproduced the 63 Windows x64 shared replay frames from
 Phase 2.
+
+<a id="cuboid-capsule-slab-contact-rebuild"></a>
+
+### Cuboid–capsule slab contact rebuild
+
+The follow-up measured Gravitas `548df65d` against FixedMathSharp
+`c2d7b88` and the same provider with the axis-deduplication patch. The
+upper and lower box corners produce identical candidate axes when the exact
+local Y basis has zero X/Z projection. A zero-length capsule core likewise
+produces two identical endpoint axes. The solver retains the first occurrence
+of each axis in its original order. A tilted box and even a one-raw-unit core
+keep their distinct features. After world up passes, later pure vertical
+axes scale their projected rational depth and exact integer axis length
+equally. They have no radial term and cannot separate or replace an earlier
+tie. Pruning them in a separate paired run saved about 6 µs per planar cycle
+on top of the corner and endpoint deduplication. Reusing a planar projection
+square in the axis pass produced overlapping timing ranges and was dropped.
+
+The existing split workload used the same 64 Hz scene, trigger pair, shape
+sequence, and sample layout. Build the probe at
+`artifacts/mixed-capsule-sat/Probe.csproj` in Release with
+`UseLocalLsfStack=true`. The balanced launches used baseline, candidate,
+candidate, baseline, with reversed case order in the second pair. The
+Gravitas binaries had identical SHA-256 hashes and the geometry binaries
+had distinct hashes. Each process captured 15 samples of 240 operations
+per case after at least one second of warmup.
+
+| Planar one-trigger workload | Baseline launch medians | Candidate launch medians |
+| --- | ---: | ---: |
+| Posture request and following step (µs) | 167.99–173.87 | 118.32–124.16 |
+| Paired request and step delta (µs) | +130.68 to +136.29 | +82.43 to +85.13 |
+| Following step alone (µs) | 152.73–157.73 | 103.74–107.94 |
+| Paired following-step delta (µs) | +115.59 to +119.97 | +67.82 to +68.28 |
+| Warm allocation per cycle (B) | 0 | 0 |
+
+This reduces the complete planar cycle by about 29% and its incremental cost
+by about 37%. The spatial sphere–circle workload serves as a control for
+run-order variance. The patch only changes the cuboid–capsule slab solver.
+Accepted and blocked mixed clearance use their existing strict geometry.
+Raw data are in `artifacts/mixed-capsule-sat/baseline-5.csv`,
+`baseline-6.csv`, `vertical-3.csv`, and `vertical-4.csv`. Intermediate
+`final-3.csv`, `final-4.csv`, `vertical-1.csv`, and `vertical-2.csv`
+isolate vertical pruning. The `dedup-*.csv` and `reuse-*.csv` captures
+retain the discarded arithmetic comparison.
+
+The separate geometry probe compared all raw outputs for 8,210 identical
+queries, including vertical and tilted boxes, zero and odd capsule cores,
+touching, one-raw separation, and clamped depth. Both produced 6,046 hits,
+including 7 zero-depth contacts and 327 clamped depths. The output comparison
+includes both anchors' exact internal terms, normal, depth, and clamping flag.
+Its SHA-256 is
+`81DECD192EACFB18FB927EC5012CA9223D6AFDC7B90001CDA53F3DF5F859067C`.
+
+The Mixed workload also reproduced all 256 authoritative-with-solver-caches
+hashes. The probe captured one hash after the posture request and one after
+the following step, across 64 cycles per dimension. Each cycle checked the
+expected trigger exit and enter.
+
+On 2026-12-08, FixedMathSharp Release and ReleaseLean passed 7,475 and 7,453
+core tests, respectively, plus 49 Chronicler tests per profile. Gravitas
+passed 8,794 and 8,697 tests with `UseLocalLsfStack=true`. Both libraries
+met their full line, branch, and executable-method coverage gates in both
+profiles. Both Gravitas profiles reproduced all 63 shared Windows x64 replay
+frames. After the FixedMathSharp commit lands, advance the Gravitas local-stack
+CI pin to that revision. The package build can consume the speedup after the
+upstream package is published.

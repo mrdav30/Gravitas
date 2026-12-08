@@ -29,16 +29,14 @@ The warm allocation is resolved in the one-trigger workload. The posture call
 went from 448 B to 0 B for planar and from 488 B to 0 B for spatial. The
 following fixed step allocated 0 B in both revisions.
 
-In the balanced follow-up, the planar fixed step after a request still cost
-121–124 µs more than the paired step without a request. A sampled-thread trace
-attributed about 46% of the planar workload to the exact cuboid–capsule slab
-contact solver during pair recreation. Profile and compare exact SAT axis
-deduplication in FixedMathSharp, with closed touching and identical witnesses,
-manifolds, trigger notifications, and replay as acceptance controls. The
-spatial trial uses a sphere–circle pair and also spends time updating its
-partition memberships during the call. Treat its publication cost separately
-from the planar contact solve.
-[Phase split, profile and paired data](2026-12-06-collider-reconfiguration-runtime-mode-plan.md#mixed-pair-retirement-follow-up)
+Exact axis deduplication in FixedMathSharp reduced the retained planar cycle
+from 168–174 µs to 118–124 µs while keeping the ordered contact output bit-identical.
+Against the matched step without a request, the combined request and step still
+cost about 82–85 µs extra. The step itself accounts for about 68 µs of that
+delta. Keep the residual active and use the retained baseline to measure the
+next exact contact-solver change. The spatial sphere–circle trial exercises
+different geometry and its publication cost remains a separate measurement.
+[Geometry and full-step comparison](2026-12-06-collider-reconfiguration-runtime-mode-plan.md#cuboid-capsule-slab-contact-rebuild)
 
 ### Experimental Signals
 
