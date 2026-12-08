@@ -86,6 +86,11 @@ public sealed partial class GravitasPhysicsService
             return;
 
         pair.Deactivate();
+        PoolDeactivatedPair(pair);
+    }
+
+    private void PoolDeactivatedPair(CollisionPair pair)
+    {
         if (_context.Settings.PoolingEnabled && !pair.IsNotificationInProgress)
         {
             pair.ReleaseEndpointsForPooling();
@@ -103,33 +108,28 @@ public sealed partial class GravitasPhysicsService
     {
         SwiftList<Exception>? notificationExceptions = null;
         RemovePairsForCollider(
-            collider,
-            clearRuntimeRelationships: true,
-            deferNotificationExceptions: false,
-            ref notificationExceptions);
+            collider, reconfigurationLifetime: null, ref notificationExceptions);
     }
 
     internal void InvalidatePairsForColliderReconfiguration(
         LSCollider collider,
-        ref SwiftList<Exception>? notificationExceptions) =>
-        RemovePairsForCollider(
-            collider,
-            clearRuntimeRelationships: false,
-            deferNotificationExceptions: true,
-            ref notificationExceptions);
+        ref SwiftList<Exception>? notificationExceptions)
+    {
+        if (!_context.IsDisposed)
+            RemovePairsForCollider(collider, _context.CaptureClockLifetime(), ref notificationExceptions);
+    }
 
     private void RemovePairsForCollider(
         LSCollider collider,
-        bool clearRuntimeRelationships,
-        bool deferNotificationExceptions,
+        object? reconfigurationLifetime,
         ref SwiftList<Exception>? notificationExceptions)
     {
         var registration = new ColliderLifetimeToken(collider);
         // Accepted reconfiguration callbacks may reset the context or start a
         // nested transaction. Their snapshot must outlive service scratch state.
-        SwiftList<CollisionPairLifetimeToken> pending = deferNotificationExceptions
-            ? new SwiftList<CollisionPairLifetimeToken>()
-            : _pairsPendingDeactivation;
+        SwiftList<CollisionPairLifetimeToken> pending = reconfigurationLifetime == null
+            ? _pairsPendingDeactivation
+            : new SwiftList<CollisionPairLifetimeToken>();
         int deactivationStart = pending.Count;
         SwiftDictionary<int, CollisionPair>? collisionPairs = collider.CollisionPairs;
         if (collisionPairs != null)
@@ -160,15 +160,22 @@ public sealed partial class GravitasPhysicsService
                 if (!token.IsCurrentLifetime)
                     continue;
 
-                if (!deferNotificationExceptions)
+                if (reconfigurationLifetime == null)
                 {
                     FullDeactivateCollisionPair(token.Pair);
                     continue;
                 }
 
+                CollisionPair pair = token.Pair;
+                if (!pair.Active)
+                    continue;
+
+                bool separated = false;
                 try
                 {
-                    FullDeactivateCollisionPair(token.Pair);
+                    RemovePairReferences(pair);
+                    pair.Deactivate();
+                    separated = true;
                 }
                 catch (Exception exception)
                 {
@@ -176,11 +183,19 @@ public sealed partial class GravitasPhysicsService
                         ref notificationExceptions,
                         exception);
                 }
+
+                // A reset clears pair ownership without changing the old collider
+                // tokens. Drop the rest of that snapshot and keep its pairs out
+                // of the new context lifetime's pool.
+                if (!_context.TryReadClockLifetime(reconfigurationLifetime, out _))
+                    return;
+                if (separated)
+                    PoolDeactivatedPair(pair);
             }
 
             // Exact retirement already removes old references. Reconfiguration
             // callbacks may create fresh pairs, including on a new registration.
-            if (clearRuntimeRelationships && registration.IsCurrentLifetime)
+            if (reconfigurationLifetime == null && registration.IsCurrentLifetime)
             {
                 collider.ClearCollisionPairState();
                 collider.ClearRuntimeRelationships();

@@ -516,6 +516,28 @@ work allowance covers candidate preparation and clearance. Successful
 publication and its host callbacks are part of the same posture transaction
 and occur after that decision.
 
+### Mixed posture clearance
+
+`TryReconfigureColliderMixed` shares one budget across preparation, native
+clearance and opposite-dimension clearance. It checks the native registry first
+and identifies the first proven blocker by its dimension and registered root.
+The search includes eligible registered colliders outside voxel coverage. It
+uses the same committed slab geometry as Mixed queries and permits exact
+touching. See the [host contract](HOST_INTEGRATION.md#clearance-in-mixed-worlds).
+
+The exact cross-dimension check supports circular slabs, including zero-axis
+capsules, against built-in spatial primitives and meshes. Nonzero-axis capsule
+slabs can be tested against 3D cuboids with identity rotation. Planar AABB
+slabs can be tested against 3D spheres and capsules. Compounds are
+inspected by part and retain their registered blocker identity.
+
+When a candidate overlaps a collider's conservative bounds and the exact
+shape-pair check is unavailable, the attempt returns `UnsupportedGeometry`.
+A circular slab still holding an unrepresentable full height from a pure-mode
+configuration returns `Unrepresentable` until its committed geometry is
+refreshed. Both statuses clear the outcome and blocker and leave the live state
+unchanged. A bounds-disjoint collider can be skipped independently of its shape.
+
 ## Grid Changes And Query Readiness
 
 At stable between-frame boundaries, both dimensional indexes reconcile grid

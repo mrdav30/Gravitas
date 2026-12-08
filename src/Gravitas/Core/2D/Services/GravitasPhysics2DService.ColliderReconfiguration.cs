@@ -18,6 +18,10 @@ public sealed partial class GravitasPhysics2DService
     internal void InvalidatePairsForColliderReconfiguration(
         LSCollider2D collider, ref SwiftList<Exception>? notificationExceptions)
     {
+        if (_context.IsDisposed)
+            return;
+        object contextLifetime = _context.CaptureClockLifetime();
+
         // Invocation-local snapshots survive nested transactions and callbacks
         // that remove, recycle, or recreate a pair under the same collider IDs.
         var snapshot = new SwiftList<(CollisionPair2D Pair, long Lifetime)>();
@@ -38,16 +42,17 @@ public sealed partial class GravitasPhysics2DService
 
         for (int i = 0; i < snapshot.Count; i++)
         {
-            var token = snapshot[i];
-            CollisionPair2D pair = token.Pair;
+            var (Pair, Lifetime) = snapshot[i];
+            CollisionPair2D pair = Pair;
             ulong key = CreatePairKey(pair.Id1, pair.Id2);
-            if (pair.LifetimeVersion != token.Lifetime
+            if (pair.LifetimeVersion != Lifetime
                 || !_pairs.TryGetValue(key, out CollisionPair2D current)
                 || !ReferenceEquals(current, pair))
                 continue;
 
             RemovePairReferences(pair);
             _pairs.Remove(key);
+            bool contextIsCurrent;
             try
             {
                 pair.MarkSeparated();
@@ -58,9 +63,12 @@ public sealed partial class GravitasPhysics2DService
             }
             finally
             {
-                if (pair.LifetimeVersion == token.Lifetime)
+                contextIsCurrent = _context.TryReadClockLifetime(contextLifetime, out _);
+                if (contextIsCurrent && pair.LifetimeVersion == Lifetime)
                     RecyclePair(pair);
             }
+            if (!contextIsCurrent)
+                return;
         }
         // Do not clear whole pair tables or hierarchy: callbacks may have
         // published a new registration or fresh pair ownership on this shell.

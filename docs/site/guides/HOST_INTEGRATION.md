@@ -515,8 +515,7 @@ The native counterpart is `SolidBody2D.TryReconfigureCollider(...)`, with
 replacement in `TwoD` and `Both`, using native 2D clearance. A capsule with
 height `2 * radius` is a compact posture of the same collider. Host world Y
 and the accepted rotation are retained. The two simulations in `Both` are
-independent, so only the owning dimension supplies blockers. The planar
-operation rejects `Mixed` mode.
+independent, so only the owning dimension supplies blockers.
 
 #### Bounding Posture Clearance
 
@@ -526,7 +525,8 @@ bounded clearance. The bounded overload accepts circle and capsule changes in
 tests physically eligible registered colliders in the owning dimension,
 including those outside voxel coverage. Registration order is retained through
 removal and ID reuse. In `Mixed`, the bounded overloads return
-`UnsupportedRuntimeMode`.
+`UnsupportedRuntimeMode`. The synchronous 3D overload still uses 3D clearance
+in `Mixed`.
 
 `PhysicsQueryExecutionStatus.Completed` carries `Applied`, `Unchanged`, or
 `Blocked` in the nullable transaction result. Any other execution status clears
@@ -542,6 +542,37 @@ voxel or candidate storage capacity. Call between steps and serialize with
 world and collider mutation. Successful physical publication, mass updates,
 pair cleanup, and host notifications are outside the clearance work limits.
 The scratch is available again by the time host notifications run.
+
+#### Clearance In Mixed Worlds
+
+Use `TryReconfigureColliderMixed` on either body to request clearance in both
+dimensions. The method accepts the same shape families as the native bounded
+overloads and requires `Mixed` mode. A `Blocked` result returns a
+`ColliderReconfigurationBlocker` with a dimension and either `Collider2D` or
+`Collider3D`. The collider is the registered root, including when one of its
+compound parts blocks clearance.
+
+```csharp
+var execution = planarBody.TryReconfigureColliderMixed(
+    ColliderShapeDefinition2D.Capsule(Fixed64.Half, (Fixed64)3),
+    Vector2d.Zero, planarBody.Position, budget, scratch,
+    out var outcome, out var blocker, out var notificationFailure, out var work);
+```
+
+The native registry is checked first, followed by the opposite registry in
+registration order. Both searches share the supplied budget. Trigger pairs are
+excluded. The cross-dimension check uses the committed 2D slab center and
+half-thickness, including a collider override. See
+[Mixed posture clearance](QUERY_SERVICES.md#mixed-posture-clearance) for the
+exact geometry supported by the bounded check. A planar change that cannot
+retain the cleared slab height through the host hierarchy returns
+`Unrepresentable`. An incomplete attempt leaves the live state unchanged and
+returns an empty blocker. `Unchanged` confirms the existing posture and skips
+clearance.
+
+On acceptance, native and Mixed membership are refreshed before the host
+publisher runs. Native pair exits precede Mixed pair exits, which are ordered
+by the registered 3D and 2D pair IDs.
 
 #### What Counts As A Blocker
 

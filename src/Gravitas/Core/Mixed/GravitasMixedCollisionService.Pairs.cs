@@ -6,6 +6,7 @@
 //=======================================================================
 
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
@@ -16,6 +17,8 @@ namespace Gravitas;
 /// <content>Finds and maintains pairs between spatial and planar colliders and clears invalid contacts.</content>
 internal sealed partial class GravitasMixedCollisionService
 {
+    private static readonly MixedPairLifetimeComparer PairLifetimeComparer = new();
+
     internal void RemovePairsFor3DCollider(LSCollider collider)
     {
         ChronicleGuard.ThrowIfNull(collider, nameof(collider));
@@ -23,16 +26,55 @@ internal sealed partial class GravitasMixedCollisionService
         RemoveQueuedPairs(removalStart, _pairsToRemove.Count);
     }
 
-    internal void InvalidatePairsFor3DColliderReconfiguration(
-        LSCollider collider,
+    internal void InvalidatePairsForColliderReconfiguration(
+        LSCollider? spatial,
+        LSCollider2D? planar,
         ref SwiftList<Exception>? notificationExceptions)
     {
-        ChronicleGuard.ThrowIfNull(collider, nameof(collider));
-        int removalStart = QueuePairsFor3DCollider(collider);
-        RemoveQueuedPairs(
-            removalStart,
-            _pairsToRemove.Count,
-            ref notificationExceptions);
+        if (_context.IsDisposed)
+            return;
+
+        // Host callbacks can reset the mixed service or start a nested transaction.
+        // Keep the old lifetimes local so neither operation can overwrite them.
+        SwiftList<MixedPairLifetimeToken>? pending = null;
+        foreach (var entry in _pairs)
+        {
+            CollisionPairMixed pair = entry.Value;
+            if (ReferenceEquals(pair.Collider3D, spatial) || ReferenceEquals(pair.Collider2D, planar))
+                (pending ??= new()).Add(new MixedPairLifetimeToken(pair));
+        }
+
+        if (pending == null)
+            return;
+
+        pending.SortInPlace(PairLifetimeComparer);
+        object contextLifetime = _context.CaptureClockLifetime();
+        foreach (MixedPairLifetimeToken token in pending)
+        {
+            if (!IsCurrentPair(token))
+                continue;
+
+            CollisionPairMixed pair = token.Pair;
+            _pairs.Remove(pair.Key);
+            bool contextIsCurrent;
+            try
+            {
+                pair.MarkSeparated();
+            }
+            catch (Exception exception)
+            {
+                CollisionNotificationExceptions.Capture(ref notificationExceptions, exception);
+            }
+            finally
+            {
+                contextIsCurrent = _context.TryReadClockLifetime(contextLifetime, out _);
+                if (contextIsCurrent)
+                    RecyclePair(pair);
+            }
+
+            if (!contextIsCurrent)
+                return;
+        }
     }
 
     private int QueuePairsFor3DCollider(LSCollider collider)
@@ -233,34 +275,6 @@ internal sealed partial class GravitasMixedCollisionService
         }
     }
 
-    private void RemoveQueuedPairs(
-        int removalStart,
-        int removalEnd,
-        ref SwiftList<Exception>? notificationExceptions)
-    {
-        try
-        {
-            for (int i = removalStart; i < removalEnd; i++)
-            {
-                try
-                {
-                    RemoveCurrentPair(_pairsToRemove[i]);
-                }
-                catch (Exception exception)
-                {
-                    CollisionNotificationExceptions.Capture(
-                        ref notificationExceptions,
-                        exception);
-                }
-            }
-        }
-        finally
-        {
-            if (removalStart == 0)
-                _pairsToRemove.FastClear();
-        }
-    }
-
     private bool IsCurrentPair(in MixedPairLifetimeToken token) =>
         token.IsCurrentLifetime
         && _pairs.TryGetValue(token.Pair.Key, out CollisionPairMixed currentPair)
@@ -289,4 +303,9 @@ internal sealed partial class GravitasMixedCollisionService
             _cachedPairs.Push(pair);
     }
 
+    private sealed class MixedPairLifetimeComparer : IComparer<MixedPairLifetimeToken>
+    {
+        public int Compare(MixedPairLifetimeToken left, MixedPairLifetimeToken right) =>
+            left.Pair.Key.CompareTo(right.Pair.Key);
+    }
 }

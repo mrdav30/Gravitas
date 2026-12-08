@@ -53,31 +53,29 @@ public static partial class CollisionDetection
         ref PhysicsQueryMeter meter, bool bounded, out bool penetrates)
     {
         penetrates = false;
-        if (bounded)
-        {
-            ulong units = 1; // Every primitive leaf uses a fixed-shape exact classification.
-            if (other is LSMeshCollider meshCollider)
-            {
-                PhysicsMesh mesh = meshCollider.Mesh;
-                ulong triangles = (ulong)mesh.Triangles.Length / 3;
-                if (meshCollider.Mode == MeshColliderMode.Convex && meshCollider.IsClosedSurface)
-                {
-                    ulong vertices = (ulong)mesh.GeometryVertices.Length;
-                    ulong edges = (ulong)mesh.ConvexSatEdgeVertexPairs.Length / 2;
-                    units = GetPostureMeshWork(triangles, vertices, edges);
-                }
-                else
-                {
-                    // Each triangle uses the same strict hull test with three vertices and edges.
-                    units += triangles * GetPostureMeshWork(1, 3, 3);
-                }
-            }
-            if (!meter.ChargeGeometry(units))
-                return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
-        }
+        if (bounded && !meter.ChargeGeometry(GetPostureLeafWork(other)))
+            return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
 
         penetrates = DoesPostureLeafPenetrate(candidate, other);
         return PhysicsQueryExecutionStatus.Completed;
+    }
+
+    internal static ulong GetPostureLeafWork(LSCollider other)
+    {
+        if (other is not LSMeshCollider meshCollider)
+            return 1;
+
+        PhysicsMesh mesh = meshCollider.Mesh;
+        ulong triangles = (ulong)mesh.Triangles.Length / 3;
+        if (meshCollider.Mode == MeshColliderMode.Convex && meshCollider.IsClosedSurface)
+        {
+            ulong vertices = (ulong)mesh.GeometryVertices.Length;
+            ulong edges = (ulong)mesh.ConvexSatEdgeVertexPairs.Length / 2;
+            return GetPostureMeshWork(triangles, vertices, edges);
+        }
+
+        // Each triangle uses the same strict hull test with three vertices and edges.
+        return 1 + triangles * GetPostureMeshWork(1, 3, 3);
     }
 
     // One face axis per triangle, up to three axes per edge and one per vertex.
@@ -89,7 +87,8 @@ public static partial class CollisionDetection
     private static bool DoesPostureLeafPenetrate(LSCollider candidate, LSCollider other)
     {
         if (candidate is LSCylinderCollider cylinder)
-            return DoesPostureCylinderPenetrate(cylinder, other);
+            return DoesPostureCylinderPenetrate(
+                cylinder.Center, cylinder.Rotation, cylinder.Height, cylinder.ScaledRadius, other);
         Fixed64 length = candidate is LSCapsuleCollider capsule ? capsule.AxisLength : Fixed64.Zero;
         return DoesPostureCapsulePenetrate(candidate, length, other);
     }
@@ -131,32 +130,33 @@ public static partial class CollisionDetection
         }
     }
 
-    private static bool DoesPostureCylinderPenetrate(LSCylinderCollider cylinder, LSCollider other)
+    internal static bool DoesPostureCylinderPenetrate(
+        Vector3d center, FixedQuaternion rotation, Fixed64 height, Fixed64 radius, LSCollider other)
     {
         switch (other)
         {
             case LSSphereCollider sphere:
                 return WideFiniteAxisIntersection.DoesCenteredFiniteCylinderPenetrateSphere(
-                    cylinder.Center, cylinder.Rotation, cylinder.Height, cylinder.ScaledRadius,
+                    center, rotation, height, radius,
                     sphere.Center, sphere.ScaledRadius);
             case LSCapsuleCollider capsule:
                 return WideFiniteAxisIntersection.DoesCenteredFiniteCylinderPenetrateCapsule(
-                    cylinder.Center, cylinder.Rotation, cylinder.Height, cylinder.ScaledRadius,
+                    center, rotation, height, radius,
                     capsule.Center, capsule.Rotation, Vector3d.Up, capsule.AxisLength, capsule.ScaledRadius);
             case LSCuboidCollider box:
                 return WideOrientedBox.DoesCenteredCylinderPenetrateBox(
-                    cylinder.Center, cylinder.Rotation, cylinder.Height, cylinder.ScaledRadius,
+                    center, rotation, height, radius,
                     box.Center, box.Rotation, box.OrientedBox.HalfExtents);
             case LSCylinderCollider otherCylinder:
                 return WideFiniteAxisIntersection.DoesCenteredFiniteCylindersPenetrate(
-                    cylinder.Center, cylinder.Rotation, cylinder.Height, cylinder.ScaledRadius,
+                    center, rotation, height, radius,
                     otherCylinder.Center, otherCylinder.Rotation, otherCylinder.Height, otherCylinder.ScaledRadius);
             case LSConeCollider cone:
                 return WideFiniteAxisIntersection.DoesCenteredFiniteCylinderPenetrateCone(
-                    cylinder.Center, cylinder.Rotation, cylinder.Height, cylinder.ScaledRadius,
+                    center, rotation, height, radius,
                     cone.Center, cone.Rotation, cone.Height, cone.ScaledRadius);
             default:
-                return DoesPostureCylinderPenetrateMesh(cylinder, (LSMeshCollider)other);
+                return DoesPostureCylinderPenetrateMesh(center, rotation, height, radius, (LSMeshCollider)other);
         }
     }
 
@@ -192,13 +192,14 @@ public static partial class CollisionDetection
         return false;
     }
 
-    private static bool DoesPostureCylinderPenetrateMesh(LSCylinderCollider cylinder, LSMeshCollider collider)
+    private static bool DoesPostureCylinderPenetrateMesh(
+        Vector3d center, FixedQuaternion rotation, Fixed64 height, Fixed64 radius, LSMeshCollider collider)
     {
         PhysicsMesh mesh = collider.Mesh;
         if (collider.Mode == MeshColliderMode.Convex)
         {
             return WideOrientedBox.DoesCenteredCylinderPenetrateConvexHull(
-                cylinder.Center, cylinder.Rotation, cylinder.Height, cylinder.ScaledRadius,
+                center, rotation, height, radius,
                 mesh.GeometryFrame, mesh.GeometryVertices, mesh.Triangles, collider.IsClosedSurface);
         }
         ReadOnlySpan<int> indices = mesh.Triangles;
@@ -207,7 +208,7 @@ public static partial class CollisionDetection
         {
             var triangle = new FixedTriangle(points[indices[i]], points[indices[i + 1]], points[indices[i + 2]]);
             if (WideOrientedBox.DoesCenteredCylinderPenetrateTriangle(
-                cylinder.Center, cylinder.Rotation, cylinder.Height, cylinder.ScaledRadius,
+                center, rotation, height, radius,
                 triangle, mesh.GeometryFrame))
                 return true;
         }

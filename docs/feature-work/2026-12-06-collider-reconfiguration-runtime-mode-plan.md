@@ -1,13 +1,13 @@
 # Collider Reconfiguration Across Runtime Modes
 
-**Status** — Phase 1 verified locally on 2026-12-07. Phase 2 covers Mixed clearance.
+**Status** — Phase 2 bounded Mixed clearance verified locally on 2026-12-07.
 **Baseline** — Gravitas v3.0.0.
 
 Hosts can change a registered 2D actor's posture in `TwoD` and in the
 independent `Both` mode. The bounded spatial overload accepts `ThreeD` and
-`Both`. A future `Mixed` clearance request needs to consider eligible blockers
-in both dimensions. The synchronous 3D API already refreshes mixed membership
-after its native 3D clearance check. See the
+`Both`. The explicit bounded `TryReconfigureColliderMixed` methods check
+eligible blockers in both dimensions. The synchronous 3D API refreshes mixed
+membership after its native 3D clearance check. See the
 [reconfiguration contract](../site/guides/HOST_INTEGRATION.md#reconfiguring-a-registered-body).
 
 ## Phase 1 — Native clearance in Both
@@ -109,3 +109,104 @@ accepted-publication cost is recorded under
   continuation, and full-step time and allocation. Update the host and query
   guides and run the applicable Release and ReleaseLean coverage gates before
   accepting each slice.
+
+### Phase 2 decisions
+
+`TryReconfigureColliderMixed` on either body needs `PhysicsRuntimeMode.Mixed`
+and accepts the same families as the native bounded overloads. The first
+proven blocker is a dimension-tagged registered root. Native checks run first,
+then the opposite registry in registration order, using the same work meter.
+Triggers, same-agent colliders and physically filtered pairs do not block.
+The registry scan includes colliders outside voxel coverage. An unchanged
+request confirms the existing state without scanning for blockers.
+
+The exact classifier uses committed slab geometry, including per-collider
+thickness. It distinguishes exact touching from positive penetration before
+contact-depth rounding. Circular slabs use the native finite-cylinder exact
+tests. Nonzero-axis capsule slabs support aligned spatial cuboids, and planar
+AABB slabs support spatial sphere and capsule candidates. Compound parts are
+charged before they are tested. Unsupported leaf pairs with intersecting
+bounds make the result incomplete. Expansion to tilted cuboids against
+nonzero-axis capsule slabs, other stadium pairs, and planar polygon prisms
+needs additional exact classifiers.
+
+Incomplete or blocked work leaves live state intact. Acceptance refreshes
+both memberships and invalidates CCD state before the publisher. Native exits
+precede Mixed exits, and Mixed pair retirement snapshots stable pair keys.
+Notification failures are reported after acceptance. A context reset during
+retirement discards remaining old pairs. The native exit paths also recognize
+reset and disposal before continuing retirement.
+
+### Phase 2 validation
+
+Both directions cover touching and positive penetration, blocker identity and
+ordering, compound accounting, policy exclusions, and atomic budget failure.
+An adversarial mode switch exercises a retained pure-mode slab too large to
+double into a scalar. A parented planar host test exercises a one-raw-unit Y
+round trip. Accepted postures publish membership before callbacks, and restored
+postures match the next fixed step with CCD moving against the resized target.
+
+Both solution profiles built with `UseLocalLsfStack=true`. Release passed
+8,791 tests and covered 55,212 lines, 23,057 branches, and 5,868 executable
+methods. ReleaseLean passed 8,694 tests and covered 55,205 lines, 23,053 branches,
+and 5,865 executable methods. Both reached 100% reported coverage. The library
+also built in both profiles against the released packages, and DocFX built
+with warnings treated as errors. Both Windows x64 replay captures reproduced
+all 63 shared fixture frames and their hashes from Phase 1. The remaining six
+Windows ARM64 and Linux x64/ARM64 profile lanes are left to committed CI.
+
+### Warm Mixed posture and full-step comparison
+
+The disposable probe measured the Phase 2 worktree based on `059d9671`.
+Build it with
+`dotnet build artifacts/phase2-mixed-posture/Probe.csproj -c Release -p:UseLocalLsfStack=true`.
+Run `Probe.dll` from the repository root twice, supplying `reverse` to the
+second run. The probe uses a 64 Hz Mixed
+world with zero gravity and default pooling, one actor, 32
+bodyless colliders per dimension, and one opposite-dimension obstacle.
+The remote colliders are on an eight-by-four grid at five-unit spacings
+starting at X/Z (8, 8). The planar actor alternates capsule heights 1 and 4
+at radius 0.5, with a unit spatial cuboid obstacle along Z. The spatial actor
+alternates sphere radii 0.5 and 1.5, with a planar circle of radius 0.5 along X.
+Both keep the origin as their root and use a slab half-thickness of 0.5.
+The actor is kinematic for disjoint and blocked trials. The obstacle is 6 units
+out for accepted replacements and 1.75 units out for repeated blocked expansions.
+The trigger workload uses a dynamic actor with the trigger at the origin. It
+checks exactly one Mixed exit during each accepted call and one enter when the
+next step recreates the pair.
+
+For each workload, the control runs `Simulate()` and `LateSimulate()` on the
+same scene without a posture request. The treatment issues one bounded
+request immediately before each step. API-only rows time the request and
+any accepted publication without stepping. The probe checks the status
+and blocker on every attempt, reuses scratch, and reads per-thread allocated
+bytes around each sample. Two opposite launch orders used at least 0.9 s of
+per-case warmup and 13 samples of 200 operations each per launch, alternating
+the control and treatment order. The host was Windows x64 Core i7-9700K with
+SDK 10.0.400 and runtime 10.0.11.
+
+| Workload | API median (µs) | Control step median (µs) | Step with posture median (µs) | Paired step delta (µs) | Warm B/step with posture |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Planar applied | 13.67 | 38.63 | 55.78 | +15.98 | 0 |
+| Planar blocked | 10.53 | 38.98 | 52.28 | +11.78 | 0 |
+| Planar applied with one trigger pair | | 41.23 | 198.09 | +150.60 | 448 |
+| Spatial applied | 31.15 | 43.31 | 79.43 | +35.18 | 40 |
+| Spatial blocked | 3.01 | 46.85 | 52.03 | +4.92 | 0 |
+| Spatial applied with one trigger pair | | 45.01 | 118.00 | +66.08 | 488 |
+
+Controls measured 0 B/step. Each request charged 2 discovery and 66 candidate
+units. Geometry charges were 66 for disjoint accepted changes, 67 for blocked
+changes, and 65 when the opposite obstacle was a trigger. The full-step
+trigger rows include waking the actor, exiting the old pair, and building the
+new pair. Paired deltas stayed positive in both launches, with trigger median
+deltas of +146.00 to +166.99 µs for planar and +63.25 to +69.27 µs for spatial
+postures. Raw samples are in `artifacts/phase2-mixed-posture/observed-1.csv`
+and `observed-2.csv`.
+
+The no-pair spatial result matches the 40 B accepted-publication signal in
+[GRV-Benchmark-044](benchmark-signal-hardening-backlog.md#grv-benchmark-044).
+Both one-trigger workloads added another 448 B per cycle. The Mixed pair
+snapshot is the likely allocation source. The trigger timing includes the
+narrow-phase work to recreate the pair and needs a profile to attribute.
+[GRV-Benchmark-045](benchmark-signal-hardening-backlog.md#grv-benchmark-045)
+tracks that repeated retirement workload.

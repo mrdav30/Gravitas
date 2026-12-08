@@ -29,8 +29,8 @@ instead of burying it in notes.
 ## Active Coordination
 
 - [`Collider Reconfiguration Across Runtime Modes`](2026-12-06-collider-reconfiguration-runtime-mode-plan.md)
-  - Adds native posture changes in independent `Both` worlds first. Mixed
-    blocker reporting and clearance have their own phase.
+  - Supports native posture changes in independent `Both` worlds and bounded
+    clearance with dimension-tagged blockers in `Mixed` worlds.
 
 ## Deferred Design
 

@@ -63,8 +63,10 @@ public sealed class SolidBodyColliderReconfigurationLifetimeTests
         second.IsTrigger = true;
         scenario.Context.Simulate();
         scenario.Context.LateSimulate();
-        scenario.Context.Physics.GetCollisionPair(actor.Collider.Id, first.Id)!.Active.Should().BeTrue();
-        scenario.Context.Physics.GetCollisionPair(actor.Collider.Id, second.Id)!.Active.Should().BeTrue();
+        CollisionPair firstPair = scenario.Context.Physics.GetCollisionPair(actor.Collider.Id, first.Id)!;
+        CollisionPair secondPair = scenario.Context.Physics.GetCollisionPair(actor.Collider.Id, second.Id)!;
+        firstPair.Active.Should().BeTrue();
+        secondPair.Active.Should().BeTrue();
         int exits = 0;
         var callbackFailure = new InvalidOperationException("exit after reset");
         actor.Collider.OnTriggerExit += _ =>
@@ -83,10 +85,15 @@ public sealed class SolidBodyColliderReconfigurationLifetimeTests
         operation.Should().NotThrow("reset during notification must not invalidate the retirement snapshot");
         result.Should().Be(ColliderReconfigurationStatus.Applied);
         failure.Should().BeSameAs(throwAfterReset ? callbackFailure : null);
-        exits.Should().BeGreaterThan(0);
+        exits.Should().Be(1, "reset should discard later exits from the old context");
         actor.Body.Position3d.Should().Be(Vector3d.Right * (Fixed64)5);
         actor.Collider.ScaledRadius.Should().Be(Fixed64.One);
         scenario.Context.Physics.ColliderCount.Should().Be(0);
+
+        var nextActor = scenario.CreateSphere(Vector3d.Zero);
+        var nextTarget = scenario.CreateStaticSphere(Vector3d.Zero);
+        CollisionPair nextPair = scenario.Context.Physics.GetCollisionPair(nextActor.Collider.Id, nextTarget.Id)!;
+        nextPair.Should().NotBeNull().And.NotBeSameAs(firstPair).And.NotBeSameAs(secondPair);
     }
 
     [Theory]

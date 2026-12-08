@@ -9,6 +9,7 @@ using System;
 using FixedMathSharp;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
+using Gravitas.Diagnostics;
 using Gravitas.Queries;
 using SwiftCollections;
 
@@ -113,14 +114,55 @@ public sealed partial class SolidBody2D
         out Exception? notificationException, out PhysicsQueryWork work,
         Action? publishSynchronizedState = null)
     {
+        var status = TryReconfigureColliderBounded(definition, localOffset, position, budget, scratch, mixed: false,
+            out result, out var found, out notificationException, out work, publishSynchronizedState);
+        blocker = found.Collider2D;
+        return status;
+    }
+
+    /// <summary>Attempts bounded 2D collider reconfiguration with clearance in both dimensions.</summary>
+    /// <remarks>
+    /// Requires <see cref="PhysicsRuntimeMode.Mixed"/> and the existing circle or capsule family.
+    /// Checks native blockers first, followed by opposite-dimension blockers, in registration order
+    /// within each dimension. Both searches share the budget, and exact touching is allowed.
+    /// A verified blocker identifies its dimension and registered root collider. If a relevant shape
+    /// pair cannot be classified exactly or the budget runs out, the attempt is incomplete.
+    /// Trigger pairs do not block clearance. An unchanged request skips clearance and still publishes.
+    /// </remarks>
+    /// <param name="definition">Replacement geometry in the collider's existing family.</param>
+    /// <param name="localOffset">Unscaled collider offset from the body root.</param>
+    /// <param name="position">Authoritative X/Z body-root position. The host world Y is retained.</param>
+    /// <param name="budget">Work limits shared by detached preparation and both clearance searches.</param>
+    /// <param name="scratch">Caller-owned query storage. Serialize this call with world mutation.</param>
+    /// <param name="result">Posture outcome on completion, or null when the attempt is incomplete.</param>
+    /// <param name="blocker">The first proven blocker, or the default value when there is none or the attempt is incomplete.</param>
+    /// <param name="notificationException">A post-acceptance notification failure, or null.</param>
+    /// <param name="work">Work charged, including on incomplete attempts.</param>
+    /// <param name="publishSynchronizedState">Optional host publisher, called after physical acceptance and before pair exits.</param>
+    /// <returns>Completed when the outcome is authoritative, or the reason the attempt could not complete.</returns>
+    public PhysicsQueryExecutionStatus TryReconfigureColliderMixed(
+        ColliderShapeDefinition2D definition, Vector2d localOffset, Vector2d position,
+        in PhysicsQueryBudget budget, PhysicsQueryScratch scratch,
+        out ColliderReconfigurationStatus? result, out ColliderReconfigurationBlocker blocker,
+        out Exception? notificationException, out PhysicsQueryWork work,
+        Action? publishSynchronizedState = null) =>
+        TryReconfigureColliderBounded(definition, localOffset, position, budget, scratch, mixed: true,
+            out result, out blocker, out notificationException, out work, publishSynchronizedState);
+
+    private PhysicsQueryExecutionStatus TryReconfigureColliderBounded(
+        ColliderShapeDefinition2D definition, Vector2d localOffset, Vector2d position,
+        in PhysicsQueryBudget budget, PhysicsQueryScratch scratch, bool mixed,
+        out ColliderReconfigurationStatus? result, out ColliderReconfigurationBlocker blocker,
+        out Exception? notificationException, out PhysicsQueryWork work, Action? publishSynchronizedState)
+    {
         result = null;
-        blocker = null;
+        blocker = default;
         notificationException = null;
         work = default;
         ChronicleGuard.ThrowIfNull(scratch, nameof(scratch));
         definition.EnsureDefined();
         ThrowIfRuntimeRegistrationMissing();
-        if (!SupportsNativeColliderReconfiguration)
+        if (mixed ? Context.Settings.RuntimeMode != PhysicsRuntimeMode.Mixed : !SupportsNativeColliderReconfiguration)
             return PhysicsQueryExecutionStatus.UnsupportedRuntimeMode;
         ValidateReconfigurationFamily(definition);
 
@@ -149,24 +191,32 @@ public sealed partial class SolidBody2D
             }
 
             bool unchanged = MatchesReconfiguration(candidate, position);
-            LSCollider2D? found = null;
+            ColliderReconfigurationBlocker found = default;
             if (!unchanged)
             {
-                status = FindColliderReconfigurationBlocker(candidate, ref meter, bounded: true, out found);
+                status = FindColliderReconfigurationBlocker(candidate, ref meter, bounded: true, out var nativeBlocker);
                 if (status != PhysicsQueryExecutionStatus.Completed)
                     return status;
+                if (nativeBlocker != null)
+                    found = new(nativeBlocker);
+                else if (mixed)
+                {
+                    status = Context.MixedCollisions.FindReconfigurationBlocker(Collider, candidate, ref meter, out found);
+                    if (status != PhysicsQueryExecutionStatus.Completed)
+                        return status;
+                }
             }
             status = PhysicsQueryScratch.CheckView(Context, sequence, ref meter);
             if (status != PhysicsQueryExecutionStatus.Completed)
                 return status;
-            if (found != null)
+            if (found.Dimension != GravitasColliderDimension.None)
             {
                 blocker = found;
                 result = ColliderReconfigurationStatus.Blocked;
                 return PhysicsQueryExecutionStatus.Completed;
             }
 
-            if (!unchanged && !TryCommitReconfigurationGeometry(candidate, position, worldPosition))
+            if (!unchanged && !TryCommitReconfigurationGeometry(candidate, position, worldPosition, mixed))
                 return PhysicsQueryExecutionStatus.Unrepresentable;
             result = unchanged ? ColliderReconfigurationStatus.Unchanged : ColliderReconfigurationStatus.Applied;
         }
@@ -242,7 +292,8 @@ public sealed partial class SolidBody2D
         return PhysicsQueryExecutionStatus.Completed;
     }
 
-    private bool TryCommitReconfigurationGeometry(LSCollider2D candidate, Vector2d position, Vector3d worldPosition)
+    private bool TryCommitReconfigurationGeometry(
+        LSCollider2D candidate, Vector2d position, Vector3d worldPosition, bool preserveSlabHeight = false)
     {
         Vector2d centerOfMass = _centerOfMassOffsetExplicit
             ? _localCenterOfMassOffset
@@ -254,8 +305,17 @@ public sealed partial class SolidBody2D
 
         // All geometry and mass work has succeeded on detached state. There are
         // no host callbacks until every authoritative view has been published.
-        if (!Agent.Transform.TrySetWorldPositionWithStrictHierarchy(worldPosition))
+        FixedTransform transform = Agent.Transform;
+        Vector3d oldLocalPosition = transform.LocalPosition;
+        if (!transform.TrySetWorldPositionWithStrictHierarchy(worldPosition))
             return false;
+        // Strict hierarchy publication permits an epsilon round trip. Mixed
+        // clearance is exact, and the next refresh samples Y from the host.
+        if (preserveSlabHeight && transform.WorldPosition.Y != candidate.MixedSlabCenterY)
+        {
+            transform.LocalPosition = oldLocalPosition;
+            return false;
+        }
         _position = position;
         Collider.PublishBodyReconfigurationCandidate(candidate);
         _localCenterOfMassOffset = centerOfMass;
@@ -272,6 +332,8 @@ public sealed partial class SolidBody2D
             Context.Physics2D.InvalidateContinuousCollisionStateForBodyMutation(this, DynamicId);
             InvalidateContinuousCollisionFrame();
             Context.Collisions2D.RefreshColliderPartitionAfterShapeChange(Collider);
+            if (Context.Settings.RuntimeMode.RunsMixedContacts())
+                Context.MixedCollisions.Refresh2DColliderPartition(Collider, rebuildShape: false);
             Wake();
         }
 
@@ -280,6 +342,8 @@ public sealed partial class SolidBody2D
         CaptureSynchronizedStatePublication(publisher, ref failures);
         if (result == ColliderReconfigurationStatus.Applied && registration.IsCurrentLifetime)
             Context.Physics2D.InvalidatePairsForColliderReconfiguration(Collider, ref failures);
+        if (result == ColliderReconfigurationStatus.Applied && registration.IsCurrentLifetime)
+            Context.MixedCollisions.InvalidatePairsForColliderReconfiguration(null, Collider, ref failures);
         return CollisionNotificationExceptions.ToException(failures);
     }
 

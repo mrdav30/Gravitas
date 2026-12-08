@@ -7,7 +7,7 @@ outside active feature plans. Report correctness defects in the
 ## Intake Rules
 
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
-  `GRV-Benchmark-045`. Keep IDs and anchors through promotion and closure.
+  `GRV-Benchmark-046`. Keep IDs and anchors through promotion and closure.
 - Require a benchmark, profiler trace, allocation guard, or repeated validation
   run. Record the revision, profile, command, affected workload, measurements,
   impact, and smallest experiment that could change the decision.
@@ -104,6 +104,19 @@ list for deferred callbacks. Capture allocation stacks to confirm attribution
 if representative posture bursts exceed the host allocation budget. Keep
 callback reentry and pair retirement behavior as controls.
 [Workload, commands and paired data](2026-12-06-collider-reconfiguration-runtime-mode-plan.md#warm-bounded-transaction-comparison)
+
+<a id="grv-benchmark-045"></a>
+
+#### GRV-Benchmark-045 — Repeated Mixed posture pair retirement
+
+At one accepted posture change per step with one existing Mixed trigger pair,
+the warmed workload measured 448 B/step for planar and 488 B/step for spatial.
+The no-pair applied controls measured 0 and 40 B/step, respectively. Paired
+full-step deltas versus stepping without a request were +151 µs planar and
++66 µs spatial in the one-trigger workloads. Capturing allocation stacks and
+timing retirement and pair recreation separately can establish which costs
+matter for hosts that change posture while contacts remain active.
+[Workload, commands and paired data](2026-12-06-collider-reconfiguration-runtime-mode-plan.md#warm-mixed-posture-and-full-step-comparison)
 
 <a id="closed-signals"></a>
 
