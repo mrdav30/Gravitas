@@ -29,16 +29,19 @@ The warm allocation is resolved in the one-trigger workload. The posture call
 went from 448 B to 0 B for planar and from 488 B to 0 B for spatial. The
 following fixed step allocated 0 B in both revisions.
 
-The latest FixedMathSharp changes cut the isolated capsule–slab solve from
-about 38 µs to 7.6–7.7 µs with identical contact and replay output. The
-confirmed planar request and next step took 65–67 µs, down from 98–102 µs,
-with a paired delta of 28–30 µs, down from 62–64 µs. The paired next-step
-delta fell from 47–49 µs to 14–15 µs. The disjoint resize still adds 3–4 µs
-to its following step. Keep the residual trigger-cycle cost active. Profile
-the remaining publication and following-step work separately before pursuing
-more geometry changes. The spatial sphere–circle trial uses different
-geometry and remains a separate publication measurement.
-[Exact rebuild profile and matched timings](2026-12-06-collider-reconfiguration-runtime-mode-plan.md#capsule-slab-exact-rebuild)
+The first exact-axis changes reduced the paired planar trigger cycle
+overhead from 62–64 µs to 28–30 µs. The split follow-up found that most of
+the remaining publication cost was in native and Mixed partition refresh.
+In that session's matched runs, the exact cardinal solve fell from about
+8 µs to about 1 µs. The paired next-step delta fell from 18–19 µs to
+8–10 µs, and the full paired overhead fell from 35–36 µs to 24–27 µs.
+The complete posture request still takes roughly 16 µs. The cycle measured
+0 B of warm allocation and produced identical raw contact and replay outputs.
+
+Keep the remaining publication and trigger-cycle costs active for workloads
+that change many postures in one step. Compare them with matched disjoint
+and no-request controls before generalizing the one-body result.
+[Split profile and matched timings](2026-12-06-collider-reconfiguration-runtime-mode-plan.md#split-mixed-publication-and-rebuild)
 
 ### Experimental Signals
 

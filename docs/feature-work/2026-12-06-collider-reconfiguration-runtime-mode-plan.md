@@ -488,3 +488,85 @@ with `UseLocalLsfStack=true`. Both libraries met their line, branch, and
 executable-method coverage gates in both profiles. All 63 shared Windows x64
 replay frames matched the committed capture and fixtures in each profile.
 Advance the Gravitas local-stack CI pin after the upstream change lands.
+
+<a id="split-mixed-publication-and-rebuild"></a>
+
+### Split Mixed publication and contact rebuild
+
+The follow-up used Gravitas `e5bed2bb` and FixedMathSharp `65d9a91` as the
+baseline. The same 64 Hz probe wrapped the posture API and its next fixed step
+in separate frames for sampled-thread profiling. The posture scope includes
+clearance, publication, and pair exit callbacks. The step scope includes the
+next `Simulate` and `LateSimulate`, including contact rebuild and re-entry.
+
+| Inclusive share of phase samples | Repeated trigger | Disjoint resize | Trigger step without a request |
+| --- | ---: | ---: | ---: |
+| Mixed planar partition refresh during the posture API | 43.9% | 45.8% | — |
+| Native planar partition publication during the posture API | 28.0% | 25.8% | — |
+| Mixed contact processing during the step | 32.4% | 7.8% | 11.2% |
+| Automatic grounding during the step | 42.7% | 55.9% | 60.7% |
+
+Grounding was also a substantial cost in the no-request step. The disjoint
+resize isolated publication from trigger pair recreation. Reusing the
+accepted voxel prefix in both planar scans gave inconsistent cycle timings.
+Avoiding inactive manifold row writes saved about 0.1 µs in an isolated
+single-row insertion and copy, and its full-cycle results varied as well.
+Both Gravitas experiments were discarded.
+
+The retained FixedMathSharp change uses the existing identity-box, cardinal
+direction, inside-footprint test to compare the three axis depths as exact
+integer numerators over twice the Q32.32 unit. This cancels the cardinal axis
+length and avoids square roots for this case. The axial contribution uses the
+represented direction component and core length, so non-unit cardinal input
+and half-raw depths retain their exact ordering. The vertical comparison still
+classifies separation, ties keep world up before the capsule axis and its
+normal, and the same support code materializes the winning witnesses. Other
+orientations and exterior footprints use the general solver.
+
+The Release comparison swapped only the FixedMathSharp assembly in the
+same Gravitas and probe binaries. The host was Windows x64 (Core i7-9700K,
+.NET SDK 10.0.400 and runtime 10.0.11). The launches alternated case order and
+ran baseline, candidate, candidate, baseline. As before, each case recorded
+15 samples of 240 request/step cycles and matched no-request steps. Each
+isolated kernel launch recorded 15 samples of 2,048 calls. Ranges show
+launch medians; paired deltas subtract the no-request step within each
+sample before taking the median.
+
+| Planar one-trigger workload | Baseline | Upstream candidate |
+| --- | ---: | ---: |
+| Isolated exact solve (µs) | 7.81–8.09 | 1.04–1.06 |
+| Posture request alone (µs) | 16.80–17.47 | 15.50–16.31 |
+| Next step alone (µs) | 59.46–60.01 | 48.39–48.91 |
+| No-request control step (µs) | 41.02–41.39 | 39.01–39.71 |
+| Paired next-step delta (µs) | +18.31 to +18.94 | +8.30 to +10.39 |
+| Paired request and step delta (µs) | +34.98 to +35.54 | +23.53 to +26.50 |
+| Warm allocation per solve or cycle (B) | 0 | 0 |
+
+The baseline cycle ran slower than in the previous session. The matched
+launches saved 8.5–12.0 µs of paired cycle overhead. The complete posture
+request still took roughly 16 µs in the trigger case and varied on the
+disjoint control. The spatial sphere–circle control had larger timing
+variation and exercised different geometry.
+
+Build `artifacts/mixed-posture-phase-split/Probe.csproj` in Release with
+`-p:UseLocalLsfStack=true`. Use `dotnet Probe.dll` with and without
+`reverse`, `dotnet Probe.dll kernel` for isolated timing, and
+`dotnet-trace collect --profile dotnet-sampled-thread-time -- dotnet Probe.dll profile-planar`
+for the trigger trace. Use `profile-disjoint` and `profile-control` for its
+two controls. Timing captures are `matched-baseline-{1,2}.csv`,
+`matched-final-{1,2}.csv`, and the companion `matched-kernel-*.csv` files.
+
+All 10,279 direct geometry records matched byte for byte. So did the live
+Mixed records across four scenes covering planar and spatial changes against
+an overlapping trigger or a disjoint obstacle. Those records include active
+manifold rows and their raw anchors, pair keys, ordered voxel coordinates,
+callback counts, and charged query work. Each scene ran 64 cycles, with one
+authoritative hash after the request and one after its fixed step. All 512
+hashes matched with solver caches included.
+
+FixedMathSharp passed 7,500 Release and 7,478 ReleaseLean core tests plus
+49 Chronicler tests per profile. Gravitas passed 8,794 and 8,697 tests
+with `UseLocalLsfStack=true`. Both libraries met their line, branch, and
+executable-method coverage gates in both profiles. All 63 shared Windows x64
+replay frames matched the committed capture and fixtures in each profile.
+Advance the Gravitas local-stack CI pin after the upstream change lands.
