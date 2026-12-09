@@ -405,3 +405,86 @@ FixedMathSharp passed 7,477 Release and 7,455 ReleaseLean core tests plus
 and executable-method coverage gates in both profiles. Both Gravitas profiles
 reproduced all 63 shared Windows x64 replay frames. Advance the Gravitas
 local-stack CI pin after the upstream solver change lands.
+
+<a id="capsule-slab-exact-rebuild"></a>
+
+### Capsule–slab exact rebuild
+
+The follow-up compared Gravitas `cf349f8a` with FixedMathSharp `c586f464`
+against the same Gravitas binary with the upstream solver change. In the
+baseline sampled-thread trace, the exact solver appeared on 19.1% of samples
+for the repeating planar trigger cycle. In the isolated solver trace,
+the general radial comparator appeared on 68.0% of samples and radial depth
+materialization on 17.5%. These are inclusive shares of sampled time.
+
+FixedMathSharp now cancels the common normalized radius when two planar axes
+tie on rounded depth. Against a vertical axis it subtracts that radius from
+the other numerator at the vertical axis's exact scale. The same comparison
+also works with zero radius and a tilted incumbent. Other tilted comparisons
+retain the general comparator. For an identity box and a cardinal capsule
+whose center is inside the closed X/Z footprint, each corner axis's normalized
+margin is bounded below by the smaller cardinal margin. Both cardinal margins
+are nonnegative, so flooring the roots cannot lower a corner depth below
+the already tested cardinal depths. The corner axes can neither separate the
+shapes nor replace the earlier witness, including on the footprint boundary.
+The shortcut requires exact signed differences that fit in Fixed64.
+
+The Release probe in `artifacts/mixed-posture-axis-screen` used the same
+64 Hz world as the preceding comparison, with two alternating capsule heights
+(1 and 4 units at radius 0.5), a centered identity cube trigger (half extent
+0.5 on each axis), and 32 quiet colliders per dimension. The planar slab
+uses a half thickness of 0.5. Each cycle checks for one exit during the
+request and one enter during the following step. The isolated probe alternates
+the same core lengths (0 and 3 units) and checks the depth and normal on every
+solve. Build the probe with
+`dotnet build artifacts/mixed-posture-axis-screen/Probe.csproj -c Release -p:UseLocalLsfStack=true`.
+Run `dotnet Probe.dll` with and without `reverse` for the full cycle and
+`dotnet Probe.dll kernel` for the isolated solve. Sample separately with
+`dotnet-trace collect --profile dotnet-sampled-thread-time -- dotnet Probe.dll profile-planar`
+or `kernel-profile` in place of `profile-planar`.
+
+The confirmation used baseline, candidate, candidate, baseline launch order
+on Windows x64 (Core i7-9700K, .NET SDK 10.0.400 and runtime 10.0.11).
+Only the FixedMathSharp assembly changed. Each launch warmed the workload,
+then collected 15 samples of 240 cycles per case with alternating treatment
+and control order. The isolated solve used 15 samples of 2,048 calls. Ranges
+show launch medians. Paired deltas subtract the no-request step within each
+sample before taking the median.
+
+| Planar one-trigger workload | Baseline | Upstream candidate |
+| --- | ---: | ---: |
+| Isolated exact solve (µs) | 37.94–38.10 | 7.64–7.68 |
+| Posture request and next step (µs) | 98.50–101.97 | 65.11–67.36 |
+| Paired request and step delta (µs) | +61.86 to +64.09 | +28.47 to +29.51 |
+| Posture request alone (µs) | 14.86–15.55 | 13.77–14.98 |
+| Next step alone (µs) | 83.55–86.41 | 51.32–52.54 |
+| Paired next-step delta (µs) | +46.92 to +48.77 | +14.38 to +14.67 |
+| Paired next-step delta with disjoint obstacle (µs) | +2.76 to +3.03 | +2.90 to +4.04 |
+| Warm allocation per solve or cycle (B) | 0 | 0 |
+
+The exact tie change alone cut about 5–8 µs from the paired next step in
+the screening runs. The footprint check accounts for most of the combined
+gain. Confirmation samples are `baseline-7.csv`, `baseline-8.csv`,
+`matched-final-1.csv`, and `matched-final-2.csv`, with companion
+`*-kernel-*.csv` files. The sphere–circle control exercises different
+geometry and showed no repeatable gain from this change.
+
+The two assemblies produced byte-identical results for 10,279 direct
+queries, including classification, clamping, normal, depth, and exact anchor
+terms. The probe uses seed 45 for the 8,192 varied pairs and adds 2,048
+identity-box cases with cardinal directions, raw-unit offsets on both sides
+of the footprint boundary, and zero radius every seventeenth case. Another
+39 cases check exact contact and one raw unit to either side. The raw records
+contain 7,783 hits, including 42 touches and 335 clamped depths, and share
+SHA-256
+`309C08738C349E2D325458CC30F3210D576BD9D696FEF24711EF0830F8874D68`.
+The repeating contact fixture also matched all 256 authoritative hashes
+with solver caches included, captured after the request and after its fixed
+step.
+
+FixedMathSharp passed 7,490 Release and 7,468 ReleaseLean core tests plus
+49 Chronicler tests per profile. Gravitas passed 8,794 and 8,697 tests
+with `UseLocalLsfStack=true`. Both libraries met their line, branch, and
+executable-method coverage gates in both profiles. All 63 shared Windows x64
+replay frames matched the committed capture and fixtures in each profile.
+Advance the Gravitas local-stack CI pin after the upstream change lands.

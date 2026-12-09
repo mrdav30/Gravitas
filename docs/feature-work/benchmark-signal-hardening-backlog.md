@@ -29,15 +29,16 @@ The warm allocation is resolved in the one-trigger workload. The posture call
 went from 448 B to 0 B for planar and from 488 B to 0 B for spatial. The
 following fixed step allocated 0 B in both revisions.
 
-The next exact axis reduction took the confirmed planar cycle from 121–124 µs
-to 98–103 µs with bit-identical contact and replay output. The matched
-request-and-step delta fell from 84–86 µs to 62–65 µs, with 47–49 µs in the
-following step. The disjoint resize added 2–4 µs to its following step.
-The trace still reaches exact contact generation. Keep that rebuild cost
-active and measure potential geometry changes against the paired trigger
-and disjoint resize controls. The spatial sphere–circle trial uses different
+The latest FixedMathSharp changes cut the isolated capsule–slab solve from
+about 38 µs to 7.6–7.7 µs with identical contact and replay output. The
+confirmed planar request and next step took 65–67 µs, down from 98–102 µs,
+with a paired delta of 28–30 µs, down from 62–64 µs. The paired next-step
+delta fell from 47–49 µs to 14–15 µs. The disjoint resize still adds 3–4 µs
+to its following step. Keep the residual trigger-cycle cost active. Profile
+the remaining publication and following-step work separately before pursuing
+more geometry changes. The spatial sphere–circle trial uses different
 geometry and remains a separate publication measurement.
-[Residual profile and matched timings](2026-12-06-collider-reconfiguration-runtime-mode-plan.md#remaining-mixed-contact-rebuild-cost)
+[Exact rebuild profile and matched timings](2026-12-06-collider-reconfiguration-runtime-mode-plan.md#capsule-slab-exact-rebuild)
 
 ### Experimental Signals
 
