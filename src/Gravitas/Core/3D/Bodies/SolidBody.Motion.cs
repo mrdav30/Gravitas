@@ -634,16 +634,59 @@ public partial class SolidBody
 
         // A wide impulse may produce a partial, representable velocity change on a high-inertia body.
         Vector3d response = ProjectAngularMotion(_inverseInertiaTensor * direction);
-        return ApplyConstrainedAngularDissipation(velocity, response, Fixed64.Zero, impulse);
+        Vector3d candidate = ApplyConstrainedAngularDissipation(velocity, response, Fixed64.Zero, impulse);
+        return KeepDissipativeAngularVelocity(velocity, candidate);
     }
 
     private Vector3d ApplyAngularDissipation(Vector3d velocity, Vector3d direction, Fixed64 impulse)
     {
         Vector3d response = ProjectAngularMotion(_inverseInertiaTensor * direction);
-        return (_freezeAxes & BodyFreezeAxes3D.Rotation) != BodyFreezeAxes3D.None
+        Vector3d candidate = (_freezeAxes & BodyFreezeAxes3D.Rotation) != BodyFreezeAxes3D.None
             ? ApplyConstrainedAngularDissipation(velocity, response, impulse)
             : ApplyBoundedDissipation(velocity, direction, response, impulse);
+        return KeepDissipativeAngularVelocity(velocity, candidate);
     }
+
+    private Vector3d KeepDissipativeAngularVelocity(Vector3d velocity, Vector3d candidate)
+    {
+        if (candidate == velocity)
+            return velocity;
+
+        // With nonnegative diagonal inertia, each shrinking component reduces its own energy term.
+        if (InertiaTensorMath.IsDiagonal(_worldInertiaTensor)
+            & IsDissipativeAxis(velocity.X, candidate.X, _worldInertiaTensor.M11)
+            & IsDissipativeAxis(velocity.Y, candidate.Y, _worldInertiaTensor.M22)
+            & IsDissipativeAxis(velocity.Z, candidate.Z, _worldInertiaTensor.M33))
+            return candidate;
+
+        // Compare the exact Q96 quadratic form. A bounded impulse can still round to an energy gain.
+        Signed320 change = WideArithmetic.SubtractSigned320(
+            GetExactAngularEnergy(candidate), GetExactAngularEnergy(velocity));
+        return change.Sign <= 0 ? candidate : velocity;
+    }
+
+    private static bool IsDissipativeAxis(Fixed64 before, Fixed64 after, Fixed64 inertia) =>
+        (inertia >= Fixed64.Zero)
+        & (Fixed64.AbsToUInt64(after.m_rawValue) <= Fixed64.AbsToUInt64(before.m_rawValue));
+
+    private Signed320 GetExactAngularEnergy(Vector3d velocity)
+    {
+        MultiplyWorldInertiaExact(velocity, out Signed192 x, out Signed192 y, out Signed192 z);
+        return WideArithmetic.GetDotProduct3D(
+            Signed192.Raw(velocity.X), Signed192.Raw(velocity.Y), Signed192.Raw(velocity.Z), x, y, z);
+    }
+
+    private void MultiplyWorldInertiaExact(Vector3d vector, out Signed192 x, out Signed192 y, out Signed192 z)
+    {
+        x = MultiplyInertiaRowExact(vector, _worldInertiaTensor.M11, _worldInertiaTensor.M12, _worldInertiaTensor.M13);
+        y = MultiplyInertiaRowExact(vector, _worldInertiaTensor.M21, _worldInertiaTensor.M22, _worldInertiaTensor.M23);
+        z = MultiplyInertiaRowExact(vector, _worldInertiaTensor.M31, _worldInertiaTensor.M32, _worldInertiaTensor.M33);
+    }
+
+    private static Signed192 MultiplyInertiaRowExact(Vector3d vector, Fixed64 x, Fixed64 y, Fixed64 z) =>
+        WideArithmetic.AddSigned192(
+            WideArithmetic.AddSigned192(Fixed64.GetExactRawProduct(vector.X, x), Fixed64.GetExactRawProduct(vector.Y, y)),
+            Fixed64.GetExactRawProduct(vector.Z, z));
 
     private Vector3d ApplyConstrainedAngularDissipation(
         Vector3d velocity, Vector3d response, Fixed64 impulse, in Signed320 wideImpulse = default)
@@ -651,12 +694,7 @@ public partial class SolidBody
         // Projection and rotated inertia do not commute. Keep M*r exact: supported
         // slender bodies can overflow both this intermediate and its energy dot products.
         Signed192 x = Signed192.Raw(response.X), y = Signed192.Raw(response.Y), z = Signed192.Raw(response.Z);
-        Signed192 mx = Signed192.NarrowProven(WideArithmetic.GetDotProduct3D(
-            Signed192.Raw(_worldInertiaTensor.M11), Signed192.Raw(_worldInertiaTensor.M12), Signed192.Raw(_worldInertiaTensor.M13), x, y, z));
-        Signed192 my = Signed192.NarrowProven(WideArithmetic.GetDotProduct3D(
-            Signed192.Raw(_worldInertiaTensor.M21), Signed192.Raw(_worldInertiaTensor.M22), Signed192.Raw(_worldInertiaTensor.M23), x, y, z));
-        Signed192 mz = Signed192.NarrowProven(WideArithmetic.GetDotProduct3D(
-            Signed192.Raw(_worldInertiaTensor.M31), Signed192.Raw(_worldInertiaTensor.M32), Signed192.Raw(_worldInertiaTensor.M33), x, y, z));
+        MultiplyWorldInertiaExact(response, out Signed192 mx, out Signed192 my, out Signed192 mz);
         Signed320 work = WideArithmetic.GetDotProduct3D(
             Signed192.Raw(velocity.X), Signed192.Raw(velocity.Y), Signed192.Raw(velocity.Z), mx, my, mz);
         Signed320 curvature = WideArithmetic.GetDotProduct3D(x, y, z, mx, my, mz);

@@ -21,23 +21,7 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-### GRV-Issue-170 — Final tensor damping rounding can raise rotational energy
-
-**Open** — Low priority. Reproduced on pre-feature `9e1b3e3a` using the
-local LSF stack on Windows x64, .NET 10.0.11.
-
-Use a spatial cuboid of size (1, 32, 1) and mass 3/2, rotated about +Z by
-π/12, with Z rotation frozen. Set 64 Hz, zero gravity and air density, and
-ambient damping to raw 64. Set angular velocity to (+1, 0, 0) using the
-internal collision velocity update and prepare one motion token before
-gyroscopic integration. The result is raw (4,294,967,296, 1, 0).
-Evaluating ωᵀIω with the actual world tensor and integer raw values gives a
-Q96 increase of 1,179,438,696,738,113,023,019.
-
-The impulse is one raw unit. Coordinate rounding removes none of the +X
-spin while introducing +Y spin along a coupled inertia axis. Review final
-tensor-aware materialization with an exact energy oracle and ordinary
-rotation controls. [Tensor damping](../../src/Gravitas/Core/3D/Bodies/SolidBody.Motion.cs)
+No active issues.
 
 ## Resolved Issues
 
@@ -49,6 +33,48 @@ are historical, not a claim of a fresh rerun or package release.
 **Closeout** links point to maintained completion records or pin pre-compaction
 entries in committed Git history, preserving reproducers, root causes,
 validation, tradeoffs and links to focused records.
+
+### GRV-Issue-170 — Final tensor damping rounding can raise rotational energy
+
+**Resolved** — 2026-12-09. Reproduced on pre-feature `9e1b3e3a` and on
+`1d944ed0` using the local LSF stack on Windows x64, .NET 10.0.11.
+
+Use a spatial cuboid of size (1, 32, 1) and mass 3/2, rotated about +Z by
+π/12, with Z rotation frozen. Set 64 Hz, zero gravity and air density, and
+ambient damping to raw 64. Set angular velocity to (+1, 0, 0) using the
+internal collision velocity update and prepare one motion token before
+gyroscopic integration. The baseline produced raw (4,294,967,296, 1, 0).
+Evaluating ωᵀIω with the actual world tensor and integer raw values gives a
+Q96 increase of 1,179,438,696,738,113,023,019.
+
+The impulse is one raw unit. Coordinate rounding removed none of the +X
+spin and introduced +Y spin along a coupled inertia axis. The same failure
+occurred in unconstrained 3D, on a 3D body in Mixed, and with ground angular
+friction. Four raw units could also increase energy. A two-raw-unit impulse
+provided a control that already reduced energy and kept its exact velocity.
+
+The shared angular tensor response now checks the exact energy of the
+rounded candidate against the incoming velocity. An energy-increasing
+candidate leaves the incoming velocity in place. The check uses the stored
+tensor and covers ordinary and wide impulses. Reopen if the exact energy
+increases across tensor dissipation or a valid ordinary candidate changes.
+[Tensor response](../../src/Gravitas/Core/3D/Bodies/SolidBody.Motion.cs) ·
+[Exact energy regressions](../../tests/Gravitas.Tests/Core/SolidBodyDissipationTests.cs)
+
+Release (8,812 tests) and ReleaseLean (8,715 tests) passed with complete
+reported line, branch, and executable-method coverage. Both profiles matched
+all 63 replay frames from the issue 169 captures. The v3 default trajectory
+and ordinary damping controls passed.
+
+The 64-body reset-and-step comparison used baseline–candidate–candidate–baseline
+launch order, 1,536 warmup frames after setup, and 31 samples of 32 frames on a
+single core of a Windows x64 i7-9700K. Baseline and final candidate launch
+medians were 2.048–2.076 and 2.015–2.045 ms for `DefaultDamping`,
+2.174–2.204 and 2.134–2.139 ms for `GroundedCombined`, and 4.658–4.685 and
+4.622–4.692 ms for `FrozenAnisotropic`. All velocity outputs matched and warm
+allocation was 0 B. Tails varied, including one 8.15 ms candidate p95 for
+`FrozenAnisotropic`. The comparisons cover the ordinary paths.
+[Workload](../../tests/Gravitas.Benchmarks/Core/BodyDissipationBenchmarks.cs)
 
 ### GRV-Issue-169 — Legacy 3D drag loses representable decay before bounding
 

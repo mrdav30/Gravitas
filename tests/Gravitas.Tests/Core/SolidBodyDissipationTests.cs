@@ -1,7 +1,9 @@
 using System;
+using System.Numerics;
 using FixedMathSharp;
 using FluentAssertions;
 using Gravitas.Colliders;
+using Gravitas.Materials;
 using Gravitas.Tests.Support;
 using Xunit;
 
@@ -431,6 +433,61 @@ public sealed class SolidBodyDissipationTests
 
         Vector3d.Dot(body.AngularVelocity, inertia * body.AngularVelocity).Should().BeLessThan(before);
         body.AngularVelocity.Z.Should().Be(Fixed64.Zero);
+    }
+
+    [Theory]
+    [InlineData(PhysicsRuntimeMode.ThreeD, BodyFreezeAxes3D.RotationZ, 64, false, 0, 0)]
+    [InlineData(PhysicsRuntimeMode.ThreeD, BodyFreezeAxes3D.None, 64, false, 0, 0)]
+    [InlineData(PhysicsRuntimeMode.Mixed, BodyFreezeAxes3D.RotationZ, 64, false, 0, 0)]
+    [InlineData(PhysicsRuntimeMode.ThreeD, BodyFreezeAxes3D.RotationZ, 0, true, 0, 0)]
+    [InlineData(PhysicsRuntimeMode.ThreeD, BodyFreezeAxes3D.RotationZ, 128, false, -1, 2)]
+    [InlineData(PhysicsRuntimeMode.ThreeD, BodyFreezeAxes3D.RotationZ, 256, false, 0, 0)]
+    [InlineData(PhysicsRuntimeMode.ThreeD, BodyFreezeAxes3D.RotationZ, 32, false, 0, 0)]
+    public void TensorDissipation_ShouldNotIncreaseExactEnergyWhenTheImpulseRoundsAcrossAxes(
+        PhysicsRuntimeMode mode, BodyFreezeAxes3D frozenAxes, int dampingRaw, bool useGroundFriction,
+        int expectedDeltaX, int expectedDeltaY)
+    {
+        using var scene = CreateScene(mode, 64);
+        FixedQuaternion rotation = FixedQuaternion.FromAxisAngle(Vector3d.Forward, Fixed64.Pi / (Fixed64)12);
+        var collider = new LSCuboidCollider { Size = new Vector3d(1, 32, 1) };
+        if (useGroundFriction)
+        {
+            scene.Context.Environment.Gravity = Fixed64.One;
+            // Mass 3/2 rounds the friction rate to raw 64, yielding one raw impulse at 64 Hz.
+            Fixed64 friction = Fixed64.FromRaw(43);
+            collider.Material = new PhysicsMaterial(friction, friction, Fixed64.Zero);
+        }
+        else
+            scene.Context.Environment.DampingFactor = Fixed64.FromRaw(dampingRaw);
+
+        SolidBody body = scene.CreateBody(collider, Vector3d.Zero, rotation, mass: Fixed64.FromFraction(3, 2)).Body;
+        body.FreezeAxes = frozenAxes;
+        if (useGroundFriction)
+            body.SetManualGrounding(Vector3d.Zero, Vector3d.Up);
+        body.ApplyCollisionAngularVelocityDelta(Vector3d.Right);
+        Fixed3x3 inertia = body.Rotation.Conjugate().ToMatrix3x3()
+            * collider.CalculateInertiaTensor(body.Mass, body.LocalCenterOfMassOffset)
+            * body.Rotation.ToMatrix3x3();
+        BigInteger before = ExactRotationalEnergyTwice(body.AngularVelocity, inertia);
+
+        // Inspect the velocity used by CCD before the separate gyroscopic update.
+        body.EnsureContinuousCollisionFramePrepared(scene.Context.LateSimulateToken).Should().BeTrue();
+
+        Vector3d prepared = body.AngularVelocity;
+        BigInteger energyChange = ExactRotationalEnergyTwice(prepared, inertia) - before;
+        Assert.True(energyChange.Sign <= 0, $"The Q96 energy form increased by {energyChange}.");
+        prepared.Should().Be(new Vector3d(Fixed64.One + Fixed64.FromRaw(expectedDeltaX), Fixed64.FromRaw(expectedDeltaY), Fixed64.Zero));
+        body.GetContinuousCollisionTrajectorySegment(0).AngularVelocity.Should().Be(prepared);
+        scene.Context.Simulate();
+        scene.Context.LateSimulate();
+    }
+
+    private static BigInteger ExactRotationalEnergyTwice(Vector3d velocity, Fixed3x3 inertia)
+    {
+        BigInteger x = velocity.X.m_rawValue, y = velocity.Y.m_rawValue, z = velocity.Z.m_rawValue;
+        return x * (inertia.M11.m_rawValue * x + inertia.M12.m_rawValue * y + inertia.M13.m_rawValue * z)
+            + y * (inertia.M21.m_rawValue * x + inertia.M22.m_rawValue * y + inertia.M23.m_rawValue * z)
+            + z * (inertia.M31.m_rawValue * x + inertia.M32.m_rawValue * y + inertia.M33.m_rawValue * z);
     }
 
     [Theory]

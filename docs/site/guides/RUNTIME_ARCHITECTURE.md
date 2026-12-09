@@ -423,7 +423,9 @@ velocity, after angular drag and ground friction. The dimensionless
 coefficient, and zero disables the body's torque damping. `DampingFactor` uses
 moment of inertia per second. The spatial solver bounds the impulse at the
 tensor energy minimum, including partially frozen axes, then rounds velocity
-components to fixed-point values.
+components to fixed-point values. For both damping and ground angular
+friction, it keeps the incoming angular velocity if the rounded result would
+increase rotational kinetic energy in the current world inertia tensor.
 
 All five settings require nonnegative values. Apply changes at a deterministic
 command boundary before stepping. A body reads them when it next prepares
