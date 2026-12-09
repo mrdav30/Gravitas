@@ -38,10 +38,15 @@ In that session's matched runs, the exact cardinal solve fell from about
 The complete posture request still takes roughly 16 µs. The cycle measured
 0 B of warm allocation and produced identical raw contact and replay outputs.
 
-Keep the remaining publication and trigger-cycle costs active for workloads
-that change many postures in one step. Compare them with matched disjoint
-and no-request controls before generalizing the one-body result.
-[Split profile and matched timings](2026-12-06-collider-reconfiguration-runtime-mode-plan.md#split-mixed-publication-and-rebuild)
+The sixteen-request follow-up measured 393–443 µs in the Mixed trigger
+case, 331–351 µs with disjoint triggers and 124–134 µs for bounded native
+2D requests in `Both`. Warm allocation stayed at 0 B. Partition refresh
+dominated the request profile. Passing the known awake state through
+partition insertion matched replay and work counts, but the timing
+direction varied across confirmation launches. Further tuning is deferred
+until a host profile shows that a posture burst materially affects its frame
+budget. Use disjoint and no-request controls when revisiting the signal.
+[Batch profile, controls and timings](2026-12-06-collider-reconfiguration-runtime-mode-plan.md#batched-posture-partition-refresh)
 
 ### Experimental Signals
 

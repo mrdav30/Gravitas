@@ -570,3 +570,95 @@ with `UseLocalLsfStack=true`. Both libraries met their line, branch, and
 executable-method coverage gates in both profiles. All 63 shared Windows x64
 replay frames matched the committed capture and fixtures in each profile.
 Advance the Gravitas local-stack CI pin after the upstream change lands.
+
+<a id="batched-posture-partition-refresh"></a>
+
+### Batched posture partition refresh
+
+The batch probe used Gravitas `cd6a91bf` with its pinned FixedMathSharp
+`62666566` on Windows x64 (Core i7-9700K, SDK 10.0.400, runtime 10.0.11).
+It held the population fixed while varying the number of serial posture
+requests before each 64 Hz step. Sixteen planar actors were laid out in
+a 4-by-4 grid at seven-unit spacing. Commands alternated a radius-0.5
+capsule between heights 1 and 4 at its unchanged body position. Another
+32 colliders per dimension were placed outside the lanes. Sleep and gravity
+were disabled in both arms, so sleep transitions did not affect the paired
+measurements.
+
+The main case placed a unit spatial trigger cube at each actor's center and
+checked the expected exits before the step and enters during it. A disjoint
+trigger control shifted the same cubes three units along X, preserving
+the registry population and charged work without pair retirement. A second
+disjoint control used solid cubes. The native control used the bounded
+2D call in `Both` with the same solid layout. Matched control steps used
+the same scene without requests. For the batches of eight and sixteen,
+half the changed actors occupy each posture in either batch direction, and
+the no-request control starts with that same mix.
+
+At sixteen changes the trigger trace attributed 46.0% of the API samples to
+Mixed planar partition refresh and 26.4% to native planar voxel publication.
+Pair retirement accounted for 2.1%. The disjoint trigger trace recorded
+48.5% and 27.3% in those partition paths. These are inclusive sampled shares
+within the API, which also includes preparation, clearance and callbacks.
+For either trigger layout, the sixteen requests charged 32 discovery, 1,536
+candidate and 1,280 geometry units per batch. The solid control charged 1,536
+geometry units.
+
+The fresh-process runs used baseline, candidate, candidate, baseline order
+and reversed case order for the second launch of each. Each warmed case
+collected 17 samples of 96 batches. Ranges below are medians from the two
+baseline launches. The paired step delta subtracts the no-request step in
+each sample before taking the median.
+
+| Scene | Requests per step | Request batch (µs) | Paired following-step delta (µs) |
+| --- | ---: | ---: | ---: |
+| Mixed, overlapping triggers | 1 | 27–64 | +25 to +63 |
+| Mixed, overlapping triggers | 8 | 179–196 | +28 to +46 |
+| Mixed, overlapping triggers | 16 | 393–443 | +67 to +106 |
+| Mixed, disjoint triggers | 8 | 167–170 | +11 to +31 |
+| Mixed, disjoint triggers | 16 | 331–351 | +33 to +36 |
+| Mixed, disjoint solids | 16 | 354–381 | +27 to +33 |
+| Both, native 2D request | 16 | 124–134 | +10 to +17 |
+
+The batch of sixteen overlapping triggers used roughly 2.5–2.8% of the
+15.625 ms interval for requests, with 0 B of warm allocations in the request
+and following step. The single-request timings fluctuated across launches
+and describe this larger scene.
+
+The prototype passed the body’s known awake state into native and Mixed
+dynamic insertion. This removed the fresh-member registry lookup and let
+insertion reconcile retained members' awake flags without a second dynamic
+membership check. All 384 request and step snapshots matched, including
+authoritative replay with solver caches, planar trigger callback order, ordered
+voxel coordinates and charged query work.
+
+In three confirmation launches the two frozen builds ran in alternating
+order within the same process, isolated by assembly load contexts. Each
+launch recorded 149 paired samples of sixteen batches per case. For the
+sixteen-trigger batch, the prototype's median paired request difference was
+26.3 µs faster, 16.7 µs faster, and 7.6 µs slower. Thread-cycle differences
+changed direction as well. The disjoint trigger cases ranged from 1.7 to
+14.4 µs slower by wall time. The native control ranged from 5.9 µs faster to
+4.5 µs slower. Two comparison launches using byte-identical baseline
+binaries produced apparent trigger request savings of 1.4 and 14.1 µs. The
+variance and the reversal in the optimized case left no repeatable batch
+win, so the runtime change was discarded.
+
+Native planar publication traces X/Z coverage at storage Y=0. Mixed
+publication traces the finite slab with its own padding. A shared trace would
+need to preserve those different admission rules, resident layers and
+synchronous publication boundaries. Defer further tuning until a host
+profile shows that serial posture bursts are material to its frame budget.
+
+Build `artifacts/mixed-posture-batch/Batch.csproj` in Release with
+`-p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true`. Use
+`dotnet Gravitas.Benchmarks.dll` with and without `reverse` for the timings,
+`replay` for the snapshot comparison, and
+`dotnet-trace collect --profile dotnet-sampled-thread-time -- dotnet Gravitas.Benchmarks.dll profile trigger 16`
+for the split profile. Replace `trigger` with `disjoint` or `both` for
+the trace controls. The interleaved runs use
+`dotnet Interleave.dll <probe-directory> forward baseline awake`, with
+`reverse` for the reversed launch and `baseline-copy` in place of `awake`
+for the identical-build comparison. Captures are `matched-*.csv`, `interleaved-*.csv`,
+`null-*.csv` for the identical-build comparison, the phase traces and the
+two replay files in that probe directory.
