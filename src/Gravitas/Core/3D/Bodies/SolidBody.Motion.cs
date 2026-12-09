@@ -485,21 +485,37 @@ public partial class SolidBody
         Vector3d direction = velocity == previousVelocity ? previousDirection : velocity.Normalized;
         Fixed64 area = Collider.GetFrontalArea(direction);
         Fixed64 time = Context.DeltaTime;
-        Fixed64 densityWeighted = coefficient * density;
-        if (densityWeighted == Fixed64.MaxValue
-            && !Fixed64.TryMultiplyAdd(coefficient, density, Fixed64.Zero, out _))
+        if (area == Fixed64.MaxValue)
         {
-            // A small area can bring a saturated density product back below the stopping threshold.
-            _ = Fixed64.TryMultiplySubtractClamped(
-                Fixed64.One, Fixed64.One, Fixed64.One, Fixed64.One,
-                coefficient, density, area, time, out Fixed64 retention);
-            return velocity * retention;
+            Signed192 wideArea = Collider.GetWideFrontalArea(direction, area);
+            if (WideArithmetic.SubtractSigned192(wideArea, Signed192.Raw(area)).Sign > 0)
+                return ApplyWideDrag(velocity, coefficient, density, wideArea, time);
         }
 
+        Fixed64 densityWeighted = coefficient * density;
         // The smallest admitted step exceeds epsilon, so a saturated area rate still stops motion.
         Fixed64 fraction = densityWeighted * area * time;
+        if ((densityWeighted == Fixed64.MaxValue
+                && !Fixed64.TryMultiplyAdd(coefficient, density, Fixed64.Zero, out _))
+            || (fraction == Fixed64.Zero && area > Fixed64.Zero))
+        {
+            return ApplyWideDrag(velocity, coefficient, density, Signed192.Raw(area), time);
+        }
+
         // The existing drag law is linear in speed. Bound its radial decay before it reverses motion.
         return fraction >= Fixed64.One ? Vector3d.Zero : velocity * (Fixed64.One - fraction);
+    }
+
+    private static Vector3d ApplyWideDrag(Vector3d velocity, Fixed64 coefficient, Fixed64 density, Signed192 area, Fixed64 time)
+    {
+        // Two scalar tuning factors and a step of at most one second fit in signed Q96.
+        Signed192 tuning = Signed192.NarrowValue(WideArithmetic.MultiplySigned192(
+            Fixed64.GetExactRawProduct(coefficient, density), Signed192.Raw(time)));
+        Signed320 fraction = WideArithmetic.MultiplySigned192(tuning, area);
+        Signed320 unit = new(0UL, 0UL, 1UL, 0UL, 0UL); // 2^128
+        // Subtract at full width so even oversized decay clamps before materializing retention.
+        _ = Fixed64.TryRoundNonnegativeQ128(WideArithmetic.SubtractSigned320(unit, fraction), out Fixed64 retention);
+        return velocity * retention;
     }
 
     private void ApplyGroundLinearFriction()

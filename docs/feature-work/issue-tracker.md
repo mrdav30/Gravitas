@@ -21,31 +21,6 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-### GRV-Issue-169 — Legacy 3D drag loses representable decay before bounding
-
-**Open** — Low priority. Reproduced on pre-feature `9e1b3e3a` using the
-local LSF stack on Windows x64, .NET 10.0.11.
-
-Use 4 Hz, zero gravity and ambient damping, a mass-one spatial body, and
-unit initial +X velocity. Step once through `Simulate` and `LateSimulate`.
-
-- A compound with 64 coincident radius-4096 spheres, unit density, and a
-  linear coefficient of one raw unit returns `Fixed64.MaxValue` from
-  `GetFrontalArea`. The measured X speed is raw 3,758,096,384 (7/8).
-  The complete additive area gives decay π/16 and expected speed raw
-  3,451,652,440.
-- A single radius-4096 sphere with density 2⁻¹⁷ and coefficient 2⁻¹⁶
-  retains its full X speed of raw 4,294,967,296. The completed product
-  gives decay π/2048 and expected speed raw 4,288,378,899. The intermediate
-  coefficient-density product rounds to zero.
-
-The 2D path already retains oversized measures and subquantum intermediate
-products. Investigate the 3D compound and mesh scalar area estimators and
-the staged scalar decay separately. Preserve the public area contracts and
-ordinary 3D fixed-point traces while evaluating a wider internal path.
-[3D motion](../../src/Gravitas/Core/3D/Bodies/SolidBody.Motion.cs) ·
-[Compound area](../../src/Gravitas/Colliders/Compound/LSCompoundCollider.cs)
-
 ### GRV-Issue-170 — Final tensor damping rounding can raise rotational energy
 
 **Open** — Low priority. Reproduced on pre-feature `9e1b3e3a` using the
@@ -74,6 +49,48 @@ are historical, not a claim of a fresh rerun or package release.
 **Closeout** links point to maintained completion records or pin pre-compaction
 entries in committed Git history, preserving reproducers, root causes,
 validation, tradeoffs and links to focused records.
+
+### GRV-Issue-169 — Legacy 3D drag loses representable decay before bounding
+
+**Resolved** — 2026-12-08. Reproduced on pre-feature `9e1b3e3a` and again
+on `7bff58e1` using the local LSF stack on Windows x64, .NET 10.0.11.
+
+Use 4 Hz, zero gravity and ambient damping, a mass-one spatial body, and
+unit initial +X velocity. Step once through `Simulate` and `LateSimulate`.
+
+- A compound with 64 coincident radius-4096 spheres, unit density, and a
+  linear coefficient of one raw unit returns `Fixed64.MaxValue` from
+  `GetFrontalArea`. X speed was raw 3,758,096,384 (7/8). The complete
+  additive area gives decay π/16 and X speed raw 3,451,652,440.
+- A single radius-4096 sphere with density 2⁻¹⁷ and coefficient 2⁻¹⁶
+  retained its full X speed of raw 4,294,967,296. The coefficient-density
+  product rounds to zero when staged. The complete decay π/2048 gives X
+  speed raw 4,288,378,899.
+
+The shared spatial empirical drag path recovers oversized compound and mesh
+area internally and evaluates the complete product when staged rounding loses
+the decay. The public scalar area and ordinary staged rounding are preserved,
+including when an aggregate area or coefficient-density product is exactly
+`Fixed64.MaxValue`. The regressions also cover a 2 Hz final-step rounding loss
+and a mesh with 192 facing sheets of area 2²⁴ each. Reopen if these exact
+retentions change, public area stops saturating, or ordinary v3 and replay
+controls diverge. The 2D path already retains wide measures. This issue covers
+empirical drag, including the shared radial angular term.
+[Drag path](../../src/Gravitas/Core/3D/Bodies/SolidBody.Motion.cs) ·
+[Regressions](../../tests/Gravitas.Tests/Core/SolidBodyDissipationTests.cs)
+
+Release (8,805 tests) and ReleaseLean (8,708 tests) passed with complete
+reported line, branch, and executable-method coverage. Each profile preserved
+all 63 replay frames from the collider reconfiguration closeout. The v3
+default-trajectory regression and the exact-`MaxValue` controls passed.
+
+The ordinary 64-body `LinearDrag` and `AngularDrag` reset-and-step workloads
+kept identical velocity output and allocated 0 B after warmup. Linear launch
+medians varied in both directions. In a quiet single-core angular rerun, the
+baseline launch medians were 2.34–2.47 ms and the candidate was 2.33–2.43 ms.
+Each launch used 3,000 warmup frames and 31 samples of 96 frames. The timings
+cover ordinary decay on the local Windows x64 i7-9700K host.
+[Workload](../../tests/Gravitas.Benchmarks/Core/BodyDissipationBenchmarks.cs)
 
 ### GRV-Issue-168 — Timed grounding suppression does not survive restore
 

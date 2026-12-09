@@ -302,6 +302,15 @@ public sealed class LSCompoundCollider : LSCollider
         return area;
     }
 
+    internal override Signed192 GetWideFrontalArea(Vector3d direction, Fixed64 scalarArea)
+    {
+        // Individual admitted primitive and convex mesh parts fit a scalar area.
+        Signed192 area = default;
+        for (int i = 0; i < _parts.Length; i++)
+            area = WideArithmetic.AddSigned192(area, Signed192.Raw(_partColliders[i].GetFrontalArea(direction)));
+        return area;
+    }
+
     internal override Signed192 GetQuadraticDragArea(Vector3d direction)
     {
         Signed192 area = default;

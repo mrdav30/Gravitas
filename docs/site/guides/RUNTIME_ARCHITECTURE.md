@@ -444,10 +444,13 @@ coefficient, zero air density, or retention that rounds to one, the body uses
 the combined increment and its original rounding. Yaw damping follows angular
 drag and uses the body's scalar moment of inertia.
 
-Spatial drag retains staged fixed-point rounding through its existing
-frontal-area estimate. The planar path retains exact part measures through
-the bounded fraction. Each law uses the corresponding dimension's inertia
-and support geometry.
+Spatial empirical drag retains staged fixed-point rounding for ordinary
+decay. It completes the product at wider precision if an aggregate frontal
+area or the coefficient-density product saturates, or if positive factors
+round the staged decay to zero. The public frontal-area estimate remains a
+`Fixed64` value. Planar drag retains exact part measures through the bounded
+fraction. Each law uses the corresponding dimension's inertia and support
+geometry.
 
 ### Opt-in quadratic linear drag
 

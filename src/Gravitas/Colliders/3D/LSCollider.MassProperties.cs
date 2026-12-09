@@ -18,6 +18,10 @@ public abstract partial class LSCollider
     /// <returns>Projected area estimate in square world units.</returns>
     public virtual Fixed64 GetFrontalArea(Vector3d direction) => Area;
 
+    // Called when the empirical estimate reaches MaxValue. Primitive and
+    // custom scalar estimates already carry all available precision.
+    internal virtual Signed192 GetWideFrontalArea(Vector3d direction, Fixed64 scalarArea) => Signed192.Raw(scalarArea);
+
     // The caller supplies unit travel direction. Aggregates retain the sum of
     // their committed Q32 area estimates without narrowing to a scalar.
     internal virtual Signed192 GetQuadraticDragArea(Vector3d direction) => Signed192.Raw(GetFrontalArea(direction));

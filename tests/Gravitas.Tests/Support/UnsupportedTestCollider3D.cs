@@ -15,6 +15,8 @@ internal sealed class UnsupportedTestCollider3D : LSCollider
 
     internal Fixed3x3 InertiaTensor { get; set; } = Fixed3x3.Zero;
 
+    internal Fixed64 FrontalArea { get; set; } = Fixed64.One;
+
     internal bool ThrowOnInertiaCalculation { get; set; }
 
     internal ExactMassWeight MassPropertyWeight { get; set; } =
@@ -46,7 +48,7 @@ internal sealed class UnsupportedTestCollider3D : LSCollider
             snapshot.Center + Vector3d.One));
     }
 
-    private protected override void PublishShape() => Area = Fixed64.One;
+    private protected override void PublishShape() => Area = FrontalArea;
 
     protected override void OnInitialize()
     {

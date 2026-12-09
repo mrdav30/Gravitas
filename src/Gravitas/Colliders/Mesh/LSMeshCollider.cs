@@ -305,6 +305,11 @@ public sealed class LSMeshCollider : LSCollider
     public override Fixed64 GetFrontalArea(Vector3d direction) =>
         Mesh.GetFrontalArea(direction);
 
+    // A MaxValue scalar estimate implies that the empirical direction passed
+    // the mesh magnitude check. Preserve the scalar estimator's normalization.
+    internal override Signed192 GetWideFrontalArea(Vector3d direction, Fixed64 scalarArea) =>
+        Mesh.GetQuadraticDragArea(direction / direction.Magnitude);
+
     internal override Signed192 GetQuadraticDragArea(Vector3d direction) => Mesh.GetQuadraticDragArea(direction);
 
     /// <summary>Writes triangle indices near a world-space point into a caller-owned buffer.</summary>

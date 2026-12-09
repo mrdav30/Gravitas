@@ -26,6 +26,13 @@ instead of burying it in notes.
      issues should be triaged, tested, and committed independently from feature
      design plans.
 
+## Active Coordination
+
+- [`Body-Relative Collider Attachments`](2026-12-06-body-relative-collider-attachments-plan.md)
+  - Evaluate a pure 2D rover with an independently filtered proximity sensor
+    after the tracker pass. Start with the existing overlap query and measure
+    whether registered attachment identity or events justify the runtime cost.
+
 ## Deferred Design
 
 The following work may be promoted into dated plans when measured risks or a
@@ -58,10 +65,6 @@ host-facing need appears.
 - [`LSF Utilities and Shared Simulation Timing`](2026-12-06-shared-simulation-timing-evaluation.md)
   - Plan a downstream utility library for lifecycle hooks and Trailblazer's
     transient-state helpers. Use jump suppression to evaluate shared scheduling.
-- [`Body-Relative Collider Attachments`](2026-12-06-body-relative-collider-attachments-plan.md)
-  - Start with a chassis-mounted proximity sensor with independent filtering.
-    Evaluate solid attachments when a host needs separate contact identity.
-
 - **Terrain Representation And Optional Member Indexes**
   - Reuse the completed continuity contract. Specialized heightfields,
     navigation adapter policy and alternate indexes require a concrete workload

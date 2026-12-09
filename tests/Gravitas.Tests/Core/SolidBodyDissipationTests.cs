@@ -98,6 +98,137 @@ public sealed class SolidBodyDissipationTests
         body.LinearVelocity.Should().Be(Vector3d.Right * Fixed64.FromFraction(retainedQuarters, 4));
     }
 
+    [Theory]
+    [InlineData(false, 4_288_378_899L)]
+    [InlineData(true, 3_451_652_440L)]
+    public void EmpiricalDrag_ShouldRecoverDecayFromSmallFactorsOrOversizedCompoundArea(bool compound, long expectedSpeed)
+    {
+        using var scene = CreateScene(PhysicsRuntimeMode.ThreeD, 4);
+        Fixed64 radius = (Fixed64)4096;
+        LSCollider collider;
+        if (compound)
+        {
+            var parts = new CompoundColliderPart[64];
+            Array.Fill(parts, CompoundColliderPart.Sphere(radius, Vector3d.Zero));
+            collider = new LSCompoundCollider(parts);
+        }
+        else
+        {
+            collider = new LSSphereCollider { Radius = radius };
+        }
+
+        scene.Context.Environment.AirDensity = compound ? Fixed64.One : Fixed64.FromFraction(1, 1 << 17);
+        SolidBody body = scene.CreateBody(collider, Vector3d.Zero, FixedQuaternion.Identity).Body;
+        body.LinearDragCoefficient = compound ? Fixed64.FromRaw(1) : Fixed64.FromFraction(1, 1 << 16);
+        body.ApplyCollisionLinearVelocityDelta(Vector3d.Right);
+
+        scene.Context.Simulate();
+        scene.Context.LateSimulate();
+
+        // The completed decay is pi/2048 for the sphere and pi/16 for the compound.
+        body.LinearVelocity.X.m_rawValue.Should().Be(expectedSpeed);
+        if (compound)
+            collider.GetFrontalArea(Vector3d.Right).Should().Be(Fixed64.MaxValue);
+    }
+
+    [Fact]
+    public void EmpiricalDrag_ShouldRecoverDecayLostInTheStepProduct()
+    {
+        using var scene = CreateScene(PhysicsRuntimeMode.ThreeD, 2);
+        scene.Context.Environment.AirDensity = Fixed64.FromFraction(11, 8);
+        var collider = new LSCuboidCollider { Size = new Vector3d(Fixed64.One, Fixed64.FromFraction(5, 4), Fixed64.One) };
+        SolidBody body = scene.CreateBody(collider, Vector3d.Zero, FixedQuaternion.Identity).Body;
+        body.LinearDragCoefficient = Fixed64.FromRaw(1);
+        body.ApplyCollisionLinearVelocityDelta(Vector3d.Right);
+
+        scene.Context.Simulate();
+        scene.Context.LateSimulate();
+
+        // Staged decay is a half-raw tie to zero. The full product gives 55/64 of a raw unit.
+        body.LinearVelocity.X.Should().Be(Fixed64.One - Fixed64.FromRaw(1));
+    }
+
+    [Fact]
+    public void EmpiricalDrag_ShouldRecoverOversizedMeshArea()
+    {
+        using var scene = CreateScene(PhysicsRuntimeMode.ThreeD, 4);
+        scene.Context.Environment.AirDensity = Fixed64.One;
+        const int sheetCount = 192;
+        var vertices = new Vector3d[sheetCount * 4];
+        var triangles = new int[sheetCount * 6];
+        for (int i = 0; i < sheetCount; i++)
+        {
+            int vertex = i * 4;
+            int triangle = i * 6;
+            int x = i - sheetCount / 2;
+            vertices[vertex] = new Vector3d(x, -2048, -2048);
+            vertices[vertex + 1] = new Vector3d(x, 2048, -2048);
+            vertices[vertex + 2] = new Vector3d(x, 2048, 2048);
+            vertices[vertex + 3] = new Vector3d(x, -2048, 2048);
+            triangles[triangle] = vertex;
+            triangles[triangle + 1] = vertex + 1;
+            triangles[triangle + 2] = vertex + 2;
+            triangles[triangle + 3] = vertex;
+            triangles[triangle + 4] = vertex + 2;
+            triangles[triangle + 5] = vertex + 3;
+        }
+
+        var collider = new LSMeshCollider(vertices, triangles, MeshColliderMode.Concave, MeshInertiaPolicy.SurfaceApproximation);
+        SolidBody body = scene.CreateBody(collider, Vector3d.Zero, FixedQuaternion.Identity).Body;
+        body.LinearDragCoefficient = Fixed64.FromRaw(1);
+        body.ApplyCollisionLinearVelocityDelta(Vector3d.Right);
+
+        scene.Context.Simulate();
+        scene.Context.LateSimulate();
+
+        // Each +X-facing sheet contributes 2^24 square units. The full decay is 3/16.
+        collider.GetFrontalArea(Vector3d.Right).Should().Be(Fixed64.MaxValue);
+        body.LinearVelocity.X.Should().Be(Fixed64.FromFraction(13, 16));
+    }
+
+    [Fact]
+    public void EmpiricalDrag_ShouldPreserveRoundingAtRepresentableMaxCompoundArea()
+    {
+        using var scene = CreateScene(PhysicsRuntimeMode.ThreeD, 4);
+        scene.Context.Environment.AirDensity = Fixed64.FromFraction(3, 2);
+        var parts = new CompoundColliderPart[130];
+        Array.Fill(parts, CompoundColliderPart.Cuboid(new Vector3d(1, 4096, 4096), Vector3d.Zero), 0, 127);
+        parts[127] = CompoundColliderPart.Cuboid(new Vector3d(1, 4096, 4095), Vector3d.Zero);
+        parts[128] = CompoundColliderPart.Cuboid(new Vector3d(1, 4095, 1), Vector3d.Zero);
+        parts[129] = CompoundColliderPart.Cuboid(
+            new Vector3d(Fixed64.One, Fixed64.Quarter, (Fixed64)4 - Fixed64.FromRaw(4)), Vector3d.Zero);
+        var collider = new LSCompoundCollider(parts);
+        SolidBody body = scene.CreateBody(collider, Vector3d.Zero, FixedQuaternion.Identity).Body;
+        body.LinearDragCoefficient = Fixed64.FromRaw(1);
+        body.ApplyCollisionLinearVelocityDelta(Vector3d.Right);
+
+        scene.Context.Simulate();
+        scene.Context.LateSimulate();
+
+        // The exact sum is one raw unit below 128 * 4096^2. The density product rounds to two raw units.
+        collider.GetFrontalArea(Vector3d.Right).Should().Be(Fixed64.MaxValue);
+        body.LinearVelocity.X.Should().Be(Fixed64.FromFraction(3, 4));
+    }
+
+    [Theory]
+    [InlineData(0L, 4_294_967_296L)]
+    [InlineData(long.MaxValue, 3_221_225_472L)]
+    public void EmpiricalDrag_ShouldHonorCustomScalarArea(long area, long expectedSpeed)
+    {
+        using var scene = CreateScene(PhysicsRuntimeMode.ThreeD, 4);
+        scene.Context.Environment.AirDensity = Fixed64.FromFraction(3, 2);
+        var collider = new UnsupportedTestCollider3D { FrontalArea = Fixed64.FromRaw(area) };
+        SolidBody body = scene.CreateBody(collider, Vector3d.Zero, FixedQuaternion.Identity,
+            preventAngularForces: true).Body;
+        body.LinearDragCoefficient = Fixed64.FromRaw(1);
+        body.ApplyCollisionLinearVelocityDelta(Vector3d.Right);
+
+        scene.Context.Simulate();
+        scene.Context.LateSimulate();
+
+        body.LinearVelocity.X.m_rawValue.Should().Be(expectedSpeed);
+    }
+
     [Fact]
     public void RepresentableMaxDragProduct_ShouldPreserveSequentialRounding()
     {
