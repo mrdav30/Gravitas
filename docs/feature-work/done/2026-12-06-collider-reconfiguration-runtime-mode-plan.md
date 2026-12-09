@@ -1,6 +1,7 @@
 # Collider Reconfiguration Across Runtime Modes
 
-**Status** — Phase 2 bounded Mixed clearance verified locally on 2026-12-07.
+**Status** — Completed 2026-12-08. Native clearance in `Both` and bounded
+Mixed clearance are implemented and verified.
 **Baseline** — Gravitas v3.0.0.
 
 Hosts can change a registered 2D actor's posture in `TwoD` and in the
@@ -8,7 +9,44 @@ independent `Both` mode. The bounded spatial overload accepts `ThreeD` and
 `Both`. The explicit bounded `TryReconfigureColliderMixed` methods check
 eligible blockers in both dimensions. The synchronous 3D API refreshes mixed
 membership after its native 3D clearance check. See the
-[reconfiguration contract](../site/guides/HOST_INTEGRATION.md#reconfiguring-a-registered-body).
+[reconfiguration contract](../../site/guides/HOST_INTEGRATION.md#reconfiguring-a-registered-body).
+
+## Closeout
+
+Phase 1 landed in `059d9671`. Native 2D posture changes and bounded 3D
+posture changes work in `Both` with the owning dimension's clearance.
+Phase 2 landed in `bb7c483a`. The explicit Mixed operation reports the
+first proven blocker by dimension, shares one budget across clearance,
+and publishes geometry and both memberships before callbacks. The phase
+evidence below covers incomplete requests, throwing or reentrant
+notifications, restored continuation, CCD and query visibility.
+
+Closeout reproduced a false blocker when an exit callback requested a
+posture overlapping the departing planar collider. Native planar and Mixed
+pair eligibility now exclude colliders during deactivation, including the
+exit callback window before unregistering. Public regressions exercise this
+in `TwoD`, `Both` and `Mixed`. An inactive, still-registered target is
+also covered by the Mixed eligibility tests.
+
+The closeout passed 224 focused tests. With `UseLocalLsfStack=true`, both
+solution profiles built cleanly. Release passed 8,798 tests and ReleaseLean
+passed 8,701. Both met the full reported line, branch and executable-method
+coverage gates. Each Windows x64 profile reproduced all 63 shared replay
+frames from the previous posture capture and the committed fixtures.
+
+[Hosted CI on published develop `e5bed2bb`](https://github.com/mrdav30/Gravitas/actions/runs/48220203542)
+passed all eight Windows and Linux x64/ARM64 Release and ReleaseLean test
+and coverage lanes and the shared replay comparison. Local closeout
+validation used FixedMathSharp `62666566`, pinned in Gravitas `cd6a91bf`.
+Publish that FixedMathSharp commit before the downstream pin so hosted CI
+can fetch it.
+
+Further exact clearance shape pairs remain evidence-gated. An eligible pair
+with overlapping bounds and no supported exact classifier returns an
+incomplete result and leaves the current posture intact. Partition tuning
+is parked under [GRV-Benchmark-045](../benchmark-signal-hardening-backlog.md#grv-benchmark-045)
+until a representative host profile shows posture bursts affecting its
+frame budget.
 
 ## Phase 1 — Native clearance in Both
 
@@ -20,7 +58,7 @@ membership after its native 3D clearance check. See the
   touching, a native blocker, an overlapping shape in the other dimension,
   exhausted budget, and a throwing notification. Preserve registration, stable
   blocker order, and the existing publication contract from
-  [GRV-Issue-070](issue-tracker.md#grv-issue-070--collider-reconfiguration-exit-failure-could-interrupt-publication).
+  [GRV-Issue-070](../issue-tracker.md#grv-issue-070--collider-reconfiguration-exit-failure-could-interrupt-publication).
 - Cover successful changes and blocked attempts through the public entry points.
   Verify restored shape and pose, replay observations, and warmed bounded time
   and allocation against the pure-mode control.
@@ -50,8 +88,8 @@ ReleaseLean passed 8,670 tests and covered 55,046 lines, 22,927 branches and
 5,848 executable methods. Both reached 100% reported coverage. DocFX built
 with zero warnings. On native
 Windows x64, both configurations reproduced all 63 shared fixture frames and
-their hashes from `c69e24ad`. The six Windows ARM64 and Linux x64/ARM64 lanes
-in Release and ReleaseLean remain for CI on the committed Phase 1 revision.
+their hashes from `c69e24ad`. The closeout records the subsequent hosted
+matrix covering both phases.
 
 #### Warm bounded transaction comparison
 
@@ -86,7 +124,7 @@ Work was identical across modes. Each call charged 2 discovery and 33 candidate
 units, with 33 geometry units for applied postures and 34 for blocked ones.
 All four paired interquartile ranges crossed zero. The existing 40 B spatial
 accepted-publication cost is recorded under
-[GRV-Benchmark-044](benchmark-signal-hardening-backlog.md#grv-benchmark-044).
+[GRV-Benchmark-044](../benchmark-signal-hardening-backlog.md#grv-benchmark-044).
 
 ## Phase 2 — Mixed clearance and publication
 
@@ -123,12 +161,12 @@ request confirms the existing state without scanning for blockers.
 The exact classifier uses committed slab geometry, including per-collider
 thickness. It distinguishes exact touching from positive penetration before
 contact-depth rounding. Circular slabs use the native finite-cylinder exact
-tests. Nonzero-axis capsule slabs support aligned spatial cuboids, and planar
-AABB slabs support spatial sphere and capsule candidates. Compound parts are
-charged before they are tested. Unsupported leaf pairs with intersecting
-bounds make the result incomplete. Expansion to tilted cuboids against
-nonzero-axis capsule slabs, other stadium pairs, and planar polygon prisms
-needs additional exact classifiers.
+tests. Nonzero-axis capsule slabs support spatial cuboids with identity
+rotation, and planar AABB slabs support spatial sphere and capsule
+candidates. Compound parts are charged before they are tested. Unsupported
+leaf pairs with intersecting bounds make the result incomplete. Tilted cuboids
+against nonzero-axis capsule slabs, other stadium pairs, and planar polygon
+prisms need additional exact classifiers.
 
 Incomplete or blocked work leaves live state intact. Acceptance refreshes
 both memberships and invalidates CCD state before the publisher. Native exits
@@ -152,8 +190,8 @@ methods. ReleaseLean passed 8,694 tests and covered 55,205 lines, 23,053 branche
 and 5,865 executable methods. Both reached 100% reported coverage. The library
 also built in both profiles against the released packages, and DocFX built
 with warnings treated as errors. Both Windows x64 replay captures reproduced
-all 63 shared fixture frames and their hashes from Phase 1. The remaining six
-Windows ARM64 and Linux x64/ARM64 profile lanes are left to committed CI.
+all 63 shared fixture frames and their hashes from Phase 1. The closeout
+records the subsequent hosted matrix covering both phases.
 
 ### Warm Mixed posture and full-step comparison
 
@@ -204,11 +242,11 @@ postures. Raw samples are in `artifacts/phase2-mixed-posture/observed-1.csv`
 and `observed-2.csv`.
 
 The no-pair spatial result matches the 40 B accepted-publication signal in
-[GRV-Benchmark-044](benchmark-signal-hardening-backlog.md#grv-benchmark-044).
+[GRV-Benchmark-044](../benchmark-signal-hardening-backlog.md#grv-benchmark-044).
 Both one-trigger workloads added another 448 B per cycle. The Mixed pair
 snapshot was the likely allocation source in this first comparison. The
 trigger timing includes the narrow-phase work to recreate the pair.
-[GRV-Benchmark-045](benchmark-signal-hardening-backlog.md#grv-benchmark-045)
+[GRV-Benchmark-045](../benchmark-signal-hardening-backlog.md#grv-benchmark-045)
 tracks that repeated retirement workload.
 
 ### Mixed pair retirement follow-up
@@ -253,7 +291,7 @@ primed nested-call test checks independent snapshots and ordered exits.
 Rerunning the Phase 1 spatial applied capsule probe against the candidate
 confirmed 0 B per accepted call in both `ThreeD` and `Both` across 32 paired
 samples in two opposite launch orders. This closes the measured no-pair cost
-in [GRV-Benchmark-044](benchmark-signal-hardening-backlog.md#grv-benchmark-044).
+in [GRV-Benchmark-044](../benchmark-signal-hardening-backlog.md#grv-benchmark-044).
 The native path still takes a snapshot when native pairs need retiring.
 
 To attribute the planar timing, run
@@ -336,9 +374,7 @@ core tests, respectively, plus 49 Chronicler tests per profile. Gravitas
 passed 8,794 and 8,697 tests with `UseLocalLsfStack=true`. Both libraries
 met their full line, branch, and executable-method coverage gates in both
 profiles. Both Gravitas profiles reproduced all 63 shared Windows x64 replay
-frames. After the FixedMathSharp commit lands, advance the Gravitas local-stack
-CI pin to that revision. The package build can consume the speedup after the
-upstream package is published.
+frames.
 
 <a id="remaining-mixed-contact-rebuild-cost"></a>
 
@@ -403,8 +439,7 @@ FixedMathSharp passed 7,477 Release and 7,455 ReleaseLean core tests plus
 49 Chronicler tests per profile. Gravitas passed 8,794 and 8,697 tests with
 `UseLocalLsfStack=true`. Both libraries met the full reported line, branch,
 and executable-method coverage gates in both profiles. Both Gravitas profiles
-reproduced all 63 shared Windows x64 replay frames. Advance the Gravitas
-local-stack CI pin after the upstream solver change lands.
+reproduced all 63 shared Windows x64 replay frames.
 
 <a id="capsule-slab-exact-rebuild"></a>
 
@@ -487,7 +522,6 @@ FixedMathSharp passed 7,490 Release and 7,468 ReleaseLean core tests plus
 with `UseLocalLsfStack=true`. Both libraries met their line, branch, and
 executable-method coverage gates in both profiles. All 63 shared Windows x64
 replay frames matched the committed capture and fixtures in each profile.
-Advance the Gravitas local-stack CI pin after the upstream change lands.
 
 <a id="split-mixed-publication-and-rebuild"></a>
 
@@ -569,7 +603,6 @@ FixedMathSharp passed 7,500 Release and 7,478 ReleaseLean core tests plus
 with `UseLocalLsfStack=true`. Both libraries met their line, branch, and
 executable-method coverage gates in both profiles. All 63 shared Windows x64
 replay frames matched the committed capture and fixtures in each profile.
-Advance the Gravitas local-stack CI pin after the upstream change lands.
 
 <a id="batched-posture-partition-refresh"></a>
 
