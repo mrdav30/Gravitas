@@ -47,4 +47,4 @@ For an adopted solid attachment, define mass and center-of-mass changes, overlap
 admission, and atomic publication of geometry, partitions, and CCD state. Verify
 that contacts from all solid parts resolve through the one body and that detach
 retires the part's contacts deterministically. Coordinate publication with the
-[runtime-mode reconfiguration plan](2026-12-06-collider-reconfiguration-runtime-mode-plan.md).
+[runtime-mode reconfiguration closeout](done/2026-12-06-collider-reconfiguration-runtime-mode-plan.md).

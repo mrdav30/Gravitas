@@ -26,12 +26,6 @@ instead of burying it in notes.
      issues should be triaged, tested, and committed independently from feature
      design plans.
 
-## Active Coordination
-
-- [`Collider Reconfiguration Across Runtime Modes`](2026-12-06-collider-reconfiguration-runtime-mode-plan.md)
-  - Supports native posture changes in independent `Both` worlds and bounded
-    clearance with dimension-tagged blockers in `Mixed` worlds.
-
 ## Deferred Design
 
 The following work may be promoted into dated plans when measured risks or a
@@ -103,6 +97,13 @@ host-facing need appears.
     [GridForge priority closeout](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/named-grids-and-priority-lookup-plan.md#phase-3--validate-and-close).
 
 ## Recently Completed
+
+- [`Collider Reconfiguration Across Runtime Modes`](done/2026-12-06-collider-reconfiguration-runtime-mode-plan.md)
+  - Supports native posture changes in independent `Both` worlds and bounded
+    clearance with dimension-tagged blockers in `Mixed` worlds. Publication,
+    pair retirement and restored continuation were verified in both
+    dimensions. Further partition tuning is
+    [evidence-gated](benchmark-signal-hardening-backlog.md#grv-benchmark-045).
 
 - [`Opt-In Mass-Dependent Linear Drag`](done/2026-12-06-mass-dependent-linear-drag-plan.md)
   - Adds quadratic still-air drag for 3D and pure/mixed 2D bodies. Planar

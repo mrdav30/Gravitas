@@ -260,6 +260,7 @@ public sealed partial class GravitasPhysics2DService
     internal bool RequireCollisionPair(LSCollider2D first, LSCollider2D second)
     {
         return first.IsActive && second.IsActive
+            && !first.IsDeactivationInProgress && !second.IsDeactivationInProgress
             && first.Shape != ColliderType2D.None && second.Shape != ColliderType2D.None
             && (first.Body != null || second.Body != null)
             && !ReferenceEquals(first.AgentOrNull, second.AgentOrNull)

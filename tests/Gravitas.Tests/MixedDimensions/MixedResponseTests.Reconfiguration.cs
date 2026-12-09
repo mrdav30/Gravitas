@@ -13,6 +13,42 @@ namespace Gravitas.Tests.MixedDimensions;
 
 public sealed partial class MixedResponseTests
 {
+    [Fact]
+    public void MixedReconfiguration_ShouldIgnoreThePlanarColliderRetiringDuringExit()
+    {
+        using var context = CreateMixedContext();
+        var actor = CreateSphere3D(context, Vector3d.Zero);
+        var obstacle = CreateBodylessCircle2D(context, Vector2d.Zero);
+        Step(context);
+        context.MixedCollisions.ActivePairCount.Should().Be(1);
+        var budget = new PhysicsQueryBudget(2, 64, 128);
+        var scratch = new PhysicsQueryScratch(0, 0);
+        PhysicsQueryExecutionStatus? execution = null;
+        ColliderReconfigurationStatus? outcome = null;
+        ColliderReconfigurationBlocker blocker = default;
+        Exception? failure = null;
+        int exits = 0;
+
+        actor.Collider.OnMixedContactExit += other =>
+        {
+            other.Should().BeSameAs(obstacle);
+            exits++;
+            execution = actor.Body.TryReconfigureColliderMixed(
+                ColliderShapeDefinition.Sphere(Fixed64.One), Vector3d.Zero, Vector3d.Zero,
+                budget, scratch, out outcome, out blocker, out failure, out _);
+        };
+
+        obstacle.Deactivate();
+
+        exits.Should().Be(1);
+        execution.Should().Be(PhysicsQueryExecutionStatus.Completed);
+        outcome.Should().Be(ColliderReconfigurationStatus.Applied);
+        blocker.Collider2D.Should().BeNull();
+        failure.Should().BeNull();
+        actor.Collider.Radius.Should().Be(Fixed64.One);
+        context.MixedCollisions.ActivePairCount.Should().Be(0);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

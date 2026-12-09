@@ -219,6 +219,7 @@ public sealed class MixedColliderReconfigurationTests
 
     [Theory]
     [InlineData("target trigger")]
+    [InlineData("inactive target")]
     [InlineData("ignore mask")]
     [InlineData("collision matrix")]
     [InlineData("same agent")]
@@ -237,6 +238,8 @@ public sealed class MixedColliderReconfigurationTests
         obstacle.InitializeWithNoBody(exclusion == "same agent" ? body.Agent : CreateAgent(context, Vector3d.Right));
         if (exclusion == "ignore mask")
             obstacle.IgnoredCollisionLayers = PhysicsLayerMask.FromLayer(circle.Layer);
+        if (exclusion == "inactive target")
+            obstacle.IsActive = false;
 
         body.TryReconfigureColliderMixed(ColliderShapeDefinition2D.Circle(Fixed64.One), Vector2d.Zero, Vector2d.Zero,
             Budget, new PhysicsQueryScratch(0, 0), out var result, out var blocker, out var failure, out _)

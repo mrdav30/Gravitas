@@ -126,7 +126,8 @@ internal sealed partial class GravitasMixedCollisionService
 
     internal bool RequireCollisionPair(LSCollider collider3D, LSCollider2D collider2D)
     {
-        return collider3D.IsActive && !collider3D.IsDeactivationInProgress && collider2D.IsActive
+        return collider3D.IsActive && collider2D.IsActive
+            && !collider3D.IsDeactivationInProgress && !collider2D.IsDeactivationInProgress
             && collider3D.Shape != ColliderType.None && collider2D.Shape != ColliderType2D.None
             && (collider3D.Body != null || collider2D.Body != null)
             && !ReferenceEquals(collider3D.AgentOrNull, collider2D.AgentOrNull)
