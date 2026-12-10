@@ -28,10 +28,7 @@ instead of burying it in notes.
 
 ## Active Coordination
 
-- [`Body-Relative Collider Attachments`](2026-12-06-body-relative-collider-attachments-plan.md)
-  - Pure 2D circles and pure 3D spheres sample committed poses and share
-    deterministic event delivery, teardown, and restore. Attachments in
-    `Both` and `Mixed` remain deferred.
+There are no active feature plans.
 
 ## Deferred Design
 
@@ -103,6 +100,11 @@ host-facing need appears.
     [GridForge priority closeout](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/named-grids-and-priority-lookup-plan.md#phase-3--validate-and-close).
 
 ## Recently Completed
+
+- [`Body-Relative Collider Attachments`](done/2026-12-06-body-relative-collider-attachments-plan.md)
+  - Pure 2D circles and pure 3D spheres sample committed poses and share
+    deterministic event delivery, teardown, and restore. Attachments in
+    `Both` and `Mixed` remain deferred.
 
 - [`Collider Reconfiguration Across Runtime Modes`](done/2026-12-06-collider-reconfiguration-runtime-mode-plan.md)
   - Supports native posture changes in independent `Both` worlds and bounded

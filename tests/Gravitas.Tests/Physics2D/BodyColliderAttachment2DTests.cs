@@ -291,6 +291,8 @@ public sealed class BodyColliderAttachment2DTests
             enters++;
             Assert.Throws<InvalidOperationException>(() => owner.DetachCollider(attachment.Id));
             Assert.Throws<InvalidOperationException>(target.Deactivate);
+            Assert.Throws<InvalidOperationException>(target.Collider.Simulate);
+            Assert.Throws<InvalidOperationException>(context.Collisions2D.Reset);
             Assert.Throws<InvalidOperationException>(() => JsonRecordSerializer.Populate(target.Collider, targetColliderRecord));
             throw failure;
         };

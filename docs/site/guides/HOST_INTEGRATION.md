@@ -307,7 +307,8 @@ mask. During `OnOverlapEnter`, `OnOverlapStay`, and
 registration order, then attachment ID order, then target registration order.
 A new overlap produces enter followed by stay on the same step. Issue
 registration and attachment changes from the host's next fixed-step command
-boundary when responding to an event.
+boundary when responding to an event. Direct simulation and collision-service
+reset calls also reject reentry from attachment callbacks.
 
 Spherical attachments include exact touching and containment for built-in
 primitives and closed convex meshes. A compound produces one overlap for its
@@ -321,6 +322,8 @@ exit after its registration is cleared. Reset and disposal invalidate
 attachment handles. Runtime mode changes require detaching the attachments
 first. If motion carries the attachment outside the representable
 coordinate domain, the step reports overflow after advancing body state.
+The failed sample leaves every attachment's last published center and
+overlap history intact.
 [Attachment checkpoints](SERIALIZATION.md#collider-attachment-checkpoints)
 
 ### Bodyless Geometry

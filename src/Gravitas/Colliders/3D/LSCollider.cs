@@ -651,7 +651,11 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     }
 
     /// <summary>Refreshes bodyless collider shape and broad-phase state for one simulation step.</summary>
-    public void Simulate() => Simulate(skipUnchangedMassProperties: false);
+    public void Simulate()
+    {
+        _context?.ThrowIfDispatchingColliderAttachments();
+        Simulate(skipUnchangedMassProperties: false);
+    }
 
     internal void Simulate(bool skipUnchangedMassProperties)
     {

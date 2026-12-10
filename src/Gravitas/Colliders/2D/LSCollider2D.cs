@@ -600,6 +600,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     public void Simulate()
     {
         ThrowIfCompoundPartLifecycle(nameof(Simulate));
+        _context?.ThrowIfDispatchingColliderAttachments();
 
         if (!IsActive)
             return;

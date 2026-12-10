@@ -5,7 +5,6 @@ using Chronicler;
 using Chronicler.Serialization;
 using FixedMathSharp;
 using Gravitas.Colliders;
-using Gravitas.CollisionHandling;
 using Gravitas.Materials;
 using Gravitas.Support;
 using Gravitas.Tests.Serialization;
@@ -450,6 +449,7 @@ public sealed class BodyColliderAttachment3DTests
             Assert.Throws<InvalidOperationException>(target.Deactivate);
             Assert.Throws<InvalidOperationException>(() => JsonRecordSerializer.Populate(target.Collider, targetRecord));
             Assert.Throws<InvalidOperationException>(context.Physics.LateSimulate);
+            Assert.Throws<InvalidOperationException>(context.Collisions.Reset);
             Assert.Throws<InvalidOperationException>(context.Reset);
             Assert.Throws<InvalidOperationException>(() => owner.DetachCollider(attachment.Id));
             throw failure;
@@ -460,6 +460,29 @@ public sealed class BodyColliderAttachment3DTests
         Assert.Equal((1, 1), (enters, stays));
         Step(context);
         Assert.Equal((1, 2), (enters, stays));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AttachmentCallback_CannotRunAnIndividualSimulationStep(bool stepBody)
+    {
+        using var scenario = CreateScenario();
+        var context = scenario.Context;
+        var owner = CreateBody(context, Vector3d.Zero);
+        var target = CreateBody(context, new Vector3d(2, 0, 0));
+        var attachment = owner.AttachCollider(1, new Vector3d(2, 0, 0), Fixed64.Half, PhysicsLayerMask.All);
+        Action run = stepBody ? target.LateSimulate : target.Collider.Simulate;
+        bool stayed = false;
+        attachment.OnOverlapStay += _ =>
+        {
+            Assert.Throws<InvalidOperationException>(run);
+            stayed = true;
+        };
+
+        Step(context);
+
+        Assert.True(stayed);
     }
 
     [Theory]
@@ -523,6 +546,36 @@ public sealed class BodyColliderAttachment3DTests
         Assert.Equal(owner.Position3d, attachment.Center);
         Assert.Equal(Vector3d.Zero, attachment.LocalOffset);
         Assert.Equal(Fixed64.Quarter, attachment.Radius);
+    }
+
+    [Fact]
+    public void OverflowingAttachment_DiscardsEarlierSamplesWithoutPublishingThem()
+    {
+        using var scenario = CreateScenario();
+        var context = scenario.Context;
+        var owner = CreateBody(context, Vector3d.Zero);
+        var target = CreateBody(context, new Vector3d(3, 0, 0));
+        var safePosition = new Vector3d(Fixed64.MaxValue - (Fixed64)4, Fixed64.Zero, Fixed64.Zero);
+        var nearLimit = CreateBody(context, safePosition);
+        var first = owner.AttachCollider(1, new Vector3d(2, 0, 0), Fixed64.Half, PhysicsLayerMask.All);
+        nearLimit.AttachCollider(1, new Vector3d(2, 0, 0), Fixed64.Half, PhysicsLayerMask.All);
+        var entered = new List<LSCollider>();
+        first.OnOverlapEnter += entered.Add;
+        Step(context);
+        Vector3d priorCenter = first.Center;
+
+        owner.SetPosition(Vector3d.Right);
+        nearLimit.SetPosition(safePosition + new Vector3d(3, 0, 0));
+        Assert.Throws<OverflowException>(() => Step(context));
+
+        Assert.Equal(priorCenter, first.Center);
+        Assert.Empty(entered);
+        Assert.Empty(((IColliderAttachment<LSCollider>)first).History.Pending);
+        nearLimit.SetPosition(safePosition);
+        Step(context);
+
+        Assert.Equal(target.Position3d, first.Center);
+        Assert.Same(target.Collider, Assert.Single(entered));
     }
 
     [Theory]

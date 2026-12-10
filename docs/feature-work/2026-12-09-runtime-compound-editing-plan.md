@@ -53,5 +53,5 @@ registered primitive. Evaluate independent part registration if a part needs
 its own filters or events. Evaluate `Both` and `Mixed` against their mode
 contracts once the native paths are verified.
 
-[Body-Relative Collider Attachments](2026-12-06-body-relative-collider-attachments-plan.md)
+[Body-Relative Collider Attachments](done/2026-12-06-body-relative-collider-attachments-plan.md)
 covers overlap attachments and their event lifecycle.

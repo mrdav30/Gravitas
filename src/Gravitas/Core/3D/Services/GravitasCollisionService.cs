@@ -102,6 +102,7 @@ public sealed class GravitasCollisionService
     /// </summary>
     public void Reset()
     {
+        _context.ThrowIfDispatchingColliderAttachments();
         DetachRetainedPartitions();
         _activePartitions.Clear();
         _coveredVoxels.FastClear();

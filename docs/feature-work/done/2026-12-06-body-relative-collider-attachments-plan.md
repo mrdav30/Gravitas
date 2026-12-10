@@ -1,6 +1,6 @@
 # Body-Relative Collider Attachments
 
-**Status** — Phases 1–3 verified locally on 2026-12-09.
+**Status** — Completed 2026-12-10. Implementation, review, and closeout verified.
 Circular attachments are implemented for pure 2D bodies and
 spherical attachments for pure 3D bodies. Both use the same event lifecycle
 and checkpoint logic.
@@ -9,11 +9,11 @@ The body owns rigid-body motion and its solid collider. An overlap attachment
 follows a body-local pose through turns, has its own filter, and identifies
 which attachment caused an overlap event. Compound parts share their collider's
 filters and events. Bodyless triggers have an independent host pose and lifetime.
-[Compound ownership](../site/guides/COLLIDER_SHAPE_REFERENCE.md#hierarchy-versus-compound)
-· [Bodyless geometry](../site/guides/HOST_INTEGRATION.md#bodyless-geometry)
+[Compound ownership](../../site/guides/COLLIDER_SHAPE_REFERENCE.md#hierarchy-versus-compound)
+· [Bodyless geometry](../../site/guides/HOST_INTEGRATION.md#bodyless-geometry)
 
 Adding or removing solid parts on a registered compound is tracked in the
-[Runtime Compound Editing plan](2026-12-09-runtime-compound-editing-plan.md).
+[Runtime Compound Editing plan](../2026-12-09-runtime-compound-editing-plan.md).
 
 ## Phase 1 — 2D rover comparison
 
@@ -84,7 +84,7 @@ probe against that profile’s output and run `verify 1`, `verify 16`,
   query saw two target hits on that frame. The trigger staged from the old pose
   emitted no entries. `SetParent` establishes collision exclusion. Pose
   publication remains a host responsibility.
-  [Bodyless pose contract](../site/guides/HOST_INTEGRATION.md#explicit-body-pose-changes)
+  [Bodyless pose contract](../../site/guides/HOST_INTEGRATION.md#explicit-body-pose-changes)
 - After JSON restore into matching shells, both paths reproduced 32 frames of
   occupancy and chassis motion from empty and active checkpoints. The query
   restored the host’s previous hit set and preserved events. The cold trigger
@@ -117,8 +117,8 @@ for checking geometry, event delivery, and full-step cost.
   retained targets through typed links and continues with stay for an overlap
   that survives the checkpoint.
 
-[Host contract](../site/guides/HOST_INTEGRATION.md#body-relative-collider-attachments)
-· [Checkpoint contract](../site/guides/SERIALIZATION.md#planar-collider-attachment-checkpoints)
+[Host contract](../../site/guides/HOST_INTEGRATION.md#body-relative-collider-attachments)
+· [Checkpoint contract](../../site/guides/SERIALIZATION.md#collider-attachment-checkpoints)
 
 ### Phase 2 workload and timings
 
@@ -171,7 +171,8 @@ compounds, and meshes. Closed convex meshes contribute their volume.
 Open and concave meshes contribute their authored triangle surfaces. A
 compound contributes one event target under its registered root. The exact
 finite cylinder and cone checks use new inclusive FixedMathSharp internals.
-Land and pin that dependency before running Gravitas CI with the change.
+FixedMathSharp `1e1c8fa` supplies these predicates and is pinned by Gravitas
+`8dbcaa74` in the develop build-and-test workflow.
 
 ### Implementation order
 
@@ -236,9 +237,9 @@ Land and pin that dependency before running Gravitas CI with the change.
 
 The 3D rover repeats the planar square path in X/Z at 32 Hz, with sphere
 targets at different heights. Each rover has a body plus eight eligible
-and four layer-excluded moving targets. The attachment is a radius-2
-sphere offset 2.25 world units from the chassis. The attachment and host query sample the
-committed pose, while the bodyless trigger uses the same commanded pose and
+and four layer-excluded moving targets. The attachment is a radius-2 sphere
+offset 2.25 world units from the chassis. The attachment and host query sample
+the committed pose. The bodyless trigger uses the same commanded pose and
 native collision events. All four lanes use the same fixed-step inputs.
 An independent fixed-point sphere-distance oracle matched the 128-frame
 occupancy and event sets. The one-rover scene produced 32 enters, 128 stays,
@@ -300,3 +301,43 @@ Validation used the coordinated local stack, with Gravitas at `ca4e51b9`
 and FixedMathSharp at `6266656` plus the Phase 3 working-tree changes.
 DocFX built with warnings treated as errors.
 
+## Phase 4 — Review and closeout
+
+Review covered the initial scope and link updates (`1602a945`, `13e48cbb`,
+`1d944ed0`), the native 2D feature and rover evidence (`464b2bd1`), the split
+of runtime compound editing (`ca4e51b9`), and native 3D and shared state
+(`8dbcaa74`). Independent reviews traced lifecycle, native geometry, and
+checkpoint/replay behavior, including FixedMathSharp `1e1c8fa`.
+
+- Direct 3D body integration, native collider simulation, and native
+  collision-service resets now reject calls during attachment callbacks.
+  Regressions exercised the public entry points in both dimensions.
+- When a later attachment's world center overflows, cleanup now discards
+  earlier pending samples before propagating the exception. The last
+  committed centers and overlaps remain intact. A subsequent valid step
+  samples and publishes normally.
+- A native contact or trigger exit exception can interrupt collider
+  teardown. The same failure reproduced before attachments existed.
+  [GRV-Issue-171](../issue-tracker.md#grv-issue-171) tracks the native
+  teardown fix.
+
+The closeout passed 8,871 Release tests and 8,772 ReleaseLean tests with
+full reported line, branch, and executable-method coverage. Each profile
+matched all 63 existing replay frames against Phase 3 and the checked-in
+expectations. The 3D rover replay reproduced the overlap sets, callback
+order, and body motion at both scene sizes. The planar cross-version probe
+still matched JSON, Release MemoryPack, replay hashes, and restored callback
+order. DocFX built with warnings treated as errors.
+
+The representative rover measurements remain the basis for the performance
+decision. The existing mesh kernels can build contact data that attachment
+queries discard. A mesh-heavy host trace would establish whether dedicated
+boolean overlap predicates are worth adding. The phase timings cover
+spherical targets.
+
+The develop workflow pins the attachment-aware FixedMathSharp source.
+The [hosted matrix for `8dbcaa74`](https://github.com/mrdav30/Gravitas/actions/runs/48477941323)
+passed on Linux and Windows, x64 and ARM64, in both profiles.
+Package-based Gravitas builds still require a FixedMathSharp release with
+that implementation and updated Standard and Lean package references. Solid
+compound membership changes stay with the separate runtime compound plan.

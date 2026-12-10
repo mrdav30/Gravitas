@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-171`. Check Git history before correcting the counter and leave
+  `GRV-Issue-172`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -21,7 +21,31 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-No active issues.
+<a id="grv-issue-171"></a>
+
+### GRV-Issue-171 — Native exit callback exceptions interrupt collider removal
+
+**Priority** — P2. Confirmed without attachments against the frozen pre-feature
+Release build at `1ff49259` and with attachments at `8dbcaa74` during the
+[attachment closeout](done/2026-12-06-body-relative-collider-attachments-plan.md#phase-4--review-and-closeout).
+
+In a pure 2D or pure 3D context at 4 Hz with zero gravity and air density,
+register a dynamic radius-½ circle or sphere and a concentric bodyless target
+of the same shape. Use a trigger for one run and a static collider for another.
+Run one fixed step to establish a native pair. Subscribe to the target's
+`OnTriggerExit` or `OnContactExit` with a handler that throws a known
+`InvalidOperationException`, then call `Deactivate()` on the dynamic body.
+
+In all four runs, the call propagated the handler's exception while the
+body's collider stayed active, queryable, and registered at its original ID.
+The 2D service's dynamic body count fell from one to zero while the body
+still reported active. The 3D count stayed at one after the pair was
+removed. A second `Deactivate()` completed teardown in each run.
+
+Finish native pair, body, collider, and partition cleanup before propagating
+callback errors. Preserve the first error and deterministic notification
+order. Cover contact and trigger exits in both dimensions and verify that
+attachment exits occur after the target's registration has been cleared.
 
 ## Resolved Issues
 

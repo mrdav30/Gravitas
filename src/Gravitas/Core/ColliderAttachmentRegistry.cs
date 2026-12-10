@@ -40,8 +40,19 @@ internal sealed class ColliderAttachmentRegistry<TCollider> where TCollider : cl
         if (!HasAttachments) return;
 
         SwiftList<IColliderAttachment<TCollider>> attachments = _attachments!;
-        foreach (IColliderAttachment<TCollider> attachment in attachments.AsReadOnlySpan())
-            attachment.PrepareOverlaps();
+        try
+        {
+            foreach (IColliderAttachment<TCollider> attachment in attachments.AsReadOnlySpan())
+                attachment.PrepareOverlaps();
+        }
+        catch
+        {
+            // Keep the published histories and release targets from the abandoned samples.
+            foreach (IColliderAttachment<TCollider> attachment in attachments.AsReadOnlySpan())
+                attachment.History.Pending.Clear();
+            throw;
+        }
+
         foreach (IColliderAttachment<TCollider> attachment in attachments.AsReadOnlySpan())
             attachment.PublishOverlaps();
 
