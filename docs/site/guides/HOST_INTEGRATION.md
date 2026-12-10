@@ -290,30 +290,38 @@ inverse is reported rather than silently writing the wrong local pose.
 
 ### Body-Relative Collider Attachments
 
-In a pure 2D world, call `SolidBody2D.AttachCollider` between fixed steps to
-add a circular overlap attachment. Supply a positive ID unique among the
+In `TwoD` mode, call `SolidBody2D.AttachCollider` between fixed steps to add a
+circular overlap attachment. In `ThreeD` mode, call `SolidBody.AttachCollider`
+to add a spherical overlap attachment. Supply a positive ID unique among the
 body's current attachments, a local offset, a radius, and a target layer mask.
-The offset follows the body's position and yaw in world units. The body
+The offset follows the body's position and rotation in world units. The body
 continues to own its rigid-body motion, mass, inertia, and solid collider.
-The attachment excludes the owner collider from its overlap set.
+Attachments exclude the owner collider and have no effect on mass properties
+or collision response. `Both` and `Mixed` do not support attachments.
 
 After the step publishes committed poses and partitions, Gravitas samples
-attachments against active planar geometry, including sleeping, kinematic,
-static, and bodyless targets. During `OnOverlapEnter`, `OnOverlapStay`, and
+attachments against active geometry in the same dimension, including sleeping,
+kinematic, static, and bodyless targets. Targets use the attachment's layer
+mask. During `OnOverlapEnter`, `OnOverlapStay`, and
 `OnOverlapExit`, `Center` is the last sampled world center. Events run in body
 registration order, then attachment ID order, then target registration order.
 A new overlap produces enter followed by stay on the same step. Issue
 registration and attachment changes from the host's next fixed-step command
 boundary when responding to an event.
 
+Spherical attachments include exact touching and containment for built-in
+primitives and closed convex meshes. A compound produces one overlap for its
+root if any part overlaps. Open and concave meshes contribute their triangle
+surfaces.
+
 `Reconfigure` changes offset, radius, and target layers for the next sample.
 `DetachCollider` retires the attachment and its current overlaps immediately.
 Removing the owner also retires its attachments. Removing a target delivers
 exit after its registration is cleared. Reset and disposal invalidate
 attachment handles. Runtime mode changes require detaching the attachments
-first. If motion carries the attachment circle outside the representable
+first. If motion carries the attachment outside the representable
 coordinate domain, the step reports overflow after advancing body state.
-[Attachment checkpoints](SERIALIZATION.md#planar-collider-attachment-checkpoints)
+[Attachment checkpoints](SERIALIZATION.md#collider-attachment-checkpoints)
 
 ### Bodyless Geometry
 

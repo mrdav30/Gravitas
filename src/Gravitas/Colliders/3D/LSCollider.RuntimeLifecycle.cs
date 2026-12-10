@@ -51,6 +51,8 @@ public abstract partial class LSCollider
     public void Deactivate()
     {
         ThrowIfCompoundPartLifecycle(nameof(Deactivate));
+        GravitasWorldContext? context = _context;
+        context?.ThrowIfDispatchingColliderAttachments();
         if (_body != null)
         {
             _body.Deactivate();
@@ -58,6 +60,7 @@ public abstract partial class LSCollider
         }
 
         DeactivateRuntimeRegistration();
+        context?.Physics.Attachments.RetireForCollider(this);
     }
 
     internal void DeactivateRuntimeRegistration()

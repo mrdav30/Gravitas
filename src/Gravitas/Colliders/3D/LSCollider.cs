@@ -58,6 +58,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
                 return;
             }
 
+            _context.ThrowIfDispatchingColliderAttachments();
             if (value)
             {
                 RebuildRuntimeShapeState();
@@ -554,6 +555,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     {
         ThrowIfCompoundPartLifecycle(nameof(InitializeWithNoBody));
         ChronicleGuard.ThrowIfNull(agent, nameof(agent));
+        agent.Context.ThrowIfDispatchingColliderAttachments();
         ChronicleGuard.ThrowIfArgument(
             Id >= 0 || (HasHostBinding && !ReferenceEquals(_agent, agent)),
             nameof(agent),
@@ -1013,6 +1015,8 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     int IPhysicsColliderRegistryItem.ServiceIndex => _serviceIndex;
 
     int IPhysicsColliderRegistryItem.ReplayOrder => _replayOrder;
+
+    int IPhysicsColliderRegistryItem.ReplayOrdinal => ReplayOrdinal;
 
     int IPhysicsColliderRegistryItem.PreviousRegistrationId { get; set; } = -1;
 

@@ -36,13 +36,10 @@ public sealed partial class SolidBody2D
         BodyColliderAttachment2D.ValidateGeometry(localOffset, radius);
 
         SwiftList<BodyColliderAttachment2D> attachments = _attachments ?? new();
-        int index = 0;
-        while (index < attachments.Count && attachments[index].Id < attachmentId) index++;
-        ChronicleGuard.ThrowIfArgument(index < attachments.Count && attachments[index].Id == attachmentId,
-            nameof(attachmentId), "The collider attachment ID is already in use on this body.");
+        int index = ColliderAttachmentRegistry<LSCollider2D>.GetBodyInsertionIndex(attachments, attachmentId);
 
         var attachment = new BodyColliderAttachment2D(this, attachmentId, localOffset, radius, targetLayers);
-        Context.Physics2D.RegisterAttachment(attachment);
+        Context.Physics2D.Attachments.Register(attachment);
         attachments.Insert(index, attachment);
         _attachments = attachments;
         return attachment;
@@ -54,14 +51,7 @@ public sealed partial class SolidBody2D
     {
         Context.ThrowIfDisposed();
         Context.ThrowIfFixedStepMutationNotAllowed();
-        if (_attachments != null)
-            for (int i = 0; i < _attachments.Count; i++)
-                if (_attachments[i].Id == attachmentId)
-                {
-                    Context.Physics2D.DetachAttachment(_attachments[i]);
-                    return true;
-                }
-        return false;
+        return Context.Physics2D.Attachments.TryDetachFromBody(_attachments, attachmentId);
     }
 
     internal void ForgetAttachment(BodyColliderAttachment2D attachment)

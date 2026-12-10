@@ -138,6 +138,14 @@ public sealed class BodyColliderAttachment2DTests
         var exited = new List<LSCollider2D>();
         attachment.OnOverlapEnter += entered.Add;
         attachment.OnOverlapExit += exited.Add;
+        int unexpectedCallbacks = 0;
+        void Unsubscribed(LSCollider2D _) => unexpectedCallbacks++;
+        attachment.OnOverlapEnter += Unsubscribed;
+        attachment.OnOverlapStay += Unsubscribed;
+        attachment.OnOverlapExit += Unsubscribed;
+        attachment.OnOverlapEnter -= Unsubscribed;
+        attachment.OnOverlapStay -= Unsubscribed;
+        attachment.OnOverlapExit -= Unsubscribed;
         Step(context);
 
         attachment.Reconfigure(new Vector2d(4, 0), Fixed64.Quarter, PhysicsLayerMask.FromLayer(1));
@@ -160,6 +168,7 @@ public sealed class BodyColliderAttachment2DTests
         Assert.Equal(new[] { first.Collider, second.Collider, first.Collider }, exited);
         Assert.Throws<InvalidOperationException>(() => attachment.Reconfigure(Vector2d.Zero, Fixed64.One, PhysicsLayerMask.All));
         Step(context);
+        Assert.Equal(0, unexpectedCallbacks);
         Assert.Equal(3, exited.Count);
     }
 

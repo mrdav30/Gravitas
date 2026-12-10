@@ -48,12 +48,31 @@ public sealed partial class GravitasWorldContext : IDisposable
     private int _simulationPhaseDepth;
 
     private bool _fixedStepOpen;
+    private bool _dispatchingColliderAttachments;
 
     internal bool IsBetweenFixedSteps => !_disposed && !_fixedStepOpen && _simulationPhaseDepth == 0;
 
     internal void EnterSimulationPhase() => _simulationPhaseDepth++;
 
     internal void ExitSimulationPhase() => _simulationPhaseDepth--;
+
+    internal void ThrowIfDispatchingColliderAttachments()
+    {
+        if (_dispatchingColliderAttachments)
+            throw new InvalidOperationException("Collider registration and simulation cannot change during collider attachment events.");
+    }
+
+    internal void BeginColliderAttachmentEvents()
+    {
+        _dispatchingColliderAttachments = true;
+        EnterSimulationPhase();
+    }
+
+    internal void EndColliderAttachmentEvents()
+    {
+        ExitSimulationPhase();
+        _dispatchingColliderAttachments = false;
+    }
 
     internal void ThrowIfFixedStepMutationNotAllowed()
     {
@@ -371,7 +390,7 @@ public sealed partial class GravitasWorldContext : IDisposable
         GravitasReplayHashMode mode = GravitasReplayHashMode.Authoritative)
     {
         ThrowIfDisposed();
-        Physics2D.ThrowIfDispatchingAttachments();
+        ThrowIfDispatchingColliderAttachments();
         return GravitasReplayHashService.Compute(this, mode);
     }
 
@@ -412,7 +431,7 @@ public sealed partial class GravitasWorldContext : IDisposable
     public void Simulate()
     {
         ThrowIfDisposed();
-        Physics2D.ThrowIfDispatchingAttachments();
+        ThrowIfDispatchingColliderAttachments();
         PhysicsRuntimeMode runtimeMode = Settings.RuntimeMode;
         if ((runtimeMode.Runs3D() && Physics.SimulatePhysics)
             || (runtimeMode.Runs2D() && Physics2D.SimulatePhysics)
@@ -460,7 +479,7 @@ public sealed partial class GravitasWorldContext : IDisposable
     public void LateSimulate()
     {
         ThrowIfDisposed();
-        Physics2D.ThrowIfDispatchingAttachments();
+        ThrowIfDispatchingColliderAttachments();
         PhysicsRuntimeMode runtimeMode = Settings.RuntimeMode;
         bool willRun3D = runtimeMode.Runs3D() && Physics.SimulatePhysics;
         bool willRun2D = runtimeMode.Runs2D() && Physics2D.SimulatePhysics;
@@ -502,8 +521,10 @@ public sealed partial class GravitasWorldContext : IDisposable
         Physics.PublishCollisionPositionStates();
         Physics2D.PublishCollisionPositionStates();
         RefreshQueryPartitions();
+        if (willRun3D)
+            Physics.Attachments.Update();
         if (willRun2D)
-            Physics2D.UpdateColliderAttachments();
+            Physics2D.Attachments.Update();
     }
 
     private void ProcessQueuedContinuousCollisionHandoffs(bool runs3D, bool runs2D)
@@ -599,7 +620,7 @@ public sealed partial class GravitasWorldContext : IDisposable
     public void Reset()
     {
         ThrowIfDisposed();
-        Physics2D.ThrowIfDispatchingAttachments();
+        ThrowIfDispatchingColliderAttachments();
         _lateSimulateToken = 0;
         _clock.Reset();
         _pendingGroundingSkips.Clear();
@@ -659,8 +680,10 @@ public sealed partial class GravitasWorldContext : IDisposable
     internal void ValidateMixedGeometry(PhysicsRuntimeMode mode, Fixed64 halfThickness)
     {
         ThrowIfFixedStepMutationNotAllowed();
-        if (mode != PhysicsRuntimeMode.TwoD && Physics2D.HasColliderAttachments)
+        if (mode != PhysicsRuntimeMode.TwoD && Physics2D.Attachments.HasAttachments)
             throw new InvalidOperationException("Active collider attachments require a pure 2D context.");
+        if (mode != PhysicsRuntimeMode.ThreeD && Physics.Attachments.HasAttachments)
+            throw new InvalidOperationException("Active collider attachments require a pure 3D context.");
         if (!mode.RunsMixedContacts())
             return;
         for (int i = 0; i < Physics2D.ColliderCount; i++)
@@ -720,7 +743,7 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <summary>Releases the resources owned by this instance.</summary>
     public void Dispose()
     {
-        Physics2D.ThrowIfDispatchingAttachments();
+        ThrowIfDispatchingColliderAttachments();
         lock (_worldOwnershipLock)
         {
             if (_disposed)
@@ -730,7 +753,8 @@ public sealed partial class GravitasWorldContext : IDisposable
             Constraints2D.Reset();
             Physics.ReleaseStaticSurfaces();
             Physics2D.ReleaseStaticSurfaces();
-            Physics2D.ClearColliderAttachments();
+            Physics.Attachments.Clear();
+            Physics2D.Attachments.Clear();
             World.OnChangeCommitted -= OnQueryPartitionWorldChange;
             Settings.Owner = null;
             _disposed = true;

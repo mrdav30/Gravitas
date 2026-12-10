@@ -6,7 +6,6 @@
 //=======================================================================
 
 using System;
-using System.Runtime.ExceptionServices;
 using FixedMathSharp;
 using Gravitas.Support;
 using SwiftCollections;
@@ -16,8 +15,9 @@ namespace Gravitas.Colliders;
 /// <summary>A circular, overlap-only collider attachment owned by a planar body.</summary>
 /// <remarks>The body supplies position and rotation. The offset and radius use world units without host scale.</remarks>
 public sealed class BodyColliderAttachment2D
+    : IColliderAttachment<LSCollider2D>, IColliderAttachmentRecord<Vector2d, LSCollider2D>
 {
-    private SwiftList<ColliderLifetimeToken2D> _next = new();
+    private readonly ColliderAttachmentOverlaps<LSCollider2D> _history = new();
     private Vector2d _nextCenter;
 
     internal BodyColliderAttachment2D(SolidBody2D body, int id, Vector2d localOffset, Fixed64 radius, PhysicsLayerMask targetLayers)
@@ -25,7 +25,6 @@ public sealed class BodyColliderAttachment2D
         Body = body;
         Id = id;
         RestoreConfiguration(localOffset, radius, targetLayers, ResolveCenter(body, localOffset, radius));
-        IsAttached = true;
     }
 
     /// <summary>Gets the body that owns this attachment.</summary>
@@ -35,7 +34,7 @@ public sealed class BodyColliderAttachment2D
     public int Id { get; }
 
     /// <summary>Gets whether this handle remains attached to its body.</summary>
-    public bool IsAttached { get; private set; }
+    public bool IsAttached => _history.IsAttached;
 
     /// <summary>Gets the offset from the body origin in its planar rigid frame.</summary>
     public Vector2d LocalOffset { get; private set; }
@@ -50,17 +49,29 @@ public sealed class BodyColliderAttachment2D
     public Vector2d Center => CommittedCenter;
 
     /// <summary>Occurs when a target collider begins overlapping this attachment.</summary>
-    public event Action<LSCollider2D>? OnOverlapEnter;
+    public event Action<LSCollider2D>? OnOverlapEnter
+    {
+        add => _history.Enter += value;
+        remove => _history.Enter -= value;
+    }
 
     /// <summary>Occurs each step a target collider overlaps this attachment, including the entry step.</summary>
-    public event Action<LSCollider2D>? OnOverlapStay;
+    public event Action<LSCollider2D>? OnOverlapStay
+    {
+        add => _history.Stay += value;
+        remove => _history.Stay -= value;
+    }
 
     /// <summary>Occurs when a target collider leaves or the overlap is retired.</summary>
     /// <remarks>A target removed from the world is passed after its registration and host binding are cleared.</remarks>
-    public event Action<LSCollider2D>? OnOverlapExit;
+    public event Action<LSCollider2D>? OnOverlapExit
+    {
+        add => _history.Exit += value;
+        remove => _history.Exit -= value;
+    }
 
     internal Vector2d CommittedCenter { get; private set; }
-    internal SwiftList<ColliderLifetimeToken2D> Overlaps { get; private set; } = new();
+    internal SwiftList<LSCollider2D> Overlaps => _history.Current;
 
     /// <summary>Changes the attachment geometry and filter between fixed steps.</summary>
     /// <remarks>The next step samples the new configuration and compares it with the preceding overlaps.</remarks>
@@ -103,84 +114,25 @@ public sealed class BodyColliderAttachment2D
         return center;
     }
 
-    internal static int CompareTargets(LSCollider2D first, LSCollider2D second) =>
-        default(ReplayOrderComparer<LSCollider2D>).Compare(first, second);
+    LSCollider2D IColliderAttachment<LSCollider2D>.OwnerCollider => Body.Collider;
+    ColliderAttachmentOverlaps<LSCollider2D> IColliderAttachment<LSCollider2D>.History => _history;
+    Vector2d IColliderAttachmentRecord<Vector2d, LSCollider2D>.CommittedCenter => CommittedCenter;
+    SwiftList<LSCollider2D> IColliderAttachmentRecord<Vector2d, LSCollider2D>.Overlaps => Overlaps;
+    void IColliderAttachmentRecord<Vector2d, LSCollider2D>.RestoreConfiguration(
+        Vector2d localOffset, Fixed64 radius, PhysicsLayerMask targetLayers, Vector2d center) =>
+        RestoreConfiguration(localOffset, radius, targetLayers, center);
 
-    internal void PrepareOverlaps()
+    void IColliderAttachment<LSCollider2D>.PrepareOverlaps()
     {
         _nextCenter = ResolveCenter(Body, LocalOffset, Radius);
-        Body.Context.Query2D.CollectAttachmentOverlaps(_nextCenter, Radius, TargetLayers, Body.Collider, _next);
+        Body.Context.Query2D.CollectAttachmentOverlaps(_nextCenter, Radius, TargetLayers, Body.Collider, _history.Pending);
     }
 
-    internal void PublishOverlaps()
+    void IColliderAttachment<LSCollider2D>.PublishOverlaps()
     {
-        (Overlaps, _next) = (_next, Overlaps);
+        _history.Publish();
         CommittedCenter = _nextCenter;
     }
 
-    internal void NotifyOverlaps(ref ExceptionDispatchInfo? failure)
-    {
-        int current = 0, previous = 0;
-        while (current < Overlaps.Count && previous < _next.Count)
-        {
-            LSCollider2D target = Overlaps[current].Collider;
-            LSCollider2D oldTarget = _next[previous].Collider;
-            int order = CompareTargets(target, oldTarget);
-            if (order < 0)
-            {
-                NotifyEnterAndStay(target, ref failure);
-                current++;
-            }
-            else if (order > 0)
-            {
-                Notify(OnOverlapExit, oldTarget, ref failure);
-                previous++;
-            }
-            else
-            {
-                Notify(OnOverlapStay, target, ref failure);
-                previous++;
-                current++;
-            }
-        }
-        while (current < Overlaps.Count)
-            NotifyEnterAndStay(Overlaps[current++].Collider, ref failure);
-        while (previous < _next.Count)
-            Notify(OnOverlapExit, _next[previous++].Collider, ref failure);
-        _next.Clear();
-    }
-
-    internal void RemoveTarget(LSCollider2D target, ref ExceptionDispatchInfo? failure)
-    {
-        for (int i = 0; i < Overlaps.Count; i++)
-        {
-            if (!ReferenceEquals(Overlaps[i].Collider, target)) continue;
-            Overlaps.RemoveAt(i);
-            Notify(OnOverlapExit, target, ref failure);
-            break;
-        }
-    }
-
-    internal void Retire(bool notify, ref ExceptionDispatchInfo? failure)
-    {
-        IsAttached = false;
-        if (notify)
-            for (int i = 0; i < Overlaps.Count; i++)
-                Notify(OnOverlapExit, Overlaps[i].Collider, ref failure);
-        Overlaps.Clear();
-        _next.Clear();
-        OnOverlapEnter = OnOverlapStay = OnOverlapExit = null;
-    }
-
-    private void NotifyEnterAndStay(LSCollider2D target, ref ExceptionDispatchInfo? failure)
-    {
-        Notify(OnOverlapEnter, target, ref failure);
-        Notify(OnOverlapStay, target, ref failure);
-    }
-
-    private static void Notify(Action<LSCollider2D>? callback, LSCollider2D target, ref ExceptionDispatchInfo? failure)
-    {
-        try { callback?.Invoke(target); }
-        catch (Exception exception) { failure ??= ExceptionDispatchInfo.Capture(exception); }
-    }
+    void IColliderAttachment<LSCollider2D>.Forget() => Body.ForgetAttachment(this);
 }

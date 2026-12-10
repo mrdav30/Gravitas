@@ -8,6 +8,7 @@
 using Chronicler;
 using FixedMathSharp;
 using Gravitas.Colliders;
+using AttachmentRecording = Gravitas.ColliderAttachmentRecording<FixedMathSharp.Vector2d, Gravitas.Colliders.LSCollider2D>;
 
 namespace Gravitas;
 
@@ -24,7 +25,8 @@ public sealed partial class SolidBody2D
     /// </remarks>
     public void RecordData(IChronicler chronicler)
     {
-        AttachmentCheckpoint[]? attachmentCheckpoints = RecordAttachments(chronicler);
+        AttachmentRecording.Checkpoint[]? attachmentCheckpoints = AttachmentRecording.Record(chronicler,
+            Context, Collider, _attachments, Context.Physics2D.AttachmentRegistry, BodyColliderAttachment2D.ValidateGeometry);
         bool active = Active;
         BodyFreezeAxes2D freezeAxes = FreezeAxes;
         PhysicsMobilityType motionType = MotionType;
@@ -172,7 +174,7 @@ public sealed partial class SolidBody2D
             RefreshMassPropertiesFromColliderShape();
             ApplyLoadedFreezeConstraintsToMotion();
             ApplyLoadedState();
-            ApplyAttachmentCheckpoints(attachmentCheckpoints);
+            AttachmentRecording.Apply(_attachments, attachmentCheckpoints);
             if (Active)
             {
                 InvalidateMassDependentSolverState();

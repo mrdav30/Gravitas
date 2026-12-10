@@ -62,7 +62,11 @@ public sealed partial class GravitasPhysics2DService
     {
         ChronicleGuard.ThrowIfNull(context, nameof(context));
         _context = context;
+        Attachments = new(context);
     }
+
+    internal ColliderAttachmentRegistry<LSCollider2D> Attachments { get; }
+    internal ColliderRegistry<LSCollider2D> AttachmentRegistry => _colliders;
 
     /// <summary>Gets the number of registered dynamic bodies.</summary>
     public int BodyCount { get; private set; }
@@ -214,7 +218,7 @@ public sealed partial class GravitasPhysics2DService
     /// <summary>Runs the authoritative pure 2D simulation phase.</summary>
     public void Simulate()
     {
-        ThrowIfDispatchingAttachments();
+        _context.ThrowIfDispatchingColliderAttachments();
         _context.EnterSimulationPhase();
         try
         {
@@ -232,7 +236,7 @@ public sealed partial class GravitasPhysics2DService
     /// <summary>Completes deferred pure 2D collision, response, and bookkeeping work.</summary>
     public void LateSimulate()
     {
-        ThrowIfDispatchingAttachments();
+        _context.ThrowIfDispatchingColliderAttachments();
         _context.EnterSimulationPhase();
         try
         {
@@ -247,10 +251,10 @@ public sealed partial class GravitasPhysics2DService
         {
             _context.ExitSimulationPhase();
         }
-        if (HasColliderAttachments)
+        if (Attachments.HasAttachments)
         {
             _context.RefreshQueryPartitions();
-            UpdateColliderAttachments();
+            Attachments.Update();
         }
     }
 
@@ -331,8 +335,8 @@ public sealed partial class GravitasPhysics2DService
     /// <summary>Clears all context-local pure 2D registration and solver state.</summary>
     public void Reset()
     {
-        ThrowIfDispatchingAttachments();
-        ClearColliderAttachments();
+        _context.ThrowIfDispatchingColliderAttachments();
+        Attachments.Clear();
         _collisionPositionPublicationPending = false;
         ReleaseStaticSurfaces();
         DiscardContinuousCollisionHandoffQueue();

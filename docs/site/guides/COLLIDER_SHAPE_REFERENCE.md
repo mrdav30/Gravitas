@@ -72,8 +72,9 @@ Hierarchy binding and compound colliders solve different problems:
 | `LSCompoundCollider`   | Owns several authored parts under one public 3D collider ID, body binding, broad-phase entry, and event surface.    |
 | `LSCompoundCollider2D` | Owns several authored 2D parts under one public 2D collider ID, body binding, broad-phase entry, and event surface. |
 
-`BodyColliderAttachment2D` provides a circular overlap query and event stream
-at a body-local pose, with its own target mask. See the
+`BodyColliderAttachment2D` and `BodyColliderAttachment3D` provide circular
+and spherical overlaps and events at a body-local pose, with their own target
+masks. See the
 [attachment contract](HOST_INTEGRATION.md#body-relative-collider-attachments).
 
 Hierarchy state stores a dimension-tagged top-parent collider key. It does not

@@ -18,6 +18,8 @@ public abstract partial class LSCollider
     /// <inheritdoc/>
     public void RecordData(IChronicler chronicler)
     {
+        if (chronicler.Mode == SerializationMode.Loading)
+            _context?.ThrowIfDispatchingColliderAttachments();
         RecordValues.Look(chronicler, ref _debug, "Debug", false);
         RecordValues.Look(chronicler, ref _drawShape, "DrawShape", false);
         RecordValues.Look(chronicler, ref _drawPartitions, "DrawPartitions", false);

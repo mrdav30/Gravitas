@@ -9,6 +9,7 @@ using Chronicler.Hashing;
 using Chronicler.Timing;
 using FixedMathSharp;
 using FixedMathSharp.Chronicler;
+using AttachmentRecording = Gravitas.ColliderAttachmentRecording<FixedMathSharp.Vector3d, Gravitas.Colliders.LSCollider>;
 
 namespace Gravitas;
 
@@ -85,6 +86,8 @@ public partial class SolidBody
         writer.WriteFixed64(AngularDampingScale);
         writer.WriteVector3d(_normalForce);
         writer.WriteFixed64(Mass);
+        AttachmentRecording.ContributeReplayHash(ref writer, _attachments, "body.3d.collider-attachments",
+            static (ref ChronicleHashWriter target, Vector3d vector) => target.WriteVector3d(vector));
 
         writer.WriteSection("body.3d.ccd-authoritative", 4);
         writer.WriteBool(_continuousCollisionHandoffPending);

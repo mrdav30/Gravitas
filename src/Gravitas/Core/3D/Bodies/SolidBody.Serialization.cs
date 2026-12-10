@@ -9,6 +9,7 @@ using Chronicler;
 using Chronicler.Timing;
 using FixedMathSharp;
 using Gravitas.Colliders;
+using AttachmentRecording = Gravitas.ColliderAttachmentRecording<FixedMathSharp.Vector3d, Gravitas.Colliders.LSCollider>;
 
 namespace Gravitas;
 
@@ -20,7 +21,10 @@ public partial class SolidBody
     /// <exception cref="System.ArgumentException">Unsupported 3D freeze axis bits. Ground probe radius must not exceed 4,096 world units.</exception>
     /// <exception cref="System.ArgumentOutOfRangeException">A recorded dissipation coefficient is negative or the linear drag mode is unsupported.</exception>
     /// <exception cref="System.InvalidOperationException">The body schema is missing or unsupported, or recorded grounding timing is invalid.</exception>
-    /// <remarks>Reading populates this body and refreshes derived state using its existing host binding. Host registration and object construction are separate from recording.</remarks>
+    /// <remarks>
+    /// Reading populates this body and refreshes derived state using its existing host binding.
+    /// The host supplies registered attachment shells with matching identities and typed links to retained overlap targets.
+    /// </remarks>
     public void RecordData(IChronicler chronicler)
     {
         // Validate timing before publishing any body fields. Numeric coercion must not
@@ -30,6 +34,8 @@ public partial class SolidBody
         if (chronicler.Mode == SerializationMode.Loading)
             ChronicleGuard.ThrowIfTrue(bodySchemaVersion != 1, nameof(SolidBody),
                 "The body schema is missing or unsupported.");
+        AttachmentRecording.Checkpoint[]? attachmentCheckpoints = AttachmentRecording.Record(chronicler,
+            Context, Collider, _attachments, Context.Physics.AttachmentRegistry, BodyColliderAttachment3D.ValidateGeometry);
         long lastGroundCheckFrame = _lastGroundCheckFrame;
         RecordValues.Look(chronicler, ref lastGroundCheckFrame, "LastGroundCheckFrame", -1L);
         if (chronicler.Mode == SerializationMode.Loading)
@@ -160,6 +166,7 @@ public partial class SolidBody
         {
             SetGroundingSkip(pendingSkip, skipDeadline);
             ApplyLoadedState();
+            AttachmentRecording.Apply(_attachments, attachmentCheckpoints);
             if (!active || Collider.Id < 0)
                 Deactivate();
             _groundingStateVersion++;

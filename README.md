@@ -19,7 +19,7 @@ diagnostics.
 - **Choose your dimensions.** Run pure 2D, pure 3D, independent worlds, or
   explicit mixed 2D/3D contacts.
 - **Build your scene.** Use primitive, mesh, and compound colliders, along with
-  planar body-relative overlap attachments, joints, rigid bodies, and
+  body-relative overlap attachments, joints, rigid bodies, and
   continuous collision detection for fast movers.
 - **Inspect and replay it.** Use ordered spatial queries, replay hashes, and
   diagnostics that your host can render or log.

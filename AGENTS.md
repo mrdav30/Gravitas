@@ -232,10 +232,10 @@ mass is a no-op. Populate-existing loads bypass the waking setter and refresh
 derived state and caches while retaining saved sleep. See the
 [mass mutation contract](docs/site/guides/HOST_INTEGRATION.md#runtime-mass-changes).
 
-Pure 2D body-relative overlap attachments use the committed planar pose and
-query partitions after each step. Sample all attachments before dispatching
-events. Retire overlaps when target registration ends and preserve retained
-history with typed checkpoint links and canonical replay ordinals. See the
+Pure 2D and pure 3D body-relative overlap attachments use the committed body
+pose and native query partitions after each step. Sample all attachments before
+dispatching events. Retire overlaps when target registration ends and preserve
+retained history with typed checkpoint links and canonical replay ordinals. See the
 [attachment contract](docs/site/guides/HOST_INTEGRATION.md#body-relative-collider-attachments).
 
 Keep mutable `PhysicsSettings` bound to one context, releasing ownership on

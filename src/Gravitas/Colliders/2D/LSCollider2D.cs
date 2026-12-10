@@ -217,7 +217,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
                 return;
             }
 
-            _context.Physics2D.ThrowIfDispatchingAttachments();
+            _context.ThrowIfDispatchingColliderAttachments();
             if (value)
             {
                 RebuildRuntimeShapeState();
@@ -440,7 +440,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     {
         ThrowIfCompoundPartLifecycle(nameof(InitializeWithNoBody));
         ChronicleGuard.ThrowIfNull(agent, nameof(agent));
-        agent.Context.Physics2D.ThrowIfDispatchingAttachments();
+        agent.Context.ThrowIfDispatchingColliderAttachments();
         ChronicleGuard.ThrowIfArgument(
             Id >= 0 || (HasHostBinding && !ReferenceEquals(_agent, agent)),
             nameof(agent),
@@ -553,6 +553,8 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
 
     int IPhysicsColliderRegistryItem.ReplayOrder => _replayOrder;
 
+    int IPhysicsColliderRegistryItem.ReplayOrdinal => ReplayOrdinal;
+
     int IPhysicsColliderRegistryItem.PreviousRegistrationId { get; set; } = -1;
 
     int IPhysicsColliderRegistryItem.NextRegistrationId { get; set; } = -1;
@@ -578,7 +580,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     {
         ThrowIfCompoundPartLifecycle(nameof(Deactivate));
         GravitasPhysics2DService? physics = _context?.Physics2D;
-        physics?.ThrowIfDispatchingAttachments();
+        _context?.ThrowIfDispatchingColliderAttachments();
 
         if (_body != null)
         {
@@ -591,7 +593,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
 
         _isActive = false;
         ClearBindingState();
-        physics?.RetireAttachmentsForCollider(this);
+        physics?.Attachments.RetireForCollider(this);
     }
 
     /// <summary>Refreshes bodyless collider shape and broad-phase state for one simulation step.</summary>
@@ -916,7 +918,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     public void RecordData(IChronicler chronicler)
     {
         if (chronicler.Mode == SerializationMode.Loading)
-            _context?.Physics2D.ThrowIfDispatchingAttachments();
+            _context?.ThrowIfDispatchingColliderAttachments();
         RecordValues.Look(chronicler, ref _isActive, "Active", true);
         RecordValues.Look(chronicler, ref _isTrigger, "IsTrigger", false);
         RecordValues.Look(chronicler, ref _layer, "Layer", new());

@@ -64,7 +64,11 @@ public sealed partial class GravitasPhysicsService
     {
         ChronicleGuard.ThrowIfNull(context, nameof(context));
         _context = context;
+        Attachments = new(context);
     }
+
+    internal ColliderAttachmentRegistry<LSCollider> Attachments { get; }
+    internal ColliderRegistry<LSCollider> AttachmentRegistry => _colliders;
 
     /// <summary>
     /// Gets or sets whether this context should simulate physics.
@@ -107,6 +111,7 @@ public sealed partial class GravitasPhysicsService
     /// </summary>
     public void Simulate()
     {
+        _context.ThrowIfDispatchingColliderAttachments();
         _context.EnterSimulationPhase();
         try
         {
@@ -133,6 +138,7 @@ public sealed partial class GravitasPhysicsService
     /// </summary>
     public void LateSimulate()
     {
+        _context.ThrowIfDispatchingColliderAttachments();
         _context.EnterSimulationPhase();
         try
         {
@@ -146,6 +152,11 @@ public sealed partial class GravitasPhysicsService
         finally
         {
             _context.ExitSimulationPhase();
+        }
+        if (Attachments.HasAttachments)
+        {
+            _context.RefreshQueryPartitions();
+            Attachments.Update();
         }
     }
 
@@ -226,6 +237,8 @@ public sealed partial class GravitasPhysicsService
     /// </summary>
     public void Reset()
     {
+        _context.ThrowIfDispatchingColliderAttachments();
+        Attachments.Clear();
         _collisionPositionPublicationPending = false;
         ReleaseStaticSurfaces();
         DiscardContinuousCollisionHandoffQueue();

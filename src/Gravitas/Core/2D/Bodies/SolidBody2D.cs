@@ -563,7 +563,7 @@ public sealed partial class SolidBody2D : IRecordable
         Fixed64 rotation = default,
         PhysicsMobilityType motionType = PhysicsMobilityType.Dynamic)
     {
-        Context.Physics2D.ThrowIfDispatchingAttachments();
+        Context.ThrowIfDispatchingColliderAttachments();
         motionType.ThrowIfInvalid(nameof(motionType));
         ChronicleGuard.ThrowIfTrue(Active, nameof(SolidBody2D), "2D body is already initialized.");
         ChronicleGuard.ThrowIfArgument(
@@ -932,7 +932,7 @@ public sealed partial class SolidBody2D : IRecordable
     /// </summary>
     public void Deactivate()
     {
-        Context.Physics2D.ThrowIfDispatchingAttachments();
+        Context.ThrowIfDispatchingColliderAttachments();
         if (!ReferenceEquals(Collider.Body, this))
             return;
 
@@ -944,6 +944,6 @@ public sealed partial class SolidBody2D : IRecordable
         Collider.IsActive = false;
         Collider.ClearPhysicsState();
         Collider.ClearBindingState();
-        Context.Physics2D.RetireAttachmentsForCollider(Collider);
+        Context.Physics2D.Attachments.RetireForCollider(Collider);
     }
 }

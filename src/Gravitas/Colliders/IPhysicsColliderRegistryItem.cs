@@ -18,6 +18,8 @@ internal interface IPhysicsColliderRegistryItem
 
     int ReplayOrder { get; }
 
+    int ReplayOrdinal { get; }
+
     int PreviousRegistrationId { get; set; }
 
     int NextRegistrationId { get; set; }

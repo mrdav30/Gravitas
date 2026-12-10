@@ -631,6 +631,7 @@ public partial class SolidBody : IRecordable
         FixedQuaternion startRotation,
         PhysicsMobilityType motionType = PhysicsMobilityType.Dynamic)
     {
+        Context.ThrowIfDispatchingColliderAttachments();
         motionType.ThrowIfInvalid(nameof(motionType));
         ChronicleGuard.ThrowIfArgument(
             Collider.Id >= 0
@@ -859,6 +860,7 @@ public partial class SolidBody : IRecordable
     /// <summary>Releases the body's collider and context-local registration.</summary>
     public void Deactivate()
     {
+        Context.ThrowIfDispatchingColliderAttachments();
         if (!ReferenceEquals(Collider.Body, this))
             return;
 
@@ -869,6 +871,7 @@ public partial class SolidBody : IRecordable
         Context.Physics.DessimilateBody(this);
         _dynamicId = -1;
         Active = false;
+        Context.Physics.Attachments.RetireForCollider(Collider);
     }
 
     /// <summary>Sets an authoritative target rotation and visual interpolation rate.</summary>

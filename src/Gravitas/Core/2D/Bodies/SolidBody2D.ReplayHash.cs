@@ -6,7 +6,9 @@
 //=======================================================================
 
 using Chronicler.Hashing;
+using FixedMathSharp;
 using FixedMathSharp.Chronicler;
+using AttachmentRecording = Gravitas.ColliderAttachmentRecording<FixedMathSharp.Vector2d, Gravitas.Colliders.LSCollider2D>;
 
 namespace Gravitas;
 
@@ -64,7 +66,8 @@ public sealed partial class SolidBody2D
         writer.WriteVector2d(_groundPoint);
         writer.WriteVector2d(_lastGroundedPosition);
         writer.WriteEnum(_continuousCollisionMode);
-        ContributeAttachmentReplayHash(ref writer);
+        AttachmentRecording.ContributeReplayHash(ref writer, _attachments, "body.2d.collider-attachments",
+            static (ref ChronicleHashWriter target, Vector2d vector) => target.WriteVector2d(vector));
 
         writer.WriteSection("body.2d.ccd-authoritative", 4);
         writer.WriteBool(_continuousCollisionHandoffPending);

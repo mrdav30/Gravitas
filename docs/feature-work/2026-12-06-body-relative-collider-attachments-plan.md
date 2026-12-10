@@ -1,8 +1,9 @@
 # Body-Relative Collider Attachments
 
-**Status** — Phase 1 evaluation and Phase 2 implementation verified
-2026-12-09. Circular overlap attachments are available for pure 2D bodies.
-Phase 3 plans native 3D overlap parity and shared runtime logic.
+**Status** — Phases 1–3 verified locally on 2026-12-09.
+Circular attachments are implemented for pure 2D bodies and
+spherical attachments for pure 3D bodies. Both use the same event lifecycle
+and checkpoint logic.
 
 The body owns rigid-body motion and its solid collider. An overlap attachment
 follows a body-local pose through turns, has its own filter, and identifies
@@ -159,11 +160,18 @@ DocFX built with warnings treated as errors.
 
 ## Phase 3 — Body-relative 3D overlap attachments
 
-Add a spherical overlap attachment to `SolidBody` in `ThreeD` mode. Mirror
-the planar API and behavior with a typed 3D handle, `Vector3d` local offset,
-world-unit radius, target layer mask, and `LSCollider` event targets. Keep the
-public vocabulary generic. `Both` and `Mixed` need their own mode and target
-semantics before support expands to them.
+`SolidBody.AttachCollider` creates a `BodyColliderAttachment3D` in
+`ThreeD` mode. It mirrors the planar API with a `Vector3d` local offset,
+world-unit radius, target layer mask, and `LSCollider` event targets.
+`Both` and `Mixed` need their own mode and target semantics before support
+expands to them.
+
+Native spatial targets include spheres, cuboids, capsules, cylinders, cones,
+compounds, and meshes. Closed convex meshes contribute their volume.
+Open and concave meshes contribute their authored triangle surfaces. A
+compound contributes one event target under its registered root. The exact
+finite cylinder and cone checks use new inclusive FixedMathSharp internals.
+Land and pin that dependency before running Gravitas CI with the change.
 
 ### Implementation order
 
@@ -223,4 +231,72 @@ semantics before support expands to them.
   workloads and resolve any repeatable regression before closeout.
 - Pass both build, test, and full coverage profiles. Compare the existing
   replay fixtures and run an attachment replay with a restored continuation.
+
+### Phase 3 workload and checkpoint evidence
+
+The 3D rover repeats the planar square path in X/Z at 32 Hz, with sphere
+targets at different heights. Each rover has a body plus eight eligible
+and four layer-excluded moving targets. The attachment is a radius-2
+sphere offset 2.25 world units from the chassis. The attachment and host query sample the
+committed pose, while the bodyless trigger uses the same commanded pose and
+native collision events. All four lanes use the same fixed-step inputs.
+An independent fixed-point sphere-distance oracle matched the 128-frame
+occupancy and event sets. The one-rover scene produced 32 enters, 128 stays,
+and 30 exits. The 16-rover scene produced 524 enters, 2,048 stays, and 508
+exits. Each event lane reproduced its own callback order and replay hashes.
+
+On Windows x64 with .NET SDK 10.0.400 and an i7-9700K, the probe warmed each
+lane for 1,024 fixed steps, then measured 33 paired batches of 64 steps for one
+rover and 32 steps for 16. It pinned the process to one core, rotated lane
+order, and repeated each profile in three processes. The table shows the
+median of the three paired medians in µs per fixed step. Negative deltas mean
+the attachment completed sooner. Each warmed lane used 0 B of managed
+allocation on the measured thread.
+
+| Profile | Rovers | Attachment over no overlap | Attachment vs. query | Attachment vs. bodyless trigger |
+| --- | ---: | ---: | ---: | ---: |
+| Release | 1 | +27.9 µs | −5.3 µs | −112.7 µs |
+| Release | 16 | +96.1 µs | −39.4 µs | −413.0 µs |
+| ReleaseLean | 1 | +32.1 µs | +3.0 µs | −126.9 µs |
+| ReleaseLean | 16 | +116.7 µs | −1.6 µs | −361.0 µs |
+
+The bodyless trigger comparison favored the attachment in every launch.
+The query comparison was closer and varied by build and launch. These
+timings cover spherical targets in the rover scene.
+
+The planar rerun used the same probe for `464b2bd1` and Phase 3, alternating
+the runtime launch order. The deltas below are Phase 3 minus Phase 2.
+The attachment-over-control column subtracts the paired no-overlap cost
+within each runtime before comparing revisions.
+
+| Profile | Rovers | No-overlap step | Attachment step | Attachment over control |
+| --- | ---: | ---: | ---: | ---: |
+| Release | 1 | +2.6 µs | +2.0 µs | −1.5 µs |
+| Release | 16 | −1.8 µs | −10.2 µs | −8.7 µs |
+| ReleaseLean | 1 | +2.7 µs | +0.4 µs | −1.2 µs |
+| ReleaseLean | 16 | −17.0 µs | −24.0 µs | −2.8 µs |
+
+The planar differences were within launch variability, with 0 B of warmed
+allocation and identical occupancy and event checksums. The probe sources
+and raw timings are under `artifacts/body-relative-attachments-phase3`.
+
+The 2D compatibility probe saved two attached handles with three linked
+targets, one of which still owed an exit. The Phase 2 and Phase 3 builds
+produced byte-identical JSON in Release and ReleaseLean and byte-identical
+MemoryPack in Release. Each restored the other's payload with a different
+destination target slot and matched the checkpoint hash, four continuation
+hashes, and ordered callbacks.
+
+The eight existing replay fixtures matched all 63 frames against Phase 2
+and the checked-in expectations in each profile. The 3D checkpoint tests
+exercise typed overlap links, slot reuse, and continuation through the
+public step entry point.
+
+Gravitas passed 8,868 Release tests and 8,769 ReleaseLean tests with full
+reported line, branch, and executable-method coverage in both profiles.
+FixedMathSharp passed 7,522 Release and 7,500 ReleaseLean core tests with
+full coverage in both profiles, plus 49 Chronicler tests per profile.
+Validation used the coordinated local stack, with Gravitas at `ca4e51b9`
+and FixedMathSharp at `6266656` plus the Phase 3 working-tree changes.
+DocFX built with warnings treated as errors.
 

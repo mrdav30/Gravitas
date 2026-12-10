@@ -29,9 +29,9 @@ instead of burying it in notes.
 ## Active Coordination
 
 - [`Body-Relative Collider Attachments`](2026-12-06-body-relative-collider-attachments-plan.md)
-  - Pure 2D body-relative overlap attachments sample committed poses and own
-    deterministic event delivery, teardown, and restore. Phase 3 plans native
-    3D overlap parity with shared lifecycle logic.
+  - Pure 2D circles and pure 3D spheres sample committed poses and share
+    deterministic event delivery, teardown, and restore. Attachments in
+    `Both` and `Mixed` remain deferred.
 
 ## Deferred Design
 
