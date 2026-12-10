@@ -64,6 +64,7 @@ public sealed partial class SolidBody2D
         writer.WriteVector2d(_groundPoint);
         writer.WriteVector2d(_lastGroundedPosition);
         writer.WriteEnum(_continuousCollisionMode);
+        ContributeAttachmentReplayHash(ref writer);
 
         writer.WriteSection("body.2d.ccd-authoritative", 4);
         writer.WriteBool(_continuousCollisionHandoffPending);

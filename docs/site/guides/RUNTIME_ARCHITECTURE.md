@@ -100,6 +100,7 @@ LateSimulate
     Update sleep state after mixed response
   Hooks.InvokeLateSimulate
   Publish collision position corrections and refresh dirty query partitions
+  Sample and dispatch planar overlap attachments in TwoD mode
 
 Visualize
   Clock.Visualize
@@ -120,9 +121,14 @@ and acceleration commands made before `Simulate()` are integrated during
 
 Lifecycle hooks run after the main built-in work for their phase. Late-simulate
 hooks precede the final publication of collision position corrections and query
-partition refresh. `Visualize()` is the built-in presentation phase used by
-bodies and services. `LateVisualize()` is hook-only until a real presentation
-invariant needs that phase.
+partition refresh. Planar body-relative overlap attachments sample after that
+publication. Each attachment retains its own overlap history and publishes its
+events independently of contact and response pairs.
+[Attachment contract](HOST_INTEGRATION.md#body-relative-collider-attachments)
+
+`Visualize()` is the built-in presentation phase used by bodies and services.
+`LateVisualize()` is hook-only until a real presentation invariant needs that
+phase.
 
 ## Clock State
 

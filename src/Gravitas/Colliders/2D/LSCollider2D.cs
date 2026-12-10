@@ -217,6 +217,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
                 return;
             }
 
+            _context.Physics2D.ThrowIfDispatchingAttachments();
             if (value)
             {
                 RebuildRuntimeShapeState();
@@ -439,6 +440,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     {
         ThrowIfCompoundPartLifecycle(nameof(InitializeWithNoBody));
         ChronicleGuard.ThrowIfNull(agent, nameof(agent));
+        agent.Context.Physics2D.ThrowIfDispatchingAttachments();
         ChronicleGuard.ThrowIfArgument(
             Id >= 0 || (HasHostBinding && !ReferenceEquals(_agent, agent)),
             nameof(agent),
@@ -575,6 +577,8 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     public void Deactivate()
     {
         ThrowIfCompoundPartLifecycle(nameof(Deactivate));
+        GravitasPhysics2DService? physics = _context?.Physics2D;
+        physics?.ThrowIfDispatchingAttachments();
 
         if (_body != null)
         {
@@ -583,10 +587,11 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
         }
 
         if (_id >= 0)
-            _context!.Physics2D.DessimilateCollider(this);
+            physics!.DessimilateCollider(this);
 
         _isActive = false;
         ClearBindingState();
+        physics?.RetireAttachmentsForCollider(this);
     }
 
     /// <summary>Refreshes bodyless collider shape and broad-phase state for one simulation step.</summary>
@@ -910,6 +915,8 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     /// <exception cref="System.ArgumentException">2D mixed half-thickness override must be greater than zero.</exception>
     public void RecordData(IChronicler chronicler)
     {
+        if (chronicler.Mode == SerializationMode.Loading)
+            _context?.Physics2D.ThrowIfDispatchingAttachments();
         RecordValues.Look(chronicler, ref _isActive, "Active", true);
         RecordValues.Look(chronicler, ref _isTrigger, "IsTrigger", false);
         RecordValues.Look(chronicler, ref _layer, "Layer", new());

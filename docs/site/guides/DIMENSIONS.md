@@ -379,6 +379,9 @@ and bodyless trigger volumes to the same host contract. Bodyless 2D colliders
 participate in queries, triggers, layer filtering, cleanup, and static collision
 response.
 
+Pure 2D bodies also support [body-relative collider attachments](HOST_INTEGRATION.md#body-relative-collider-attachments)
+for circular overlaps at the committed body pose.
+
 `LSPolygonCollider2D` validates both authored and scaled runtime vertices and
 rejects concave or collinear boundaries. Positive scale can still collapse a
 small feature through fixed-point rounding; invalid scaled geometry is rejected

@@ -288,6 +288,33 @@ when synchronizing physics. Gravitas kinematic readback and dynamic publication
 use world position/rotation and preserve a 2D host's world Y. A failed parent
 inverse is reported rather than silently writing the wrong local pose.
 
+### Body-Relative Collider Attachments
+
+In a pure 2D world, call `SolidBody2D.AttachCollider` between fixed steps to
+add a circular overlap attachment. Supply a positive ID unique among the
+body's current attachments, a local offset, a radius, and a target layer mask.
+The offset follows the body's position and yaw in world units. The body
+continues to own its rigid-body motion, mass, inertia, and solid collider.
+The attachment excludes the owner collider from its overlap set.
+
+After the step publishes committed poses and partitions, Gravitas samples
+attachments against active planar geometry, including sleeping, kinematic,
+static, and bodyless targets. During `OnOverlapEnter`, `OnOverlapStay`, and
+`OnOverlapExit`, `Center` is the last sampled world center. Events run in body
+registration order, then attachment ID order, then target registration order.
+A new overlap produces enter followed by stay on the same step. Issue
+registration and attachment changes from the host's next fixed-step command
+boundary when responding to an event.
+
+`Reconfigure` changes offset, radius, and target layers for the next sample.
+`DetachCollider` retires the attachment and its current overlaps immediately.
+Removing the owner also retires its attachments. Removing a target delivers
+exit after its registration is cleared. Reset and disposal invalidate
+attachment handles. Runtime mode changes require detaching the attachments
+first. If motion carries the attachment circle outside the representable
+coordinate domain, the step reports overflow after advancing body state.
+[Attachment checkpoints](SERIALIZATION.md#planar-collider-attachment-checkpoints)
+
 ### Bodyless Geometry
 
 Use `InitializeWithNoBody(...)` for static or trigger geometry that does not

@@ -38,6 +38,7 @@ caches that affect the next step. See the [restore order](#replay-workflow) and
 | Compound runtime shells and private part colliders         | Authored shape/part values needed to rebuild deterministic geometry.                                                                                          |
 | Existing registered `Joint3D`, `Joint2D`, ragdoll runtimes | Joint enabled state, type, frames, limits, motors, linked collision policy, ragdoll activation state.                                                         |
 | Existing `StaticSurface`, `StaticSurface2D` handles        | Declared membership through typed links to registered collider lifetimes.                                                                                     |
+| Body-owned `BodyColliderAttachment2D` handles             | Identity, local circle, target layers, last sampled center, and overlap history linked to registered targets.                                                 |
 | Renderer, ECS, networking, pooling, editor state           | Nothing. These remain host-owned.                                                                                                                             |
 
 ### Derived State And Host Bindings
@@ -57,6 +58,21 @@ as needed, and the host supplies bindings and callbacks.
 - lifecycle hooks, delegates, renderer callbacks, and event subscribers.
 - host transform object identity.
 - 3D visual interpolation buffers and presentation-only rotation speed state.
+
+### Planar Collider Attachment Checkpoints
+
+At a fixed-step boundary, record the owning `SolidBody2D` with a Chronicler
+context that maps retained overlap targets to typed links. On restore,
+register the destination bodies and colliders, attach the destination shells
+with the matching host-assigned IDs, and bind the destination callbacks before
+continuing the simulation. The record restores each attachment's configuration
+and last sampled center. Typed links allow the destination to use different
+context-local collider IDs while retaining target identity.
+
+An overlap retained across the checkpoint continues with stay on the next
+overlapping step. A target disabled between steps can still owe an exit.
+Legacy body records load into the host's authored attachment shells with
+empty overlap history. Callbacks remain host-owned.
 
 ### Validation And Publication
 

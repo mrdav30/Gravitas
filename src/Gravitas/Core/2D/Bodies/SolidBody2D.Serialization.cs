@@ -18,9 +18,13 @@ public sealed partial class SolidBody2D
     /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
     /// <exception cref="System.ArgumentException">Unsupported 2D freeze axis bits. Ground probe radius must not exceed 4,096 world units.</exception>
     /// <exception cref="System.ArgumentOutOfRangeException">A recorded dissipation coefficient or depth is negative, or the linear drag mode is unsupported.</exception>
-    /// <remarks>Reading populates this body and refreshes derived state using its existing host binding. Host registration and object construction are separate from recording.</remarks>
+    /// <remarks>
+    /// Reading populates this body and refreshes derived state using its existing host binding.
+    /// The host supplies registered attachment shells with matching identities and typed links to retained overlap targets.
+    /// </remarks>
     public void RecordData(IChronicler chronicler)
     {
+        AttachmentCheckpoint[]? attachmentCheckpoints = RecordAttachments(chronicler);
         bool active = Active;
         BodyFreezeAxes2D freezeAxes = FreezeAxes;
         PhysicsMobilityType motionType = MotionType;
@@ -168,6 +172,7 @@ public sealed partial class SolidBody2D
             RefreshMassPropertiesFromColliderShape();
             ApplyLoadedFreezeConstraintsToMotion();
             ApplyLoadedState();
+            ApplyAttachmentCheckpoints(attachmentCheckpoints);
             if (Active)
             {
                 InvalidateMassDependentSolverState();

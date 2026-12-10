@@ -29,9 +29,10 @@ instead of burying it in notes.
 ## Active Coordination
 
 - [`Body-Relative Collider Attachments`](2026-12-06-body-relative-collider-attachments-plan.md)
-  - Evaluate a pure 2D rover with an independently filtered proximity sensor
-    after the tracker pass. Start with the existing overlap query and measure
-    whether registered attachment identity or events justify the runtime cost.
+  - Pure 2D body-relative overlap attachments sample committed poses and own
+    deterministic event delivery, teardown, and restore. The rover comparison
+    provides query and bodyless trigger baselines. Solid attachments remain
+    evidence-gated.
 
 ## Deferred Design
 

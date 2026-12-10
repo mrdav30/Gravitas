@@ -273,6 +273,29 @@ public sealed partial class GravitasQuery2DService
         return OverlapAreaAllCore(vertices, center, min, max, layerMask, results);
     }
 
+    internal void CollectAttachmentOverlaps(Vector2d center, Fixed64 radius, PhysicsLayerMask layerMask,
+        LSCollider2D owner, SwiftList<ColliderLifetimeToken2D> results)
+    {
+        results.Clear();
+        try
+        {
+            EnsureCandidateCapacity();
+            uint queryVersion = NextOverlapQueryVersion();
+            Vector2d extent = new(radius, radius);
+            _context.Collisions2D.CollectBoundsCandidates(center - extent, center + extent, layerMask,
+                queryVersion, raycastQuery: false, _queryCandidates);
+            foreach (LSCollider2D collider in _queryCandidates.AsReadOnlySpan())
+                if (!ReferenceEquals(owner, collider) && QueryDetection2D.TryOverlapCircle(center, radius, collider, out _))
+                    results.Add(new ColliderLifetimeToken2D(collider));
+            results.SortInPlace(AttachmentTargetComparer);
+        }
+        finally { EndQuery(); }
+    }
+
+    private static readonly System.Collections.Generic.IComparer<ColliderLifetimeToken2D> AttachmentTargetComparer =
+        System.Collections.Generic.Comparer<ColliderLifetimeToken2D>.Create(static (first, second) =>
+            BodyColliderAttachment2D.CompareTargets(first.Collider, second.Collider));
+
     private int OverlapCircleAllCore(
         Vector2d center,
         Fixed64 radius,
