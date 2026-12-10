@@ -2,7 +2,7 @@
 
 **Status** — Phase 1 evaluation and Phase 2 implementation verified
 2026-12-09. Circular overlap attachments are available for pure 2D bodies.
-Solid attachments remain evidence-gated.
+Phase 3 plans native 3D overlap parity and shared runtime logic.
 
 The body owns rigid-body motion and its solid collider. An overlap attachment
 follows a body-local pose through turns, has its own filter, and identifies
@@ -10,6 +10,9 @@ which attachment caused an overlap event. Compound parts share their collider's
 filters and events. Bodyless triggers have an independent host pose and lifetime.
 [Compound ownership](../site/guides/COLLIDER_SHAPE_REFERENCE.md#hierarchy-versus-compound)
 · [Bodyless geometry](../site/guides/HOST_INTEGRATION.md#bodyless-geometry)
+
+Adding or removing solid parts on a registered compound is tracked in the
+[Runtime Compound Editing plan](2026-12-09-runtime-compound-editing-plan.md).
 
 ## Phase 1 — 2D rover comparison
 
@@ -91,10 +94,10 @@ probe against that profile’s output and run `verify 1`, `verify 16`,
   the sensor with its parent filter produced two fresh enters.
 
 The rover is the first host use case for a body-owned overlap attachment. The
-query is the reference for committed-pose overlap and target eligibility. The bodyless
-trigger is the reference for registered event delivery and cost. It saved
-around 2–5 µs per rover in the measured separated lanes. Phase 2 will measure
-the attachment against both baselines.
+query is the reference for committed-pose overlap and target eligibility. The
+bodyless trigger is the reference for registered event delivery and cost. It
+saved around 2–5 µs per rover in the measured separated lanes. Phase 2
+measured the attachment against both baselines.
 
 ## Phase 2 — Body-relative 2D overlap attachments
 
@@ -112,7 +115,6 @@ for checking geometry, event delivery, and full-step cost.
   retires overlap state before returning callback failures. Restore resolves
   retained targets through typed links and continues with stay for an overlap
   that survives the checkpoint.
-- Expand to 3D or Mixed when a host workload warrants it.
 
 [Host contract](../site/guides/HOST_INTEGRATION.md#body-relative-collider-attachments)
 · [Checkpoint contract](../site/guides/SERIALIZATION.md#planar-collider-attachment-checkpoints)
@@ -155,19 +157,70 @@ all 63 existing replay frames from the issue 170 closeout. The repeated rover
 probe matched attachment event order and replay hashes in both profiles.
 DocFX built with warnings treated as errors.
 
-## Phase 3 — Solid attachments if needed
+## Phase 3 — Body-relative 3D overlap attachments
 
-A rigid limb grown during play or a module bolted to the rover may need
-collision geometry that can be added and removed at runtime. Current compound
-membership is authored at construction. Compare adding runtime compound
-editing with separately identified attachments. Separate identity earns its
-cost when the part needs its own filters or events. Articulating limbs use
-separate bodies and joints.
+Add a spherical overlap attachment to `SolidBody` in `ThreeD` mode. Mirror
+the planar API and behavior with a typed 3D handle, `Vector3d` local offset,
+world-unit radius, target layer mask, and `LSCollider` event targets. Keep the
+public vocabulary generic. `Both` and `Mixed` need their own mode and target
+semantics before support expands to them.
 
-For an adopted solid attachment, define mass and center-of-mass changes, overlap
-admission, and atomic publication of geometry, partitions, and CCD state. Verify
-that contacts from all solid parts resolve through the one body and that detach
-retires the part's contacts deterministically. Coordinate publication with the
-[registered-body reconfiguration contract](../site/guides/HOST_INTEGRATION.md#reconfiguring-a-registered-body)
-and its
-[runtime-mode closeout](done/2026-12-06-collider-reconfiguration-runtime-mode-plan.md).
+### Implementation order
+
+1. **Pin the planar contract.** Use `464b2bd1` as the compatibility and
+   performance baseline. Keep the 2D public API, callback order, checkpoint
+   keys, and replay hash sequence. Keep existing no-attachment saves and
+   replay fixtures compatible in both dimensions.
+2. **Share the attachment lifecycle.** Move registration ordering, overlap
+   diffing, teardown, and callback failure handling out of the planar
+   implementation into shared internals used by both dimensions. Prepare all
+   samples, publish all overlap histories, then dispatch in owner registration,
+   attachment ID, and target registration order. Preserve enter followed by
+   stay on a new overlap, immediate exits on unregister or detach, and silent
+   retirement on reset or disposal. Use typed target lifetimes and share the
+   checkpoint mechanics where the formats agree. Leave pose math, shape
+   tests, query buffers, and collider types with their dimensional owners.
+   Review the extracted slice once both callers use it, before adding more
+   shapes or runtime modes.
+3. **Implement and verify the 3D overlap path.** Derive the center from the
+   committed body position and quaternion. Use native 3D partitions and exact
+   shape classification. Visit active dynamic, sleeping, kinematic, static,
+   and bodyless geometry through the attachment mask, and exclude the owner
+   collider. The existing projected-circle query discards Y. The internal
+   static sphere helper only visits static-style targets and tests distance
+   to a surface, which can miss a small sphere fully contained in a solid.
+   Reuse the applicable candidate and shape routines and prove filled-solid
+   containment separately. Freeze the supported target-shape list before
+   publishing the API. Check compounds and mesh modes explicitly so a
+   surface-only target follows its declared geometry semantics.
+4. **Wire the committed-pose step and checkpoints.** Sample after native
+   collision position and partition publication, through both
+   `GravitasWorldContext.LateSimulate` and the direct dimensional service
+   entry point. Apply the existing fixed-step mutation boundaries and guard
+   registration, step, and restore reentry during attachment callbacks. Restore
+   into host-created attachment handles with matching IDs and typed target
+   links. Rebuild overlap history with destination registrations and hash it
+   using canonical replay ordinals. An overlap retained at the checkpoint
+   resumes with stay even after collider slot reuse.
+
+### Acceptance checks
+
+- In 3D, rotate a nonzero local offset about more than one axis and verify a
+  contact or CCD correction changes the overlap on that same step. Use
+  targets separated only along Y, exact touches, containment, and geometry
+  just outside the sphere to distinguish a true spatial overlap. Verify no
+  impulse or mass-property change and an independent target layer mask.
+- Exercise matching lifecycle cases in both dimensions, including multiple
+  owners and attachments, filter changes, owner and target removal, slot
+  reuse, callback failures, and restore during an active overlap. Check mode
+  changes with live attachments and keep old checkpoint fixtures readable.
+- Measure full fixed steps with one and 16 owners in 3D against matched
+  no-attachment, overlap-query, and bodyless-trigger controls. Compare
+  equivalent occupancy and event sets before timing. Repeat the planar
+  workload against `464b2bd1` to catch costs introduced by sharing the code.
+  Record paired deltas and allocation in Release and ReleaseLean, including
+  a no-attachment control. Keep steady-state allocation at 0 B in the matched
+  workloads and resolve any repeatable regression before closeout.
+- Pass both build, test, and full coverage profiles. Compare the existing
+  replay fixtures and run an attachment replay with a restored continuation.
+

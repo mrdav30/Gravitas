@@ -30,15 +30,17 @@ instead of burying it in notes.
 
 - [`Body-Relative Collider Attachments`](2026-12-06-body-relative-collider-attachments-plan.md)
   - Pure 2D body-relative overlap attachments sample committed poses and own
-    deterministic event delivery, teardown, and restore. The rover comparison
-    provides query and bodyless trigger baselines. Solid attachments remain
-    evidence-gated.
+    deterministic event delivery, teardown, and restore. Phase 3 plans native
+    3D overlap parity with shared lifecycle logic.
 
 ## Deferred Design
 
 The following work may be promoted into dated plans when measured risks or a
 host-facing need appears.
 
+- [`Runtime Compound Editing`](2026-12-09-runtime-compound-editing-plan.md)
+  - Evaluate adding and removing solid parts on a registered compound. Start
+    with native 3D, then extend the transaction to pure 2D for parity.
 - [`Mesh Tooling Simplification And Decomposition`](2026-06-17-mesh-tooling-simplification-and-decomposition-plan.md)
   - Offline decomposition, simplification, and richer mesh tooling can mature
     after the runtime collision boundary is solid.
