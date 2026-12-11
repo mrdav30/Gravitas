@@ -124,3 +124,45 @@ No workflow run has been retried or published by this change. A new hosted run
 after commit/push must validate Windows/Linux x64/ARM64 and the full eight-lane
 comparison, including artifact action execution. Local Windows x64 evidence is
 not completion of that native matrix.
+
+## 2026-12-10 Windows Debug recurrence
+
+A local Debug build reported `CS2012` on the intermediate
+`Chronicler.Diagnostics.dll` and `Gravitas.dll`. Both files opened
+exclusively by the time of inspection. A single isolated parallel build from
+Gravitas `23955639` and sibling heads reproduced the Gravitas lock with
+Windows x64 and .NET SDK 10.0.400.
+
+```bash
+dotnet build Gravitas.slnx -c Debug -p:UseLocalLsfStack=true
+```
+
+The failing binlog shows two compiler tasks on separate MSBuild nodes
+writing to `obj/windows/Debug/net10.0/net10.0/Gravitas.dll`. The test and
+benchmark references supplied global `SemVer` and `AssemblySemVer` values
+that the solution entry derived locally. MSBuild treated those as different
+project instances even though their resolved assembly versions matched.
+Removing the redundant globals from the two references let the same
+parallel command succeed with the old package versions, with one Gravitas
+compiler per framework. The control still compiled Diagnostics twice per
+framework, once with the Chronicler identity and once with the inherited
+FixedMathSharp identity. Keep global transitive-reference suppression and
+serialization for the sibling graph.
+
+The [serialized contributor command](../../../CONTRIBUTING.md#build-with-local-lsf-sources)
+also passed on the original graph with the old JSON dependency warnings
+still present. It coordinates one build invocation. Concurrent builds of
+sibling checkouts can still contend for their shared output directories.
+
+`NU1903` was a separate NuGet audit warning.
+[GHSA-jhxf-6qff-p2jg](https://github.com/advisories/GHSA-jhxf-6qff-p2jg)
+lists `System.Text.Json` 10.0.16 as the patched 10.0 version. The six core LSF
+repositories had direct standalone pins for `netstandard2.1`. Those pins now
+select 10.0.16. Framework-dependent `net10.0` applications also need the
+patched shared runtime, and self-contained applications need a rebuild with
+the patched runtime. The final serialized Debug build passed with zero
+warnings or errors. Release and ReleaseLean passed transitive NuGet audits
+and source builds. Gravitas passed 337 Release and 257 ReleaseLean
+serialization and replay tests. The audited Trailblazer copy used its
+committed source with the package pin change applied. Raw build logs and
+MSBuild binlogs are under `artifacts/local-build-json-rca`.

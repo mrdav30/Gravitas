@@ -24,6 +24,19 @@ dotnet test Gravitas.slnx -c ReleaseLean --no-build
 Run [coordinated source validation](docs/RELEASING.md#validate-the-candidate)
 when changing a dependency alongside Gravitas.
 
+### Build with local LSF sources
+
+With the sibling checkouts beside Gravitas, run a serialized source build
+from the repository root.
+
+```bash
+dotnet build Gravitas.slnx -c Debug -p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true -m:1 -p:BuildInParallel=false
+```
+
+Use the same configuration and source properties for a separate restore.
+Keep other builds of those same sibling checkouts idle while this command
+runs because they share project output directories.
+
 ### Coverage gate
 
 Gravitas requires 100% reported line, branch, and executable-method coverage in

@@ -18,7 +18,6 @@
     <LocalLsfFixedMathSharpProperties>SemVer=0.0.0-fms-local-lsf;AssemblySemVer=$(LocalLsfAssemblyVersion)</LocalLsfFixedMathSharpProperties>
     <LocalLsfSwiftCollectionsProperties>SemVer=0.0.0-sc-local-lsf;AssemblySemVer=$(LocalLsfAssemblyVersion)</LocalLsfSwiftCollectionsProperties>
     <LocalLsfGridForgeProperties>SemVer=0.0.0-gf-local-lsf;AssemblySemVer=$(LocalLsfAssemblyVersion)</LocalLsfGridForgeProperties>
-    <LocalLsfGravitasProperties>SemVer=$(LocalLsfVersion);AssemblySemVer=$(LocalLsfAssemblyVersion)</LocalLsfGravitasProperties>
   </PropertyGroup>
 
   <!-- Runtime versions come from GitVersion in package mode and fixed identities in source mode. -->

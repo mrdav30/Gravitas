@@ -458,11 +458,11 @@ Do not casually replace these with standard floating-point, general-purpose
 collections, or non-deterministic alternatives.
 
 When coordinated lower-stack validation is required, use the repository's
-`UseLocalLsfStack` MSBuild property instead of editing project references:
+`UseLocalLsfStack` MSBuild property and the
+[serialized source build](CONTRIBUTING.md#build-with-local-lsf-sources).
 
 ```bash
-dotnet restore Gravitas.slnx -p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true
-dotnet test Gravitas.slnx --configuration Release -p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true
+dotnet test Gravitas.slnx -c Release -p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true -m:1 -p:BuildInParallel=false
 ```
 
 This mode expects the sibling LSF repositories, including Chronicler, at the
