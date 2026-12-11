@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-172`. Check Git history before correcting the counter and leave
+  `GRV-Issue-173`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -46,6 +46,26 @@ Finish native pair, body, collider, and partition cleanup before propagating
 callback errors. Preserve the first error and deterministic notification
 order. Cover contact and trigger exits in both dimensions and verify that
 attachment exits occur after the target's registration has been cleared.
+
+<a id="grv-issue-172"></a>
+
+### GRV-Issue-172 — Rotated Mixed join trips the interval assertion in Debug
+
+**Priority** — P3. Reproduced on Windows x64 at Gravitas `23955639` and
+FixedMathSharp `1e1c8fa`. Both hull variants fail with the same assertion
+on a pre-upgrade Debug build running .NET 10.0.11 and on the Debug build
+after the SDK and runtime update to 10.0.405 and 10.0.16.
+
+```powershell
+dotnet test tests/Gravitas.Tests/Gravitas.Tests.csproj -c Debug -p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true -m:1 -p:BuildInParallel=false --filter 'FullyQualifiedName~RotatedPartialJoin_ShouldRetainFiniteSupportsAndReplayFreeAngularMotion'
+```
+
+`StaticSurface2D.MixedHeightContains` reaches
+`RationalSegmentInterval.Contains` with `IsClipped` false during mixed
+contact-domain admission. The fixture should complete in Debug for both
+shape variants. Trace the interval creation and determine whether a valid
+unclipped interval needs a different check or the caller skipped clipping.
+Verify finite support and replay in both build configurations.
 
 ## Resolved Issues
 
