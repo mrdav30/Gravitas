@@ -5,10 +5,12 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using System.Runtime.CompilerServices;
 using Chronicler;
 using FixedMathSharp;
 using FixedMathSharp.Geometry;
+using Gravitas.CollisionHandling;
 using Gravitas.Materials;
 using Gravitas.Support;
 using GridForge.Spatial;
@@ -581,6 +583,8 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
         ThrowIfCompoundPartLifecycle(nameof(Deactivate));
         GravitasPhysics2DService? physics = _context?.Physics2D;
         _context?.ThrowIfDispatchingColliderAttachments();
+        if (IsDeactivationInProgress)
+            return;
 
         if (_body != null)
         {
@@ -588,12 +592,17 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
             return;
         }
 
-        if (_id >= 0)
-            physics!.DessimilateCollider(this);
+        var registration = new ColliderLifetimeToken2D(this);
+        SwiftList<Exception>? notificationExceptions = _id >= 0 ? physics!.DessimilateCollider(this) : null;
+        if (!registration.IsCurrentLifetime)
+        {
+            CollisionNotificationExceptions.ThrowFirst(notificationExceptions);
+            return;
+        }
 
         _isActive = false;
         ClearBindingState();
-        physics?.Attachments.RetireForCollider(this);
+        physics?.Attachments.RetireForCollider(this, notificationExceptions);
     }
 
     /// <summary>Refreshes bodyless collider shape and broad-phase state for one simulation step.</summary>

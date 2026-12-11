@@ -1053,7 +1053,7 @@ public sealed class CollisionPairLifecycleHardeningTests
     }
 
     [Fact]
-    public void Deactivate_WhenExitCallbackThrows_ShouldLeaveRetryableCleanupState()
+    public void Deactivate_WhenExitCallbackThrows_ShouldFinishBothPairsBeforeRethrowing()
     {
         using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
         ScenarioBody<LSSphereCollider> owner = scenario.CreateSphere(Vector3d.Zero);
@@ -1066,31 +1066,28 @@ public sealed class CollisionPairLifecycleHardeningTests
         Step(scenario.Context);
         CollisionPair firstPair = GetPair(owner.Collider, firstSupport.Collider);
         CollisionPair secondPair = GetPair(owner.Collider, secondSupport.Collider);
-        bool throwOnce = true;
+        int exits = 0;
+        var failure = new InvalidOperationException("exit failure");
         owner.Collider.OnContactExit += _ =>
         {
-            if (!throwOnce)
-                return;
-
-            throwOnce = false;
-            throw new InvalidOperationException("exit failure");
+            if (++exits == 1)
+                throw failure;
         };
 
         Action firstDeactivate = owner.Body.Deactivate;
-        firstDeactivate.Should().Throw<InvalidOperationException>().WithMessage("exit failure");
-
-        owner.Body.Active.Should().BeTrue();
-        owner.Collider.IsActive.Should().BeTrue();
-        owner.Collider.IsDeactivationInProgress.Should().BeFalse();
-        new[] { firstPair.Active, secondPair.Active }.Should().ContainSingle(active => !active);
-
-        owner.Body.Deactivate();
+        firstDeactivate.Should().Throw<InvalidOperationException>().Which.Should().BeSameAs(failure);
 
         owner.Body.Active.Should().BeFalse();
+        owner.Collider.IsActive.Should().BeFalse();
+        owner.Collider.IsDeactivationInProgress.Should().BeFalse();
         firstPair.Active.Should().BeFalse();
         secondPair.Active.Should().BeFalse();
         firstSupport.Collider.CollisionPairHolderCount.Should().Be(0);
         secondSupport.Collider.CollisionPairHolderCount.Should().Be(0);
+        exits.Should().Be(2);
+
+        owner.Body.Deactivate();
+        exits.Should().Be(2);
     }
 
     private static void Step(GravitasWorldContext context)

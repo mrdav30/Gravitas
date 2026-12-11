@@ -5,6 +5,7 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using System.Runtime.CompilerServices;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
@@ -335,14 +336,16 @@ public sealed partial class GravitasPhysics2DService
             _cachedPairs.Push(pair);
     }
 
-    private void RemovePairsForCollider(LSCollider2D collider)
+    private void RemovePairsForCollider(
+        in ColliderLifetimeToken2D registration, ref SwiftList<Exception>? notificationExceptions)
     {
+        LSCollider2D collider = registration.Collider;
         int separationStart = _pairsPendingSeparation.Count;
         SwiftDictionary<int, CollisionPair2D>? collisionPairs = collider.CollisionPairs;
         if (collisionPairs != null)
         {
             foreach (var pairEntry in collisionPairs)
-                _pairsPendingSeparation.Add(pairEntry.Value);
+                _pairsPendingSeparation.Add((pairEntry.Value, pairEntry.Value.LifetimeVersion));
         }
 
         SwiftHashSet<int>? collisionPairHolders = collider.CollisionPairHolders;
@@ -356,30 +359,42 @@ public sealed partial class GravitasPhysics2DService
                     continue;
                 }
 
-                _pairsPendingSeparation.Add(pair!);
+                _pairsPendingSeparation.Add((pair!, pair!.LifetimeVersion));
             }
         }
 
         int separationEnd = _pairsPendingSeparation.Count;
-        for (int i = separationStart; i < separationEnd; i++)
+        try
         {
-            CollisionPair2D pair = _pairsPendingSeparation[i];
-            ulong key = CreatePairKey(pair.Id1, pair.Id2);
-            if (!_pairs.ContainsKey(key))
-                continue;
+            for (int i = separationStart; i < separationEnd; i++)
+            {
+                var (pair, lifetime) = _pairsPendingSeparation[i];
+                ulong key = CreatePairKey(pair.Id1, pair.Id2);
+                if (!IsCurrentPair(pair, lifetime, key))
+                    continue;
 
-            RemovePairReferences(pair);
-            _pairs.Remove(key);
-            pair.MarkSeparated();
-            RecyclePair(pair);
+                RemovePairReferences(pair);
+                _pairs.Remove(key);
+                pair.MarkSeparated(ref notificationExceptions);
+                if (!registration.IsRegisteredLifetime)
+                    return;
+                RecyclePair(pair);
+            }
+
+            collider.ClearCollisionPairState();
+            collider.ClearRuntimeRelationships();
         }
-
-        collider.ClearCollisionPairState();
-        collider.ClearRuntimeRelationships();
-
-        if (separationStart == 0)
-            _pairsPendingSeparation.FastClear();
+        finally
+        {
+            if (separationStart == 0)
+                _pairsPendingSeparation.Clear();
+        }
     }
+
+    private bool IsCurrentPair(CollisionPair2D pair, long lifetime, ulong key) =>
+        pair.LifetimeVersion == lifetime
+        && _pairs.TryGetValue(key, out CollisionPair2D current)
+        && ReferenceEquals(current, pair);
 
     internal void ClearWarmStartCachesForCollider(LSCollider2D collider, SwiftHashSet<int>? changedSuppliers = null)
     {

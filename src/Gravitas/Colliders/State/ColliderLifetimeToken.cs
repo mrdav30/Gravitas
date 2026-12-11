@@ -27,4 +27,6 @@ internal readonly struct ColliderLifetimeToken
         && IsCurrentLifetime;
 
     internal bool IsCurrentLifetime => Collider.LifetimeVersion == LifetimeVersion;
+
+    internal bool IsRegisteredLifetime => Collider.Id >= 0 && IsCurrentLifetime;
 }

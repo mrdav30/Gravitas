@@ -5,6 +5,7 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
 using Gravitas.CollisionHandling;
@@ -53,26 +54,37 @@ public abstract partial class LSCollider
         ThrowIfCompoundPartLifecycle(nameof(Deactivate));
         GravitasWorldContext? context = _context;
         context?.ThrowIfDispatchingColliderAttachments();
+        if (_deactivationInProgress)
+            return;
         if (_body != null)
         {
             _body.Deactivate();
             return;
         }
 
-        DeactivateRuntimeRegistration();
-        context?.Physics.Attachments.RetireForCollider(this);
+        var registration = new ColliderLifetimeToken(this);
+        SwiftList<Exception>? notificationExceptions = DeactivateRuntimeRegistration();
+        if (registration.IsCurrentLifetime)
+            context?.Physics.Attachments.RetireForCollider(this, notificationExceptions);
+        else
+            CollisionNotificationExceptions.ThrowFirst(notificationExceptions);
     }
 
-    internal void DeactivateRuntimeRegistration()
+    internal SwiftList<Exception>? DeactivateRuntimeRegistration()
     {
         _deactivationInProgress = true;
         try
         {
-            if (_id >= 0)
-                Context.Physics.DessimilateCollider(this);
+            var registration = new ColliderLifetimeToken(this);
+            SwiftList<Exception>? notificationExceptions = _id >= 0
+                ? Context.Physics.DessimilateCollider(this) : null;
 
-            _active = false;
-            ClearBindingState();
+            if (registration.IsCurrentLifetime)
+            {
+                _active = false;
+                ClearBindingState();
+            }
+            return notificationExceptions;
         }
         finally
         {

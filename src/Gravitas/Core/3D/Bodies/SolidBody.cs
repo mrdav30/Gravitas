@@ -862,17 +862,23 @@ public partial class SolidBody : IRecordable
     public void Deactivate()
     {
         Context.ThrowIfDispatchingColliderAttachments();
-        if (!ReferenceEquals(Collider.Body, this))
+        if (Collider.IsDeactivationInProgress || !ReferenceEquals(Collider.Body, this))
             return;
 
         ClearGroundingSkip();
         DiscardContinuousCollisionHandoff();
         InvalidateContinuousCollisionTrajectory();
-        Collider.DeactivateRuntimeRegistration();
+        var registration = new ColliderLifetimeToken(Collider);
+        SwiftList<Exception>? notificationExceptions = Collider.DeactivateRuntimeRegistration();
+        if (!registration.IsCurrentLifetime)
+        {
+            CollisionNotificationExceptions.ThrowFirst(notificationExceptions);
+            return;
+        }
         Context.Physics.DessimilateBody(this);
         _dynamicId = -1;
         Active = false;
-        Context.Physics.Attachments.RetireForCollider(Collider);
+        Context.Physics.Attachments.RetireForCollider(Collider, notificationExceptions);
     }
 
     /// <summary>Sets an authoritative target rotation and visual interpolation rate.</summary>

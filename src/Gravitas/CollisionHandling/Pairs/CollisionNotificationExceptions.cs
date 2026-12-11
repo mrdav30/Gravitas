@@ -19,6 +19,12 @@ internal static class CollisionNotificationExceptions
     internal static void Capture(ref SwiftList<Exception>? exceptions, Exception exception) =>
         (exceptions ??= new SwiftList<Exception>(2)).Add(exception);
 
+    internal static void ThrowFirst(SwiftList<Exception>? exceptions)
+    {
+        if (exceptions != null)
+            ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void ThrowIfAny(SwiftList<Exception>? exceptions)
     {

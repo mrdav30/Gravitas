@@ -5,6 +5,7 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using System.Runtime.CompilerServices;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
@@ -30,7 +31,7 @@ public sealed partial class GravitasPhysics2DService
     private readonly SwiftHashSet<ulong> _processedPairKeys = new();
     private readonly SwiftDictionary<ulong, CollisionPair2D> _pairs = new();
     private readonly SwiftList<ulong> _pairsToRemove = new();
-    private readonly SwiftList<CollisionPair2D> _pairsPendingSeparation = new();
+    private readonly SwiftList<(CollisionPair2D Pair, long Lifetime)> _pairsPendingSeparation = new();
     private readonly SwiftStack<CollisionPair2D> _cachedPairs = new();
     private readonly SwiftList<CollisionPair2D> _discreteResponsePairs = new();
     private readonly SwiftList<CollisionPair2D> _existingResponsePairCandidates = new();
@@ -154,31 +155,39 @@ public sealed partial class GravitasPhysics2DService
         _context.Collisions2D.PartitionCollider(collider);
     }
 
-    internal void DessimilateBody(SolidBody2D body)
+    internal SwiftList<Exception>? DessimilateBody(SolidBody2D body)
     {
         ChronicleGuard.ThrowIfNull(body, nameof(body));
-        if (body.DynamicId >= 0 && _dynamicBodies.TryRemoveAt(body.DynamicId))
+        int dynamicId = body.DynamicId;
+        if (_dynamicBodies.TryGetValue(dynamicId, out SolidBody2D registered) && ReferenceEquals(registered, body))
         {
-            _continuousCollisionCandidateLifetimes[body.DynamicId] = default;
+            _dynamicBodies.RemoveAt(dynamicId);
+            _continuousCollisionCandidateLifetimes[dynamicId] = default;
             ReleaseContinuousCollisionCandidateRefresh(body);
             BodyCount--;
         }
 
         LSCollider2D collider = body.Collider;
-        DessimilateCollider(collider);
+        return DessimilateCollider(collider);
     }
 
-    internal void DessimilateCollider(LSCollider2D collider)
+    internal SwiftList<Exception>? DessimilateCollider(LSCollider2D collider)
     {
         ChronicleGuard.ThrowIfNull(collider, nameof(collider));
         collider.IsDeactivationInProgress = true;
+        var registration = new ColliderLifetimeToken2D(collider);
+        SwiftList<Exception>? notificationExceptions = null;
         try
         {
             collider.StaticSurface?.Remove(collider);
             if (collider.Body != null)
                 _context.Constraints2D.RemoveJointsForBody(collider.Body);
-            RemovePairsForCollider(collider);
-            _context.MixedCollisions.RemovePairsFor2DCollider(collider);
+            RemovePairsForCollider(registration, ref notificationExceptions);
+            if (!registration.IsRegisteredLifetime)
+                return notificationExceptions;
+            _context.MixedCollisions.RemovePairsFor2DCollider(collider, ref notificationExceptions);
+            if (!registration.IsRegisteredLifetime)
+                return notificationExceptions;
             if (collider.IsMixedPartitioned)
                 _context.MixedCollisions.ClearPartitioned2DCollider(collider, force: true);
             if (collider.IsPartitioned)
@@ -186,6 +195,7 @@ public sealed partial class GravitasPhysics2DService
 
             RemoveServiceRefreshCollider(collider);
             _colliders.Remove(collider);
+            return notificationExceptions;
         }
         finally
         {

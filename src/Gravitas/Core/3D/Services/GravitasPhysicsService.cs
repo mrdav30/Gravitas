@@ -5,6 +5,7 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using System.Runtime.CompilerServices;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
@@ -360,15 +361,16 @@ public sealed partial class GravitasPhysicsService
     {
         ChronicleGuard.ThrowIfNull(body, nameof(body));
         int dynamicId = body.DynamicId;
-        if (!_dynamicBodies.TryRemoveAt(dynamicId))
+        if (!_dynamicBodies.TryGetValue(dynamicId, out SolidBody registered) || !ReferenceEquals(registered, body))
             return;
+        _dynamicBodies.RemoveAt(dynamicId);
 
         _continuousCollisionCandidateLifetimes[dynamicId] = default;
         ReleaseContinuousCollisionCandidateRefresh(body);
         BodyCount--;
     }
 
-    internal void DessimilateCollider(LSCollider collider)
+    internal SwiftList<Exception>? DessimilateCollider(LSCollider collider)
     {
         ChronicleGuard.ThrowIfNull(collider, nameof(collider));
         int id = collider.Id;
@@ -376,22 +378,29 @@ public sealed partial class GravitasPhysicsService
         if (!_colliders.TryGetById(id, out LSCollider? registered) || !ReferenceEquals(registered, collider))
         {
             GravitasLogger.Channel.Warn($"Object with ID {collider.Id} cannot be dessimilated because it is not assimilated.");
-            return;
+            return null;
         }
 
+        var registration = new ColliderLifetimeToken(collider);
+        SwiftList<Exception>? notificationExceptions = null;
         if (collider is LSMeshCollider mesh) mesh.StaticSurface?.Remove(mesh);
         if (collider.Body != null)
             _context.Constraints3D.RemoveJointsForBody(collider.Body);
-        RemovePairsForCollider(collider);
+        RemovePairsForCollider(collider, reconfigurationLifetime: null, ref notificationExceptions);
+        if (!registration.IsRegisteredLifetime)
+            return notificationExceptions;
         if (collider.IsPartitioned)
             _context.Collisions.ClearPartitionedObject(collider, true);
 
-        _context.MixedCollisions.RemovePairsFor3DCollider(collider);
+        _context.MixedCollisions.RemovePairsFor3DCollider(collider, ref notificationExceptions);
+        if (!registration.IsRegisteredLifetime)
+            return notificationExceptions;
         if (collider.IsMixedPartitioned)
             _context.MixedCollisions.ClearPartitioned3DCollider(collider, force: true);
 
         RemoveServiceRefreshCollider(collider);
         _colliders.Remove(collider);
+        return notificationExceptions;
     }
 
     internal void RefreshColliderServiceRefreshRegistration(LSCollider collider)

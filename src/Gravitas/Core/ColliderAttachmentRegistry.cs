@@ -5,6 +5,7 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using System.Runtime.ExceptionServices;
 using Gravitas.Colliders;
 using SwiftCollections;
@@ -77,12 +78,18 @@ internal sealed class ColliderAttachmentRegistry<TCollider> where TCollider : cl
     }
 
     // Registration teardown has completed before any user code observes the exits.
-    internal void RetireForCollider(TCollider collider)
+    internal void RetireForCollider(TCollider collider, SwiftList<Exception>? notificationExceptions)
     {
-        if (!HasAttachments) return;
+        ExceptionDispatchInfo? failure = notificationExceptions == null
+            ? null : ExceptionDispatchInfo.Capture(notificationExceptions[0]);
+        if (HasAttachments)
+            RetireColliderOverlaps(collider, ref failure);
+        failure?.Throw();
+    }
 
+    private void RetireColliderOverlaps(TCollider collider, ref ExceptionDispatchInfo? failure)
+    {
         SwiftList<IColliderAttachment<TCollider>> attachments = _attachments!;
-        ExceptionDispatchInfo? failure = null;
         _context.BeginColliderAttachmentEvents();
         try
         {
@@ -100,7 +107,6 @@ internal sealed class ColliderAttachmentRegistry<TCollider> where TCollider : cl
             }
         }
         finally { _context.EndColliderAttachmentEvents(); }
-        failure?.Throw();
     }
 
     internal void Clear()

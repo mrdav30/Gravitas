@@ -544,6 +544,12 @@ stack, while multiple failures are reported as an `AggregateException` in pair
 order. Deferred exits retain the pair's notification guard until cleanup
 finishes, preventing direct deactivation from reentering the same separation.
 
+During body or collider `Deactivate()`, Gravitas attempts the remaining
+eligible native and Mixed exits, completes removal, and retires attachment
+overlaps before rethrowing the first callback exception. Attachment exits
+observe the cleared collider registration. If a callback resets the world,
+the old removal leaves new registrations and pairs alone.
+
 `SolidBody.TryReconfigureCollider(...)` keeps its transaction status separate
 from post-commit notification failure. After physical publication, its optional
 synchronized-state publisher runs before pair exits, so a coordinating consumer

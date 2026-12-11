@@ -5,6 +5,7 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using System.Runtime.CompilerServices;
 using Chronicler;
 using FixedMathSharp;
@@ -933,17 +934,23 @@ public sealed partial class SolidBody2D : IRecordable
     public void Deactivate()
     {
         Context.ThrowIfDispatchingColliderAttachments();
-        if (!ReferenceEquals(Collider.Body, this))
+        if (Collider.IsDeactivationInProgress || !ReferenceEquals(Collider.Body, this))
             return;
 
         DiscardContinuousCollisionHandoff();
         InvalidateContinuousCollisionFrame();
-        Context.Physics2D.DessimilateBody(this);
+        var registration = new ColliderLifetimeToken2D(Collider);
+        SwiftList<Exception>? notificationExceptions = Context.Physics2D.DessimilateBody(this);
         Active = false;
         DynamicId = -1;
+        if (!registration.IsCurrentLifetime)
+        {
+            CollisionNotificationExceptions.ThrowFirst(notificationExceptions);
+            return;
+        }
         Collider.IsActive = false;
         Collider.ClearPhysicsState();
         Collider.ClearBindingState();
-        Context.Physics2D.Attachments.RetireForCollider(Collider);
+        Context.Physics2D.Attachments.RetireForCollider(Collider, notificationExceptions);
     }
 }

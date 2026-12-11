@@ -269,6 +269,13 @@ internal sealed partial class CollisionPairMixed
     }
     public void MarkSeparated()
     {
+        SwiftList<Exception>? notificationExceptions = null;
+        MarkSeparated(ref notificationExceptions);
+        CollisionNotificationExceptions.ThrowIfAny(notificationExceptions);
+    }
+
+    internal void MarkSeparated(ref SwiftList<Exception>? notificationExceptions)
+    {
         _hasManifoldCache = false;
         if (_isColliding && !_isTriggerPair)
             WakeBodiesForContactChange();
@@ -294,7 +301,8 @@ internal sealed partial class CollisionPairMixed
             NotifySeparation(
                 registration3D,
                 registration2D,
-                ColliderTriggerEventPolicy.ShouldRaise(Collider3D, Collider2D));
+                ColliderTriggerEventPolicy.ShouldRaise(Collider3D, Collider2D),
+                ref notificationExceptions);
         }
         finally
         {
@@ -314,7 +322,9 @@ internal sealed partial class CollisionPairMixed
                 return;
 
             _separationPending = false;
-            NotifySeparation(registration3D, registration2D, shouldRaiseTrigger);
+            SwiftList<Exception>? notificationExceptions = null;
+            NotifySeparation(registration3D, registration2D, shouldRaiseTrigger, ref notificationExceptions);
+            CollisionNotificationExceptions.ThrowIfAny(notificationExceptions);
         }
         finally
         {
@@ -326,12 +336,12 @@ internal sealed partial class CollisionPairMixed
     private void NotifySeparation(
         in ColliderLifetimeToken registration3D,
         in ColliderLifetimeToken2D registration2D,
-        bool shouldRaiseTrigger)
+        bool shouldRaiseTrigger,
+        ref SwiftList<Exception>? notificationExceptions)
     {
         bool notify2D = _collider2DNotified;
         _collider3DNotified = false;
         _collider2DNotified = false;
-        SwiftList<Exception>? notificationExceptions = null;
         try
         {
             Collider3D.NotifyMixedContact(
@@ -369,7 +379,6 @@ internal sealed partial class CollisionPairMixed
             }
         }
 
-        CollisionNotificationExceptions.ThrowIfAny(notificationExceptions);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

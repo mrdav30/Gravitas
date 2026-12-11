@@ -210,6 +210,13 @@ internal sealed partial class CollisionPair2D
 
     public void MarkSeparated()
     {
+        SwiftList<Exception>? notificationExceptions = null;
+        MarkSeparated(ref notificationExceptions);
+        CollisionNotificationExceptions.ThrowIfAny(notificationExceptions);
+    }
+
+    internal void MarkSeparated(ref SwiftList<Exception>? notificationExceptions)
+    {
         bool wasColliding = _isColliding;
         if (wasColliding && !_wasTriggerPair)
             WakeBodiesForContactChange();
@@ -225,7 +232,7 @@ internal sealed partial class CollisionPair2D
             return;
         }
 
-        NotifyColliders(isColliding: false, isChanged: true);
+        NotifyColliders(isColliding: false, isChanged: true, ref notificationExceptions);
     }
 
     internal void StoreWarmStartImpulse(in ContactGroupKey group, ulong contactId,
@@ -283,6 +290,13 @@ internal sealed partial class CollisionPair2D
 
     private void NotifyColliders(bool isColliding, bool isChanged)
     {
+        SwiftList<Exception>? notificationExceptions = null;
+        NotifyColliders(isColliding, isChanged, ref notificationExceptions);
+        CollisionNotificationExceptions.ThrowIfAny(notificationExceptions);
+    }
+
+    private void NotifyColliders(bool isColliding, bool isChanged, ref SwiftList<Exception>? notificationExceptions)
+    {
         var registrationA = new ColliderLifetimeToken2D(ColliderA);
         var registrationB = new ColliderLifetimeToken2D(ColliderB);
         LSCollider2D colliderA = registrationA.Collider;
@@ -293,7 +307,6 @@ internal sealed partial class CollisionPair2D
         bool shouldRaiseTriggerA = isTriggerPair && ColliderTriggerEventPolicy.ShouldRaise(colliderA, colliderB);
         bool shouldRaiseTriggerB = isTriggerPair && ColliderTriggerEventPolicy.ShouldRaise(colliderB, colliderA);
         _notificationInProgress = true;
-        SwiftList<Exception>? notificationExceptions = null;
         try
         {
             if (isColliding)
@@ -337,7 +350,8 @@ internal sealed partial class CollisionPair2D
                     allowInactive: false,
                     isTriggerPair,
                     shouldRaiseTriggerA,
-                    shouldRaiseTriggerB);
+                    shouldRaiseTriggerB,
+                    ref notificationExceptions);
             }
         }
         catch (Exception exception)
@@ -359,7 +373,6 @@ internal sealed partial class CollisionPair2D
             CollisionNotificationExceptions.Capture(ref notificationExceptions, exception);
         }
 
-        CollisionNotificationExceptions.ThrowIfAny(notificationExceptions);
     }
 
     private void EndNotification(
@@ -377,6 +390,7 @@ internal sealed partial class CollisionPair2D
             SolidBody2D? bodyA = _pendingBodyA;
             SolidBody2D? bodyB = _pendingBodyB;
             ClearPendingNotificationState();
+            SwiftList<Exception>? notificationExceptions = null;
             NotifySeparation(
                 registrationA,
                 registrationB,
@@ -386,7 +400,9 @@ internal sealed partial class CollisionPair2D
                 allowInactive: true,
                 isTriggerPair,
                 shouldRaiseTriggerA,
-                shouldRaiseTriggerB);
+                shouldRaiseTriggerB,
+                ref notificationExceptions);
+            CollisionNotificationExceptions.ThrowIfAny(notificationExceptions);
         }
         finally
         {
@@ -404,13 +420,13 @@ internal sealed partial class CollisionPair2D
         bool allowInactive,
         bool isTriggerPair,
         bool shouldRaiseTriggerA,
-        bool shouldRaiseTriggerB)
+        bool shouldRaiseTriggerB,
+        ref SwiftList<Exception>? notificationExceptions)
     {
         bool notifyA = _colliderANotified;
         bool notifyB = _colliderBNotified;
         _colliderANotified = false;
         _colliderBNotified = false;
-        SwiftList<Exception>? notificationExceptions = null;
         if (notifyA)
         {
             try
@@ -453,7 +469,6 @@ internal sealed partial class CollisionPair2D
             }
         }
 
-        CollisionNotificationExceptions.ThrowIfAny(notificationExceptions);
     }
 
     private void ClearPendingNotificationState()

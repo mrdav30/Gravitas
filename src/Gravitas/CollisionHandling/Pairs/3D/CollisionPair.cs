@@ -327,6 +327,13 @@ public partial class CollisionPair
     /// <summary>Raises contact or separation notifications for the current pair state.</summary>
     public void NotifyCollidersOfContact()
     {
+        SwiftList<Exception>? notificationExceptions = null;
+        NotifyCollidersOfContact(ref notificationExceptions);
+        CollisionNotificationExceptions.ThrowIfAny(notificationExceptions);
+    }
+
+    private void NotifyCollidersOfContact(ref SwiftList<Exception>? notificationExceptions)
+    {
         bool isColliding = _isColliding;
         bool isChanged = _isCollidingChanged;
 
@@ -340,7 +347,6 @@ public partial class CollisionPair
         bool shouldRaiseTriggerA = isTriggerPair && ColliderTriggerEventPolicy.ShouldRaise(colliderA, colliderB);
         bool shouldRaiseTriggerB = isTriggerPair && ColliderTriggerEventPolicy.ShouldRaise(colliderB, colliderA);
         _notificationInProgress = true;
-        SwiftList<Exception>? notificationExceptions = null;
         try
         {
             if (isColliding)
@@ -383,7 +389,8 @@ public partial class CollisionPair
                     isChanged,
                     isTriggerPair,
                     shouldRaiseTriggerA,
-                    shouldRaiseTriggerB);
+                    shouldRaiseTriggerB,
+                    ref notificationExceptions);
             }
         }
         catch (Exception exception)
@@ -408,7 +415,6 @@ public partial class CollisionPair
         _isCollidingChanged &= _isColliding
             & !(_colliderANotified & _colliderBNotified);
 
-        CollisionNotificationExceptions.ThrowIfAny(notificationExceptions);
     }
 
     private void EndNotification(
@@ -426,6 +432,7 @@ public partial class CollisionPair
             SolidBody? bodyA = _pendingBodyA;
             SolidBody? bodyB = _pendingBodyB;
             ClearPendingNotificationState();
+            SwiftList<Exception>? notificationExceptions = null;
             NotifySeparation(
                 registrationA,
                 registrationB,
@@ -434,7 +441,9 @@ public partial class CollisionPair
                 isChanged: true,
                 isTriggerPair,
                 shouldRaiseTriggerA,
-                shouldRaiseTriggerB);
+                shouldRaiseTriggerB,
+                ref notificationExceptions);
+            CollisionNotificationExceptions.ThrowIfAny(notificationExceptions);
         }
         finally
         {
@@ -451,14 +460,14 @@ public partial class CollisionPair
         bool isChanged,
         bool isTriggerPair,
         bool shouldRaiseTriggerA,
-        bool shouldRaiseTriggerB)
+        bool shouldRaiseTriggerB,
+        ref SwiftList<Exception>? notificationExceptions)
     {
         bool notifyA = _colliderANotified;
         bool notifyB = _colliderBNotified;
         _colliderANotified = false;
         _colliderBNotified = false;
 
-        SwiftList<Exception>? notificationExceptions = null;
         if (notifyA)
         {
             try
@@ -501,7 +510,6 @@ public partial class CollisionPair
             }
         }
 
-        CollisionNotificationExceptions.ThrowIfAny(notificationExceptions);
     }
 
     private void ClearPendingNotificationState()
@@ -729,6 +737,13 @@ public partial class CollisionPair
     /// </summary>
     public void Deactivate()
     {
+        SwiftList<Exception>? notificationExceptions = null;
+        Deactivate(ref notificationExceptions);
+        CollisionNotificationExceptions.ThrowIfAny(notificationExceptions);
+    }
+
+    internal void Deactivate(ref SwiftList<Exception>? notificationExceptions)
+    {
         if (_isColliding && _doPhysics)
             WakeSleepingContactParticipants();
         bool notifySeparation = _isColliding || _colliderANotified || _colliderBNotified;
@@ -750,6 +765,6 @@ public partial class CollisionPair
         Active = false;
 
         if (notifySeparation && !_notificationInProgress)
-            NotifyCollidersOfContact();
+            NotifyCollidersOfContact(ref notificationExceptions);
     }
 }

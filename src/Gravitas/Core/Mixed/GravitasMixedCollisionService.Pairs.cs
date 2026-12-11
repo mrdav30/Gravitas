@@ -20,11 +20,11 @@ internal sealed partial class GravitasMixedCollisionService
     private static readonly MixedPairLifetimeComparer PairLifetimeComparer = new();
     private SwiftList<MixedPairLifetimeToken>? _idleReconfigurationSnapshot;
 
-    internal void RemovePairsFor3DCollider(LSCollider collider)
+    internal void RemovePairsFor3DCollider(LSCollider collider, ref SwiftList<Exception>? notificationExceptions)
     {
         ChronicleGuard.ThrowIfNull(collider, nameof(collider));
         int removalStart = QueuePairsFor3DCollider(collider);
-        RemoveQueuedPairs(removalStart, _pairsToRemove.Count);
+        RemoveQueuedPairs(removalStart, _pairsToRemove.Count, ref notificationExceptions);
     }
 
     internal void InvalidatePairsForColliderReconfiguration(
@@ -108,7 +108,7 @@ internal sealed partial class GravitasMixedCollisionService
         return removalStart;
     }
 
-    internal void RemovePairsFor2DCollider(LSCollider2D collider)
+    internal void RemovePairsFor2DCollider(LSCollider2D collider, ref SwiftList<Exception>? notificationExceptions)
     {
         ChronicleGuard.ThrowIfNull(collider, nameof(collider));
         int removalStart = _pairsToRemove.Count;
@@ -121,7 +121,7 @@ internal sealed partial class GravitasMixedCollisionService
             _pairsToRemove.Add(new MixedPairLifetimeToken(pair));
         }
 
-        RemoveQueuedPairs(removalStart, _pairsToRemove.Count);
+        RemoveQueuedPairs(removalStart, _pairsToRemove.Count, ref notificationExceptions);
     }
 
     internal bool RequireCollisionPair(LSCollider collider3D, LSCollider2D collider2D)
@@ -231,7 +231,9 @@ internal sealed partial class GravitasMixedCollisionService
                 if (TryKeepUntouchedPair(pair, frame))
                     continue;
 
-                RemoveCurrentPair(token);
+                _pairs.Remove(pair.Key);
+                pair.MarkSeparated();
+                RecyclePair(pair);
             }
         }
         finally
@@ -278,12 +280,23 @@ internal sealed partial class GravitasMixedCollisionService
         return new CollisionPairMixed(collider3D, collider2D);
     }
 
-    private void RemoveQueuedPairs(int removalStart, int removalEnd)
+    private void RemoveQueuedPairs(int removalStart, int removalEnd, ref SwiftList<Exception>? notificationExceptions)
     {
         try
         {
             for (int i = removalStart; i < removalEnd; i++)
-                RemoveCurrentPair(_pairsToRemove[i]);
+            {
+                MixedPairLifetimeToken token = _pairsToRemove[i];
+                if (!IsCurrentPair(token))
+                    continue;
+                CollisionPairMixed pair = token.Pair;
+                _pairs.Remove(pair.Key);
+                pair.MarkSeparated(ref notificationExceptions);
+                // Reset clears the snapshot and the pool during the exit callback.
+                if (i >= _pairsToRemove.Count)
+                    return;
+                RecyclePair(pair);
+            }
         }
         finally
         {
@@ -296,17 +309,6 @@ internal sealed partial class GravitasMixedCollisionService
         token.IsCurrentLifetime
         && _pairs.TryGetValue(token.Pair.Key, out CollisionPairMixed currentPair)
         && ReferenceEquals(currentPair, token.Pair);
-
-    private void RemoveCurrentPair(in MixedPairLifetimeToken token)
-    {
-        if (!IsCurrentPair(token))
-            return;
-
-        CollisionPairMixed pair = token.Pair;
-        _pairs.Remove(pair.Key);
-        pair.MarkSeparated();
-        RecyclePair(pair);
-    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void RecyclePair(CollisionPairMixed pair)

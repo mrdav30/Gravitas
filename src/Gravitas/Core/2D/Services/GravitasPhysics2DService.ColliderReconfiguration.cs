@@ -45,9 +45,7 @@ public sealed partial class GravitasPhysics2DService
             var (Pair, Lifetime) = snapshot[i];
             CollisionPair2D pair = Pair;
             ulong key = CreatePairKey(pair.Id1, pair.Id2);
-            if (pair.LifetimeVersion != Lifetime
-                || !_pairs.TryGetValue(key, out CollisionPair2D current)
-                || !ReferenceEquals(current, pair))
+            if (!IsCurrentPair(pair, Lifetime, key))
                 continue;
 
             RemovePairReferences(pair);

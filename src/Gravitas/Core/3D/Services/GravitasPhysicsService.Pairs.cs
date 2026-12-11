@@ -77,16 +77,24 @@ public sealed partial class GravitasPhysicsService
     internal void FullDeactivateCollisionPair(CollisionPair pair)
     {
         RemovePairReferences(pair);
-        DeactivateAndPoolPair(pair);
+        SwiftList<Exception>? notificationExceptions = null;
+        DeactivateAndPoolPair(pair, retiringCollider: null, ref notificationExceptions);
     }
 
-    internal void DeactivateAndPoolPair(CollisionPair pair)
+    private bool DeactivateAndPoolPair(
+        CollisionPair pair, ColliderLifetimeToken? retiringCollider, ref SwiftList<Exception>? notificationExceptions)
     {
         if (!pair.Active)
-            return;
+            return true;
 
-        pair.Deactivate();
+        pair.Deactivate(ref notificationExceptions);
+        if (retiringCollider == null)
+            CollisionNotificationExceptions.ThrowIfAny(notificationExceptions);
+        else if (!retiringCollider.Value.IsRegisteredLifetime)
+            return false;
+
         PoolDeactivatedPair(pair);
+        return true;
     }
 
     private void PoolDeactivatedPair(CollisionPair pair)
@@ -102,13 +110,6 @@ public sealed partial class GravitasPhysicsService
     {
         pair.ColliderA.TryRemoveCollisionPair(pair.Id2);
         pair.ColliderB.TryRemoveCollisionPairHolder(pair.Id1);
-    }
-
-    internal void RemovePairsForCollider(LSCollider collider)
-    {
-        SwiftList<Exception>? notificationExceptions = null;
-        RemovePairsForCollider(
-            collider, reconfigurationLifetime: null, ref notificationExceptions);
     }
 
     internal void InvalidatePairsForColliderReconfiguration(
@@ -163,7 +164,10 @@ public sealed partial class GravitasPhysicsService
 
                 if (reconfigurationLifetime == null)
                 {
-                    FullDeactivateCollisionPair(token.Pair);
+                    CollisionPair retiringPair = token.Pair;
+                    RemovePairReferences(retiringPair);
+                    if (!DeactivateAndPoolPair(retiringPair, registration, ref notificationExceptions))
+                        return;
                     continue;
                 }
 

@@ -21,32 +21,6 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-<a id="grv-issue-171"></a>
-
-### GRV-Issue-171 — Native exit callback exceptions interrupt collider removal
-
-**Priority** — P2. Confirmed without attachments against the frozen pre-feature
-Release build at `1ff49259` and with attachments at `8dbcaa74` during the
-[attachment closeout](done/2026-12-06-body-relative-collider-attachments-plan.md#phase-4--review-and-closeout).
-
-In a pure 2D or pure 3D context at 4 Hz with zero gravity and air density,
-register a dynamic radius-½ circle or sphere and a concentric bodyless target
-of the same shape. Use a trigger for one run and a static collider for another.
-Run one fixed step to establish a native pair. Subscribe to the target's
-`OnTriggerExit` or `OnContactExit` with a handler that throws a known
-`InvalidOperationException`, then call `Deactivate()` on the dynamic body.
-
-In all four runs, the call propagated the handler's exception while the
-body's collider stayed active, queryable, and registered at its original ID.
-The 2D service's dynamic body count fell from one to zero while the body
-still reported active. The 3D count stayed at one after the pair was
-removed. A second `Deactivate()` completed teardown in each run.
-
-Finish native pair, body, collider, and partition cleanup before propagating
-callback errors. Preserve the first error and deterministic notification
-order. Cover contact and trigger exits in both dimensions and verify that
-attachment exits occur after the target's registration has been cleared.
-
 <a id="grv-issue-172"></a>
 
 ### GRV-Issue-172 — Rotated Mixed join trips the interval assertion in Debug
@@ -77,6 +51,55 @@ are historical, not a claim of a fresh rerun or package release.
 **Closeout** links point to maintained completion records or pin pre-compaction
 entries in committed Git history, preserving reproducers, root causes,
 validation, tradeoffs and links to focused records.
+
+<a id="grv-issue-171"></a>
+
+### GRV-Issue-171 — Native exit callback exceptions interrupt collider removal
+
+**Resolved** — 2026-12-11. P2. Confirmed without attachments against the
+frozen pre-feature Release build at `1ff49259` and with attachments at
+`8dbcaa74`. See the
+[attachment closeout](done/2026-12-06-body-relative-collider-attachments-plan.md#phase-4--review-and-closeout).
+
+In a pure 2D or pure 3D context at 4 Hz with zero gravity and air density,
+register a dynamic radius-½ circle or sphere and a concentric bodyless target
+of the same shape. Use a trigger for one run and a static collider for another.
+Run one fixed step to establish a native pair. Subscribe to the target's
+`OnTriggerExit` or `OnContactExit` with a handler that throws a known
+`InvalidOperationException`, then call `Deactivate()` on the dynamic body.
+
+In all four runs, the call propagated the handler's exception while the
+body's collider stayed active, queryable, and registered at its original ID.
+The 2D service's dynamic body count fell from one to zero while the body
+still reported active. The 3D count stayed at one after the pair was
+removed. A second `Deactivate()` completed teardown in each run.
+
+A native exit handler previously unwound pair retirement before body,
+collider, and partition registration cleanup. Removal now collects callback
+failures, attempts the remaining eligible native and Mixed exits in
+deterministic order, and retires attachment overlaps after clearing the
+registration. It then rethrows the first exception with its original stack.
+Lifetime checks protect replacement registrations and pairs when a callback
+resets the world. Reopen if a throwing exit leaves a stale registration or
+pair, reorders valid exits, or alters a replacement registration.
+[Removal regressions](../../tests/Gravitas.Tests/CollisionHandling/ColliderRemovalNotificationTests.cs) ·
+[Notification contract](../site/guides/COLLISION_PIPELINE.md)
+
+All four original regressions reproduced at `4e339086`. The final Release
+and ReleaseLean runs passed 8,894 and 8,795 tests, respectively, with full
+reported line, branch, and executable-method coverage. Both profiles
+matched all 63 replay frames against the checked-in fixtures and the
+attachment closeout captures. DocFX passed with warnings treated as errors.
+
+On Windows x64 with .NET 10.0.16, a paired spot check against `4e339086`
+timed only `Physics2DBenchmarks.DeactivateOverlappingPairOwners`. Each
+of three baseline/candidate launch pairs had 40 warmups and 61 measured
+iterations per launch on one i7-9700K core. Launch medians were 232–233 µs
+before and 230–246 µs after for 64 owners, and 1,389–1,499 µs before and
+1,455–1,525 µs after for 1,024 owners. The median paired changes were
++2.7% and +0.9%, respectively, with variable tails. Both builds returned
+the expected survivor counts and measured 0 B allocated on the calling
+thread throughout the timed intervals.
 
 ### GRV-Issue-170 — Final tensor damping rounding can raise rotational energy
 
