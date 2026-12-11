@@ -691,7 +691,7 @@ public sealed partial class StaticSurface2D : IScaledConvexHullContactDomain
         Signed320 denominator = Signed320.ExtendValue(Signed192.Raw(second - first));
         var interval = new RationalSegmentInterval(Signed320.ExtendValue(Signed192.Raw(lower - first)), denominator,
             Signed320.ExtendValue(Signed192.Raw(upper - first)), denominator);
-        return interval.Contains(n, d, ReadOnlySpan<ulong>.Empty);
+        return !interval.IsClipped || interval.Contains(n, d, ReadOnlySpan<ulong>.Empty);
     }
 
     private void AddMixedSample(FixedContactAnchors contact)

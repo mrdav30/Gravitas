@@ -21,25 +21,7 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-<a id="grv-issue-172"></a>
-
-### GRV-Issue-172 — Rotated Mixed join trips the interval assertion in Debug
-
-**Priority** — P3. Reproduced on Windows x64 at Gravitas `23955639` and
-FixedMathSharp `1e1c8fa`. Both hull variants fail with the same assertion
-on a pre-upgrade Debug build running .NET 10.0.11 and on the Debug build
-after the SDK and runtime update to 10.0.405 and 10.0.16.
-
-```powershell
-dotnet test tests/Gravitas.Tests/Gravitas.Tests.csproj -c Debug -p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true -m:1 -p:BuildInParallel=false --filter 'FullyQualifiedName~RotatedPartialJoin_ShouldRetainFiniteSupportsAndReplayFreeAngularMotion'
-```
-
-`StaticSurface2D.MixedHeightContains` reaches
-`RationalSegmentInterval.Contains` with `IsClipped` false during mixed
-contact-domain admission. The fixture should complete in Debug for both
-shape variants. Trace the interval creation and determine whether a valid
-unclipped interval needs a different check or the caller skipped clipping.
-Verify finite support and replay in both build configurations.
+No active issues.
 
 ## Resolved Issues
 
@@ -51,6 +33,36 @@ are historical, not a claim of a fresh rerun or package release.
 **Closeout** links point to maintained completion records or pin pre-compaction
 entries in committed Git history, preserving reproducers, root causes,
 validation, tradeoffs and links to focused records.
+
+<a id="grv-issue-172"></a>
+
+### GRV-Issue-172 — Rotated Mixed join trips the interval assertion in Debug
+
+**Resolved** — 2026-12-11. P3. Both cuboid and hull variants reproduced on
+Windows x64 at Gravitas `23955639` and FixedMathSharp `1e1c8fa` before and
+after the runtime upgrade from .NET 10.0.11 to 10.0.16. They reproduced
+again at Gravitas `deaca11b` and FixedMathSharp `63b8f59` on .NET 10.0.16.
+
+```powershell
+dotnet test tests/Gravitas.Tests/Gravitas.Tests.csproj -c Debug -p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true -m:1 -p:BuildInParallel=false --filter 'FullyQualifiedName~RotatedPartialJoin_ShouldRetainFiniteSupportsAndReplayFreeAngularMotion'
+```
+
+A height band covering the entire vertical edge yields the unit interval
+`[0, 1]`. FixedMathSharp represents that interval as its default unclipped
+value. `StaticSurface2D.MixedHeightContains` passed it to `Contains`, whose
+Debug assertion requires clipped bounds. With assertions compiled out, the
+default zero bounds made both comparisons zero and admitted the point.
+Gravitas now accepts the whole interval directly and uses exact rational
+comparison for clipped bands. Reopen if a full band asserts, a partial band
+admits an out-of-band witness, or either rotated replay diverges.
+[Rotated and unequal-height regressions](../../tests/Gravitas.Tests/CollisionHandling/JoinedStaticSolidMixedTests.cs)
+
+The local-stack Debug run passed 346 joined-solid and shared-replay tests,
+including finite support and repeated eight-frame motion for both shapes.
+Release and ReleaseLean passed 8,894 and 8,795 tests respectively with full
+reported line, branch, and executable-method coverage. All three profiles
+matched the 63 shared replay frames from the pre-fix Release captures and
+the checked-in fixtures.
 
 <a id="grv-issue-171"></a>
 
