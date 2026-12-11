@@ -58,12 +58,25 @@ description: API reference and guides for deterministic fixed-point 2D, 3D, and 
 
 ## Package family
 
-| Package         | Serialization profile                                                  |
-| --------------- | ---------------------------------------------------------------------- |
-| `Gravitas`      | Standard package with built-in MemoryPack support                      |
-| `Gravitas.Lean` | Same core physics API without the direct MemoryPack runtime dependency |
+Both packages target .NET Standard 2.1 and .NET 10. Choose one profile across
+your LSF dependencies.
 
-Both variants target `netstandard2.1` and `net10.0`.
+<div class="grv-package-table">
+
+| Package                                                       | Serialization profile                       |
+| ------------------------------------------------------------- | ------------------------------------------- |
+| [Gravitas](https://www.nuget.org/packages/Gravitas)           | Standard with MemoryPack and JSON support   |
+| [Gravitas.Lean](https://www.nuget.org/packages/Gravitas.Lean) | JSON support without the MemoryPack runtime |
+
+</div>
+
+## Join the community
+
+Ask questions, share what you’re building, and talk with other LSF developers.
+
+<div class="grv-actions mb-4">
+  <a href="https://discord.gg/mhwK2QFNBA"><i class="bi bi-discord me-2" aria-hidden="true"></i>Join us on Discord</a>
+</div>
 
 <a id="part-of-the-lsf-stack"></a>
 

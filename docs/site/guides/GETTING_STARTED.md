@@ -24,8 +24,9 @@ want a direct MemoryPack runtime dependency:
 dotnet add package Gravitas.Lean
 ```
 
-Both variants expose the same core physics API and target `netstandard2.1` and
-`net10.0`.
+Both variants expose the same core physics API. See the
+[package table](../index.md#package-family) for supported targets and NuGet
+links.
 
 Projects targeting .NET 8 or 9 can restore these packages, but those host
 targets are unsupported. For the standard package, NuGet selects the

@@ -6,13 +6,14 @@ spatial queries, and replay hashes.
 
 ## Install
 
-Choose one profile across your LSF dependencies. Both target `netstandard2.1`
-and `net10.0`.
+Both profiles target .NET Standard 2.1 and .NET 10. Choose the profile that
+matches your LSF dependencies.
 
-| Profile  | .NET CLI                           | Serialization                       |
-| -------- | ---------------------------------- | ----------------------------------- |
-| Standard | `dotnet add package Gravitas`      | JSON and MemoryPack                 |
-| Lean     | `dotnet add package Gravitas.Lean` | JSON without the MemoryPack runtime |
+- Standard: `dotnet add package Gravitas`
+- Lean: `dotnet add package Gravitas.Lean`
+
+See the [package table](https://mrdav30.github.io/Gravitas/#package-family) to
+compare serialization support.
 
 ## Learn more
 
