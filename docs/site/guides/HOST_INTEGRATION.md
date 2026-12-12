@@ -47,6 +47,7 @@ flowchart TB
 | Register a 2D body              | `new SolidBody2D(agent, collider).Initialize(...)`         |
 | Register bodyless geometry      | `collider.InitializeWithNoBody(agent)`                     |
 | Reconfigure a 3D primitive body | `body.TryReconfigureCollider(...)`                         |
+| Add or remove a 3D compound part | `body.TryAddCompoundPart(...)`, `body.RemoveCompoundPartAt(...)` |
 | Set runtime mode                | `context.Settings.RuntimeMode`                             |
 | Run 3D constraints/ragdolls     | `context.Constraints3D`                                    |
 | Run 2D constraints/ragdolls     | `context.Constraints2D`                                    |
@@ -691,6 +692,60 @@ Engine adapters should treat Gravitas as the sole simulation authority. Publish
 the visual pose to the engine transform, and disable native rigid-body
 simulation or interpolation that would apply a second motion source or
 double-interpolate the Gravitas result.
+
+### Editing A Registered 3D Compound
+
+A rover can start with a capsule chassis, install a solid bumper when it fits,
+and shed the bumper after a hit. Create the rover with an `LSCompoundCollider`
+containing the chassis. Call the edit methods between fixed steps in `ThreeD`
+mode.
+
+```csharp
+using FixedMathSharp;
+using Gravitas;
+using Gravitas.Colliders;
+
+var chassis = CompoundColliderPart.Capsule(Fixed64.Half, Fixed64.Two, Vector3d.Zero);
+var bumper = CompoundColliderPart.Cuboid(Vector3d.One, Vector3d.Right * Fixed64.Two);
+
+// Register the rover with new LSCompoundCollider(chassis) during setup.
+ColliderReconfigurationStatus result = rover.TryAddCompoundPart(
+    bumper, out LSCollider? blocker, out System.Exception? installFailure);
+```
+
+After an `Applied` result, a later shed command can remove the bumper if it
+still occupies slot 1.
+
+```csharp
+rover.RemoveCompoundPartAt(1, out System.Exception? removalFailure);
+```
+
+Append takes one authored part. Removal takes the current zero-based index and
+retains at least one part. Use `TryReconfigureCompoundParts` to submit the
+complete desired list instead. It accepts an unchanged list, one appended
+part, or removal of its trailing part while preserving the retained prefix.
+
+When exact clearance finds penetration, an append returns `Blocked` and
+the eligible registered collider it would penetrate. Exact touching is
+accepted. Append uses exact sphere, capsule, cylinder, cuboid, and mesh
+classifiers, including cone pairs with a sphere, capsule, or cylinder.
+If an eligible cone against a cone, cuboid, or mesh reaches clearance with
+overlapping bounds, the edit throws `NotSupportedException` before
+publication.
+
+`Applied` preserves the registered body and collider, total mass, root pose,
+and linear and angular velocities. It recomputes inertia and any automatic
+center of mass, then wakes the body. Angular momentum can change with inertia.
+Contact exits observe the new geometry and partitions. A returned
+`notificationException` reports a post-commit callback failure and the edit
+has already taken effect.
+
+Append preserves existing indices. Removal preserves survivor order and shifts
+later indices down. A later append can reuse a slot, so reacquire the current
+indices and `LSCompoundCollider.Parts` after an edit. Save a copy of the
+active ordered descriptors at each checkpoint and use them to construct the
+compound before populating the saved body record.
+[Restore workflow](SERIALIZATION.md#replay-workflow)
 
 ### Representable Body Positions
 

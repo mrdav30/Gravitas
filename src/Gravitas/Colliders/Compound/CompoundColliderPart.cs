@@ -369,6 +369,14 @@ public readonly struct CompoundColliderPart
     internal PhysicsMaterial ResolveMaterial(PhysicsMaterial ownerMaterial) =>
         TryGetMaterial(out PhysicsMaterial material) ? material : ownerMaterial;
 
+    internal bool MatchesAuthoredPart(in CompoundColliderPart other) =>
+        LocalOffset == other.LocalOffset
+        && LocalRotation == other.LocalRotation
+        && LocalScale == other.LocalScale
+        && _hasMaterial == other._hasMaterial
+        && (!_hasMaterial || _material == other._material)
+        && Shape == other.Shape;
+
     private static void ValidateScale(Vector3d localScale)
     {
         ChronicleGuard.ThrowIfArgument(

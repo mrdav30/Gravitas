@@ -267,12 +267,22 @@ public abstract partial class LSCollider
 
     private void PublishPreparedShape(bool contactDependencyChanged = true)
     {
+        PublishPreparedPlacement();
+        PublishShape();
+        CommitPreparedShape(contactDependencyChanged);
+    }
+
+    private void PublishPreparedPlacement()
+    {
         _committedCenter = _preparedSnapshot.Center;
         _committedRotation = _preparedSnapshot.Rotation;
         _committedOwnerScale = _preparedSnapshot.OwnerScale;
         _committedPartScale = _preparedSnapshot.PartScale;
         _bounds = _preparedBounds;
-        PublishShape();
+    }
+
+    private void CommitPreparedShape(bool contactDependencyChanged)
+    {
         Fixed64 intrinsic;
         if (this is LSCompoundCollider compound)
             _canonicalCenteredProxyRadius = ColliderCanonicalBounds.GetCompoundCenteredProxyRadius(compound, out intrinsic);
@@ -350,6 +360,41 @@ public abstract partial class LSCollider
 
     internal bool MatchesCommittedReconfigurationCandidate(LSCollider candidate) =>
         !_runtimeShapeState.ShouldRebuild(candidate._preparedSnapshot);
+
+    internal ColliderShapeSnapshot CaptureCompoundEditSnapshot()
+    {
+        ColliderShapeSnapshot snapshot = CaptureShapeSnapshot();
+        ChronicleGuard.ThrowIfTrue(_runtimeShapeState.ShouldRebuild(snapshot),
+            nameof(LSCompoundCollider), "Publish pending compound pose or scale changes before editing its parts.");
+        return snapshot;
+    }
+
+    private protected void StageCompoundEditBounds(
+        in ColliderShapeSnapshot snapshot, FixedBoundBox bounds, Fixed64 reach)
+    {
+        _preparedSnapshot = snapshot;
+        _preparedBounds = bounds;
+        _preparedGeometryReach = reach;
+        _preparedAttachmentReach = ColliderGeometryPolicy.Attachment(snapshot.LocalOffset, snapshot.OwnerScale);
+        ColliderGeometryPolicy.ValidateReach(
+            ColliderGeometryPolicy.Add(_preparedAttachmentReach, reach), nameof(snapshot));
+        _offset = snapshot.LocalOffset;
+        _size = snapshot.Size;
+        _radius = snapshot.Radius;
+        PublishPreparedPlacement();
+        CommitPreparedShape(contactDependencyChanged: true);
+    }
+
+    private protected void PublishCompoundEditBounds(LSCompoundCollider candidate)
+    {
+        _bounds = candidate._bounds;
+        Area = candidate.Area;
+        _canonicalCenteredProxyRadius = candidate._canonicalCenteredProxyRadius;
+        _canonicalPivotProxyRadius = candidate._canonicalPivotProxyRadius;
+        _canonicalGroundProbeRadius = candidate._canonicalGroundProbeRadius;
+        _runtimeShapeState.Commit(candidate._preparedSnapshot);
+        ContactDependencyVersion++;
+    }
 
     internal void SetDetachedPostureDimensions(ColliderShapeDefinition definition)
     {

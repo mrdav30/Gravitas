@@ -16,14 +16,6 @@ namespace Gravitas.CollisionHandling;
 /// <content>Classifies posture clearance before solver contact rounding.</content>
 public static partial class CollisionDetection
 {
-    internal static bool DoesPostureCandidatePenetrate(LSCollider candidate, LSCollider other)
-    {
-        PhysicsQueryMeter meter = default;
-        CheckPostureCandidatePenetration(candidate, other, ref meter, bounded: false, out bool penetrates);
-        return penetrates;
-    }
-
-    // The transaction admits sphere, capsule and finite-cylinder candidates.
     // Pair policy, supported collision types, root bounds and root ordering are
     // checked by SolidBody. Compound parts are geometry only and must retain
     // their parent's blocker identity.
@@ -56,7 +48,11 @@ public static partial class CollisionDetection
         if (bounded && !meter.ChargeGeometry(GetPostureLeafWork(other)))
             return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
 
-        penetrates = DoesPostureLeafPenetrate(candidate, other);
+        bool? strictOverlap = DoesPostureLeafPenetrate(candidate, other);
+        if (!strictOverlap.HasValue)
+            return PhysicsQueryExecutionStatus.UnsupportedGeometry;
+
+        penetrates = strictOverlap.Value;
         return PhysicsQueryExecutionStatus.Completed;
     }
 
@@ -84,13 +80,26 @@ public static partial class CollisionDetection
     private static ulong GetPostureMeshWork(ulong triangles, ulong vertices, ulong edges) =>
         (1 + triangles + vertices + 3 * edges) * (1 + 3 + 2 + vertices);
 
-    private static bool DoesPostureLeafPenetrate(LSCollider candidate, LSCollider other)
+    private static bool? DoesPostureLeafPenetrate(LSCollider candidate, LSCollider other)
     {
+        // Strict tests are symmetric. Route to the existing curved-source
+        // kernels when either side is a sphere, capsule, or cylinder.
+        if (candidate is not (LSSphereCollider or LSCapsuleCollider or LSCylinderCollider)
+            && other is LSSphereCollider or LSCapsuleCollider or LSCylinderCollider)
+            (candidate, other) = (other, candidate);
+
         if (candidate is LSCylinderCollider cylinder)
             return DoesPostureCylinderPenetrate(
                 cylinder.Center, cylinder.Rotation, cylinder.Height, cylinder.ScaledRadius, other);
-        Fixed64 length = candidate is LSCapsuleCollider capsule ? capsule.AxisLength : Fixed64.Zero;
-        return DoesPostureCapsulePenetrate(candidate, length, other);
+        if (candidate is LSCapsuleCollider capsule)
+            return DoesPostureCapsulePenetrate(capsule, capsule.AxisLength, other);
+        if (candidate is LSSphereCollider sphere)
+            return DoesPostureCapsulePenetrate(sphere, Fixed64.Zero, other);
+
+        // These cone pairs still need an exact touching/penetration predicate.
+        return candidate is LSConeCollider || other is LSConeCollider
+            ? null
+            : DoesCompoundPolytopePenetrate(candidate, other);
     }
 
     private static bool DoesPostureCapsulePenetrate(LSCollider candidate, Fixed64 length, LSCollider other)

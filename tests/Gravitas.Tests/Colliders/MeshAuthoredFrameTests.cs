@@ -147,7 +147,11 @@ public sealed class MeshAuthoredFrameTests
         Vector3d position = new(-Fixed64.Half, overlaps ? Fixed64.FromFraction(1, 10) : (Fixed64)2, Fixed64.Zero);
         SolidBody body = scene.CreateBody(candidate, position, FixedQuaternion.Identity, preventAngularForces: true).Body;
         body.UseManualGrounding(); body.SleepEnabled = false;
-        Assert.Equal(overlaps, CollisionDetection.DoesPostureCandidatePenetrate(candidate, floor));
+        PhysicsQueryMeter meter = default;
+        Assert.Equal(PhysicsQueryExecutionStatus.Completed,
+            CollisionDetection.CheckPostureCandidatePenetration(candidate, floor, ref meter,
+                bounded: false, out bool penetrates));
+        Assert.Equal(overlaps, penetrates);
         var pair = scene.CreatePair(floor, candidate);
         Assert.Equal(overlaps, CollisionDetection.DoCollisionCheck(pair));
         scene.Context.Simulate(); scene.Context.LateSimulate();

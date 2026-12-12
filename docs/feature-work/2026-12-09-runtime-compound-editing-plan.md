@@ -1,13 +1,13 @@
 # Runtime Compound Editing
 
-**Status** — Active. Phase 1 proved native 3D feasibility. Phase 2 is the
-host-facing native 3D implementation. Phase 3 brings the resulting contract
-to pure 2D.
+**Status** — Active. Native 3D feasibility and Phase 2 Part 1 are complete.
+Phase 2 Part 2 covers the remaining exact cone kernels before pure 2D parity
+in Phase 3.
 
 A body can grow or lose a rigid solid part during play while keeping the same
 registered compound collider. Compound parts share body response, layer
-filtering, and collider-level events. The public authoring API sets membership
-at construction. [Compound ownership](../site/guides/COLLIDER_SHAPE_REFERENCE.md#hierarchy-versus-compound)
+filtering, and collider-level events.
+[Compound ownership](../site/guides/COLLIDER_SHAPE_REFERENCE.md#hierarchy-versus-compound)
 
 ## Phase 1 — Native 3D feasibility
 
@@ -154,6 +154,137 @@ unchanged request, a blocked request, a committed edit, and a callback error.
    the Phase 1 and authored controls. Review the complete 3D diff for dead
    paths, allocations, and lifetime hazards. Rerun Release and ReleaseLean
    tests, coverage, and replay.
+
+### Initial sphere-append implementation
+
+`SolidBody.TryReconfigureCompoundParts` takes the desired ordered parts.
+The caller can submit the current list, append one sphere, or remove one
+trailing part. All retained descriptors must agree, including transform and
+material overrides. The body and collider keep their registration. Retained
+parts keep their source-order IDs and committed geometry. A later append can
+reuse a removed tail slot.
+
+Phase 2 keeps the prototype's total-mass and live-motion policy. An accepted
+edit preserves pose, linear and angular velocities, total mass, and any
+explicit center of mass. It derives automatic center of mass and inertia
+from the proposed membership before publishing. Angular momentum can
+change with inertia. The edit wakes the body and retires old contacts
+after updating native partitions and CCD data.
+
+Append prepares only the proposed sphere before exact clearance. After
+clearance succeeds, the edit borrows the retained parts' committed shapes
+to stage bounds and mass properties. This preserves retained convex meshes
+and their BVHs. Checkpoint restore uses the host's saved ordered descriptors.
+[Rover example](../site/guides/HOST_INTEGRATION.md#editing-a-registered-3d-compound)
+
+### Initial sphere-append measurements
+
+The public API repeated the Phase 1 blocked tests on Windows x64 with
+.NET 10.0.16, one i7-9700K core, tiered compilation disabled, 24 warmups,
+and 65 attempts per launch. All three launches measured a 2.9 µs median
+and 1,336 B per blocked append with either retained shape. The expected
+blocker and original membership matched in every attempt.
+
+| Retained part | Phase 1 blocked median | Phase 2 blocked median | Allocated bytes, Phase 1 → Phase 2 |
+| --- | ---: | ---: | ---: |
+| Capsule | 20.7–21.0 µs | 2.9 µs | 6,120 → 1,336 |
+| Convex cube, 12 triangles | 155.2–164.6 µs | 2.9 µs | 29,144 → 1,336 |
+
+The 60 Hz rover control again used two bodyless cuboid supports, three
+launches, 24 warmups, and 65 samples. Caller-authored arrays were prepared
+outside the timed calls. Median append was 78–80 µs and 23,184 B. Removal
+during contact was 56–58 µs and 2,992 B. The first following step took
+200–205 µs after editing and 200–202 µs in the equivalent authored
+two-part world. Both allocated 9,648 B. The one-part control took
+135–139 µs and allocated 5,832 B.
+
+The edited and authored two-part worlds agreed on pose, velocities,
+mass properties, and contact counts. All warmed steps allocated 0 B.
+The short samples had edited and authored median ranges of 223–266 µs
+and 240–284 µs respectively, with variable tails. After 2,048 warmup
+steps, alternating 65 pairs of 64 steps with tiered compilation disabled
+gave paired edited-minus-authored medians of −2.1 to +5.6 µs. Reversing
+world creation order changed the sign. Authored-versus-authored controls
+ranged from −2.3 to +4.6 µs. These runs did not isolate a sustained
+edit-specific slowdown.
+
+### Initial sphere-append verification
+
+The public transaction passed 16 focused Release cases, including unchanged
+and blocked state, composed reach validation, transformed clearance,
+retained mesh and BVH identity, CCD, removal during contact, nested edits,
+and checkpoint continuation through JSON and Standard MemoryPack.
+Independent review covered the transaction and its lifetime boundaries.
+Release and ReleaseLean passed 8,910 and 8,810 tests with full reported
+line, branch, and executable-method coverage. Both matched the 63 shared
+replay frames. DocFX built with warnings treated as errors.
+
+### Phase 2 Part 1 — Direct edits and expanded clearance
+
+Hosts append one authored part with `TryAddCompoundPart` and remove one
+current slot with `RemoveCompoundPartAt`. Both use the existing exact
+transaction for publication, mass properties, and contact retirement.
+`TryReconfigureCompoundParts` remains available for a complete desired
+list with the same ordered-prefix rules. An append preserves the current
+indices. Indexed removal preserves survivor order and compacts later slots,
+so a part index describes a current slot and can be reused. Continue storing
+the active ordered authored descriptors for checkpoint reconstruction.
+
+Reuse the existing strict sphere, capsule, and cylinder tests in either
+pair order. Cuboid and mesh pairs use exact separating-axis overlap before
+contact rounding. Closed convex meshes represent solids, and open or concave
+meshes use their finite triangles. Either path blocks positive penetration
+and admits exact touching. Prepared appends still classify only the
+introduced part, and retained child and BVH objects survive accepted edits.
+
+The reentrancy regression reproduced a stale warm start on a later pair
+during the first contact exit. Membership edits now clear existing contact
+warm starts with the mass-dependent joint and CCD state before delivering
+callbacks. Compaction tests also rebuild the contact namespace for a part
+that shifts slots, and checkpoint tests continue through the direct APIs.
+
+#### Part 1 timing controls
+
+On the same pinned Windows x64 core and .NET 10.0.16, the direct blocked
+sphere request still measured 2.9 µs median and 1,336 B with either a
+retained capsule or convex cube. A separate blocked unit cuboid against a
+concentric unit cuboid rotated by π/7 measured 91.7–92.6 µs and 1,480 B.
+Each workload used three launches with tiered compilation disabled,
+24 warmups, and 65 recorded attempts.
+
+The three 60 Hz rover launches measured 67.5–72.1 µs and 23,184 B for
+direct append, and 51.6–56.2 µs and 2,992 B for removal during contact.
+First edited steps measured 183.9–193.6 µs against 176.1–195.7 µs for
+authored equivalents. Both allocated 9,648 B and agreed on the recorded
+pose, velocity, mass properties, and contacts. Warmed steps allocated 0 B.
+After 2,048 warmup steps, paired warm medians differed by +2.5 and +3.4 µs
+across creation orders, with +3.2 µs in the authored-versus-authored control.
+This workload did not isolate an edit-specific steady-step cost.
+
+#### Part 1 verification
+
+The 195 focused tests passed. Release and ReleaseLean passed 8,937 and
+8,837 tests with full reported line, branch, and executable-method coverage.
+Both matched all 63 shared replay frames. The independent review's retained
+warm-start finding was reproduced and fixed. DocFX built with warnings
+treated as errors.
+
+### Phase 2 Part 2 — Complete exact cone clearance
+
+Sphere, capsule, and cylinder pairs with a cone already use strict
+predicates. Complete cone pairs with cuboids, closed convex meshes, open
+convex and concave triangle surfaces, and other cones. Part 1 raises
+`NotSupportedException` before publication when an eligible pair from this
+list reaches clearance with overlapping bounds.
+
+Add exact geometric predicates upstream where the contract is meaningful
+independently of Gravitas. For finite triangles, evaluate exact analytic and
+rim gap signs before rounding or materializing contacts, and include
+containment for closed solids. For cone pairs, verify cap, apex, lateral
+overlap, and containment. Use both pair orders, separation, exact touch,
+sub-raw penetration, finite rim misses, skew side-to-side cones, and parallel
+and antiparallel cap cases. Verify native append rollback and continuation
+with the coordinated FixedMathSharp source. Revisit pure 2D after this gate.
 
 ## Phase 3 — Pure 2D parity
 

@@ -54,8 +54,11 @@ geometry, bounds, mesh transforms, compound parts, runtime version, mass
 properties, or partition ownership are published. A failed live scale, rotation,
 or geometry candidate therefore leaves the last committed runtime shape intact;
 correcting the input allows the next simulation pass to rebuild normally.
-Compound preparation walks every part in authored order and publishes none of
-them until every candidate succeeds.
+Compound pose and scale preparation walks every part in authored order and
+publishes none until every candidate succeeds. Native 3D
+[membership edits](HOST_INTEGRATION.md#editing-a-registered-3d-compound)
+stage the appended part for clearance and reuse the retained parts'
+committed geometry.
 
 2D colliders use the same helper pattern where the payload is dimension-free.
 Runtime-shape dirtying uses a 2D snapshot payload; query stamps, pair state, and

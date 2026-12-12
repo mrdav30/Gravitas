@@ -420,6 +420,10 @@ public readonly struct ColliderShapeDefinition : IEquatable<ColliderShapeDefinit
             return false;
         }
 
+        if (ReferenceEquals(_meshVertices, other._meshVertices)
+            & ReferenceEquals(_meshTriangles, other._meshTriangles))
+            return true;
+
         for (int i = 0; i < MeshVertexCount; i++)
         {
             if (_meshVertices![i] != other._meshVertices![i])

@@ -29,8 +29,8 @@ instead of burying it in notes.
 ## Active Coordination
 
 - [`Runtime Compound Editing`](2026-12-09-runtime-compound-editing-plan.md)
-  - Phase 1 proved native 3D add/remove feasibility. Phase 2 implements the
-    host-facing 3D transaction, followed by pure 2D parity in Phase 3.
+  - Registered native 3D bodies support direct append and indexed removal.
+    Finish exact cone clearance in Phase 2 before pure 2D parity.
 
 ## Deferred Design
 

@@ -251,6 +251,140 @@ public partial class SolidBody
         return PhysicsQueryExecutionStatus.Completed;
     }
 
+    /// <summary>Attempts to change the ordered parts of a registered native 3D compound.</summary>
+    /// <param name="parts">
+    /// The desired nonempty list. Keep the surviving prefix as authored, append one part,
+    /// or remove one trailing part. The transaction copies the authored descriptors it keeps.
+    /// </param>
+    /// <param name="blocker">The registered collider blocking the new part, if any.</param>
+    /// <param name="notificationException">Any contact exit callback failures after publication.</param>
+    /// <returns>The outcome of the membership request. Callback failures do not change the outcome.</returns>
+    /// <remarks>
+    /// Call between fixed steps in <see cref="PhysicsRuntimeMode.ThreeD"/>. An append admits exact
+    /// touching and rejects positive penetration with a physically eligible collider. An applied edit
+    /// retains the root pose, velocities, and total mass, recomputes automatic center of mass and
+    /// inertia, and retires the previous contact pairs after geometry and partitions are published.
+    /// Reacquire the compound's parts after an edit. Surviving slots retain their IDs, and a later
+    /// append may reuse a removed tail ID.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The requested membership or its geometry is invalid.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The body is outside the native compound lifecycle or has an uncommitted pose or scale change.
+    /// </exception>
+    /// <exception cref="NotSupportedException">Exact clearance is unavailable for an eligible overlapping-bounds shape pair.</exception>
+    public ColliderReconfigurationStatus TryReconfigureCompoundParts(
+        ReadOnlySpan<CompoundColliderPart> parts, out LSCollider? blocker, out Exception? notificationException)
+    {
+        LSCompoundCollider compound = RequireEditableCompound();
+        int change = parts.Length - compound.PartCount;
+        ValidateCompoundMembership(compound.Parts, parts, change);
+        if (change > 0)
+            return AppendCompoundPart(compound, parts[^1], out blocker, out notificationException);
+
+        blocker = null;
+        notificationException = null;
+        if (change == 0)
+            return ColliderReconfigurationStatus.Unchanged;
+
+        notificationException = RemoveCompoundPartAt(compound, compound.PartCount - 1);
+        return ColliderReconfigurationStatus.Applied;
+    }
+
+    /// <summary>Attempts to append one part to this registered native 3D compound.</summary>
+    /// <param name="part">The authored part to append after the current parts.</param>
+    /// <param name="blocker">The eligible registered collider blocking the appended part, if any.</param>
+    /// <param name="notificationException">Any contact exit callback failures after publication.</param>
+    /// <returns>The edit outcome, independently of post-commit callback failures.</returns>
+    /// <remarks>Call between fixed steps. A successful append preserves existing part slots, pose, velocities, and total mass.</remarks>
+    /// <exception cref="ArgumentException">The part is undefined or its geometry is invalid.</exception>
+    /// <exception cref="InvalidOperationException">The body is outside the native compound lifecycle or has an uncommitted pose or scale change.</exception>
+    /// <exception cref="NotSupportedException">Exact clearance is unavailable for an eligible overlapping-bounds shape pair.</exception>
+    public ColliderReconfigurationStatus TryAddCompoundPart(
+        CompoundColliderPart part, out LSCollider? blocker, out Exception? notificationException) =>
+        AppendCompoundPart(RequireEditableCompound(), part, out blocker, out notificationException);
+
+    /// <summary>Removes the part at the current zero-based index from this registered native 3D compound.</summary>
+    /// <param name="index">The part's current source-order index.</param>
+    /// <param name="notificationException">Any contact exit callback failures after publication.</param>
+    /// <remarks>
+    /// Call between fixed steps. At least one part must remain. Survivors keep their relative
+    /// order and later slots shift down. Reacquire current parts and indices after the edit.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The index does not identify a current part.</exception>
+    /// <exception cref="InvalidOperationException">This request would remove the final part or the body is outside the required lifecycle.</exception>
+    public void RemoveCompoundPartAt(int index, out Exception? notificationException) =>
+        notificationException = RemoveCompoundPartAt(RequireEditableCompound(), index);
+
+    private LSCompoundCollider RequireEditableCompound()
+    {
+        ThrowIfRuntimeRegistrationMissing();
+        Context.ThrowIfDispatchingColliderAttachments();
+        Context.ThrowIfFixedStepMutationNotAllowed();
+        ChronicleGuard.ThrowIfTrue(Collider.IsDeactivationInProgress,
+            nameof(Collider), "A compound cannot be edited during deactivation.");
+        ChronicleGuard.ThrowIfTrue(Context.Settings.RuntimeMode != PhysicsRuntimeMode.ThreeD,
+            nameof(Collider), "Compound membership edits require native ThreeD mode.");
+        return Collider as LSCompoundCollider
+            ?? throw new InvalidOperationException("The body must own a registered compound collider.");
+    }
+
+    private ColliderReconfigurationStatus AppendCompoundPart(
+        LSCompoundCollider compound, in CompoundColliderPart part,
+        out LSCollider? blocker, out Exception? notificationException)
+    {
+        notificationException = null;
+        ColliderShapeSnapshot snapshot = compound.CaptureCompoundEditSnapshot();
+        LSCollider added = compound.PrepareAppendedPart(part, snapshot);
+        PhysicsQueryMeter meter = default;
+        var clearance = FindColliderReconfigurationBlocker(added, ref meter, bounded: false, out blocker);
+        if (clearance != PhysicsQueryExecutionStatus.Completed)
+            throw new NotSupportedException("Exact compound clearance is unavailable for an eligible shape pair.");
+        if (blocker != null)
+            return ColliderReconfigurationStatus.Blocked;
+
+        var candidate = new LSCompoundCollider(compound, compound.PartCount, part, added, snapshot);
+        notificationException = PublishCompoundMembership(compound, candidate);
+        return ColliderReconfigurationStatus.Applied;
+    }
+
+    private Exception? RemoveCompoundPartAt(LSCompoundCollider compound, int index)
+    {
+        ChronicleGuard.ThrowIfElementIndexInvalid(index, compound.PartCount);
+        ChronicleGuard.ThrowIfTrue(compound.PartCount == 1,
+            nameof(index), "A compound must retain at least one part.");
+        ColliderShapeSnapshot snapshot = compound.CaptureCompoundEditSnapshot();
+        var candidate = new LSCompoundCollider(compound, index, default, added: null, snapshot);
+        return PublishCompoundMembership(compound, candidate);
+    }
+
+    private static void ValidateCompoundMembership(
+        ReadOnlySpan<CompoundColliderPart> current, ReadOnlySpan<CompoundColliderPart> parts, int change)
+    {
+        ChronicleGuard.ThrowIfArgument(parts.IsEmpty || Math.Abs(change) > 1,
+            nameof(parts), "A compound edit can append or remove one part and must leave at least one part.");
+        for (int i = 0, retained = Math.Min(current.Length, parts.Length); i < retained; i++)
+            ChronicleGuard.ThrowIfArgument(!current[i].MatchesAuthoredPart(parts[i]),
+                nameof(parts), "A compound edit must preserve the authored prefix.");
+    }
+
+    private Exception? PublishCompoundMembership(LSCompoundCollider compound, LSCompoundCollider candidate)
+    {
+        Vector3d centerOfMass = _centerOfMassOffsetExplicit
+            ? _localCenterOfMassOffset : candidate.CalculateLocalCenterOfMassOffset();
+        var inertia = CalculateInertiaState(candidate, Mass, centerOfMass);
+
+        compound.PublishCompoundEdit(candidate);
+        _localCenterOfMassOffset = centerOfMass;
+        PublishInertiaState(inertia);
+        // An exit handler can step the world before later pairs retire. Their
+        // impulses must not carry over to the new inertia or part slots.
+        InvalidateMassDependentSolverState();
+        InvalidateContinuousCollisionTrajectory();
+        compound.Simulate();
+        Wake();
+        return NotifyColliderReconfiguration(ColliderReconfigurationStatus.Applied, publishSynchronizedState: null);
+    }
+
     private void ValidateReconfigurationFamily(ColliderShapeDefinition definition)
     {
         ColliderType expectedShape = GetSupportedRuntimeShape(definition.Kind);
