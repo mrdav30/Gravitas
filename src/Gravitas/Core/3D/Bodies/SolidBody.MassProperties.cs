@@ -6,6 +6,7 @@
 //=======================================================================
 
 using FixedMathSharp;
+using Gravitas.Colliders;
 
 namespace Gravitas;
 
@@ -134,20 +135,28 @@ public partial class SolidBody
         inverseInertia = orientation * inverseLocalInertia * inverseOrientation;
     }
 
-    private void RefreshInertiaTensor(Fixed64 mass)
+    private void RefreshInertiaTensor(Fixed64 mass) =>
+        PublishInertiaState(CalculateInertiaState(Collider, mass, _localCenterOfMassOffset));
+
+    private (Fixed3x3 Local, Fixed3x3 InverseLocal, Fixed3x3 World, Fixed3x3 InverseWorld)
+        CalculateInertiaState(LSCollider collider, Fixed64 mass, Vector3d centerOfMass)
     {
         Fixed3x3 inertia = CanUseAngularInertia && mass > Fixed64.Zero
-            ? Collider.CalculateInertiaTensor(mass, _localCenterOfMassOffset)
+            ? collider.CalculateInertiaTensor(mass, centerOfMass)
             : Fixed3x3.Zero;
         Fixed3x3 inverseLocalInertia = InertiaTensorMath.InvertForSolver(inertia);
         CalculateInertiaTensorOrientation(inertia, inverseLocalInertia,
             out Fixed3x3 worldInertia, out Fixed3x3 inverseInertia);
+        return (inertia, inverseLocalInertia, worldInertia, inverseInertia);
+    }
 
-        // Publish the complete tensor state only after all derived math succeeds.
-        _inertiaTensor = inertia;
-        _inverseLocalInertiaTensor = inverseLocalInertia;
-        _worldInertiaTensor = worldInertia;
-        _inverseInertiaTensor = inverseInertia;
+    private void PublishInertiaState(
+        (Fixed3x3 Local, Fixed3x3 InverseLocal, Fixed3x3 World, Fixed3x3 InverseWorld) inertia)
+    {
+        _inertiaTensor = inertia.Local;
+        _inverseLocalInertiaTensor = inertia.InverseLocal;
+        _worldInertiaTensor = inertia.World;
+        _inverseInertiaTensor = inertia.InverseWorld;
     }
 
 }

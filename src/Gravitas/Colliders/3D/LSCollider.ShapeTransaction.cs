@@ -351,6 +351,31 @@ public abstract partial class LSCollider
     internal bool MatchesCommittedReconfigurationCandidate(LSCollider candidate) =>
         !_runtimeShapeState.ShouldRebuild(candidate._preparedSnapshot);
 
+    private protected static void AdoptCommittedCompoundGeometry(
+        LSCompoundCollider owner, LSCompoundCollider candidate, LSCollider[] parts)
+    {
+        // Children already own committed geometry, including any published mesh buffers.
+        foreach (LSCollider part in parts)
+            part._compoundOwner = owner;
+
+        owner._committedCenter = candidate._committedCenter;
+        owner._committedRotation = candidate._committedRotation;
+        owner._committedOwnerScale = candidate._committedOwnerScale;
+        owner._committedPartScale = candidate._committedPartScale;
+        owner._bounds = candidate._bounds;
+        owner._canonicalCenteredProxyRadius = candidate._canonicalCenteredProxyRadius;
+        owner._canonicalPivotProxyRadius = candidate._canonicalPivotProxyRadius;
+        owner._canonicalGroundProbeRadius = candidate._canonicalGroundProbeRadius;
+        owner.Area = candidate.Area;
+        owner._preparedSnapshot = candidate._preparedSnapshot;
+        owner._preparedBounds = candidate._preparedBounds;
+        owner._preparedGeometryReach = candidate._preparedGeometryReach;
+        owner._preparedAttachmentReach = candidate._preparedAttachmentReach;
+        owner._preparedContext = candidate._preparedContext;
+        owner._runtimeShapeState.Commit(owner._preparedSnapshot);
+        owner.ContactDependencyVersion++;
+    }
+
     internal void SetDetachedPostureDimensions(ColliderShapeDefinition definition)
     {
         _radius = definition.Radius;

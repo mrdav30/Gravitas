@@ -251,6 +251,88 @@ public partial class SolidBody
         return PhysicsQueryExecutionStatus.Completed;
     }
 
+    // The initial compound edit uses a sphere so native posture clearance can
+    // test precisely the geometry introduced by the edit.
+    internal ColliderReconfigurationStatus TryAppendCompoundPart(
+        CompoundColliderPart part, out LSCollider? blocker, out Exception? notificationException)
+    {
+        LSCompoundCollider compound = RequireEditableCompound();
+        ChronicleGuard.ThrowIfArgument(part.Shape.Kind != ColliderShapeDefinitionKind.Sphere,
+            nameof(part), "The compound edit prototype appends sphere parts.");
+
+        var parts = new CompoundColliderPart[compound.PartCount + 1];
+        compound.Parts.CopyTo(parts);
+        parts[^1] = part;
+        LSCompoundCollider candidate = PrepareCompoundEdit(compound, parts);
+
+        notificationException = null;
+        PhysicsQueryMeter meter = default;
+        FindColliderReconfigurationBlocker(candidate.GetPartCollider(parts.Length - 1), ref meter,
+            bounded: false, out blocker);
+        if (blocker != null)
+            return ColliderReconfigurationStatus.Blocked;
+
+        notificationException = CommitCompoundEdit(compound, candidate);
+        return ColliderReconfigurationStatus.Applied;
+    }
+
+    internal void RemoveLastCompoundPart(out Exception? notificationException)
+    {
+        LSCompoundCollider compound = RequireEditableCompound();
+        ChronicleGuard.ThrowIfTrue(compound.PartCount == 1,
+            nameof(Collider), "A compound must retain at least one part.");
+        ChronicleGuard.ThrowIfTrue(compound.Parts[^1].Shape.Kind != ColliderShapeDefinitionKind.Sphere,
+            nameof(Collider), "The compound edit prototype removes only a trailing sphere part.");
+
+        LSCompoundCollider candidate = PrepareCompoundEdit(compound, compound.Parts[..^1].ToArray());
+        // The remaining geometry is a subset of the current compound. It can
+        // already be in contact and requires no clearance check.
+        notificationException = CommitCompoundEdit(compound, candidate);
+    }
+
+    private LSCompoundCollider RequireEditableCompound()
+    {
+        ThrowIfRuntimeRegistrationMissing();
+        Context.ThrowIfFixedStepMutationNotAllowed();
+        ChronicleGuard.ThrowIfTrue(Collider.IsDeactivationInProgress,
+            nameof(Collider), "A compound cannot be edited during deactivation.");
+        ChronicleGuard.ThrowIfTrue(Context.Settings.RuntimeMode != PhysicsRuntimeMode.ThreeD,
+            nameof(Collider), "The compound edit prototype requires native ThreeD mode.");
+        return Collider as LSCompoundCollider
+            ?? throw new InvalidOperationException("The body must own a registered compound collider.");
+    }
+
+    private LSCompoundCollider PrepareCompoundEdit(LSCompoundCollider compound, CompoundColliderPart[] parts)
+    {
+        var candidate = new LSCompoundCollider(parts)
+        {
+            Material = compound.Material,
+            Size = compound.Size,
+            Radius = compound.Radius
+        };
+        candidate.PrepareDetachedBodyReconfigurationCandidate(this, compound.LocalOffset, Position3d, Rotation);
+        ChronicleGuard.ThrowIfTrue(!compound.MatchesCommittedReconfigurationCandidate(candidate),
+            nameof(Collider), "Publish pending compound pose or scale changes before editing its parts.");
+        return candidate;
+    }
+
+    private Exception? CommitCompoundEdit(LSCompoundCollider compound, LSCompoundCollider candidate)
+    {
+        Vector3d centerOfMass = _centerOfMassOffsetExplicit
+            ? _localCenterOfMassOffset : candidate.CalculateLocalCenterOfMassOffset();
+        var inertia = CalculateInertiaState(candidate, Mass, centerOfMass);
+
+        compound.PublishCompoundEdit(candidate);
+        _localCenterOfMassOffset = centerOfMass;
+        PublishInertiaState(inertia);
+        Context.Constraints3D.ClearSolverCachesForBody(this);
+        InvalidateContinuousCollisionTrajectory();
+        Context.Physics.InvalidateContinuousCollisionStateForBodyMutation(this, DynamicId);
+        compound.Simulate();
+        Wake();
+        return NotifyColliderReconfiguration(ColliderReconfigurationStatus.Applied, publishSynchronizedState: null);
+    }
+
     private void ValidateReconfigurationFamily(ColliderShapeDefinition definition)
     {
         ColliderType expectedShape = GetSupportedRuntimeShape(definition.Kind);

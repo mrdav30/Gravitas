@@ -28,16 +28,15 @@ instead of burying it in notes.
 
 ## Active Coordination
 
-There are no active feature plans.
+- [`Runtime Compound Editing`](2026-12-09-runtime-compound-editing-plan.md)
+  - Phase 1 prototypes adding and removing a solid part on a registered
+    native 3D compound. Pure 2D parity follows.
 
 ## Deferred Design
 
 The following work may be promoted into dated plans when measured risks or a
 host-facing need appears.
 
-- [`Runtime Compound Editing`](2026-12-09-runtime-compound-editing-plan.md)
-  - Evaluate adding and removing solid parts on a registered compound. Start
-    with native 3D, then extend the transaction to pure 2D for parity.
 - [`Mesh Tooling Simplification And Decomposition`](2026-06-17-mesh-tooling-simplification-and-decomposition-plan.md)
   - Offline decomposition, simplification, and richer mesh tooling can mature
     after the runtime collision boundary is solid.
