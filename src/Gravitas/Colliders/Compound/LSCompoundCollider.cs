@@ -21,10 +21,10 @@ namespace Gravitas.Colliders;
 /// </summary>
 public sealed class LSCompoundCollider : LSCollider
 {
-    private CompoundColliderPart[] _parts;
-    private LSCollider[] _partColliders;
-    private ExactMassPoint3D[] _massPointScratch;
-    private ExactMassWeight[] _massWeightScratch;
+    private readonly CompoundColliderPart[] _parts;
+    private readonly LSCollider[] _partColliders;
+    private readonly ExactMassPoint3D[] _massPointScratch;
+    private readonly ExactMassWeight[] _massWeightScratch;
     private bool _hasMassPropertyCenter, _massPropertyCommitted;
     private Vector3d _massPropertyCenter, _massPropertyOwnerScale, _massPropertyOffset;
     private bool _inertiaGeometryValid, _inertiaGeometryCommitted;
@@ -103,17 +103,6 @@ public sealed class LSCompoundCollider : LSCollider
     {
         ChronicleGuard.ThrowIfElementIndexInvalid(index, _parts.Length);
         return _partColliders[index];
-    }
-
-    internal void PublishCompoundEdit(LSCompoundCollider candidate)
-    {
-        _parts = candidate._parts;
-        _partColliders = candidate._partColliders;
-        _massPointScratch = candidate._massPointScratch;
-        _massWeightScratch = candidate._massWeightScratch;
-        _hasMassPropertyCenter = false;
-        _inertiaGeometryValid = false;
-        AdoptCommittedCompoundGeometry(this, candidate, _partColliders);
     }
 
     internal Fixed64 GetMutationGeometryReach(LSCollider changed, in ColliderShapeSnapshot candidate)

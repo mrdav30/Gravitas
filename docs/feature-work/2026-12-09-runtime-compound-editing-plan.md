@@ -1,14 +1,15 @@
 # Runtime Compound Editing
 
-**Status** — Active. Start with native 3D, then extend the same
-transaction semantics to pure 2D.
+**Status** — Active. Phase 1 proved native 3D feasibility. Phase 2 is the
+host-facing native 3D implementation. Phase 3 brings the resulting contract
+to pure 2D.
 
 A body can grow or lose a rigid solid part during play while keeping the same
 registered compound collider. Compound parts share body response, layer
 filtering, and collider-level events. The public authoring API sets membership
 at construction. [Compound ownership](../site/guides/COLLIDER_SHAPE_REFERENCE.md#hierarchy-versus-compound)
 
-## Phase 1 — Native 3D add/remove
+## Phase 1 — Native 3D feasibility
 
 Start with a registered `LSCompoundCollider` containing one capsule part. Add
 an offset spherical part at a fixed-step boundary, let it make contact, then
@@ -30,31 +31,36 @@ remove it. Preserve the body and compound collider identities.
    allowing arbitrary removal or reordering.
 3. **Measure and decide.** Measure publication, the first following step, and
    the warmed two-part step. Use the authored two-part compound and an unedited
-   one-part compound as controls. Set the live-motion and total-mass policy
-   before publishing the API.
+   one-part compound as controls. Record the prototype's live-motion and
+   total-mass policy for the production design.
+4. **Review and harden Phase 1.** Review the complete Phase 1 diff and commits
+   against the pre-feature baseline. Check clearance and rollback, retained
+   part identity, mass and motion policy, callback reentrancy, and checkpoint
+   continuation. Trace runtime entry points to their callers. Capture the cost
+   of rebuilding retained parts, identify which work can be removed from the
+   production transaction, and verify the production tree after removing
+   the experiment.
 
-### Prototype contract
+### Prototype contract at `ee4191f3`
 
-The internal native 3D transaction appends a sphere or removes the trailing
-sphere while retaining at least one part. Call between fixed steps on a
-registered body with committed pose and scale. Append checks the new sphere
-against eligible registered colliders with exact native clearance. Removal
-can proceed while that sphere is touching another collider.
+The prototype appended a sphere or removed the trailing sphere between fixed
+steps on a registered body with committed pose and scale. Append checked the
+new sphere against eligible registered colliders with exact native clearance.
+Removal could proceed while that sphere was touching another collider.
 
-An accepted edit keeps the body, root collider, total mass, root pose, and
-linear and angular velocities. It recomputes the automatic center of mass
-and inertia, retains an explicit center of mass, and wakes the body. An
-inertia change can change angular momentum under this prototype policy.
-Pair retirement runs for the entire collider because mass properties affect
-every contact. Exits observe the committed geometry and partitions, and
-surviving contacts can be found on the next step. The notification error is
-returned separately from acceptance.
+An accepted edit kept the body, root collider, total mass, root pose, and
+linear and angular velocities. It recomputed the automatic center of mass
+and inertia, retained an explicit center of mass, and woke the body. An
+inertia change could change angular momentum under this policy. Pair
+retirement ran for the entire collider because mass properties affect every
+contact. Exits observed the committed geometry and partitions. The
+notification error was reported separately from acceptance.
 
 For checkpoint continuation, the host saves the current ordered part
 descriptors alongside the body record and constructs the matching compound
 before populating it. [Restore order](../site/guides/SERIALIZATION.md#replay-workflow)
 
-### Phase 1 measurements
+### Initial prototype measurements
 
 The Windows x64 probe ran at 60 Hz on one i7-9700K core with .NET 10.0.16.
 A capsule touched one cuboid support. The offset sphere touched a second
@@ -83,7 +89,7 @@ same protocol. The follow-up did not isolate a sustained edit-specific
 slowdown. All warmed samples allocated 0 bytes. The edit allocations remain
 a cost of the prototype and matter if a host starts editing frequently.
 
-### Phase 1 verification
+### Initial prototype verification
 
 The prototype passed the authored compound comparison, blocked rollback,
 exact touching, CCD, contact removal and callback failure, and surviving
@@ -92,10 +98,64 @@ descriptors over JSON and Standard MemoryPack, including after part removal.
 Release and ReleaseLean passed 8,906 and 8,806 tests with full reported line,
 branch, and executable-method coverage. Both matched the 63 shared replay
 frames from the pre-edit captures and checked-in fixtures. DocFX built with
-warnings treated as errors. [Runtime tests](../../tests/Gravitas.Tests/Core/SolidBodyCompoundEditingTests.cs) ·
-[Checkpoint tests](../../tests/Gravitas.Tests/Determinism/RuntimeCompoundEditingCheckpointTests.cs)
+warnings treated as errors. The recorded tests are
+`SolidBodyCompoundEditingTests` and `RuntimeCompoundEditingCheckpointTests`
+in `ee4191f3`.
 
-## Phase 2 — Pure 2D parity
+### Phase 1 closeout review
+
+Both internal mutation entry points served the experiment. Their implementation
+and behavior tests are preserved in `ee4191f3`. The current runtime tree
+continues to author compound membership at construction until Phase 2.
+
+The detached candidate rematerialized every retained child, including convex
+mesh storage, before checking the new sphere for a blocker. A blocked
+append only needs the proposed geometry and the existing root's clearance
+policy. Preserving retained child geometry also avoids unnecessary mesh
+buffer publication on accepted edits. Use the authored controls and a
+mesh-backed case to check both changes in Phase 2.
+
+The review probe retried the same blocked sphere append against a bodyless
+sphere concentric with the proposed part. On Windows x64 with .NET 10.0.16
+and tiered compilation disabled, each of three launches used one i7-9700K
+core, 24 warmups, and 65 recorded attempts. The retained one-part capsule
+cost 20.7–21.0 µs and 6,120 B per attempt. Substituting a retained unit
+convex cube with 12 triangles raised that to 155.2–164.6 µs and 29,144 B.
+Every attempt returned the expected blocker and left membership unchanged.
+Use this blocked workload as a Phase 2 staging baseline.
+
+After removing the prototype, runtime source and tests matched `082d379a`,
+the pre-prototype revision. Release and ReleaseLean passed 8,894 and 8,795
+tests with full reported line, branch, and executable-method coverage.
+Both matched the 63 shared replay frames against the pre-edit captures and
+checked-in fixtures.
+
+## Phase 2 — Host-facing native 3D implementation
+
+Use a registered rover chassis with an optional solid bumper as the first
+host workflow. Publish one supported membership transaction that can install
+the bumper, report clearance blockers, and remove it after a hit. Start with
+an append and trailing removal while preserving at least one retained part.
+Document which shape kinds are admitted and how the host distinguishes an
+unchanged request, a blocked request, a committed edit, and a callback error.
+
+1. **Set the contract.** Decide the total-mass and live-motion policy before
+   exposing the operation. Specify the preserved part IDs, tail slot reuse,
+   how to reread the part list after an edit, and the host's responsibility
+   for saving the active ordered descriptors at a checkpoint.
+2. **Implement and verify the host workflow.** Keep clearance exact and
+   validate the candidate before changing live state. Reuse existing
+   publication and notification behavior. Cover blocked rollback, queries,
+   CCD, removal during contact, reentrant callbacks, and restored continuation
+   through the same operation a host calls.
+3. **Review and measure before parity.** Check that a blocked append avoids
+   rebuilding retained parts and that an accepted edit preserves unchanged
+   mesh geometry. Compare append, removal, first-step, and warmed costs to
+   the Phase 1 and authored controls. Review the complete 3D diff for dead
+   paths, allocations, and lifetime hazards. Rerun Release and ReleaseLean
+   tests, coverage, and replay.
+
+## Phase 3 — Pure 2D parity
 
 Repeat the add/remove cycle with `LSCompoundCollider2D`, using one capsule part
 and an offset circle. Keep the 3D contract for fixed-step edits, identity,
@@ -106,7 +166,7 @@ mass distribution, moment of inertia, partitions, and CCD in their 2D owners.
 Check that the new part participates in contacts and CCD through the same
 planar body, and that removal retires its contact state. Compare against an
 equivalent authored 2D compound and measure the same three costs as in 3D.
-Run Release and ReleaseLean test, coverage, and replay gates for both phases.
+Run Release and ReleaseLean test, coverage, and replay gates.
 
 ## Follow-up decisions
 
