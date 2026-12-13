@@ -28,7 +28,7 @@ public sealed class SolidBodyCompoundEditingTests
         var authored = authoredScene.CreateBody(
             new LSCompoundCollider(Core, Extension), Vector3d.Zero, FixedQuaternion.Identity);
         int registration = edited.Collider.Id;
-        int corePartId = edited.Collider.GetPartId(0);
+        LSCollider retainedCore = edited.Collider.GetPartCollider(0);
         var initialCenter = edited.Body.LocalCenterOfMassOffset;
         var initialInertia = edited.Body.InverseInertiaTensor;
         uint initialShapeVersion = edited.Collider.RuntimeShapeVersion;
@@ -44,8 +44,8 @@ public sealed class SolidBodyCompoundEditingTests
         Assert.True(editedScene.Context.Physics.TryGetColliderById(registration, out var registered));
         Assert.Same(edited.Collider, registered);
         Assert.Same(edited.Body, edited.Collider.Body);
-        Assert.Equal(corePartId, edited.Collider.GetPartId(0));
-        Assert.Equal(1, edited.Collider.GetPartId(1));
+        Assert.Same(retainedCore, edited.Collider.GetPartCollider(0));
+        Assert.Equal(Extension.Shape, edited.Collider.Parts[1].Shape);
         Assert.Equal(initialShapeVersion + 1, edited.Collider.RuntimeShapeVersion);
         Assert.Equal(Vector3d.Zero, edited.Body.Position3d);
         Assert.Equal(Fixed64.One, edited.Body.Mass);
@@ -68,7 +68,7 @@ public sealed class SolidBodyCompoundEditingTests
         Assert.Null(blocker);
         Assert.Null(failure);
         Assert.Equal(registration, edited.Collider.Id);
-        Assert.Equal(corePartId, edited.Collider.GetPartId(0));
+        Assert.Same(retainedCore, edited.Collider.GetPartCollider(0));
         Assert.Equal(1, edited.Collider.PartCount);
         Assert.Equal(initialCenter, edited.Body.LocalCenterOfMassOffset);
         Assert.Equal(initialInertia, edited.Body.InverseInertiaTensor);

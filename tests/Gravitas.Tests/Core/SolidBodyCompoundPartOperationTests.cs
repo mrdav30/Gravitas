@@ -145,7 +145,6 @@ public sealed class SolidBodyCompoundPartOperationTests
         Assert.Same(actor.Collider, registered);
         Assert.Same(firstPart, actor.Collider.GetPartCollider(0));
         Assert.Same(tailPart, actor.Collider.GetPartCollider(1));
-        Assert.Equal(1, actor.Collider.GetPartId(1));
         Assert.False(oldPair.Active);
         Assert.False(actor.Collider.TryGetCollisionPair(obstacle.Id, out _));
 

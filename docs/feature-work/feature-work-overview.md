@@ -30,7 +30,8 @@ instead of burying it in notes.
 
 - [`Runtime Compound Editing`](2026-12-09-runtime-compound-editing-plan.md)
   - Registered native 3D bodies support direct append and indexed removal.
-    Finish exact cone clearance in Phase 2 before pure 2D parity.
+    Finish exact cone clearance and stable part IDs in Phase 2 before pure
+    2D parity.
 
 ## Deferred Design
 

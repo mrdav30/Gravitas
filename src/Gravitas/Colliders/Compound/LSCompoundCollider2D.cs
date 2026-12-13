@@ -93,17 +93,6 @@ public sealed class LSCompoundCollider2D : LSCollider2D
         get => _parts.Length;
     }
 
-    /// <summary>Gets the stable runtime part identifier for a source-order index.</summary>
-    /// <param name="index">Zero-based index into the authored parts.</param>
-    /// <returns>The source-order index of the selected part.</returns>
-    /// <exception cref="System.ArgumentOutOfRangeException"><paramref name="index"/> is negative or greater than or equal to <see cref="PartCount"/>.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int GetPartId(int index)
-    {
-        ChronicleGuard.ThrowIfElementIndexInvalid(index, _parts.Length);
-        return index;
-    }
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal LSCollider2D GetPartCollider(int index)
     {

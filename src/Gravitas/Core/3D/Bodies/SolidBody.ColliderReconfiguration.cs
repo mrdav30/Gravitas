@@ -264,8 +264,8 @@ public partial class SolidBody
     /// touching and rejects positive penetration with a physically eligible collider. An applied edit
     /// retains the root pose, velocities, and total mass, recomputes automatic center of mass and
     /// inertia, and retires the previous contact pairs after geometry and partitions are published.
-    /// Reacquire the compound's parts after an edit. Surviving slots retain their IDs, and a later
-    /// append may reuse a removed tail ID.
+    /// Reacquire the compound's parts after an edit. This operation preserves retained indices,
+    /// and a later append may reuse a removed tail slot.
     /// </remarks>
     /// <exception cref="ArgumentException">The requested membership or its geometry is invalid.</exception>
     /// <exception cref="InvalidOperationException">

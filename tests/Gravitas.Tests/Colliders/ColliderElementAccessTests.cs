@@ -13,7 +13,6 @@ public sealed class ColliderElementAccessTests
     {
         var compound = new LSCompoundCollider(CompoundColliderPart.Sphere(Fixed64.One, Vector3d.Zero));
 
-        AssertElementBounds(compound.PartCount, 0, compound.GetPartId);
         AssertElementBounds(compound.PartCount, ColliderType.Sphere, index => compound.GetPartCollider(index).Shape);
     }
 
@@ -22,7 +21,6 @@ public sealed class ColliderElementAccessTests
     {
         var compound = new LSCompoundCollider2D(CompoundColliderPart2D.Circle(Fixed64.One, Vector2d.Zero));
 
-        AssertElementBounds(compound.PartCount, 0, compound.GetPartId);
         AssertElementBounds(compound.PartCount, ColliderType2D.Circle, index => compound.GetPartCollider(index).Shape);
     }
 

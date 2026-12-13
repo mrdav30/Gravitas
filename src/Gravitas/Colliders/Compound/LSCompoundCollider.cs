@@ -128,17 +128,6 @@ public sealed class LSCompoundCollider : LSCollider
         get => _parts.Length;
     }
 
-    /// <summary>Gets the feature identifier for a part's current source-order slot.</summary>
-    /// <param name="index">Zero-based index into the authored parts.</param>
-    /// <returns>The current source-order index. Removal shifts subsequent indices, and append can reuse a slot.</returns>
-    /// <exception cref="System.ArgumentOutOfRangeException"><paramref name="index"/> is negative or greater than or equal to <see cref="PartCount"/>.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int GetPartId(int index)
-    {
-        ChronicleGuard.ThrowIfElementIndexInvalid(index, _parts.Length);
-        return index;
-    }
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal LSCollider GetPartCollider(int index)
     {

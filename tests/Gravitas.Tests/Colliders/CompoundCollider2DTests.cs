@@ -73,8 +73,6 @@ public sealed class CompoundCollider2DTests
 
         body.Collider.Shape.Should().Be(ColliderType2D.Compound);
         compound.PartCount.Should().Be(2);
-        compound.GetPartId(0).Should().Be(0);
-        compound.GetPartId(1).Should().Be(1);
         context.Physics2D.ColliderCount.Should().Be(1);
         context.Physics2D.TryGetColliderById(compound.GetPartCollider(0).Id, out _).Should().BeFalse();
         context.Physics2D.TryGetColliderById(compound.GetPartCollider(1).Id, out _).Should().BeFalse();

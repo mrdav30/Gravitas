@@ -1,8 +1,8 @@
 # Runtime Compound Editing
 
 **Status** — Active. Native 3D feasibility and Phase 2 Part 1 are complete.
-Phase 2 Part 2 covers the remaining exact cone kernels before pure 2D parity
-in Phase 3.
+Phase 2 still covers exact cone clearance and stable part IDs. Phase 3
+brings the completed edit contract to pure 2D.
 
 A body can grow or lose a rigid solid part during play while keeping the same
 registered compound collider. Compound parts share body response, layer
@@ -284,15 +284,114 @@ containment for closed solids. For cone pairs, verify cap, apex, lateral
 overlap, and containment. Use both pair orders, separation, exact touch,
 sub-raw penetration, finite rim misses, skew side-to-side cones, and parallel
 and antiparallel cap cases. Verify native append rollback and continuation
-with the coordinated FixedMathSharp source. Revisit pure 2D after this gate.
+with the coordinated FixedMathSharp source.
+
+### Phase 2 Part 3 — Stable part IDs
+
+Give each part a `CompoundPartId` scoped to its logical compound. A host can
+store a bumper's ID when it installs the part and later remove it even if
+earlier parts have been removed. Use the host's persistent compound or body
+key together with the part ID in commands and saved gameplay state. Two
+compounds can issue the same numeric ID, so resolve the owner before looking
+up the part. Identical authored descriptors can have distinct IDs.
+
+#### Host API
+
+Proposed additions to `LSCompoundCollider` and `SolidBody` respectively.
+`CompoundPartId` is a typed, opaque value with `default` reserved for no part.
+
+```csharp
+CompoundPartId GetPartIdAt(int index);
+bool TryGetPartIndex(CompoundPartId partId, out int index);
+
+ColliderReconfigurationStatus TryAddCompoundPart(
+    CompoundColliderPart part, out CompoundPartId partId,
+    out LSCollider? blocker, out Exception? notificationException);
+bool TryRemoveCompoundPart(CompoundPartId partId, out Exception? notificationException);
+```
+
+- Use `Parts` to inspect the current authored order and `GetPartIdAt` to retain
+  an authored part's identity. An out-of-range index throws. `TryGetPartIndex`
+  returns `false` and `-1` for an absent ID. Reacquire spans and indices after
+  a membership edit.
+- The append overload returns the new ID on `Applied` and `default` on a
+  blocked request. Keep the current append overload for callers that only need
+  status. The ID identifies the part committed by that call, even if an exit
+  callback removes the part before the call returns.
+- ID-based removal returns `false` for a missing or default ID on an editable
+  compound. A successful removal returns `true`, with any post-commit callback
+  errors reported separately. Removing the final live part or editing outside
+  the supported lifecycle throws as it does for indexed removal. Keep
+  `RemoveCompoundPartAt` for immediate edits by current index and route both
+  removal calls through the same transaction.
+- The ordered-list API keeps its existing prefix rules. Every append and
+  removal path updates identity through the same transaction. Contacts and
+  queries continue to report the root collider. A host can remove a part it
+  already knows by ID, while identifying which part a hit struck would need
+  additional result data.
+
+#### Compaction and publication
+
+Store an ordered array of IDs alongside the existing dense descriptors and
+child colliders. Assign authored parts `1` through `PartCount` in source
+order, then assign each committed append the next checked `ulong` after the
+last issued ID. On exhaustion, fail before publication. Survivors keep their
+IDs when removal shifts slots. The IDs stay in ascending order, so lookup
+can use binary search. A removed ID stays retired along the current timeline.
+Registration and deactivation of the same logical compound preserve its
+membership and allocator state.
+
+Stage IDs and the last issued ID with candidate membership. Failed, blocked,
+and unchanged requests leave both intact. Publish them with geometry and mass
+properties before contact-exit callbacks. Keep slot-based contact feature
+numbering and traversal order. Use existing retirement and cache invalidation
+when a surviving part moves to another slot.
+
+SwiftCollections v8 renamed `SwiftBucket<T>` to `SwiftSlotMap<T>`. It can keep
+a sparse slot in place, but a later insert can reuse that slot. `SwiftTicketMap<T>`
+adds a generation and persists slot-allocation history. Either layout would
+still need to preserve the compound's dense source order. Start with ordered
+IDs and binary search. Measure identity lookup and edit allocation at realistic
+part counts before adding a separate index.
+
+#### Checkpoint and replay
+
+Have the compound capture an owned, versioned membership snapshot containing
+each `(ID, descriptor)` in current order and the last issued ID. The host
+saves that snapshot alongside the body record under the same persistent owner
+key. Expose capture and a typed factory on the compound, such as
+`CapturePartState()` and `FromPartState(state)`. The factory validates the
+version, descriptors, nonempty membership, strictly increasing positive IDs,
+and IDs bounded by the last issued ID, then builds a detached compound.
+Reconstruct before populating body state, following the existing
+[restore order](../site/guides/SERIALIZATION.md#replay-workflow).
+
+For example, from `[1, 2, 3]`, removing `2` shifts `3` to index `1`. Remove `3`
+as well and save `[1]` with last issued ID `3`. After restore, ID `3` still
+misses and the next append returns `4`. A legacy descriptor-only checkpoint
+starts an ID history in source order. Restoring a checkpoint with IDs restores
+its allocator state so replayed commands receive the same IDs. The host must
+discard commands from the abandoned future when rolling back, since a serial
+issued after the checkpoint can be issued again during replay.
+
+Include ordered IDs and the last issued ID in the versioned authoritative
+replay hash. Verify both JSON and Standard MemoryPack restore, including a
+removed highest ID and a fresh append. Check that identical live geometry with
+different live IDs or allocator state yields different hashes. Cover authored
+duplicates, middle-slot compaction, stale removals, blocked and unchanged
+requests, allocator exhaustion, and reentrant exits. Compare contact and CCD results
+for equivalent geometry, and confirm that steady steps and queries gain no
+per-part lookup or allocation. Finish both this contract and exact cone
+clearance before 2D parity.
 
 ## Phase 3 — Pure 2D parity
 
 Repeat the add/remove cycle with `LSCompoundCollider2D`, using one capsule part
-and an offset circle. Keep the 3D contract for fixed-step edits, identity,
-blocked transactions, callback failures, and checkpoint continuation. Share
-transaction logic where those rules agree. Keep planar clearance, area-based
-mass distribution, moment of inertia, partitions, and CCD in their 2D owners.
+and an offset circle. Reuse `CompoundPartId` and the 3D rules for fixed-step
+edits, ID lifetime and lookup, blocked transactions, callback failures, and
+checkpoint continuation. Share membership and identity logic where those rules
+agree. Keep planar clearance, area-based mass distribution, moment of inertia,
+partitions, and CCD in their 2D owners.
 
 Check that the new part participates in contacts and CCD through the same
 planar body, and that removal retires its contact state. Compare against an
