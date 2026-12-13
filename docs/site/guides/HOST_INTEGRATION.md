@@ -727,11 +727,10 @@ part, or removal of its trailing part while preserving the retained prefix.
 
 When exact clearance finds penetration, an append returns `Blocked` and
 the eligible registered collider it would penetrate. Exact touching is
-accepted. Append uses exact sphere, capsule, cylinder, cuboid, and mesh
-classifiers, including cone pairs with a sphere, capsule, or cylinder.
-If an eligible cone against a cone, cuboid, or mesh reaches clearance with
-overlapping bounds, the edit throws `NotSupportedException` before
-publication.
+accepted. Append classifies clearance for spheres, capsules, cylinders,
+cuboids, cones, and meshes before solver contact rounding. Closed convex
+meshes block entry into their enclosed volume. Open convex and concave
+meshes block penetration of their finite triangles.
 
 `Applied` preserves the registered body and collider, total mass, root pose,
 and linear and angular velocities. It recomputes inertia and any automatic

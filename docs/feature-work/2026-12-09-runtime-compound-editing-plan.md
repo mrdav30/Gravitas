@@ -1,8 +1,8 @@
 # Runtime Compound Editing
 
-**Status** — Active. Native 3D feasibility and Phase 2 Part 1 are complete.
-Phase 2 still covers exact cone clearance and stable part IDs. Phase 3
-brings the completed edit contract to pure 2D.
+**Status** — Active. Native 3D feasibility, direct edits, and exact cone
+clearance are complete. Phase 2 Part 3 covers stable part IDs before pure
+2D parity in Phase 3.
 
 A body can grow or lose a rigid solid part during play while keeping the same
 registered compound collider. Compound parts share body response, layer
@@ -271,20 +271,58 @@ treated as errors.
 
 ### Phase 2 Part 2 — Complete exact cone clearance
 
-Sphere, capsule, and cylinder pairs with a cone already use strict
-predicates. Complete cone pairs with cuboids, closed convex meshes, open
-convex and concave triangle surfaces, and other cones. Part 1 raises
-`NotSupportedException` before publication when an eligible pair from this
-list reaches clearance with overlapping bounds.
+Native 3D append now classifies cones against cuboids, closed convex meshes,
+open convex and concave triangle surfaces, and other cones. The existing
+sphere, capsule, and cylinder predicates still handle their cone counterparts.
+An eligible registered collider is reported as the blocker on positive
+penetration. Exact touching is accepted through the normal edit transaction.
 
-Add exact geometric predicates upstream where the contract is meaningful
-independently of Gravitas. For finite triangles, evaluate exact analytic and
-rim gap signs before rounding or materializing contacts, and include
-containment for closed solids. For cone pairs, verify cap, apex, lateral
-overlap, and containment. Use both pair orders, separation, exact touch,
-sub-raw penetration, finite rim misses, skew side-to-side cones, and parallel
-and antiparallel cap cases. Verify native append rollback and continuation
-with the coordinated FixedMathSharp source.
+FixedMathSharp classifies triangle entry into the open cone from the clipped
+edge quadratics and a finite test of the triangle's plane section. Cuboids
+reuse the triangle predicate on their faces. Gravitas traverses mesh candidates
+in their committed geometry frame and checks containment for closed convex
+meshes. Parallel cone pairs compare the maximum sum of radii over their shared
+open axial interval. Skew pairs test cap entry and partition the lateral
+generator parameter by exact polynomial signs. Clearance runs before solver
+contact rounding and before the append publishes geometry or mass properties.
+
+#### Part 2 timing controls
+
+A host probe measured `TryAddCompoundPart` on a registered rover with one
+retained capsule, one appended cone, and one eligible obstacle. On Windows
+x64 with an i7-9700K and .NET 10.0.16, three launches per variant ran in
+interleaved order with tiered compilation disabled, 40 warmups, and 101
+attempts per launch. Each accepted edit was removed outside the measured
+interval. The skew cones had perpendicular axes, height 5/4, radius 3/4,
+and exact side contact at a center separation of 15/16. Moving one raw unit
+on either side exercised penetration and separation within overlapping bounds.
+
+| Skew append result | Initial exact kernel | Reduced kernel | Initial → reduced allocation |
+| --- | ---: | ---: | ---: |
+| Blocked at one-raw penetration | 439–444 µs | 397–405 µs | 33,336 B → 20,496 B |
+| Applied at exact touch | 736–744 µs | 432–445 µs | 123,496 B → 13,704 B |
+| Applied at one-raw separation | 750–753 µs | 528–550 µs | 128,056 B → 71,624 B |
+
+Blocked sphere, cuboid, open triangle, and parallel-cone controls in the
+reduced build measured about 8, 54–57, 16–17, and 8–12 µs respectively, each at
+1,408 B per request. The skew cost is paid during an explicit append with
+an eligible cone blocker candidate.
+
+#### Part 2 verification
+
+The coordinated local source runs passed 7,578 FixedMathSharp and 8,949
+Gravitas tests in Release, and 7,556 FixedMathSharp and 8,848 Gravitas tests in
+ReleaseLean. Both repositories passed the full line, branch, and executable
+method coverage gates in both configurations. Focused Gravitas runs against
+the final FixedMathSharp kernel matched all shared replay fixtures and
+continued edited cone compounds through checkpoint restore. The local
+`netstandard2.1` build and DocFX passed with zero warnings. The independent
+geometry review checked the cap and apex reduction and exact event width. The
+reduced skew predicate agreed with the version that evaluates the clipped
+endpoints on 1,200 varied pairs in both orders.
+
+Update the Gravitas CI dependency pin after the FixedMathSharp commit lands,
+then validate against the released package before releasing Gravitas.
 
 ### Phase 2 Part 3 — Stable part IDs
 

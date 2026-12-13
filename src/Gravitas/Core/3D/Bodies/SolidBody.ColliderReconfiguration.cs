@@ -271,7 +271,6 @@ public partial class SolidBody
     /// <exception cref="InvalidOperationException">
     /// The body is outside the native compound lifecycle or has an uncommitted pose or scale change.
     /// </exception>
-    /// <exception cref="NotSupportedException">Exact clearance is unavailable for an eligible overlapping-bounds shape pair.</exception>
     public ColliderReconfigurationStatus TryReconfigureCompoundParts(
         ReadOnlySpan<CompoundColliderPart> parts, out LSCollider? blocker, out Exception? notificationException)
     {
@@ -298,7 +297,6 @@ public partial class SolidBody
     /// <remarks>Call between fixed steps. A successful append preserves existing part slots, pose, velocities, and total mass.</remarks>
     /// <exception cref="ArgumentException">The part is undefined or its geometry is invalid.</exception>
     /// <exception cref="InvalidOperationException">The body is outside the native compound lifecycle or has an uncommitted pose or scale change.</exception>
-    /// <exception cref="NotSupportedException">Exact clearance is unavailable for an eligible overlapping-bounds shape pair.</exception>
     public ColliderReconfigurationStatus TryAddCompoundPart(
         CompoundColliderPart part, out LSCollider? blocker, out Exception? notificationException) =>
         AppendCompoundPart(RequireEditableCompound(), part, out blocker, out notificationException);
@@ -336,9 +334,7 @@ public partial class SolidBody
         ColliderShapeSnapshot snapshot = compound.CaptureCompoundEditSnapshot();
         LSCollider added = compound.PrepareAppendedPart(part, snapshot);
         PhysicsQueryMeter meter = default;
-        var clearance = FindColliderReconfigurationBlocker(added, ref meter, bounded: false, out blocker);
-        if (clearance != PhysicsQueryExecutionStatus.Completed)
-            throw new NotSupportedException("Exact compound clearance is unavailable for an eligible shape pair.");
+        FindColliderReconfigurationBlocker(added, ref meter, bounded: false, out blocker);
         if (blocker != null)
             return ColliderReconfigurationStatus.Blocked;
 

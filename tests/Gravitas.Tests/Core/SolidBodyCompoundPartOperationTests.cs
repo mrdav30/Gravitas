@@ -83,31 +83,97 @@ public sealed class SolidBodyCompoundPartOperationTests
     [InlineData(ColliderShapeDefinitionKind.Cone, ColliderShapeDefinitionKind.ConvexMesh)]
     [InlineData(ColliderShapeDefinitionKind.ConvexMesh, ColliderShapeDefinitionKind.Cone)]
     [InlineData(ColliderShapeDefinitionKind.Cone, ColliderShapeDefinitionKind.Cone)]
-    public void Add_ShouldRejectUncertifiedConePairAndAllowADisjointRetry(
+    public void Add_ShouldBlockConePairPenetrationAndAllowExactAxialTouch(
         ColliderShapeDefinitionKind source, ColliderShapeDefinitionKind target)
     {
         using PhysicsScenarioBuilder scene = CreateScene();
         Vector3d offset = Vector3d.Forward * (Fixed64)3;
         CompoundColliderPart bumper = CreatePart(source, offset);
         LSCollider obstacle = CreatePart(target, Vector3d.Zero).Shape.CreateRuntimeCollider();
-        scene.InitializeStaticCollider(obstacle, offset);
+        Vector3d tangent = offset + Vector3d.Up;
+        scene.InitializeStaticCollider(obstacle, tangent - Vector3d.Up * Fixed64.MinIncrement);
         var actor = scene.CreateBody(new LSCompoundCollider(Chassis), Vector3d.Zero, FixedQuaternion.Identity);
         var before = scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
-        LSCollider? blocker = obstacle;
-        Exception? failure = new InvalidOperationException("previous request");
-
-        Assert.Throws<NotSupportedException>(() => actor.Body.TryAddCompoundPart(bumper, out blocker, out failure));
-        Assert.Null(blocker);
+        Assert.Equal(ColliderReconfigurationStatus.Blocked,
+            actor.Body.TryAddCompoundPart(bumper, out var blocker, out var failure));
+        Assert.Same(obstacle, blocker);
         Assert.Null(failure);
         Assert.Equal(1, actor.Collider.PartCount);
         Assert.Equal(before, scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches));
 
-        obstacle.Position = offset + Vector3d.Right * (Fixed64)4;
+        obstacle.Position = tangent;
         Assert.Equal(ColliderReconfigurationStatus.Applied,
             actor.Body.TryAddCompoundPart(bumper, out blocker, out failure));
         Assert.Null(blocker);
         Assert.Null(failure);
         Assert.Equal(2, actor.Collider.PartCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AddCone_ShouldSeparateSkewLateralTouchFromPenetration(bool reverse)
+    {
+        using PhysicsScenarioBuilder scene = CreateScene();
+        Fixed64 radius = Fixed64.FromFraction(3, 4);
+        Fixed64 height = Fixed64.FromFraction(5, 4);
+        Vector3d offset = Vector3d.Forward * (Fixed64)3;
+        var quarterTurn = new FixedQuaternion(Fixed64.Zero, Fixed64.Zero, -Fixed64.One, Fixed64.One);
+        var bumper = CompoundColliderPart.Cone(radius, height, offset,
+            reverse ? quarterTurn : FixedQuaternion.Identity, Vector3d.One);
+        var obstacle = new LSConeCollider(ColliderShapeDefinition.Cone(radius, height));
+        // Reflecting z about the midpoint and interchanging x and y
+        // reduces the overlap to x = y = -t and z = separation / 2 in the
+        // proximal cone's chart. The side permits z² < (3/8 + 3t/5)² - t²,
+        // maximized at t = 45/128, where z = 15/32 is exact contact.
+        Vector3d touch = offset + Vector3d.Forward * Fixed64.FromFraction(15, 16);
+        var obstacleBody = scene.CreateBody(obstacle, touch - Vector3d.Forward * Fixed64.MinIncrement,
+            reverse ? FixedQuaternion.Identity : quarterTurn, immovable: true).Body;
+        var actor = scene.CreateBody(new LSCompoundCollider(Chassis), Vector3d.Zero, FixedQuaternion.Identity);
+
+        Assert.Equal(ColliderReconfigurationStatus.Blocked,
+            actor.Body.TryAddCompoundPart(bumper, out var blocker, out var failure));
+        Assert.Same(obstacle, blocker);
+        Assert.Null(failure);
+
+        obstacleBody.SetPosition(touch);
+        Assert.Equal(ColliderReconfigurationStatus.Applied,
+            actor.Body.TryAddCompoundPart(bumper, out blocker, out failure));
+        Assert.Null(blocker);
+        Assert.Null(failure);
+
+        actor.Body.RemoveCompoundPartAt(1, out failure);
+        Assert.Null(failure);
+        obstacleBody.SetPosition(touch + Vector3d.Forward * Fixed64.MinIncrement);
+        Assert.Equal(ColliderReconfigurationStatus.Applied,
+            actor.Body.TryAddCompoundPart(bumper, out blocker, out failure));
+        Assert.Null(blocker);
+        Assert.Null(failure);
+    }
+
+    [Fact]
+    public void AddCone_ShouldSeparateOpposedBaseTouchFromPenetration()
+    {
+        using PhysicsScenarioBuilder scene = CreateScene();
+        Vector3d offset = Vector3d.Forward * (Fixed64)3;
+        var bumper = CompoundColliderPart.Cone(Fixed64.Half, Fixed64.One, offset);
+        var obstacle = new LSConeCollider(bumper.Shape);
+        var halfTurn = new FixedQuaternion(Fixed64.One, Fixed64.Zero, Fixed64.Zero, Fixed64.Zero);
+        Vector3d touch = offset - Vector3d.Up;
+        var target = scene.CreateBody(obstacle, touch + Vector3d.Up * Fixed64.MinIncrement,
+            halfTurn, immovable: true);
+        var actor = scene.CreateBody(new LSCompoundCollider(Chassis), Vector3d.Zero, FixedQuaternion.Identity);
+
+        Assert.Equal(ColliderReconfigurationStatus.Blocked,
+            actor.Body.TryAddCompoundPart(bumper, out var blocker, out var failure));
+        Assert.Same(obstacle, blocker);
+        Assert.Null(failure);
+
+        target.Body.SetPosition(touch);
+        Assert.Equal(ColliderReconfigurationStatus.Applied,
+            actor.Body.TryAddCompoundPart(bumper, out blocker, out failure));
+        Assert.Null(blocker);
+        Assert.Null(failure);
     }
 
     [Fact]

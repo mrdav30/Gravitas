@@ -95,6 +95,89 @@ public sealed class SolidBodyCompoundPolytopeClearanceTests
         Assert.Equal(2, actor.Collider.PartCount);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TryAdd_ShouldBlockSubRawConePenetrationIntoAuthoredMesh(bool meshPart)
+    {
+        using PhysicsScenarioBuilder scene = CreateScene();
+        var actor = CreateCompound(scene);
+        var scale = new Vector3d(Fixed64.One, Fixed64.One + Fixed64.MinIncrement, Fixed64.One);
+        var cube = MeshTestFixtures.CreateConvexCubeDefinition();
+        var cone = ColliderShapeDefinition.Cone(Fixed64.Half, Fixed64.One);
+        var added = meshPart
+            ? new CompoundColliderPart(cube, Vector3d.Zero, FixedQuaternion.Identity, scale)
+            : new CompoundColliderPart(cone);
+        LSCollider obstacle = (meshPart ? cone : cube).CreateRuntimeCollider();
+        Vector3d position = PartOffset + Vector3d.Up;
+        var target = scene.CreateBody(obstacle, position, FixedQuaternion.Identity, immovable: true);
+        if (!meshPart)
+        {
+            target.Body.Agent.Transform.LocalScale = scale;
+            obstacle.Simulate();
+        }
+
+        Assert.Equal(ColliderReconfigurationStatus.Blocked,
+            actor.Body.TryAddCompoundPart(added, out var blocker, out var failure));
+        Assert.Same(obstacle, blocker);
+        Assert.Null(failure);
+
+        target.Body.SetPosition(position + Vector3d.Up * Fixed64.MinIncrement);
+        Assert.Equal(ColliderReconfigurationStatus.Applied,
+            actor.Body.TryAddCompoundPart(added, out blocker, out failure));
+        Assert.Null(blocker);
+        Assert.Null(failure);
+    }
+
+    [Theory]
+    [InlineData(MeshColliderMode.Convex, false)]
+    [InlineData(MeshColliderMode.Concave, false)]
+    [InlineData(MeshColliderMode.Convex, true)]
+    public void TryAdd_ShouldUseFiniteConeSectionAgainstOpenMesh(MeshColliderMode mode, bool meshPart)
+    {
+        using PhysicsScenarioBuilder scene = CreateScene();
+        var actor = CreateCompound(scene);
+        Fixed64 q = Fixed64.Quarter;
+        Vector3d[] vertices = [new(q, Fixed64.Zero, -q), new(q, Fixed64.Zero, q), new(Fixed64.Half, Fixed64.Zero, q)];
+        var panel = new LSMeshCollider(vertices, [0, 1, 2], mode, MeshInertiaPolicy.SurfaceApproximation);
+        var cone = ColliderShapeDefinition.Cone(Fixed64.Half, Fixed64.One);
+        var added = meshPart
+            ? new CompoundColliderPart(MeshTestFixtures.CreateDefinition(panel), panel.LocalOffset)
+            : new CompoundColliderPart(cone);
+        LSCollider obstacle = meshPart ? cone.CreateRuntimeCollider() : panel;
+        // At y = 0 the cone section has radius 1/4. The panel's inner edge
+        // touches the section at its midpoint and enters after a one-raw move.
+        Vector3d inward = Vector3d.Right * (meshPart ? Fixed64.MinIncrement : -Fixed64.MinIncrement);
+        scene.InitializeStaticCollider(obstacle, PartOffset + inward);
+
+        Assert.Equal(ColliderReconfigurationStatus.Blocked,
+            actor.Body.TryAddCompoundPart(added, out var blocker, out var failure));
+        Assert.Same(obstacle, blocker);
+        Assert.Null(failure);
+
+        obstacle.Position = PartOffset;
+        Assert.Equal(ColliderReconfigurationStatus.Applied,
+            actor.Body.TryAddCompoundPart(added, out blocker, out failure));
+        Assert.Null(blocker);
+        Assert.Null(failure);
+    }
+
+    [Theory]
+    [InlineData(MeshColliderMode.Convex, ColliderReconfigurationStatus.Blocked)]
+    [InlineData(MeshColliderMode.Concave, ColliderReconfigurationStatus.Applied)]
+    public void TryAddCone_ShouldOnlyFillClosedConvexMesh(MeshColliderMode mode, ColliderReconfigurationStatus expected)
+    {
+        using PhysicsScenarioBuilder scene = CreateScene();
+        var actor = CreateCompound(scene);
+        var cone = CompoundColliderPart.Cone(Fixed64.Quarter, Fixed64.Half, Vector3d.Zero);
+        var shell = MeshTestFixtures.CreateConvexCube(mode, MeshInertiaPolicy.SurfaceApproximation);
+        scene.InitializeStaticCollider(shell, PartOffset);
+
+        Assert.Equal(expected, actor.Body.TryAddCompoundPart(cone, out var blocker, out var failure));
+        Assert.Same(expected == ColliderReconfigurationStatus.Blocked ? shell : null, blocker);
+        Assert.Null(failure);
+    }
+
     [Fact]
     public void TryAdd_ShouldRespectTheHoleInAConcaveSurface()
     {

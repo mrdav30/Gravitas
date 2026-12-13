@@ -8,17 +8,22 @@ namespace Gravitas.Tests.Determinism;
 
 public sealed class RuntimeCompoundEditingCheckpointTests
 {
-    public static TheoryData<GravitasSerializationTransport> Transports =>
-        GravitasSerializationTransportCases.All();
-
     [Theory]
-    [MemberData(nameof(Transports))]
+    [InlineData(GravitasSerializationTransport.Json, false)]
+    [InlineData(GravitasSerializationTransport.Json, true)]
+#if !GRAVITAS_DISABLE_MEMORYPACK
+    [InlineData(GravitasSerializationTransport.MemoryPack, false)]
+    [InlineData(GravitasSerializationTransport.MemoryPack, true)]
+#endif
     public void EditedCompoundContinuesFromCheckpointWithHostOwnedParts(
-        GravitasSerializationTransport transport)
+        GravitasSerializationTransport transport, bool cone)
     {
         using var source = CreateScenario();
         var chassis = CompoundColliderPart.Capsule(Fixed64.Half, Fixed64.Two, Vector3d.Zero);
-        var bumper = CompoundColliderPart.Cuboid(Vector3d.One, Vector3d.Right * Fixed64.Two);
+        Vector3d offset = Vector3d.Right * Fixed64.Two;
+        var bumper = cone
+            ? CompoundColliderPart.Cone(Fixed64.Half, Fixed64.One, offset)
+            : CompoundColliderPart.Cuboid(Vector3d.One, offset);
         var edited = source.CreateBody(new LSCompoundCollider(chassis), Vector3d.Zero,
             FixedQuaternion.Identity, mass: (Fixed64)3);
         Step(source.Context);

@@ -14,9 +14,45 @@ using SwiftCollections.Query;
 
 namespace Gravitas.CollisionHandling;
 
-/// <content>Classifies strict 3D clearance between cuboids and convex or finite-surface meshes.</content>
+/// <content>Classifies strict compound clearance for cones, cuboids, and meshes.</content>
 public static partial class CollisionDetection
 {
+    private static bool DoesCompoundConePenetrate(LSConeCollider cone, LSCollider other)
+    {
+        if (other is LSCuboidCollider box)
+            return WideOrientedBox.DoesCenteredConePenetrateBox(
+                cone.Center, cone.Rotation, cone.Height, cone.ScaledRadius,
+                box.Center, box.Rotation, box.OrientedBox.HalfExtents);
+        if (other is LSMeshCollider mesh)
+            return DoesCompoundConePenetrateMesh(cone, mesh);
+        var otherCone = (LSConeCollider)other;
+        return WideFiniteAxisIntersection.DoesCenteredFiniteConesPenetrate(
+            cone.Center, cone.Rotation, cone.Height, cone.ScaledRadius,
+            otherCone.Center, otherCone.Rotation, otherCone.Height, otherCone.ScaledRadius);
+    }
+
+    private static bool DoesCompoundConePenetrateMesh(LSConeCollider cone, LSMeshCollider collider)
+    {
+        PhysicsMesh mesh = collider.Mesh;
+        // If the cone interior never crosses the hull boundary, its center
+        // distinguishes the two sides. A surface mesh has no filled side.
+        if (!IsCompoundClearanceSurface(collider) && collider.Bounds.Contains(cone.Center)
+            && WideOrientedBox.ContainsConvexHullPoint(mesh.GeometryFrame, mesh.GeometryVertices, mesh.Triangles, cone.Center))
+            return true;
+
+        var candidates = collider.Context.CollisionScratch.MeshTriangleCandidatesA;
+        collider.GetTrianglesInBounds(new FixedBoundVolume(cone.BoundsMin, cone.BoundsMax), candidates);
+        foreach (int index in candidates.AsReadOnlySpan())
+        {
+            mesh.GetGeometryTriangleVertices(index, out Vector3d a, out Vector3d b, out Vector3d c);
+            var triangle = new FixedTriangle(a, b, c);
+            if (WideFiniteAxisIntersection.DoesCenteredFiniteConePenetrateTriangle(
+                    cone.Center, cone.Rotation, cone.Height, cone.ScaledRadius, triangle, mesh.GeometryFrame))
+                return true;
+        }
+        return false;
+    }
+
     private static bool DoesCompoundPolytopePenetrate(LSCollider candidate, LSCollider other)
     {
         if (candidate is LSMeshCollider firstMesh && IsCompoundClearanceSurface(firstMesh))

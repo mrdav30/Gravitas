@@ -48,11 +48,7 @@ public static partial class CollisionDetection
         if (bounded && !meter.ChargeGeometry(GetPostureLeafWork(other)))
             return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
 
-        bool? strictOverlap = DoesPostureLeafPenetrate(candidate, other);
-        if (!strictOverlap.HasValue)
-            return PhysicsQueryExecutionStatus.UnsupportedGeometry;
-
-        penetrates = strictOverlap.Value;
+        penetrates = DoesPostureLeafPenetrate(candidate, other);
         return PhysicsQueryExecutionStatus.Completed;
     }
 
@@ -80,7 +76,7 @@ public static partial class CollisionDetection
     private static ulong GetPostureMeshWork(ulong triangles, ulong vertices, ulong edges) =>
         (1 + triangles + vertices + 3 * edges) * (1 + 3 + 2 + vertices);
 
-    private static bool? DoesPostureLeafPenetrate(LSCollider candidate, LSCollider other)
+    private static bool DoesPostureLeafPenetrate(LSCollider candidate, LSCollider other)
     {
         // Strict tests are symmetric. Route to the existing curved-source
         // kernels when either side is a sphere, capsule, or cylinder.
@@ -96,10 +92,11 @@ public static partial class CollisionDetection
         if (candidate is LSSphereCollider sphere)
             return DoesPostureCapsulePenetrate(sphere, Fixed64.Zero, other);
 
-        // These cone pairs still need an exact touching/penetration predicate.
-        return candidate is LSConeCollider || other is LSConeCollider
-            ? null
-            : DoesCompoundPolytopePenetrate(candidate, other);
+        if (candidate is LSConeCollider cone)
+            return DoesCompoundConePenetrate(cone, other);
+        if (other is LSConeCollider otherCone)
+            return DoesCompoundConePenetrate(otherCone, candidate);
+        return DoesCompoundPolytopePenetrate(candidate, other);
     }
 
     private static bool DoesPostureCapsulePenetrate(LSCollider candidate, Fixed64 length, LSCollider other)
