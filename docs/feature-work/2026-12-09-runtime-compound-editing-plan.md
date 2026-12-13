@@ -324,6 +324,48 @@ endpoints on 1,200 varied pairs in both orders.
 Update the Gravitas CI dependency pin after the FixedMathSharp commit lands,
 then validate against the released package before releasing Gravitas.
 
+#### Part 2 skew clearance follow-up
+
+For equal-slope skew cones, an exact separating-plane certificate can resolve
+touching and separation from the apex projections before the cap and lateral
+tests. Equal slopes also cover uniformly scaled copies. The general kernel
+uses both cap tests and scans the second cone's lateral boundary. If the
+first center is outside the second cone's interior, a segment from that
+center to any shared interior point crosses the second boundary inside the
+first cone.
+
+The chart scan now stays inside the interval used to certify constant
+Bernstein signs. The prior kernel falsely blocked a skew rim touching the
+other cone's base plane when it combined signs from opposite sides of a chart
+endpoint. The regression checks touching, separation, and penetration in
+both kernel argument orders and checks blocked rollback followed by an
+accepted touch through the registered append API. The classifier also
+matched the committed kernel on 4,800 additional seeded pairs, including
+3,600 equal-slope pairs, in both argument orders.
+
+The same host probe compared FixedMathSharp `16e3d49` with the follow-up in
+three interleaved launches per variant at 40 warmups and 101 attempts per
+launch. The unequal-slope control reduced the obstacle radius by one raw
+unit at the equal-slope one-raw gap placement. All values are ranges of
+per-launch medians.
+
+| Skew append result | Committed kernel | Follow-up | Allocation before → after |
+| --- | ---: | ---: | ---: |
+| Equal slopes, exact touch | 424–460 µs | 62–63 µs | 13,704 B → 4,336 B |
+| Equal slopes, one-raw gap | 531–555 µs | 66–67 µs | 71,624 B → 4,336 B |
+| Unequal-slope gap | 566–586 µs | 471–479 µs | 76,984 B → 37,704 B |
+| Equal slopes, one-raw penetration | 394–413 µs | 390–407 µs | 20,496 B → 20,496 B |
+
+The equal-slope touch and gap measured the same allocation as the accepted
+cone–cuboid edit. The skew penetration timing ranges overlap.
+
+The local source graph passed 7,587 FixedMathSharp and 8,950 Gravitas tests
+in Release, and 7,565 FixedMathSharp and 8,849 Gravitas tests in ReleaseLean.
+Both configurations passed the full line, branch, and executable-method
+coverage gates and matched the shared replay fixtures. The local
+`netstandard2.1` build passed. Update the Gravitas CI source pin after the
+FixedMathSharp follow-up lands.
+
 ### Phase 2 Part 3 — Stable part IDs
 
 Give each part a `CompoundPartId` scoped to its logical compound. A host can

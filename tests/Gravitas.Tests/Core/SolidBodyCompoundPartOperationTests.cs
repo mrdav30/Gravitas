@@ -152,6 +152,37 @@ public sealed class SolidBodyCompoundPartOperationTests
     }
 
     [Fact]
+    public void AddCone_ShouldAcceptSkewBasePlaneTouchAfterABlockedRequest()
+    {
+        using PhysicsScenarioBuilder scene = CreateScene();
+        Vector3d offset = Vector3d.Forward * (Fixed64)3;
+        Fixed64 scale = Fixed64.FromFraction(1, 256);
+        Fixed64 height = (Fixed64)220 * scale;
+        Fixed64 radius = (Fixed64)110 * scale;
+        var bumper = CompoundColliderPart.Cone(radius, height, offset);
+        var obstacle = new LSConeCollider(ColliderShapeDefinition.Cone(height, radius));
+        Fixed64 q = Fixed64.FromRaw(960_383_883L);
+        var tilt = new FixedQuaternion(-q, -3 * q, -q, 3 * q);
+        Vector3d touching = offset + new Vector3d(219, -198, 55) * scale;
+        var target = scene.CreateBody(obstacle, touching + Vector3d.Up * Fixed64.MinIncrement,
+            tilt, immovable: true);
+        var actor = scene.CreateBody(new LSCompoundCollider(Chassis), Vector3d.Zero, FixedQuaternion.Identity);
+        var before = scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
+
+        Assert.Equal(ColliderReconfigurationStatus.Blocked,
+            actor.Body.TryAddCompoundPart(bumper, out var blocker, out var failure));
+        Assert.Same(obstacle, blocker);
+        Assert.Null(failure);
+        Assert.Equal(before, scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches));
+
+        target.Body.SetPosition(touching);
+        Assert.Equal(ColliderReconfigurationStatus.Applied,
+            actor.Body.TryAddCompoundPart(bumper, out blocker, out failure));
+        Assert.Null(blocker);
+        Assert.Null(failure);
+    }
+
+    [Fact]
     public void AddCone_ShouldSeparateOpposedBaseTouchFromPenetration()
     {
         using PhysicsScenarioBuilder scene = CreateScene();
