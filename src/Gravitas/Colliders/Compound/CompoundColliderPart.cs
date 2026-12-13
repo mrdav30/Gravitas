@@ -106,6 +106,8 @@ public readonly struct CompoundColliderPart
         get => _hasMaterial || Shape.HasMaterial;
     }
 
+    internal PhysicsMaterial? MaterialOverride => _hasMaterial ? _material : null;
+
     /// <summary>Creates a sphere part.</summary>
     /// <param name="radius">Positive authored radius in local length units.</param>
     /// <param name="localOffset">Displacement from the owner origin in its local coordinates.</param>

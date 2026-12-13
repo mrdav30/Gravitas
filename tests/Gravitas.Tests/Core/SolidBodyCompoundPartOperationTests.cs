@@ -31,20 +31,25 @@ public sealed class SolidBodyCompoundPartOperationTests
         Fixed64 top = kind == ColliderShapeDefinitionKind.Capsule ? Fixed64.One : Fixed64.Half;
         Vector3d tangent = offset + Vector3d.Up * (top + Fixed64.Half);
         scene.InitializeStaticCollider(obstacle, tangent - Vector3d.Up * Fixed64.MinIncrement);
+        CompoundPartId chassisId = actor.Collider.GetPartIdAt(0);
         var before = scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
 
-        Assert.Equal(ColliderReconfigurationStatus.Blocked,
-            actor.Body.TryAddCompoundPart(bumper, out var blocker, out var failure));
-        Assert.Same(obstacle, blocker);
-        Assert.Null(failure);
+        var append = actor.Body.TryAddCompoundPart(bumper);
+        Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
+        Assert.Equal(default, append.PartId);
+        Assert.Same(obstacle, append.Blocker);
+        Assert.Null(append.NotificationFailure);
         Assert.Equal(before, scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches));
 
         obstacle.Position = tangent;
-        Assert.Equal(ColliderReconfigurationStatus.Applied,
-            actor.Body.TryAddCompoundPart(bumper, out blocker, out failure));
-        Assert.Null(blocker);
-        Assert.Null(failure);
+        append = actor.Body.TryAddCompoundPart(bumper);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Null(append.Blocker);
+        Assert.Null(append.NotificationFailure);
         Assert.Equal(2, actor.Collider.PartCount);
+        Assert.Equal(chassisId, actor.Collider.GetPartIdAt(0));
+        Assert.Equal(authored.Collider.GetPartIdAt(1), append.PartId);
+        Assert.Equal(append.PartId, actor.Collider.GetPartIdAt(1));
         Assert.Equal(bumper.Shape, actor.Collider.Parts[1].Shape);
         Assert.Equal(authored.Collider.Bounds, actor.Collider.Bounds);
         Assert.Equal(authored.Body.LocalCenterOfMassOffset, actor.Body.LocalCenterOfMassOffset);
@@ -65,16 +70,16 @@ public sealed class SolidBodyCompoundPartOperationTests
         scene.InitializeStaticCollider(obstacle, tangent - Vector3d.Up * Fixed64.MinIncrement);
         var actor = scene.CreateBody(new LSCompoundCollider(Chassis), Vector3d.Zero, FixedQuaternion.Identity);
 
-        Assert.Equal(ColliderReconfigurationStatus.Blocked,
-            actor.Body.TryAddCompoundPart(bumper, out var blocker, out var failure));
-        Assert.Same(obstacle, blocker);
-        Assert.Null(failure);
+        var append = actor.Body.TryAddCompoundPart(bumper);
+        Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
+        Assert.Same(obstacle, append.Blocker);
+        Assert.Null(append.NotificationFailure);
 
         obstacle.Position = tangent;
-        Assert.Equal(ColliderReconfigurationStatus.Applied,
-            actor.Body.TryAddCompoundPart(bumper, out blocker, out failure));
-        Assert.Null(blocker);
-        Assert.Null(failure);
+        append = actor.Body.TryAddCompoundPart(bumper);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Null(append.Blocker);
+        Assert.Null(append.NotificationFailure);
     }
 
     [Theory]
@@ -94,18 +99,18 @@ public sealed class SolidBodyCompoundPartOperationTests
         scene.InitializeStaticCollider(obstacle, tangent - Vector3d.Up * Fixed64.MinIncrement);
         var actor = scene.CreateBody(new LSCompoundCollider(Chassis), Vector3d.Zero, FixedQuaternion.Identity);
         var before = scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
-        Assert.Equal(ColliderReconfigurationStatus.Blocked,
-            actor.Body.TryAddCompoundPart(bumper, out var blocker, out var failure));
-        Assert.Same(obstacle, blocker);
-        Assert.Null(failure);
+        var append = actor.Body.TryAddCompoundPart(bumper);
+        Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
+        Assert.Same(obstacle, append.Blocker);
+        Assert.Null(append.NotificationFailure);
         Assert.Equal(1, actor.Collider.PartCount);
         Assert.Equal(before, scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches));
 
         obstacle.Position = tangent;
-        Assert.Equal(ColliderReconfigurationStatus.Applied,
-            actor.Body.TryAddCompoundPart(bumper, out blocker, out failure));
-        Assert.Null(blocker);
-        Assert.Null(failure);
+        append = actor.Body.TryAddCompoundPart(bumper);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Null(append.Blocker);
+        Assert.Null(append.NotificationFailure);
         Assert.Equal(2, actor.Collider.PartCount);
     }
 
@@ -131,24 +136,26 @@ public sealed class SolidBodyCompoundPartOperationTests
             reverse ? FixedQuaternion.Identity : quarterTurn, immovable: true).Body;
         var actor = scene.CreateBody(new LSCompoundCollider(Chassis), Vector3d.Zero, FixedQuaternion.Identity);
 
-        Assert.Equal(ColliderReconfigurationStatus.Blocked,
-            actor.Body.TryAddCompoundPart(bumper, out var blocker, out var failure));
-        Assert.Same(obstacle, blocker);
-        Assert.Null(failure);
+        var append = actor.Body.TryAddCompoundPart(bumper);
+        Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
+        Assert.Same(obstacle, append.Blocker);
+        Assert.Null(append.NotificationFailure);
 
         obstacleBody.SetPosition(touch);
-        Assert.Equal(ColliderReconfigurationStatus.Applied,
-            actor.Body.TryAddCompoundPart(bumper, out blocker, out failure));
-        Assert.Null(blocker);
-        Assert.Null(failure);
+        append = actor.Body.TryAddCompoundPart(bumper);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Null(append.Blocker);
+        Assert.Null(append.NotificationFailure);
 
-        actor.Body.RemoveCompoundPartAt(1, out failure);
-        Assert.Null(failure);
+        var removal = actor.Body.TryRemoveCompoundPartAt(1);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, removal.Status);
+        Assert.Equal(append.PartId, removal.PartId);
+        Assert.Null(removal.NotificationFailure);
         obstacleBody.SetPosition(touch + Vector3d.Forward * Fixed64.MinIncrement);
-        Assert.Equal(ColliderReconfigurationStatus.Applied,
-            actor.Body.TryAddCompoundPart(bumper, out blocker, out failure));
-        Assert.Null(blocker);
-        Assert.Null(failure);
+        append = actor.Body.TryAddCompoundPart(bumper);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Null(append.Blocker);
+        Assert.Null(append.NotificationFailure);
     }
 
     [Fact]
@@ -169,17 +176,17 @@ public sealed class SolidBodyCompoundPartOperationTests
         var actor = scene.CreateBody(new LSCompoundCollider(Chassis), Vector3d.Zero, FixedQuaternion.Identity);
         var before = scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
 
-        Assert.Equal(ColliderReconfigurationStatus.Blocked,
-            actor.Body.TryAddCompoundPart(bumper, out var blocker, out var failure));
-        Assert.Same(obstacle, blocker);
-        Assert.Null(failure);
+        var append = actor.Body.TryAddCompoundPart(bumper);
+        Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
+        Assert.Same(obstacle, append.Blocker);
+        Assert.Null(append.NotificationFailure);
         Assert.Equal(before, scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches));
 
         target.Body.SetPosition(touching);
-        Assert.Equal(ColliderReconfigurationStatus.Applied,
-            actor.Body.TryAddCompoundPart(bumper, out blocker, out failure));
-        Assert.Null(blocker);
-        Assert.Null(failure);
+        append = actor.Body.TryAddCompoundPart(bumper);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Null(append.Blocker);
+        Assert.Null(append.NotificationFailure);
     }
 
     [Fact]
@@ -195,16 +202,16 @@ public sealed class SolidBodyCompoundPartOperationTests
             halfTurn, immovable: true);
         var actor = scene.CreateBody(new LSCompoundCollider(Chassis), Vector3d.Zero, FixedQuaternion.Identity);
 
-        Assert.Equal(ColliderReconfigurationStatus.Blocked,
-            actor.Body.TryAddCompoundPart(bumper, out var blocker, out var failure));
-        Assert.Same(obstacle, blocker);
-        Assert.Null(failure);
+        var append = actor.Body.TryAddCompoundPart(bumper);
+        Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
+        Assert.Same(obstacle, append.Blocker);
+        Assert.Null(append.NotificationFailure);
 
         target.Body.SetPosition(touch);
-        Assert.Equal(ColliderReconfigurationStatus.Applied,
-            actor.Body.TryAddCompoundPart(bumper, out blocker, out failure));
-        Assert.Null(blocker);
-        Assert.Null(failure);
+        append = actor.Body.TryAddCompoundPart(bumper);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Null(append.Blocker);
+        Assert.Null(append.NotificationFailure);
     }
 
     [Fact]
@@ -219,6 +226,9 @@ public sealed class SolidBodyCompoundPartOperationTests
             tail.LocalOffset + Vector3d.Forward * Fixed64.FromFraction(3, 4), immovable: true).Collider;
         LSCollider firstPart = actor.Collider.GetPartCollider(0);
         LSCollider tailPart = actor.Collider.GetPartCollider(2);
+        CompoundPartId firstId = actor.Collider.GetPartIdAt(0);
+        CompoundPartId middleId = actor.Collider.GetPartIdAt(1);
+        CompoundPartId tailId = actor.Collider.GetPartIdAt(2);
         int id = actor.Collider.Id;
         scene.Context.Simulate();
         scene.Context.LateSimulate();
@@ -229,14 +239,24 @@ public sealed class SolidBodyCompoundPartOperationTests
         var callbackError = new InvalidOperationException("compound contact exit");
         int exits = 0;
         LSCollider? observedTail = null;
+        CompoundPartId observedTailId = default;
         actor.Collider.OnContactExit += OnExit;
 
-        actor.Body.RemoveCompoundPartAt(1, out var failure);
+        var removal = actor.Body.TryRemoveCompoundPartAt(1);
         actor.Collider.OnContactExit -= OnExit;
-        Assert.Same(callbackError, failure);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, removal.Status);
+        Assert.Equal(middleId, removal.PartId);
+        Assert.Null(removal.Blocker);
+        Assert.Same(callbackError, removal.NotificationFailure);
         Assert.Equal(1, exits);
         Assert.Same(tailPart, observedTail);
+        Assert.Equal(tailId, observedTailId);
         Assert.Equal(2, actor.Collider.PartCount);
+        Assert.Equal(firstId, actor.Collider.GetPartIdAt(0));
+        Assert.True(actor.Collider.TryGetPartIndex(tailId, out int tailIndex));
+        Assert.Equal(1, tailIndex);
+        Assert.False(actor.Collider.TryGetPartIndex(middleId, out int removedIndex));
+        Assert.Equal(-1, removedIndex);
         Assert.Equal(id, actor.Collider.Id);
         Assert.True(scene.Context.Physics.TryGetColliderById(id, out var registered));
         Assert.Same(actor.Collider, registered);
@@ -256,6 +276,120 @@ public sealed class SolidBodyCompoundPartOperationTests
         {
             exits++;
             observedTail = actor.Collider.GetPartCollider(1);
+            observedTailId = actor.Collider.GetPartIdAt(1);
+            throw callbackError;
+        }
+    }
+
+    [Fact]
+    public void PartIds_ShouldKeepDuplicatePartsDistinctAcrossMembershipApis()
+    {
+        using PhysicsScenarioBuilder scene = CreateScene();
+        var collider = new LSCompoundCollider(Chassis, Chassis);
+        var actor = scene.CreateBody(collider, Vector3d.Zero, FixedQuaternion.Identity);
+        CompoundPartId firstId = collider.GetPartIdAt(0);
+        CompoundPartId secondId = collider.GetPartIdAt(1);
+        Assert.Equal(1UL, firstId.Serial);
+        Assert.Equal(2UL, secondId.Serial);
+        var savedSecondId = new CompoundPartId(secondId.Serial);
+        Assert.True(savedSecondId == secondId);
+        Assert.True(savedSecondId != firstId);
+        Assert.True(savedSecondId.Equals((object)secondId));
+        Assert.False(savedSecondId.Equals((object)secondId.Serial));
+        Assert.Equal(secondId.GetHashCode(), savedSecondId.GetHashCode());
+        var extension = CompoundColliderPart.Sphere(Fixed64.Half, Vector3d.Forward * (Fixed64)3);
+
+        Assert.Equal(ColliderReconfigurationStatus.Unchanged,
+            actor.Body.TryReconfigureCompoundParts(collider.Parts, out _, out _));
+        Assert.Equal(ColliderReconfigurationStatus.Applied,
+            actor.Body.TryReconfigureCompoundParts([Chassis, Chassis, extension], out _, out _));
+        CompoundPartId thirdId = collider.GetPartIdAt(2);
+        Assert.Equal(3UL, thirdId.Serial);
+
+        Assert.Equal(ColliderReconfigurationStatus.Applied,
+            actor.Body.TryReconfigureCompoundParts([Chassis, Chassis], out _, out _));
+        Assert.False(collider.TryGetPartIndex(thirdId, out _));
+        var fourthAppend = actor.Body.TryAddCompoundPart(extension);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, fourthAppend.Status);
+        CompoundPartId fourthId = fourthAppend.PartId;
+        Assert.Equal(4UL, fourthId.Serial);
+        Assert.Equal(fourthId, collider.GetPartIdAt(2));
+
+        var removal = actor.Body.TryRemoveCompoundPart(firstId);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, removal.Status);
+        Assert.Equal(firstId, removal.PartId);
+        Assert.Null(removal.Blocker);
+        Assert.Null(removal.NotificationFailure);
+        Assert.True(collider.TryGetPartIndex(savedSecondId, out int secondIndex));
+        Assert.Equal(0, secondIndex);
+        Assert.Equal(secondId, collider.GetPartIdAt(0));
+        Assert.Equal(fourthId, collider.GetPartIdAt(1));
+        removal = actor.Body.TryRemoveCompoundPart(firstId);
+        Assert.Equal(ColliderReconfigurationStatus.Unchanged, removal.Status);
+        Assert.Equal(default, removal.PartId);
+        Assert.Null(removal.Blocker);
+        Assert.Null(removal.NotificationFailure);
+        removal = actor.Body.TryRemoveCompoundPart(fourthId);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, removal.Status);
+        Assert.Equal(fourthId, removal.PartId);
+        Assert.Null(removal.NotificationFailure);
+        Assert.Equal(1, collider.PartCount);
+        Assert.Equal(secondId, collider.GetPartIdAt(0));
+
+        actor.Body.Deactivate();
+        Assert.Throws<InvalidOperationException>(() => actor.Body.TryRemoveCompoundPart(secondId));
+        actor.Body.Initialize(Vector3d.Zero, FixedQuaternion.Identity);
+        Assert.Equal(secondId, collider.GetPartIdAt(0));
+        var append = actor.Body.TryAddCompoundPart(extension);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Equal(5UL, append.PartId.Serial);
+        Assert.Equal(append.PartId, collider.GetPartIdAt(1));
+    }
+
+    [Fact]
+    public void Add_ShouldReturnTheCommittedIdWhenAnExitRemovesTheNewPartAndThrows()
+    {
+        using PhysicsScenarioBuilder scene = CreateScene();
+        Vector3d offset = Vector3d.Forward * (Fixed64)3;
+        var front = CompoundColliderPart.Sphere(Fixed64.Half, offset);
+        var rear = CompoundColliderPart.Sphere(Fixed64.Half, -offset);
+        var actor = scene.CreateBody(new LSCompoundCollider(Chassis, front),
+            Vector3d.Zero, FixedQuaternion.Identity);
+        LSCollider obstacle = scene.CreateSphere(offset + Vector3d.Forward * Fixed64.FromFraction(3, 4),
+            immovable: true).Collider;
+        scene.Context.Simulate();
+        scene.Context.LateSimulate();
+        Assert.True(actor.Collider.TryGetCollisionPair(obstacle.Id, out _));
+
+        CompoundPartId observed = default;
+        CompoundPartEditResult nestedRemoval = default;
+        var callbackError = new InvalidOperationException("Exit callback failed after removing the part.");
+        actor.Collider.OnContactExit += OnExit;
+        var append = actor.Body.TryAddCompoundPart(rear);
+
+        Assert.Equal(ColliderReconfigurationStatus.Applied, nestedRemoval.Status);
+        Assert.Equal(observed, nestedRemoval.PartId);
+        Assert.Null(nestedRemoval.NotificationFailure);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Null(append.Blocker);
+        Assert.Same(callbackError, append.NotificationFailure);
+        Assert.Equal(2, actor.Collider.PartCount);
+        Assert.NotEqual(default, observed);
+        Assert.Equal(observed, append.PartId);
+        Assert.False(actor.Collider.TryGetPartIndex(append.PartId, out _));
+
+        var retry = actor.Body.TryAddCompoundPart(rear);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, retry.Status);
+        Assert.Null(retry.Blocker);
+        Assert.Null(retry.NotificationFailure);
+        Assert.Equal(append.PartId.Serial + 1, retry.PartId.Serial);
+        Assert.Equal(retry.PartId, actor.Collider.GetPartIdAt(2));
+
+        void OnExit(SolidBody other)
+        {
+            actor.Collider.OnContactExit -= OnExit;
+            observed = actor.Collider.GetPartIdAt(2);
+            nestedRemoval = actor.Body.TryRemoveCompoundPart(observed);
             throw callbackError;
         }
     }
@@ -295,9 +429,10 @@ public sealed class SolidBodyCompoundPartOperationTests
             sawOldImpulse |= pending.TryGetWarmStartImpulse(cachedContact, out _);
         };
 
-        actor.Body.RemoveCompoundPartAt(1, out var failure);
+        var removal = actor.Body.TryRemoveCompoundPartAt(1);
 
-        Assert.Null(failure);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, removal.Status);
+        Assert.Null(removal.NotificationFailure);
         Assert.True(sawPendingPair);
         Assert.False(sawOldImpulse);
     }
@@ -306,13 +441,34 @@ public sealed class SolidBodyCompoundPartOperationTests
     public void RemoveAt_ShouldRejectInvalidIndicesAndPreserveTheFinalPart()
     {
         using PhysicsScenarioBuilder scene = CreateScene();
-        var actor = scene.CreateBody(new LSCompoundCollider(Chassis), Vector3d.Zero, FixedQuaternion.Identity);
+        var actor = scene.CreateBody(new LSCompoundCollider(Chassis, Chassis), Vector3d.Zero, FixedQuaternion.Identity);
         var before = scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
+        CompoundPartId lastId = actor.Collider.GetPartIdAt(0);
+        CompoundPartId removedId = actor.Collider.GetPartIdAt(1);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => actor.Body.RemoveCompoundPartAt(-1, out _));
-        Assert.Throws<ArgumentOutOfRangeException>(() => actor.Body.RemoveCompoundPartAt(1, out _));
-        Assert.Throws<InvalidOperationException>(() => actor.Body.RemoveCompoundPartAt(0, out _));
+        Assert.Equal(ColliderReconfigurationStatus.Unchanged, actor.Body.TryRemoveCompoundPartAt(-1).Status);
+        Assert.Equal(ColliderReconfigurationStatus.Unchanged, actor.Body.TryRemoveCompoundPartAt(2).Status);
+        Assert.Equal(before, scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches));
 
+        var removal = actor.Body.TryRemoveCompoundPartAt(1);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, removal.Status);
+        Assert.Equal(removedId, removal.PartId);
+        before = scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => actor.Collider.GetPartIdAt(1));
+        CompoundPartEditResult[] declined =
+        [
+            actor.Body.TryRemoveCompoundPartAt(0),
+            actor.Body.TryRemoveCompoundPart(lastId),
+            actor.Body.TryRemoveCompoundPart(default),
+        ];
+        Assert.All(declined, result =>
+        {
+            Assert.Equal(ColliderReconfigurationStatus.Unchanged, result.Status);
+            Assert.Equal(default, result.PartId);
+            Assert.Null(result.Blocker);
+            Assert.Null(result.NotificationFailure);
+        });
         Assert.Equal(1, actor.Collider.PartCount);
         Assert.Equal(before, scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches));
     }

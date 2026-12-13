@@ -1,8 +1,7 @@
 # Runtime Compound Editing
 
-**Status** — Active. Native 3D feasibility, direct edits, and exact cone
-clearance are complete. Phase 2 Part 3 covers stable part IDs before pure
-2D parity in Phase 3.
+**Status** — Active. Native 3D feasibility, direct edits, exact cone
+clearance, and stable part IDs are complete. Phase 3 covers pure 2D parity.
 
 A body can grow or lose a rigid solid part during play while keeping the same
 registered compound collider. Compound parts share body response, layer
@@ -222,7 +221,7 @@ replay frames. DocFX built with warnings treated as errors.
 ### Phase 2 Part 1 — Direct edits and expanded clearance
 
 Hosts append one authored part with `TryAddCompoundPart` and remove one
-current slot with `RemoveCompoundPartAt`. Both use the existing exact
+current slot with `TryRemoveCompoundPartAt`. Both use the existing exact
 transaction for publication, mass properties, and contact retirement.
 `TryReconfigureCompoundParts` remains available for a complete desired
 list with the same ordered-prefix rules. An append preserves the current
@@ -377,33 +376,32 @@ up the part. Identical authored descriptors can have distinct IDs.
 
 #### Host API
 
-Proposed additions to `LSCompoundCollider` and `SolidBody` respectively.
-`CompoundPartId` is a typed, opaque value with `default` reserved for no part.
+Native 3D uses these additions to `LSCompoundCollider` and `SolidBody`.
+`CompoundPartId` is a typed value with `default` reserved for no part. Its
+serial can be saved alongside the persistent owner key.
 
 ```csharp
 CompoundPartId GetPartIdAt(int index);
 bool TryGetPartIndex(CompoundPartId partId, out int index);
 
-ColliderReconfigurationStatus TryAddCompoundPart(
-    CompoundColliderPart part, out CompoundPartId partId,
-    out LSCollider? blocker, out Exception? notificationException);
-bool TryRemoveCompoundPart(CompoundPartId partId, out Exception? notificationException);
+CompoundPartEditResult TryAddCompoundPart(CompoundColliderPart part);
+CompoundPartEditResult TryRemoveCompoundPart(CompoundPartId partId);
+CompoundPartEditResult TryRemoveCompoundPartAt(int index);
 ```
 
 - Use `Parts` to inspect the current authored order and `GetPartIdAt` to retain
   an authored part's identity. An out-of-range index throws. `TryGetPartIndex`
   returns `false` and `-1` for an absent ID. Reacquire spans and indices after
   a membership edit.
-- The append overload returns the new ID on `Applied` and `default` on a
-  blocked request. Keep the current append overload for callers that only need
-  status. The ID identifies the part committed by that call, even if an exit
-  callback removes the part before the call returns.
-- ID-based removal returns `false` for a missing or default ID on an editable
-  compound. A successful removal returns `true`, with any post-commit callback
-  errors reported separately. Removing the final live part or editing outside
-  the supported lifecycle throws as it does for indexed removal. Keep
-  `RemoveCompoundPartAt` for immediate edits by current index and route both
-  removal calls through the same transaction.
+- The named edit result carries `Status`, `PartId`, `Blocker`, and
+  `NotificationFailure`. An applied append returns its issued ID, even if an
+  exit callback removes it before the call returns. On a blocked append,
+  `PartId` is the default ID and `Blocker` identifies the registered collider.
+- Both removal methods report `Applied` and the removed ID when the edit
+  commits. A missing ID, an out-of-range index, or a request to remove the
+  last live part reports `Unchanged`. Use the index for an immediate edit and
+  the ID for commands that may run after slots have compacted. Both methods
+  throw outside the supported lifecycle.
 - The ordered-list API keeps its existing prefix rules. Every append and
   removal path updates identity through the same transaction. Contacts and
   queries continue to report the root collider. A host can remove a part it
@@ -439,8 +437,8 @@ part counts before adding a separate index.
 Have the compound capture an owned, versioned membership snapshot containing
 each `(ID, descriptor)` in current order and the last issued ID. The host
 saves that snapshot alongside the body record under the same persistent owner
-key. Expose capture and a typed factory on the compound, such as
-`CapturePartState()` and `FromPartState(state)`. The factory validates the
+key. `CapturePartState()` returns the snapshot as a Chronicler record.
+`LSCompoundCollider.FromPartState(state)` validates the
 version, descriptors, nonempty membership, strictly increasing positive IDs,
 and IDs bounded by the last issued ID, then builds a detached compound.
 Reconstruct before populating body state, following the existing
@@ -463,6 +461,39 @@ requests, allocator exhaustion, and reentrant exits. Compare contact and CCD res
 for equivalent geometry, and confirm that steady steps and queries gain no
 per-part lookup or allocation. Finish both this contract and exact cone
 clearance before 2D parity.
+
+#### Part 3 timing controls
+
+The host probe used a registered native 3D compound with 1, 8, or 32 retained
+spheres. Each iteration appended the middle part's descriptor and removed
+that middle slot to preserve the geometry while exercising compaction. On
+Windows x64 with .NET 10.0.16 and tiered compilation disabled, three interleaved
+launches per build used 64 warmups and 101 timed attempts per part count. The
+step probe used 256 warmups and 101 timed steps after the edits.
+
+| Retained parts | Append allocation before → after | Indexed removal allocation before → after | Warmed step allocation |
+| --- | ---: | ---: | ---: |
+| 1 | 4,264 B → 4,320 B | 2,544 B → 2,592 B | 0 B |
+| 8 | 6,952 B → 7,064 B | 5,232 B → 5,336 B | 0 B |
+| 32 | 16,168 B → 16,472 B | 14,448 B → 14,744 B | 0 B |
+
+The deltas match the new ID array. At 32 parts, append medians were 378–385 µs
+before and 379–383 µs after. Middle removal medians were 362–369 µs before and
+363–365 µs after. The warmed step medians overlapped in both builds. Timing
+differences fell within the variation across launches.
+
+#### Part 3 verification
+
+Release passed 8,970 tests and ReleaseLean passed 8,866. Both configurations
+passed full line, branch, and executable-method coverage and matched the
+shared replay fixtures. Both `netstandard2.1` builds and DocFX passed.
+
+The checkpoint tests cover all six authored shape families, part order,
+transforms and materials, malformed membership, and allocator exhaustion.
+Separate JSON and MemoryPack restore processes recovered live ID 2 from a
+checkpoint that had retired ID 3. Their next append issued ID 4. Independent
+review covered reentrant publication, restored-array ownership, and the
+compound-only replay section.
 
 ## Phase 3 — Pure 2D parity
 

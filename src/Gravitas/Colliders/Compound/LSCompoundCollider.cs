@@ -22,6 +22,7 @@ namespace Gravitas.Colliders;
 public sealed class LSCompoundCollider : LSCollider
 {
     private CompoundColliderPart[] _parts;
+    private ulong[] _partSerials;
     private LSCollider[] _partColliders;
     private ExactMassPoint3D[] _massPointScratch;
     private ExactMassWeight[] _massWeightScratch;
@@ -37,26 +38,35 @@ public sealed class LSCompoundCollider : LSCollider
     /// <param name="parts">Nonempty array of authored parts copied in source order. Later changes to the array do not change this collider.</param>
     /// <exception cref="System.ArgumentNullException"><paramref name="parts"/> is null.</exception>
     /// <exception cref="System.ArgumentException">Compound collider must contain at least one part.</exception>
-    public LSCompoundCollider(params CompoundColliderPart[] parts)
+    public LSCompoundCollider(params CompoundColliderPart[] parts) : this(parts, null, 0)
+    {
+    }
+
+    private LSCompoundCollider(CompoundColliderPart[] parts, ulong[]? partSerials, ulong lastIssuedPartSerial)
     {
         ChronicleGuard.ThrowIfNull(parts, nameof(parts));
         ChronicleGuard.ThrowIfArgument(parts.Length == 0, nameof(parts), "Compound collider must contain at least one part.");
 
-        for (int i = 0; i < parts.Length; i++)
-            ValidatePart(parts[i]);
+        // Restore hands over both membership arrays. Authored construction copies the caller's parts.
+        _parts = partSerials == null ? (CompoundColliderPart[])parts.Clone() : parts;
+        for (int i = 0; i < _parts.Length; i++)
+            ValidatePart(_parts[i]);
 
-        _parts = new CompoundColliderPart[parts.Length];
+        _partSerials = partSerials ?? new ulong[parts.Length];
+        LastIssuedPartSerial = partSerials == null ? (ulong)parts.Length : lastIssuedPartSerial;
         _partColliders = new LSCollider[parts.Length];
         _massPointScratch = new ExactMassPoint3D[parts.Length];
         _massWeightScratch = new ExactMassWeight[parts.Length];
         for (int i = 0; i < parts.Length; i++)
         {
-            _parts[i] = parts[i];
-            _partColliders[i] = MaterializePartCollider(parts[i], PhysicsMaterial.Default);
+            if (partSerials == null)
+                _partSerials[i] = (ulong)i + 1;
+            ref readonly CompoundColliderPart part = ref _parts[i];
+            _partColliders[i] = MaterializePartCollider(part, PhysicsMaterial.Default);
             _partColliders[i].ReserveCompoundPart(
                 this,
-                parts[i].LocalRotation,
-                parts[i].LocalScale);
+                part.LocalRotation,
+                part.LocalScale);
         }
     }
 
@@ -64,20 +74,26 @@ public sealed class LSCompoundCollider : LSCollider
         LSCollider? added, in ColliderShapeSnapshot snapshot)
     {
         int count = owner.PartCount + (added == null ? -1 : 1);
+        LastIssuedPartSerial = owner.LastIssuedPartSerial;
         _parts = new CompoundColliderPart[count];
+        _partSerials = new ulong[count];
         _partColliders = new LSCollider[count];
         _massPointScratch = new ExactMassPoint3D[count];
         _massWeightScratch = new ExactMassWeight[count];
         owner.Parts[..index].CopyTo(_parts);
+        owner._partSerials.AsSpan(0, index).CopyTo(_partSerials);
         owner._partColliders.AsSpan(0, index).CopyTo(_partColliders);
         if (added != null)
         {
             _parts[^1] = part;
+            LastIssuedPartSerial = checked(LastIssuedPartSerial + 1);
+            _partSerials[^1] = LastIssuedPartSerial;
             _partColliders[^1] = added;
         }
         else
         {
             owner.Parts[(index + 1)..].CopyTo(_parts.AsSpan(index));
+            owner._partSerials.AsSpan(index + 1).CopyTo(_partSerials.AsSpan(index));
             owner._partColliders.AsSpan(index + 1).CopyTo(_partColliders.AsSpan(index));
         }
 
@@ -128,6 +144,47 @@ public sealed class LSCompoundCollider : LSCollider
         get => _parts.Length;
     }
 
+    internal ulong LastIssuedPartSerial { get; private set; }
+
+    /// <summary>Gets the stable ID of the part at a current source-order index.</summary>
+    /// <param name="index">The zero-based index into <see cref="Parts"/>.</param>
+    /// <returns>An ID scoped to this logical compound.</returns>
+    /// <exception cref="System.ArgumentOutOfRangeException">The index is outside the current parts.</exception>
+    public CompoundPartId GetPartIdAt(int index)
+    {
+        ChronicleGuard.ThrowIfElementIndexInvalid(index, _parts.Length);
+        return new CompoundPartId(_partSerials[index]);
+    }
+
+    /// <summary>Finds the current source-order index of a live part ID.</summary>
+    /// <param name="partId">An ID issued by this logical compound.</param>
+    /// <param name="index">The current index, or -1 if the ID is absent.</param>
+    /// <returns>Whether the part is present.</returns>
+    public bool TryGetPartIndex(CompoundPartId partId, out int index)
+    {
+        index = Array.BinarySearch(_partSerials, partId.Serial);
+        if (index >= 0)
+            return true;
+        index = -1;
+        return false;
+    }
+
+    /// <summary>Captures the current compound membership and allocator state for a checkpoint.</summary>
+    /// <returns>An owned snapshot to save alongside this compound's body and persistent owner key.</returns>
+    public CompoundPartState CapturePartState() => new(_parts, _partSerials, LastIssuedPartSerial);
+
+    /// <summary>Creates a detached compound from a captured membership checkpoint.</summary>
+    /// <param name="state">The saved state for the same logical owner.</param>
+    /// <returns>A compound to bind and register before populating its body record.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="state"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The saved schema, IDs, or part descriptors are invalid.</exception>
+    public static LSCompoundCollider FromPartState(CompoundPartState state)
+    {
+        ChronicleGuard.ThrowIfNull(state, nameof(state));
+        state.RestoreMembership(out CompoundColliderPart[] parts, out ulong[] partSerials);
+        return new LSCompoundCollider(parts, partSerials, state.LastIssuedPartSerial);
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal LSCollider GetPartCollider(int index)
     {
@@ -153,6 +210,8 @@ public sealed class LSCompoundCollider : LSCollider
     internal void PublishCompoundEdit(LSCompoundCollider candidate)
     {
         _parts = candidate._parts;
+        _partSerials = candidate._partSerials;
+        LastIssuedPartSerial = candidate.LastIssuedPartSerial;
         _partColliders = candidate._partColliders;
         _massPointScratch = candidate._massPointScratch;
         _massWeightScratch = candidate._massWeightScratch;

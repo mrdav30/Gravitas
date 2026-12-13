@@ -35,7 +35,7 @@ caches that affect the next step. See the [restore order](#replay-workflow) and
 | `IMatterAgent`, `FixedTransform`, engine wrappers          | Body position, rotation, motion type, velocities, force/torque stores, gravity scale, sleep, CCD, freeze axes.                                                |
 | `SolidBody`, `SolidBody2D`                                 | 3D grounding state and 2D planar support state.                                                                                                               |
 | Concrete `LSCollider` and `LSCollider2D` types             | Active/trigger state for bodyless trigger volumes, layer, local ignored physical layers, material, local offset, shape inputs, mixed half-thickness override. |
-| Compound collider with its ordered authored parts          | Common collider fields. The host supplies part geometry, transforms, and material overrides. |
+| Compound collider with its ordered authored parts          | Common collider fields. 3D membership has a separate host-owned `CompoundPartState` record that includes stable IDs. |
 | Existing registered `Joint3D`, `Joint2D`, ragdoll runtimes | Joint enabled state, type, frames, limits, motors, linked collision policy, ragdoll activation state.                                                         |
 | Existing `StaticSurface`, `StaticSurface2D` handles        | Declared membership through typed links to registered collider lifetimes.                                                                                     |
 | Body-owned `BodyColliderAttachment2D` and `BodyColliderAttachment3D` handles | Identity, local geometry, target layers, last sampled center, and overlap history linked to registered targets. |
@@ -75,6 +75,35 @@ An overlap retained across the checkpoint continues with stay on the next
 overlapping step. A target disabled between steps can still owe an exit.
 Legacy body records load into the host's authored attachment shells with
 empty overlap history. Callbacks remain host-owned.
+
+### Compound Part Checkpoints
+
+Capture a 3D compound's membership with `compound.CapturePartState()` at
+the same fixed-step boundary as its body record. The snapshot contains the
+ordered authored parts, their IDs, and the last issued serial, even if the
+part with that serial has been removed. Serialize it as a separate record
+under the same persistent host key as the body.
+
+For example, the JSON transport restores the membership before the host binds
+the collider to its destination body. The Standard package also supports
+the MemoryPack record transport.
+
+```csharp
+string membership = JsonRecordSerializer.Serialize(compound.CapturePartState());
+
+var partState = new CompoundPartState();
+JsonRecordSerializer.Populate(partState, membership);
+LSCompoundCollider restored = LSCompoundCollider.FromPartState(partState);
+```
+
+Store `CompoundPartId.Serial` with the host's compound key in commands and
+gameplay records. Resolve the compound and reconstruct the ID with
+`new CompoundPartId(serial)` before using it. A rollback restores the saved
+serial sequence. Discard queued commands from the abandoned future, where
+those serials might have referred to different parts. For legacy 3D saves
+that contain only ordered descriptors, construct the compound normally to
+assign IDs in that order. For 2D saves, continue supplying the ordered
+descriptors at construction.
 
 ### Validation And Publication
 
@@ -237,11 +266,10 @@ this order.
 
 1. Create or attach a `GravitasWorldContext` with matching settings and
    GridForge world setup.
-2. Create host agents, transforms, bodies, and concrete collider shapes in the
-   same stable order the host expects.
-3. Materialize 3D and 2D compound colliders from the ordered part descriptors
-   for the saved frame before binding. Keep those descriptors with the host
-   checkpoint because populating a body record does not recreate its parts.
+2. Create host agents and transforms in the same stable order the host expects.
+3. Construct and bind bodies and concrete colliders in their stable order.
+   Materialize 3D compounds from their saved `CompoundPartState` and 2D
+   compounds from their saved ordered descriptors before binding them.
 4. Populate settings first when the snapshot includes `PhysicsSettingsSaver`.
 5. Populate body/collider/joint/ragdoll state into existing shells, then restore
    static-surface membership links when used.

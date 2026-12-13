@@ -257,7 +257,7 @@ public partial class SolidBody
     /// or remove one trailing part. The transaction copies the authored descriptors it keeps.
     /// </param>
     /// <param name="blocker">The registered collider blocking the new part, if any.</param>
-    /// <param name="notificationException">Any contact exit callback failures after publication.</param>
+    /// <param name="notificationException">Any contact or trigger exit callback failures after publication.</param>
     /// <returns>The outcome of the membership request. Callback failures do not change the outcome.</returns>
     /// <remarks>
     /// Call between fixed steps in <see cref="PhysicsRuntimeMode.ThreeD"/>. An append admits exact
@@ -271,47 +271,69 @@ public partial class SolidBody
     /// <exception cref="InvalidOperationException">
     /// The body is outside the native compound lifecycle or has an uncommitted pose or scale change.
     /// </exception>
+    /// <exception cref="OverflowException">An append would exhaust the compound's part ID sequence.</exception>
     public ColliderReconfigurationStatus TryReconfigureCompoundParts(
         ReadOnlySpan<CompoundColliderPart> parts, out LSCollider? blocker, out Exception? notificationException)
     {
         LSCompoundCollider compound = RequireEditableCompound();
         int change = parts.Length - compound.PartCount;
         ValidateCompoundMembership(compound.Parts, parts, change);
-        if (change > 0)
-            return AppendCompoundPart(compound, parts[^1], out blocker, out notificationException);
 
         blocker = null;
         notificationException = null;
         if (change == 0)
             return ColliderReconfigurationStatus.Unchanged;
 
-        notificationException = RemoveCompoundPartAt(compound, compound.PartCount - 1);
-        return ColliderReconfigurationStatus.Applied;
+        CompoundPartEditResult edit = change > 0
+            ? AppendCompoundPart(compound, parts[^1])
+            : TryRemoveCompoundPartAt(compound, compound.PartCount - 1);
+        blocker = edit.Blocker;
+        notificationException = edit.NotificationFailure;
+        return edit.Status;
     }
 
-    /// <summary>Attempts to append one part to this registered native 3D compound.</summary>
+    /// <summary>Attempts to append one part to this registered native 3D compound and returns its stable ID.</summary>
     /// <param name="part">The authored part to append after the current parts.</param>
-    /// <param name="blocker">The eligible registered collider blocking the appended part, if any.</param>
-    /// <param name="notificationException">Any contact exit callback failures after publication.</param>
-    /// <returns>The edit outcome, independently of post-commit callback failures.</returns>
-    /// <remarks>Call between fixed steps. A successful append preserves existing part slots, pose, velocities, and total mass.</remarks>
+    /// <returns>The membership outcome, added part ID, blocker, and any post-commit callback failure.</returns>
+    /// <remarks>
+    /// Call between fixed steps. The ID belongs to this compound. It identifies the committed addition
+    /// even if a callback removes that part before the call returns.
+    /// </remarks>
     /// <exception cref="ArgumentException">The part is undefined or its geometry is invalid.</exception>
     /// <exception cref="InvalidOperationException">The body is outside the native compound lifecycle or has an uncommitted pose or scale change.</exception>
-    public ColliderReconfigurationStatus TryAddCompoundPart(
-        CompoundColliderPart part, out LSCollider? blocker, out Exception? notificationException) =>
-        AppendCompoundPart(RequireEditableCompound(), part, out blocker, out notificationException);
+    /// <exception cref="OverflowException">The compound's part ID sequence is exhausted.</exception>
+    public CompoundPartEditResult TryAddCompoundPart(CompoundColliderPart part) =>
+        AppendCompoundPart(RequireEditableCompound(), part);
 
-    /// <summary>Removes the part at the current zero-based index from this registered native 3D compound.</summary>
+    /// <summary>Attempts to remove the part with the given stable ID from this registered native 3D compound.</summary>
+    /// <param name="partId">A part ID scoped to this compound.</param>
+    /// <returns>
+    /// The membership outcome, removed part ID, and any post-commit callback failure.
+    /// An absent or default ID or a request to remove the final part leaves membership unchanged.
+    /// </returns>
+    /// <remarks>Call between fixed steps. Surviving parts keep their IDs and relative order.</remarks>
+    /// <exception cref="InvalidOperationException">The body is outside the required lifecycle.</exception>
+    public CompoundPartEditResult TryRemoveCompoundPart(CompoundPartId partId)
+    {
+        LSCompoundCollider compound = RequireEditableCompound();
+        return compound.TryGetPartIndex(partId, out int index)
+            ? TryRemoveCompoundPartAt(compound, index)
+            : default;
+    }
+
+    /// <summary>Attempts to remove the part at the current zero-based index from this registered native 3D compound.</summary>
     /// <param name="index">The part's current source-order index.</param>
-    /// <param name="notificationException">Any contact exit callback failures after publication.</param>
+    /// <returns>
+    /// The membership outcome, removed part ID, and any post-commit callback failure.
+    /// An out-of-range index or a request to remove the final part leaves membership unchanged.
+    /// </returns>
     /// <remarks>
     /// Call between fixed steps. At least one part must remain. Survivors keep their relative
-    /// order and later slots shift down. Reacquire current parts and indices after the edit.
+    /// order and IDs, and later slots shift down. Reacquire current parts and indices after the edit.
     /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException">The index does not identify a current part.</exception>
-    /// <exception cref="InvalidOperationException">This request would remove the final part or the body is outside the required lifecycle.</exception>
-    public void RemoveCompoundPartAt(int index, out Exception? notificationException) =>
-        notificationException = RemoveCompoundPartAt(RequireEditableCompound(), index);
+    /// <exception cref="InvalidOperationException">The body is outside the required lifecycle.</exception>
+    public CompoundPartEditResult TryRemoveCompoundPartAt(int index) =>
+        TryRemoveCompoundPartAt(RequireEditableCompound(), index);
 
     private LSCompoundCollider RequireEditableCompound()
     {
@@ -326,31 +348,31 @@ public partial class SolidBody
             ?? throw new InvalidOperationException("The body must own a registered compound collider.");
     }
 
-    private ColliderReconfigurationStatus AppendCompoundPart(
-        LSCompoundCollider compound, in CompoundColliderPart part,
-        out LSCollider? blocker, out Exception? notificationException)
+    private CompoundPartEditResult AppendCompoundPart(LSCompoundCollider compound, in CompoundColliderPart part)
     {
-        notificationException = null;
         ColliderShapeSnapshot snapshot = compound.CaptureCompoundEditSnapshot();
         LSCollider added = compound.PrepareAppendedPart(part, snapshot);
         PhysicsQueryMeter meter = default;
-        FindColliderReconfigurationBlocker(added, ref meter, bounded: false, out blocker);
+        FindColliderReconfigurationBlocker(added, ref meter, bounded: false, out LSCollider? blocker);
         if (blocker != null)
-            return ColliderReconfigurationStatus.Blocked;
+            return new CompoundPartEditResult(ColliderReconfigurationStatus.Blocked, blocker: blocker);
 
         var candidate = new LSCompoundCollider(compound, compound.PartCount, part, added, snapshot);
-        notificationException = PublishCompoundMembership(compound, candidate);
-        return ColliderReconfigurationStatus.Applied;
+        CompoundPartId addedId = candidate.GetPartIdAt(candidate.PartCount - 1);
+        return new CompoundPartEditResult(ColliderReconfigurationStatus.Applied, addedId,
+            notificationFailure: PublishCompoundMembership(compound, candidate));
     }
 
-    private Exception? RemoveCompoundPartAt(LSCompoundCollider compound, int index)
+    private CompoundPartEditResult TryRemoveCompoundPartAt(LSCompoundCollider compound, int index)
     {
-        ChronicleGuard.ThrowIfElementIndexInvalid(index, compound.PartCount);
-        ChronicleGuard.ThrowIfTrue(compound.PartCount == 1,
-            nameof(index), "A compound must retain at least one part.");
+        if ((uint)index >= (uint)compound.PartCount || compound.PartCount == 1)
+            return default;
+
+        CompoundPartId removedId = compound.GetPartIdAt(index);
         ColliderShapeSnapshot snapshot = compound.CaptureCompoundEditSnapshot();
         var candidate = new LSCompoundCollider(compound, index, default, added: null, snapshot);
-        return PublishCompoundMembership(compound, candidate);
+        return new CompoundPartEditResult(ColliderReconfigurationStatus.Applied, removedId,
+            notificationFailure: PublishCompoundMembership(compound, candidate));
     }
 
     private static void ValidateCompoundMembership(

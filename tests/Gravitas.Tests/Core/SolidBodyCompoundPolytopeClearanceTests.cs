@@ -29,17 +29,17 @@ public sealed class SolidBodyCompoundPolytopeClearanceTests
         scene.InitializeStaticCollider(obstacle, PartOffset + Vector3d.Right * (Fixed64.One - Fixed64.MinIncrement));
         var before = scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
 
-        Assert.Equal(ColliderReconfigurationStatus.Blocked,
-            actor.Body.TryAddCompoundPart(added, out var blocker, out var failure));
-        Assert.Same(obstacle, blocker);
-        Assert.Null(failure);
+        var append = actor.Body.TryAddCompoundPart(added);
+        Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
+        Assert.Same(obstacle, append.Blocker);
+        Assert.Null(append.NotificationFailure);
         Assert.Equal(before, scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches));
 
         obstacle.Position = PartOffset + Vector3d.Right;
-        Assert.Equal(ColliderReconfigurationStatus.Applied,
-            actor.Body.TryAddCompoundPart(added, out blocker, out failure));
-        Assert.Null(blocker);
-        Assert.Null(failure);
+        append = actor.Body.TryAddCompoundPart(added);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Null(append.Blocker);
+        Assert.Null(append.NotificationFailure);
         Assert.Equal(2, actor.Collider.PartCount);
     }
 
@@ -55,10 +55,10 @@ public sealed class SolidBodyCompoundPolytopeClearanceTests
         obstacle.InitializeWithNoBody(new TestMatterAgent(scene.Context,
             new FixedTransform(obstaclePosition, rotation, Vector3d.One)));
 
-        Assert.Equal(ColliderReconfigurationStatus.Applied, actor.Body.TryAddCompoundPart(
-            CompoundColliderPart.Cuboid(size, Vector3d.Zero), out var blocker, out var failure));
-        Assert.Null(blocker);
-        Assert.Null(failure);
+        var append = actor.Body.TryAddCompoundPart(CompoundColliderPart.Cuboid(size, Vector3d.Zero));
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Null(append.Blocker);
+        Assert.Null(append.NotificationFailure);
         Assert.True(actor.Collider.GetPartCollider(1).Bounds.Intersects(obstacle.Bounds));
     }
 
@@ -82,16 +82,16 @@ public sealed class SolidBodyCompoundPolytopeClearanceTests
         Assert.Equal(meshPart ? Vector3d.One : scale, targetScale);
 
         // Center distance is one unit and the authored mesh adds half a raw unit of reach.
-        Assert.Equal(ColliderReconfigurationStatus.Blocked,
-            actor.Body.TryAddCompoundPart(added, out var blocker, out var failure));
-        Assert.Same(obstacle, blocker);
-        Assert.Null(failure);
+        var append = actor.Body.TryAddCompoundPart(added);
+        Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
+        Assert.Same(obstacle, append.Blocker);
+        Assert.Null(append.NotificationFailure);
 
         target.Body.SetPosition(PartOffset + Vector3d.Right * (Fixed64.One + Fixed64.MinIncrement));
-        Assert.Equal(ColliderReconfigurationStatus.Applied,
-            actor.Body.TryAddCompoundPart(added, out blocker, out failure));
-        Assert.Null(blocker);
-        Assert.Null(failure);
+        append = actor.Body.TryAddCompoundPart(added);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Null(append.Blocker);
+        Assert.Null(append.NotificationFailure);
         Assert.Equal(2, actor.Collider.PartCount);
     }
 
@@ -117,16 +117,16 @@ public sealed class SolidBodyCompoundPolytopeClearanceTests
             obstacle.Simulate();
         }
 
-        Assert.Equal(ColliderReconfigurationStatus.Blocked,
-            actor.Body.TryAddCompoundPart(added, out var blocker, out var failure));
-        Assert.Same(obstacle, blocker);
-        Assert.Null(failure);
+        var append = actor.Body.TryAddCompoundPart(added);
+        Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
+        Assert.Same(obstacle, append.Blocker);
+        Assert.Null(append.NotificationFailure);
 
         target.Body.SetPosition(position + Vector3d.Up * Fixed64.MinIncrement);
-        Assert.Equal(ColliderReconfigurationStatus.Applied,
-            actor.Body.TryAddCompoundPart(added, out blocker, out failure));
-        Assert.Null(blocker);
-        Assert.Null(failure);
+        append = actor.Body.TryAddCompoundPart(added);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Null(append.Blocker);
+        Assert.Null(append.NotificationFailure);
     }
 
     [Theory]
@@ -150,16 +150,16 @@ public sealed class SolidBodyCompoundPolytopeClearanceTests
         Vector3d inward = Vector3d.Right * (meshPart ? Fixed64.MinIncrement : -Fixed64.MinIncrement);
         scene.InitializeStaticCollider(obstacle, PartOffset + inward);
 
-        Assert.Equal(ColliderReconfigurationStatus.Blocked,
-            actor.Body.TryAddCompoundPart(added, out var blocker, out var failure));
-        Assert.Same(obstacle, blocker);
-        Assert.Null(failure);
+        var append = actor.Body.TryAddCompoundPart(added);
+        Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
+        Assert.Same(obstacle, append.Blocker);
+        Assert.Null(append.NotificationFailure);
 
         obstacle.Position = PartOffset;
-        Assert.Equal(ColliderReconfigurationStatus.Applied,
-            actor.Body.TryAddCompoundPart(added, out blocker, out failure));
-        Assert.Null(blocker);
-        Assert.Null(failure);
+        append = actor.Body.TryAddCompoundPart(added);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Null(append.Blocker);
+        Assert.Null(append.NotificationFailure);
     }
 
     [Theory]
@@ -173,9 +173,10 @@ public sealed class SolidBodyCompoundPolytopeClearanceTests
         var shell = MeshTestFixtures.CreateConvexCube(mode, MeshInertiaPolicy.SurfaceApproximation);
         scene.InitializeStaticCollider(shell, PartOffset);
 
-        Assert.Equal(expected, actor.Body.TryAddCompoundPart(cone, out var blocker, out var failure));
-        Assert.Same(expected == ColliderReconfigurationStatus.Blocked ? shell : null, blocker);
-        Assert.Null(failure);
+        var append = actor.Body.TryAddCompoundPart(cone);
+        Assert.Equal(expected, append.Status);
+        Assert.Same(expected == ColliderReconfigurationStatus.Blocked ? shell : null, append.Blocker);
+        Assert.Null(append.NotificationFailure);
     }
 
     [Fact]
@@ -193,16 +194,16 @@ public sealed class SolidBodyCompoundPolytopeClearanceTests
         var ring = new LSMeshCollider(vertices, triangles, MeshColliderMode.Concave, MeshInertiaPolicy.SurfaceApproximation);
         scene.InitializeStaticCollider(ring, PartOffset + Vector3d.Right * (Fixed64)2);
 
-        Assert.Equal(ColliderReconfigurationStatus.Blocked,
-            actor.Body.TryAddCompoundPart(added, out var blocker, out var failure));
-        Assert.Same(ring, blocker);
-        Assert.Null(failure);
+        var append = actor.Body.TryAddCompoundPart(added);
+        Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
+        Assert.Same(ring, append.Blocker);
+        Assert.Null(append.NotificationFailure);
 
         ring.Position = PartOffset;
-        Assert.Equal(ColliderReconfigurationStatus.Applied,
-            actor.Body.TryAddCompoundPart(added, out blocker, out failure));
-        Assert.Null(blocker);
-        Assert.Null(failure);
+        append = actor.Body.TryAddCompoundPart(added);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Null(append.Blocker);
+        Assert.Null(append.NotificationFailure);
     }
 
     [Theory]
@@ -224,10 +225,10 @@ public sealed class SolidBodyCompoundPolytopeClearanceTests
             : new LSCuboidCollider { Size = Vector3d.One * Fixed64.Half };
         scene.InitializeStaticCollider(obstacle, PartOffset);
 
-        Assert.Equal(ColliderReconfigurationStatus.Blocked,
-            actor.Body.TryAddCompoundPart(added, out var blocker, out var failure));
-        Assert.Same(obstacle, blocker);
-        Assert.Null(failure);
+        var append = actor.Body.TryAddCompoundPart(added);
+        Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
+        Assert.Same(obstacle, append.Blocker);
+        Assert.Null(append.NotificationFailure);
         Assert.Equal(1, actor.Collider.PartCount);
     }
 
@@ -245,16 +246,16 @@ public sealed class SolidBodyCompoundPolytopeClearanceTests
         Vector3d atRim = PartOffset + Vector3d.Right * Fixed64.Quarter + Vector3d.Forward;
         scene.InitializeStaticCollider(wall, atRim - Vector3d.Forward * Fixed64.MinIncrement);
 
-        Assert.Equal(ColliderReconfigurationStatus.Blocked,
-            actor.Body.TryAddCompoundPart(added, out var blocker, out var failure));
-        Assert.Same(wall, blocker);
-        Assert.Null(failure);
+        var append = actor.Body.TryAddCompoundPart(added);
+        Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
+        Assert.Same(wall, append.Blocker);
+        Assert.Null(append.NotificationFailure);
 
         wall.Position = atRim;
-        Assert.Equal(ColliderReconfigurationStatus.Applied,
-            actor.Body.TryAddCompoundPart(added, out blocker, out failure));
-        Assert.Null(blocker);
-        Assert.Null(failure);
+        append = actor.Body.TryAddCompoundPart(added);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Null(append.Blocker);
+        Assert.Null(append.NotificationFailure);
     }
 
     private static ScenarioBody<LSCompoundCollider> CreateCompound(PhysicsScenarioBuilder scene) =>

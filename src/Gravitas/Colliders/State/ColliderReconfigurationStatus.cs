@@ -12,7 +12,7 @@ public enum ColliderReconfigurationStatus : byte
 {
     /// <summary>The requested geometry and root pose were published.</summary>
     Applied,
-    /// <summary>The requested geometry, offset, and root pose already matched.</summary>
+    /// <summary>The request left the registered geometry, offset, and root pose unchanged.</summary>
     Unchanged,
     /// <summary>A physically eligible collider had positive penetration with the candidate shape.</summary>
     Blocked

@@ -1,5 +1,9 @@
+using System;
+using System.Text.Json.Nodes;
+using Chronicler.Serialization;
 using FixedMathSharp;
 using Gravitas.Colliders;
+using Gravitas.Materials;
 using Gravitas.Tests.Serialization;
 using Gravitas.Tests.Support;
 using Xunit;
@@ -9,38 +13,79 @@ namespace Gravitas.Tests.Determinism;
 public sealed class RuntimeCompoundEditingCheckpointTests
 {
     [Theory]
-    [InlineData(GravitasSerializationTransport.Json, false)]
-    [InlineData(GravitasSerializationTransport.Json, true)]
+    [InlineData(GravitasSerializationTransport.Json, ColliderShapeDefinitionKind.Sphere)]
+    [InlineData(GravitasSerializationTransport.Json, ColliderShapeDefinitionKind.Cuboid)]
+    [InlineData(GravitasSerializationTransport.Json, ColliderShapeDefinitionKind.Cylinder)]
+    [InlineData(GravitasSerializationTransport.Json, ColliderShapeDefinitionKind.Cone)]
+    [InlineData(GravitasSerializationTransport.Json, ColliderShapeDefinitionKind.ConvexMesh)]
 #if !GRAVITAS_DISABLE_MEMORYPACK
-    [InlineData(GravitasSerializationTransport.MemoryPack, false)]
-    [InlineData(GravitasSerializationTransport.MemoryPack, true)]
+    [InlineData(GravitasSerializationTransport.MemoryPack, ColliderShapeDefinitionKind.Sphere)]
+    [InlineData(GravitasSerializationTransport.MemoryPack, ColliderShapeDefinitionKind.Cuboid)]
+    [InlineData(GravitasSerializationTransport.MemoryPack, ColliderShapeDefinitionKind.Cylinder)]
+    [InlineData(GravitasSerializationTransport.MemoryPack, ColliderShapeDefinitionKind.Cone)]
+    [InlineData(GravitasSerializationTransport.MemoryPack, ColliderShapeDefinitionKind.ConvexMesh)]
 #endif
-    public void EditedCompoundContinuesFromCheckpointWithHostOwnedParts(
-        GravitasSerializationTransport transport, bool cone)
+    public void EditedCompoundContinuesFromCheckpointWithCompactedPartIds(
+        GravitasSerializationTransport transport, ColliderShapeDefinitionKind shapeKind)
     {
         using var source = CreateScenario();
         var chassis = CompoundColliderPart.Capsule(Fixed64.Half, Fixed64.Two, Vector3d.Zero);
-        Vector3d offset = Vector3d.Right * Fixed64.Two;
-        var bumper = cone
-            ? CompoundColliderPart.Cone(Fixed64.Half, Fixed64.One, offset)
-            : CompoundColliderPart.Cuboid(Vector3d.One, offset);
-        var edited = source.CreateBody(new LSCompoundCollider(chassis), Vector3d.Zero,
+        var temporary = CompoundColliderPart.Sphere(Fixed64.Half, Vector3d.Left * Fixed64.Two);
+        var shape = shapeKind switch
+        {
+            ColliderShapeDefinitionKind.Sphere => ColliderShapeDefinition.Sphere(Fixed64.Half),
+            ColliderShapeDefinitionKind.Cuboid => ColliderShapeDefinition.Cuboid(Vector3d.One, PhysicsMaterial.Frictionless),
+            ColliderShapeDefinitionKind.Cylinder => ColliderShapeDefinition.Cylinder(Fixed64.Half, Fixed64.One),
+            ColliderShapeDefinitionKind.Cone => ColliderShapeDefinition.Cone(Fixed64.Half, Fixed64.One),
+            ColliderShapeDefinitionKind.ConvexMesh => MeshTestFixtures.CreateConvexCubeDefinition(MeshInertiaPolicy.SurfaceApproximation),
+            _ => throw new System.ArgumentOutOfRangeException(nameof(shapeKind))
+        };
+        var bumper = new CompoundColliderPart(shape, Vector3d.Right * Fixed64.Two,
+            FixedQuaternion.FromAxisAngle(Vector3d.Forward, Fixed64.Half),
+            new Vector3d(Fixed64.One, Fixed64.Two, Fixed64.One), PhysicsMaterial.Bouncy);
+        var edited = source.CreateBody(new LSCompoundCollider(chassis, temporary), Vector3d.Zero,
             FixedQuaternion.Identity, mass: (Fixed64)3);
         Step(source.Context);
 
-        Assert.Equal(ColliderReconfigurationStatus.Applied,
-            edited.Body.TryAddCompoundPart(bumper, out var blocker, out var appendFailure));
-        Assert.Null(blocker);
-        Assert.Null(appendFailure);
+        CompoundPartId chassisId = edited.Collider.GetPartIdAt(0);
+        CompoundPartId temporaryId = edited.Collider.GetPartIdAt(1);
+        var append = edited.Body.TryAddCompoundPart(bumper);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Null(append.Blocker);
+        Assert.Null(append.NotificationFailure);
+        CompoundPartId bumperId = append.PartId;
+        Assert.Equal(bumperId, edited.Collider.GetPartIdAt(2));
+
+        var removal = edited.Body.TryRemoveCompoundPart(temporaryId);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, removal.Status);
+        Assert.Equal(temporaryId, removal.PartId);
+        Assert.Null(removal.NotificationFailure);
+        Assert.Equal(bumperId, edited.Collider.GetPartIdAt(1));
+
+        append = edited.Body.TryAddCompoundPart(temporary);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        Assert.Null(append.Blocker);
+        Assert.Null(append.NotificationFailure);
+        CompoundPartId retiredId = append.PartId;
+        removal = edited.Body.TryRemoveCompoundPart(retiredId);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, removal.Status);
+        Assert.Equal(retiredId, removal.PartId);
+        Assert.Null(removal.NotificationFailure);
         Assert.Equal(2, edited.Collider.PartCount);
+
         edited.Body.AddForce(Vector3d.Forward * (Fixed64)3);
         Step(source.Context);
         edited.Body.AddTorque(Vector3d.Up * Fixed64.Quarter);
 
-        CompoundColliderPart[] savedParts = edited.Collider.Parts.ToArray();
+        object savedParts = GravitasSerializationHarness.Serialize(edited.Collider.CapturePartState(), transport);
         object savedBody = GravitasSerializationHarness.Serialize(edited.Body, transport);
         using var destination = CreateScenario();
-        var restored = destination.CreateBody(new LSCompoundCollider(savedParts), Vector3d.Zero,
+        var partState = new CompoundPartState();
+        Assert.Equal(0, partState.PartCount);
+        GravitasSerializationHarness.Populate(partState, savedParts, transport);
+        Assert.Equal(2, partState.PartCount);
+        Assert.Equal(retiredId.Serial, partState.LastIssuedPartSerial);
+        var restored = destination.CreateBody(LSCompoundCollider.FromPartState(partState), Vector3d.Zero,
             FixedQuaternion.Identity);
         Step(destination.Context);
         Step(destination.Context);
@@ -49,16 +94,154 @@ public sealed class RuntimeCompoundEditingCheckpointTests
         Assert.Equal(edited.Body.Mass, restored.Body.Mass);
         Assert.Equal(edited.Body.LocalCenterOfMassOffset, restored.Body.LocalCenterOfMassOffset);
         Assert.Equal(edited.Body.InverseInertiaTensor, restored.Body.InverseInertiaTensor);
+        Assert.Equal(chassisId, restored.Collider.GetPartIdAt(0));
+        Assert.Equal(bumperId, restored.Collider.GetPartIdAt(1));
+        Assert.True(restored.Collider.Parts[1].MatchesAuthoredPart(bumper));
+        removal = restored.Body.TryRemoveCompoundPart(retiredId);
+        Assert.Equal(ColliderReconfigurationStatus.Unchanged, removal.Status);
+        Assert.Equal(default, removal.PartId);
+        Assert.Null(removal.NotificationFailure);
         ReplayConformanceHarness.AssertNextFramesMatch(source.Context, destination.Context, frameCount: 4);
 
-        edited.Body.RemoveCompoundPartAt(0, out var removalFailure);
-        Assert.Null(removalFailure);
-        restored.Body.RemoveCompoundPartAt(0, out removalFailure);
-        Assert.Null(removalFailure);
-        Assert.Equal(1, edited.Collider.PartCount);
-        Assert.Equal(1, restored.Collider.PartCount);
-        Assert.Equal(bumper.Shape, restored.Collider.Parts[0].Shape);
+        var sourceAppend = edited.Body.TryAddCompoundPart(temporary);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, sourceAppend.Status);
+        Assert.Null(sourceAppend.Blocker);
+        Assert.Null(sourceAppend.NotificationFailure);
+        var restoredAppend = restored.Body.TryAddCompoundPart(temporary);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, restoredAppend.Status);
+        Assert.Null(restoredAppend.Blocker);
+        Assert.Null(restoredAppend.NotificationFailure);
+        Assert.Equal(retiredId.Serial + 1, restoredAppend.PartId.Serial);
+        Assert.Equal(sourceAppend.PartId, restoredAppend.PartId);
+
+        removal = edited.Body.TryRemoveCompoundPart(bumperId);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, removal.Status);
+        Assert.Equal(bumperId, removal.PartId);
+        Assert.Null(removal.NotificationFailure);
+        removal = restored.Body.TryRemoveCompoundPart(bumperId);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, removal.Status);
+        Assert.Equal(bumperId, removal.PartId);
+        Assert.Null(removal.NotificationFailure);
+        Assert.Equal(2, restored.Collider.PartCount);
+        Assert.Equal(restoredAppend.PartId, restored.Collider.GetPartIdAt(1));
         ReplayConformanceHarness.AssertNextFramesMatch(source.Context, destination.Context, frameCount: 4);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CompoundPartHistoryContributesToReplayHash(bool changeLiveId)
+    {
+        var part = CompoundColliderPart.Sphere(Fixed64.Half, Vector3d.Zero);
+        JsonObject state = CaptureStateJson(part);
+        state["LastIssuedPartSerial"] = 2UL;
+        var baseline = LSCompoundCollider.FromPartState(PopulateState(state));
+
+        if (changeLiveId)
+            state["Parts"]![0]!["Serial"] = 2UL;
+        else
+            state["LastIssuedPartSerial"] = 3UL;
+        var changed = LSCompoundCollider.FromPartState(PopulateState(state));
+
+        using var first = CreateScenario();
+        using var second = CreateScenario();
+        first.CreateBody(baseline, Vector3d.Zero, FixedQuaternion.Identity);
+        second.CreateBody(changed, Vector3d.Zero, FixedQuaternion.Identity);
+
+        Assert.True(baseline.Parts[0].MatchesAuthoredPart(changed.Parts[0]));
+        Assert.Equal(!changeLiveId, baseline.GetPartIdAt(0) == changed.GetPartIdAt(0));
+        Assert.NotEqual(first.Context.ComputeReplayHash(), second.Context.ComputeReplayHash());
+    }
+
+    [Theory]
+    [InlineData(2, 2UL, 1UL, 2UL)]
+    [InlineData(1, 2UL, 0UL, 2UL)]
+    [InlineData(1, 2UL, 1UL, 1UL)]
+    [InlineData(1, 2UL, 2UL, 1UL)]
+    [InlineData(1, 2UL, 1UL, 3UL)]
+    public void CompoundPartCheckpointRejectsInvalidIdentityState(int version, ulong lastIssued, ulong first, ulong second)
+    {
+        var part = CompoundColliderPart.Sphere(Fixed64.Half, Vector3d.Zero);
+        JsonObject state = CaptureStateJson(part, part);
+        state["CompoundPartStateVersion"] = version;
+        state["LastIssuedPartSerial"] = lastIssued;
+        state["Parts"]![0]!["Serial"] = first;
+        state["Parts"]![1]!["Serial"] = second;
+
+        Assert.ThrowsAny<ArgumentException>(() => LSCompoundCollider.FromPartState(PopulateState(state)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CompoundPartCheckpointRequiresNonemptyMembership(bool omitParts)
+    {
+        JsonObject state = CaptureStateJson(CompoundColliderPart.Sphere(Fixed64.Half, Vector3d.Zero));
+        if (omitParts)
+            state.Remove("Parts");
+        else
+            state["Parts"] = new JsonArray();
+
+        Assert.ThrowsAny<ArgumentException>(() => LSCompoundCollider.FromPartState(PopulateState(state)));
+    }
+
+    [Fact]
+    public void CompoundPartCheckpointRequiresAStateToRestore()
+    {
+        Assert.Throws<ArgumentNullException>("state", () => LSCompoundCollider.FromPartState(null!));
+    }
+
+    [Fact]
+    public void CompoundPartCheckpointRejectsAnUndefinedShape()
+    {
+        JsonObject state = CaptureStateJson(CompoundColliderPart.Sphere(Fixed64.Half, Vector3d.Zero));
+        state["Parts"]![0]!["Kind"] = (byte)ColliderShapeDefinitionKind.Undefined;
+
+        Assert.ThrowsAny<ArgumentException>(() => LSCompoundCollider.FromPartState(PopulateState(state)));
+    }
+
+    [Fact]
+    public void CompoundPartAllocatorExhaustionSurvivesRetirementAndCheckpointRestore()
+    {
+        var part = CompoundColliderPart.Sphere(Fixed64.Half, Vector3d.Zero);
+        JsonObject state = CaptureStateJson(part);
+        state["LastIssuedPartSerial"] = ulong.MaxValue - 1;
+        using var source = CreateScenario();
+        var body = source.CreateBody(LSCompoundCollider.FromPartState(PopulateState(state)),
+            Vector3d.Zero, FixedQuaternion.Identity);
+
+        var append = body.Body.TryAddCompoundPart(part);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
+        CompoundPartId finalId = append.PartId;
+        Assert.Equal(ulong.MaxValue, finalId.Serial);
+        Assert.Null(append.Blocker);
+        Assert.Null(append.NotificationFailure);
+        var removal = body.Body.TryRemoveCompoundPart(finalId);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, removal.Status);
+        Assert.Equal(finalId, removal.PartId);
+        Assert.Null(removal.NotificationFailure);
+
+        using var destination = CreateScenario();
+        CompoundPartState restoredState = new();
+        JsonRecordSerializer.Populate(restoredState, JsonRecordSerializer.Serialize(body.Collider.CapturePartState()));
+        var restored = destination.CreateBody(LSCompoundCollider.FromPartState(restoredState),
+            Vector3d.Zero, FixedQuaternion.Identity);
+        var before = destination.Context.ComputeReplayHash();
+
+        Assert.False(restored.Collider.TryGetPartIndex(finalId, out int index));
+        Assert.Equal(-1, index);
+        Assert.Throws<OverflowException>(() => restored.Body.TryAddCompoundPart(part));
+        Assert.Equal(before, destination.Context.ComputeReplayHash());
+    }
+
+    private static JsonObject CaptureStateJson(params CompoundColliderPart[] parts) =>
+        JsonNode.Parse(JsonRecordSerializer.Serialize(new LSCompoundCollider(parts).CapturePartState()))!.AsObject();
+
+    private static CompoundPartState PopulateState(JsonObject json)
+    {
+        CompoundPartState state = new();
+        JsonRecordSerializer.Populate(state, json.ToJsonString());
+        return state;
     }
 
     private static PhysicsScenarioBuilder CreateScenario()

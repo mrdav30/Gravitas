@@ -11,7 +11,10 @@ If the old call validated an external index, check it against `PartCount`
 before using it. Rebuild assemblies that called either method.
 
 When editing a registered 3D compound, reacquire the parts after the edit.
-Removing a part shifts subsequent slots down.
+Removing a part shifts subsequent slots down. Use `GetPartIdAt(index)` to
+retain a stable ID for a 3D part and `TryRemoveCompoundPart` to remove it by ID.
+Replay hashes for scenes with 3D compounds now include part IDs and the last
+issued serial. Regenerate stored hash baselines for those scenes when upgrading.
 [Compound editing](site/guides/HOST_INTEGRATION.md#editing-a-registered-3d-compound)
 
 ### Configure body dissipation

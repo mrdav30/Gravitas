@@ -47,7 +47,7 @@ flowchart TB
 | Register a 2D body              | `new SolidBody2D(agent, collider).Initialize(...)`         |
 | Register bodyless geometry      | `collider.InitializeWithNoBody(agent)`                     |
 | Reconfigure a 3D primitive body | `body.TryReconfigureCollider(...)`                         |
-| Add or remove a 3D compound part | `body.TryAddCompoundPart(...)`, `body.RemoveCompoundPartAt(...)` |
+| Add or remove a 3D compound part | `body.TryAddCompoundPart(...)`, `body.TryRemoveCompoundPart(...)` |
 | Set runtime mode                | `context.Settings.RuntimeMode`                             |
 | Run 3D constraints/ragdolls     | `context.Constraints3D`                                    |
 | Run 2D constraints/ragdolls     | `context.Constraints2D`                                    |
@@ -709,25 +709,29 @@ var chassis = CompoundColliderPart.Capsule(Fixed64.Half, Fixed64.Two, Vector3d.Z
 var bumper = CompoundColliderPart.Cuboid(Vector3d.One, Vector3d.Right * Fixed64.Two);
 
 // Register the rover with new LSCompoundCollider(chassis) during setup.
-ColliderReconfigurationStatus result = rover.TryAddCompoundPart(
-    bumper, out LSCollider? blocker, out System.Exception? installFailure);
+CompoundPartEditResult install = rover.TryAddCompoundPart(bumper);
 ```
 
-After an `Applied` result, a later shed command can remove the bumper if it
-still occupies slot 1.
+When `install.Status` is `Applied`, save `install.PartId` as `bumperId` with
+the rover's persistent host key. A later command can remove the bumper even if
+earlier parts have shifted its slot.
 
 ```csharp
-rover.RemoveCompoundPartAt(1, out System.Exception? removalFailure);
+CompoundPartEditResult removal = rover.TryRemoveCompoundPart(bumperId);
 ```
 
-Append takes one authored part. Removal takes the current zero-based index and
-retains at least one part. Use `TryReconfigureCompoundParts` to submit the
-complete desired list instead. It accepts an unchanged list, one appended
-part, or removal of its trailing part while preserving the retained prefix.
+Use `TryRemoveCompoundPartAt(index)` for an immediate edit by current zero-based
+slot. Both removal methods report `Applied` and the removed `PartId` when the
+edit commits. A missing ID, an out-of-range index, or an attempt to remove the
+last part reports `Unchanged`. Use `compound.GetPartIdAt(index)` to capture the
+ID of an authored part, or `compound.TryGetPartIndex(id, out index)` to locate
+its current slot. `TryReconfigureCompoundParts` accepts an unchanged list, one
+appended part, or removal of its trailing part while preserving the retained
+prefix.
 
-When exact clearance finds penetration, an append returns `Blocked` and
-the eligible registered collider it would penetrate. Exact touching is
-accepted. Append classifies clearance for spheres, capsules, cylinders,
+When exact clearance finds penetration, an append reports `Blocked` and
+sets `Blocker` to the eligible registered collider it would penetrate. Exact
+touching is accepted. Append classifies clearance for spheres, capsules, cylinders,
 cuboids, cones, and meshes before solver contact rounding. Closed convex
 meshes block entry into their enclosed volume. Open convex and concave
 meshes block penetration of their finite triangles.
@@ -735,16 +739,19 @@ meshes block penetration of their finite triangles.
 `Applied` preserves the registered body and collider, total mass, root pose,
 and linear and angular velocities. It recomputes inertia and any automatic
 center of mass, then wakes the body. Angular momentum can change with inertia.
-Contact exits observe the new geometry and partitions. A returned
-`notificationException` reports a post-commit callback failure and the edit
-has already taken effect.
+Contact and trigger exit callbacks observe the new geometry, part IDs, and partitions.
+`NotificationFailure` reports a callback failure after the edit has committed.
+Use `Status` to decide whether the membership changed. An append
+returns the ID that it issued even if a callback removes that part before
+the call returns.
 
 Append preserves existing indices. Removal preserves survivor order and shifts
-later indices down. A later append can reuse a slot, so reacquire the current
-indices and `LSCompoundCollider.Parts` after an edit. Save a copy of the
-active ordered descriptors at each checkpoint and use them to construct the
-compound before populating the saved body record.
-[Restore workflow](SERIALIZATION.md#replay-workflow)
+later indices down. Reacquire indices and `LSCompoundCollider.Parts` after an
+edit. IDs stay with surviving parts and removed IDs stay retired along the
+current timeline. Two different compounds can issue the same serial, so
+resolve the owning compound first when applying a saved command. Save
+`compound.CapturePartState()` alongside the body record.
+[Compound part checkpoints](SERIALIZATION.md#compound-part-checkpoints)
 
 ### Representable Body Positions
 

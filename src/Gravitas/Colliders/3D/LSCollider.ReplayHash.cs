@@ -106,6 +106,10 @@ public abstract partial class LSCollider
                 ReadOnlySpan<CompoundColliderPart> parts = compound.Parts;
                 for (int i = 0; i < parts.Length; i++)
                     ContributeCompoundPartReplayHash(ref writer, parts[i]);
+                writer.WriteSection("collider.3d.compound.identity", 1);
+                writer.WriteUInt64(compound.LastIssuedPartSerial);
+                for (int i = 0; i < parts.Length; i++)
+                    writer.WriteUInt64(compound.GetPartIdAt(i).Serial);
                 break;
 
             default:
