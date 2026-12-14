@@ -1,7 +1,8 @@
 # Runtime Compound Editing
 
-**Status** — Active. Native 3D and pure 2D compound editing, exact clearance,
-stable part IDs, and membership checkpoints are implemented and verified.
+**Status** — Active. Native 3D, native 2D, and `Both` compound editing are
+implemented and verified. Phase 4 tracks the strict kernels and publication
+required for `Mixed`.
 
 A body can grow or lose a rigid solid part during play while keeping the same
 registered compound collider. Compound parts share body response, layer
@@ -555,12 +556,87 @@ MemoryPack checkpoints cover all four planar part families and continue the
 same replay after compaction and serial retirement. Independent review
 checked the shared membership owner and planar publication boundary.
 
-## Follow-up decisions
+## Phase 4 — Both and Mixed
 
-Revisit primitive-to-compound conversion if a host needs to upgrade an already
-registered primitive. Evaluate independent part registration if a part needs
-its own filters or events. Evaluate `Both` and `Mixed` against their mode
-contracts once the native paths are verified.
+### Part 1 — Both
+
+Use the native edit transaction in each dimension. `Both` runs two independent
+simulations. Check clearance, publish partitions and CCD state, and retire
+contacts through the edited body's native services. An overlapping collider in
+the other dimension has no effect on the edit. The regression verifies
+native blockers, accepted edits with opposite-dimension overlaps, and
+native query visibility, contact creation, and pair retirement in both
+lanes. Release passed 9,044 tests and ReleaseLean passed 8,936, each with
+full coverage. Their local captures matched all 63 shared replay frames.
+
+### Part 2 — Strict Mixed clearance kernels
+
+Require exact clearance for every admitted planar and spatial leaf pair
+before enabling Mixed compound edits. Stage that work in separate changes.
+
+1. **Sphere against a polygon prism.** Compare exact squared distance to the
+   finite vertical interval and yawed polygon footprint against the squared
+   radius. Use the bounded Mixed sphere posture request as the first
+   production caller. This first kernel covers sub-raw rim penetration,
+   face and vertex touch, a yawed footprint at a large translation, and
+   a one-unit work shortfall with unchanged body state.
+2. **Finish flat prisms.** Treat the planar AABB as a finite identity box
+   and preserve the native planar yaw chart of polygon prisms. Reuse
+   strict box and exact hull projection stages for capsule, cuboid, cylinder,
+   cone, and mesh cases where they fit. Cover closed-hull containment and
+   finite open triangles separately.
+3. **Finish nonzero-axis capsule slabs.** Preserve the stadium footprint
+   and its independent vertical interval through exact projection. Cover
+   tilted shapes and witness families at end caps, along the straight span,
+   and at vertical rims.
+
+For every group, verify symmetry where callers can swap the edited
+dimension, exact touch, sub-raw penetration, finite separation, shape
+transforms, and admitted scale limits. Use the existing rounded contacts
+only for response after classification. Reuse the existing strict
+circular-slab kernels and add any missing coverage around them.
+
+FixedMathSharp owns the exact distance predicate. Its Release and Lean
+core suites passed 7,598 and 7,576 tests with full coverage, and the
+Chronicler companion passed 49 tests in each configuration. Gravitas
+validated the internal API against the local stack and passed 9,047 Release
+and 8,939 Lean tests with full coverage. Both configurations matched all 63
+shared replay frames. Both `netstandard2.1` builds and DocFX passed. Land
+the provider first and update the Gravitas CI dependency pin to the provider
+commit.
+
+### Part 3 — Publish Mixed compound edits
+
+Extend compound edits to the explicit `Mixed` runtime before closing this plan.
+For append, classify the new leaf against native blockers, then against
+eligible opposite-dimension roots in registration order. Report a
+dimension-tagged registered root. Use the finite slab height and thickness
+committed by the planar root, including per-collider overrides. Validate the
+compound's composed slab reach before clearance. Removal needs no additional
+clearance and uses the same publication and notification rules.
+
+Start from the [Mixed posture contract](done/2026-12-06-collider-reconfiguration-runtime-mode-plan.md#phase-2--mixed-clearance-and-publication).
+Circular slabs and zero-axis capsule slabs reuse strict finite-cylinder tests.
+Other nonzero-axis capsule slabs and convex polygon prisms require additional
+exact classification. Planar AABBs use a finite axis-aligned box in the mixed
+frame. Inventory their pair routes before extending the posture dispatcher,
+whose existing AABB branch assumes a sphere or capsule. Use committed authored
+frames for mesh triangles and closed-convex containment.
+
+Finish geometry admission before publishing mass properties, geometry, and
+both memberships. Invalidate native and mixed warm starts and CCD state
+before exit callbacks, then retire pairs in stable order. Test reentrant
+callbacks, budget or classification failure when applicable, out-of-grid
+blockers, filtered and trigger pairs, and clearance at exact touch and one
+raw unit on either side. Verify against authored Mixed controls in both
+directions, including CCD and checkpoint continuation.
+
+## Related work
+
+[Registered Collider Shape Conversion](2026-12-13-registered-collider-shape-conversion-plan.md)
+covers replacing a registered shape across families, including upgrading a
+primitive to a compound. Evaluate independent part registration if a part
+needs its own filters or events.
 
 [Body-Relative Collider Attachments](done/2026-12-06-body-relative-collider-attachments-plan.md)
 covers overlap attachments and their event lifecycle.

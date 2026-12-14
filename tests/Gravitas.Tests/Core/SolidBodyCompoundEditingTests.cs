@@ -371,14 +371,14 @@ public sealed class SolidBodyCompoundEditingTests
     }
 
     [Fact]
-    public void Edit_ShouldRequireARegisteredCompoundBetweenFixedStepsInNative3D()
+    public void Edit_ShouldRequireARegisteredCompoundBetweenFixedStepsInASupportedMode()
     {
         using PhysicsScenarioBuilder scene = CreateScene();
         var compound = scene.CreateBody(new LSCompoundCollider(Core), Vector3d.Zero, FixedQuaternion.Identity);
         var primitive = scene.CreateSphere(Vector3d.Right * (Fixed64)5);
         Assert.Throws<InvalidOperationException>(() => primitive.Body.TryReconfigureCompoundParts(WithExtension, out _, out _));
 
-        scene.Context.Settings.RuntimeMode = PhysicsRuntimeMode.Both;
+        scene.Context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
         Assert.Throws<InvalidOperationException>(() => compound.Body.TryReconfigureCompoundParts(WithExtension, out _, out _));
         scene.Context.Settings.RuntimeMode = PhysicsRuntimeMode.ThreeD;
 

@@ -29,15 +29,19 @@ instead of burying it in notes.
 ## Active Coordination
 
 - [`Runtime Compound Editing`](2026-12-09-runtime-compound-editing-plan.md)
-  - Registered bodies in `ThreeD` and `TwoD` support exact append clearance,
-    stable part IDs, and membership checkpoints. `Both` and `Mixed` are
-    follow-up design decisions.
+  - Registered bodies support exact append clearance, stable part IDs, and
+    membership checkpoints in native modes and `Both`. Phase 4 also tracks
+    the exact clearance and publication work for `Mixed`.
 
 ## Deferred Design
 
 The following work may be promoted into dated plans when measured risks or a
 host-facing need appears.
 
+- [`Registered Collider Shape Conversion`](2026-12-13-registered-collider-shape-conversion-plan.md)
+  - Start with an already registered primitive that grows into a compound.
+    Use the registration and lifetime contract to evaluate other
+    same-dimension shape-family changes.
 - [`Mesh Tooling Simplification And Decomposition`](2026-06-17-mesh-tooling-simplification-and-decomposition-plan.md)
   - Offline decomposition, simplification, and richer mesh tooling can mature
     after the runtime collision boundary is solid.

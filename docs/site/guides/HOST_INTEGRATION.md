@@ -699,7 +699,7 @@ double-interpolate the Gravitas result.
 A rover can start with a capsule chassis, install a solid bumper when it fits,
 and shed the bumper after a hit. Create the rover with an `LSCompoundCollider`
 containing the chassis. Call the edit methods between fixed steps in `ThreeD`
-mode.
+or `Both` mode. In `Both`, clearance checks the native 3D registry.
 
 ```csharp
 using FixedMathSharp;
@@ -756,7 +756,7 @@ resolve the owning compound first when applying a saved command. Save
 
 ### Editing A Registered 2D Compound
 
-In `TwoD` mode, create a `SolidBody2D` with an `LSCompoundCollider2D`.
+In `TwoD` or `Both` mode, create a `SolidBody2D` with an `LSCompoundCollider2D`.
 The body can append a `CompoundColliderPart2D` or remove a part by ID or
 current slot between fixed steps. For example, start with a capsule and
 try adding an offset circle.
@@ -774,7 +774,7 @@ ID or index and an attempt to remove the last part report `Unchanged`.
 `TryReconfigureCompoundParts` accepts an unchanged list, one append, or
 one trailing removal with the same retained prefix.
 
-Clearance tests the new leaf against eligible native planar roots. Exact
+Clearance tests the new leaf against eligible native planar roots in either mode. Exact
 touching is allowed and positive penetration reports `Blocked` with the
 registered `LSCollider2D` in `Blocker`. An applied edit preserves body and
 collider identity, root pose, mass, and velocities. It recomputes the

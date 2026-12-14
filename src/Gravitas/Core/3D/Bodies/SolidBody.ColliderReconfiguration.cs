@@ -260,7 +260,7 @@ public partial class SolidBody
     /// <param name="notificationException">Any contact or trigger exit callback failures after publication.</param>
     /// <returns>The outcome of the membership request. Callback failures do not change the outcome.</returns>
     /// <remarks>
-    /// Call between fixed steps in <see cref="PhysicsRuntimeMode.ThreeD"/>. An append admits exact
+    /// Call between fixed steps in <see cref="PhysicsRuntimeMode.ThreeD"/> or <see cref="PhysicsRuntimeMode.Both"/>. An append admits exact
     /// touching and rejects positive penetration with a physically eligible collider. An applied edit
     /// retains the root pose, velocities, and total mass, recomputes automatic center of mass and
     /// inertia, and retires the previous contact pairs after geometry and partitions are published.
@@ -296,7 +296,8 @@ public partial class SolidBody
     /// <param name="part">The authored part to append after the current parts.</param>
     /// <returns>The membership outcome, added part ID, blocker, and any post-commit callback failure.</returns>
     /// <remarks>
-    /// Call between fixed steps. The ID belongs to this compound. It identifies the committed addition
+    /// Call between fixed steps in <see cref="PhysicsRuntimeMode.ThreeD"/> or <see cref="PhysicsRuntimeMode.Both"/>.
+    /// The ID belongs to this compound. It identifies the committed addition
     /// even if a callback removes that part before the call returns.
     /// </remarks>
     /// <exception cref="ArgumentException">The part is undefined or its geometry is invalid.</exception>
@@ -311,7 +312,7 @@ public partial class SolidBody
     /// The membership outcome, removed part ID, and any post-commit callback failure.
     /// An absent or default ID or a request to remove the final part leaves membership unchanged.
     /// </returns>
-    /// <remarks>Call between fixed steps. Surviving parts keep their IDs and relative order.</remarks>
+    /// <remarks>Call between fixed steps in ThreeD or Both mode. Surviving parts keep their IDs and relative order.</remarks>
     /// <exception cref="InvalidOperationException">The body is outside the required lifecycle.</exception>
     public CompoundPartEditResult TryRemoveCompoundPart(CompoundPartId partId)
     {
@@ -328,7 +329,7 @@ public partial class SolidBody
     /// An out-of-range index or a request to remove the final part leaves membership unchanged.
     /// </returns>
     /// <remarks>
-    /// Call between fixed steps. At least one part must remain. Survivors keep their relative
+    /// Call between fixed steps in ThreeD or Both mode. At least one part must remain. Survivors keep their relative
     /// order and IDs, and later slots shift down. Reacquire current parts and indices after the edit.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The body is outside the required lifecycle.</exception>
@@ -342,8 +343,8 @@ public partial class SolidBody
         Context.ThrowIfFixedStepMutationNotAllowed();
         ChronicleGuard.ThrowIfTrue(Collider.IsDeactivationInProgress,
             nameof(Collider), "A compound cannot be edited during deactivation.");
-        ChronicleGuard.ThrowIfTrue(Context.Settings.RuntimeMode != PhysicsRuntimeMode.ThreeD,
-            nameof(Collider), "Compound membership edits require native ThreeD mode.");
+        ChronicleGuard.ThrowIfTrue(Context.Settings.RuntimeMode is not (PhysicsRuntimeMode.ThreeD or PhysicsRuntimeMode.Both),
+            nameof(Collider), "Spatial compound membership edits require ThreeD or Both mode.");
         return Collider as LSCompoundCollider
             ?? throw new InvalidOperationException("The body must own a registered compound collider.");
     }

@@ -326,13 +326,11 @@ public sealed class SolidBody2DCompoundEditingTests
             body.TryReconfigureCompoundParts([Chassis, Extension, differentStyle], out _, out _));
     }
 
-    [Theory]
-    [InlineData(PhysicsRuntimeMode.Both)]
-    [InlineData(PhysicsRuntimeMode.Mixed)]
-    public void EditsInNonNativeModes_ShouldFailBeforeChangingMembership(PhysicsRuntimeMode mode)
+    [Fact]
+    public void EditsInMixedMode_ShouldFailBeforeChangingMembership()
     {
         using var context = CreateContext();
-        context.Settings.RuntimeMode = mode;
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
         var compound = new LSCompoundCollider2D(Chassis, Extension);
         var body = CreateBody(context, compound);
         var before = context.ComputeReplayHash();

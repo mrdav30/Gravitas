@@ -2,6 +2,7 @@ using System;
 using FixedMathSharp;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
+using Gravitas.Support;
 using Gravitas.Tests.Support;
 using Xunit;
 
@@ -11,6 +12,101 @@ public sealed class SolidBodyCompoundPartOperationTests
 {
     private static readonly CompoundColliderPart Chassis = CompoundColliderPart.Capsule(
         Fixed64.Half, Fixed64.Two, Vector3d.Zero);
+
+    [Fact]
+    public void BothEdits_ShouldClearAndPublishOnlyWithinTheOwningDimension()
+    {
+        using PhysicsScenarioBuilder scene = CreateScene();
+        GravitasWorldContext context = scene.Context;
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Both;
+
+        Vector3d spatialOffset = Vector3d.Right * (Fixed64)3;
+        Vector2d planarOffset = -Vector2d.Right * (Fixed64)3;
+        var spatialPart = CompoundColliderPart.Sphere(Fixed64.Half, spatialOffset);
+        var planarPart = CompoundColliderPart2D.Circle(Fixed64.Half, planarOffset);
+        var spatial = scene.CreateBody(new LSCompoundCollider(Chassis), Vector3d.Zero, FixedQuaternion.Identity);
+        var planar = new LSCompoundCollider2D(CompoundColliderPart2D.Circle(Fixed64.Half, Vector2d.Zero));
+        var planarBody = new SolidBody2D(new TestMatterAgent(context), planar) { Mass = Fixed64.One };
+        planarBody.Initialize(Vector2d.Zero, Fixed64.Zero, PhysicsMobilityType.Dynamic);
+        CompoundPartId spatialChassisId = spatial.Collider.GetPartIdAt(0);
+
+        var spatialBlocker = new LSSphereCollider(ColliderShapeDefinition.Sphere(Fixed64.Half));
+        var spatialCrossing = new LSSphereCollider(ColliderShapeDefinition.Sphere(Fixed64.Half));
+        var spatialCrossingPosition = new Vector3d(planarOffset.X, Fixed64.Zero, planarOffset.Y);
+        var planarCrossingPosition = new Vector2d(spatialOffset.X, spatialOffset.Z);
+        scene.InitializeStaticCollider(spatialBlocker, spatialOffset);
+        scene.InitializeStaticCollider(spatialCrossing, spatialCrossingPosition);
+        LSCircleCollider2D planarBlocker = RegisterPlanarObstacle(planarOffset);
+        LSCircleCollider2D planarCrossing = RegisterPlanarObstacle(planarCrossingPosition);
+
+        var before = context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
+        var blockedSpatial = spatial.Body.TryAddCompoundPart(spatialPart);
+        var blockedPlanar = planarBody.TryAddCompoundPart(planarPart);
+        Assert.Equal(ColliderReconfigurationStatus.Blocked, blockedSpatial.Status);
+        Assert.Same(spatialBlocker, blockedSpatial.Blocker);
+        Assert.Equal(ColliderReconfigurationStatus.Blocked, blockedPlanar.Status);
+        Assert.Same(planarBlocker, blockedPlanar.Blocker);
+        Assert.Equal(before, context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches));
+
+        // Each append still overlaps a registered collider in the other dimension.
+        spatialBlocker.Deactivate();
+        planarBlocker.Deactivate();
+        Assert.False(context.Query3D.OverlapCircle(spatialOffset, Fixed64.Quarter, out _, PhysicsLayerMask.All));
+        Assert.False(context.Query2D.OverlapCircle(planarOffset, Fixed64.Quarter, out _));
+        Assert.True(context.Query3D.OverlapCircle(spatialCrossingPosition, Fixed64.Quarter, out var spatialCrossingHit,
+            PhysicsLayerMask.All));
+        Assert.Same(spatialCrossing, spatialCrossingHit.Collider);
+        Assert.True(context.Query2D.OverlapCircle(planarCrossingPosition, Fixed64.Quarter, out var planarCrossingHit));
+        Assert.Same(planarCrossing, planarCrossingHit.Collider);
+
+        var appendedSpatial = spatial.Body.TryAddCompoundPart(spatialPart);
+        var appendedPlanar = planarBody.TryAddCompoundPart(planarPart);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, appendedSpatial.Status);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, appendedPlanar.Status);
+        Assert.Null(appendedSpatial.NotificationFailure);
+        Assert.Null(appendedPlanar.NotificationFailure);
+        Assert.Equal(2UL, appendedSpatial.PartId.Serial);
+        Assert.Equal(2UL, appendedPlanar.PartId.Serial);
+        Assert.False(spatial.Collider.IsMixedPartitioned);
+        Assert.False(planar.IsMixedPartitioned);
+        Assert.True(context.Query3D.OverlapCircle(spatialOffset, Fixed64.Quarter, out var spatialHit, PhysicsLayerMask.All));
+        Assert.Same(spatial.Collider, spatialHit.Collider);
+        Assert.True(context.Query2D.OverlapCircle(planarOffset, Fixed64.Quarter, out var planarHit));
+        Assert.Same(planar, planarHit.Collider);
+
+        var nativeSpatialPosition = spatialOffset + Vector3d.Right * Fixed64.FromFraction(3, 4);
+        var nativePlanarPosition = planarOffset - Vector2d.Right * Fixed64.FromFraction(3, 4);
+        scene.InitializeStaticCollider(spatialBlocker, nativeSpatialPosition);
+        LSCircleCollider2D nativePlanar = RegisterPlanarObstacle(nativePlanarPosition);
+        context.Simulate();
+        context.LateSimulate();
+        Assert.True(spatial.Collider.TryGetCollisionPair(spatialBlocker.Id, out var spatialPair)
+            || spatialBlocker.TryGetCollisionPair(spatial.Collider.Id, out spatialPair));
+        Assert.True(planar.TryGetCollisionPair(nativePlanar.Id, out var planarPair)
+            || nativePlanar.TryGetCollisionPair(planar.Id, out planarPair));
+        Assert.True(spatialPair!.Manifold.HasContact);
+        Assert.True(planarPair!.Manifold.HasContact);
+
+        Assert.Equal(ColliderReconfigurationStatus.Applied, spatial.Body.TryRemoveCompoundPart(spatialChassisId).Status);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, planarBody.TryRemoveCompoundPartAt(0).Status);
+        Assert.False(spatial.Collider.TryGetCollisionPair(spatialBlocker.Id, out _));
+        Assert.False(spatialBlocker.TryGetCollisionPair(spatial.Collider.Id, out _));
+        Assert.False(planar.TryGetCollisionPair(nativePlanar.Id, out _));
+        Assert.False(nativePlanar.TryGetCollisionPair(planar.Id, out _));
+        Assert.False(context.Query3D.OverlapCircle(Vector3d.Zero, Fixed64.Quarter, out _, PhysicsLayerMask.All));
+        Assert.False(context.Query2D.OverlapCircle(Vector2d.Zero, Fixed64.Quarter, out _));
+        Assert.Equal(appendedSpatial.PartId, spatial.Collider.GetPartIdAt(0));
+        Assert.Equal(appendedPlanar.PartId, planar.GetPartIdAt(0));
+
+        LSCircleCollider2D RegisterPlanarObstacle(Vector2d position)
+        {
+            var collider = new LSCircleCollider2D(Fixed64.Half);
+            var transform = new FixedTransform(
+                new Vector3d(position.X, Fixed64.Zero, position.Y), FixedQuaternion.Identity, Vector3d.One);
+            collider.InitializeWithNoBody(new TestMatterAgent(context, transform));
+            return collider;
+        }
+    }
 
     [Theory]
     [InlineData(ColliderShapeDefinitionKind.Sphere)]

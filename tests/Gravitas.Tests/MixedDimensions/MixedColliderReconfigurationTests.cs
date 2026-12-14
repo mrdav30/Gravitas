@@ -358,6 +358,57 @@ public sealed class MixedColliderReconfigurationTests
         failure.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void SpatialSphereUsesStrictPolygonPrismClearanceAtTheRim(int xGapRaw)
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+        Fixed64 half = Fixed64.Half;
+        var polygon = new LSPolygonCollider2D(new Vector2d(-half, -half), new Vector2d(half, -half),
+            new Vector2d(half, half), new Vector2d(-half, half))
+        {
+            MixedHalfThicknessOverride = Fixed64.One
+        };
+        polygon.InitializeWithNoBody(CreateAgent(context, Vector3d.Up * (Fixed64)7));
+        var start = Vector3d.Up * (Fixed64)30;
+        var body = new SolidBody(CreateAgent(context, start),
+            new LSSphereCollider(ColliderShapeDefinition.Sphere(Fixed64.Half)));
+        body.Initialize(start, FixedQuaternion.Identity, PhysicsMobilityType.Kinematic);
+        var shape = ColliderShapeDefinition.Sphere((Fixed64)13);
+        var scratch = new PhysicsQueryScratch(0, 0);
+        // The prism rim is at x = 1/2, y = 8. Face and height gaps of
+        // 5 and 12 give distance 13. One raw unit inward penetrates by less than half a raw unit.
+        var candidate = new Vector3d(half + (Fixed64)5 + Fixed64.FromRaw(xGapRaw), (Fixed64)20, Fixed64.Zero);
+        var before = context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
+
+        body.TryReconfigureColliderMixed(shape, Vector3d.Zero, candidate, Budget, scratch,
+            out var result, out var blocker, out var failure, out var work).Should().Be(PhysicsQueryExecutionStatus.Completed);
+        failure.Should().BeNull();
+        if (xGapRaw < 0)
+        {
+            result.Should().Be(ColliderReconfigurationStatus.Blocked);
+            blocker.Collider2D.Should().BeSameAs(polygon);
+            context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches).Should().Be(before);
+
+            body.TryReconfigureColliderMixed(shape, Vector3d.Zero, candidate,
+                new PhysicsQueryBudget(Budget.DiscoveryLimit, work.Candidates, work.Geometry - 1), scratch,
+                out result, out blocker, out failure, out _).Should().Be(PhysicsQueryExecutionStatus.WorkBudgetExceeded);
+            result.Should().BeNull();
+            AssertNoBlocker(blocker);
+            failure.Should().BeNull();
+            context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches).Should().Be(before);
+        }
+        else
+        {
+            result.Should().Be(ColliderReconfigurationStatus.Applied);
+            AssertNoBlocker(blocker);
+            body.Position3d.Should().Be(candidate);
+        }
+    }
+
     private static SolidBody2D CreatePlanarBody(GravitasWorldContext context, LSCollider2D collider, Vector3d position)
     {
         var body = new SolidBody2D(CreateAgent(context, position), collider) { Mass = Fixed64.One };

@@ -19,7 +19,7 @@ public sealed partial class SolidBody2D
     /// <param name="blocker">The registered planar collider blocking the appended part, if any.</param>
     /// <param name="notificationException">Any contact or trigger exit callback failures after publication.</param>
     /// <returns>The membership outcome, independently of post-commit callback failures.</returns>
-    /// <remarks>Call between fixed steps in <see cref="PhysicsRuntimeMode.TwoD"/>. Reacquire part spans and indices after an edit.</remarks>
+    /// <remarks>Call between fixed steps in TwoD or Both mode. Reacquire part spans and indices after an edit.</remarks>
     /// <exception cref="ArgumentException">The requested membership or geometry is invalid.</exception>
     /// <exception cref="InvalidOperationException">The body is outside the native compound lifecycle or has an uncommitted transform change.</exception>
     /// <exception cref="OverflowException">An append would exhaust the compound's part ID sequence.</exception>
@@ -52,7 +52,7 @@ public sealed partial class SolidBody2D
     /// <param name="part">The part to append after the current parts.</param>
     /// <returns>The membership outcome, added part ID, blocker, and any post-commit callback failure.</returns>
     /// <remarks>
-    /// Call between fixed steps in <see cref="PhysicsRuntimeMode.TwoD"/>. Exact touching is allowed.
+    /// Call between fixed steps in TwoD or Both mode. Exact touching is allowed.
     /// The ID identifies the committed addition even if an exit callback subsequently removes it.
     /// </remarks>
     /// <exception cref="ArgumentException">The part is undefined or its geometry is invalid.</exception>
@@ -67,7 +67,7 @@ public sealed partial class SolidBody2D
     /// The membership outcome, removed part ID, and any post-commit callback failure.
     /// An absent or default ID or a request to remove the final part leaves membership unchanged.
     /// </returns>
-    /// <remarks>Call between fixed steps in <see cref="PhysicsRuntimeMode.TwoD"/>. Survivors keep their IDs and relative order.</remarks>
+    /// <remarks>Call between fixed steps in TwoD or Both mode. Survivors keep their IDs and relative order.</remarks>
     /// <exception cref="InvalidOperationException">The body is outside the required lifecycle.</exception>
     public CompoundPartEditResult2D TryRemoveCompoundPart(CompoundPartId partId)
     {
@@ -83,7 +83,7 @@ public sealed partial class SolidBody2D
     /// The membership outcome, removed part ID, and any post-commit callback failure.
     /// An out-of-range index or a request to remove the final part leaves membership unchanged.
     /// </returns>
-    /// <remarks>Call between fixed steps in <see cref="PhysicsRuntimeMode.TwoD"/>. Reacquire indices after an edit.</remarks>
+    /// <remarks>Call between fixed steps in TwoD or Both mode. Reacquire indices after an edit.</remarks>
     /// <exception cref="InvalidOperationException">The body is outside the required lifecycle.</exception>
     public CompoundPartEditResult2D TryRemoveCompoundPartAt(int index) =>
         TryRemoveCompoundPartAt(RequireEditableCompound(), index);
@@ -95,8 +95,8 @@ public sealed partial class SolidBody2D
         Context.ThrowIfFixedStepMutationNotAllowed();
         ChronicleGuard.ThrowIfTrue(Collider.IsDeactivationInProgress,
             nameof(Collider), "A compound cannot be edited during deactivation.");
-        ChronicleGuard.ThrowIfTrue(Context.Settings.RuntimeMode != PhysicsRuntimeMode.TwoD,
-            nameof(Collider), "Planar compound membership edits require native TwoD mode.");
+        ChronicleGuard.ThrowIfTrue(!SupportsNativeColliderReconfiguration,
+            nameof(Collider), "Planar compound membership edits require TwoD or Both mode.");
         return Collider as LSCompoundCollider2D
             ?? throw new InvalidOperationException("The body must own a registered planar compound collider.");
     }
