@@ -531,17 +531,21 @@ directly. Posture candidates still use the circle or capsule family in 2D
 and the sphere or capsule family in 3D. Compounds are inspected by part and
 retain their registered blocker identity during posture changes.
 
-| Planar slab | Spatial shapes with strict clearance |
-| --- | --- |
-| Circle or zero-axis capsule | Sphere, capsule, cuboid, cylinder, cone and mesh |
-| AABB or convex polygon | Sphere, capsule, cuboid, cylinder, cone and mesh |
-| Nonzero-axis capsule | Cuboid with identity rotation |
+Circle, capsule, AABB and convex polygon slabs each support strict checks
+against spheres, capsules, cuboids, cylinders, cones and meshes. A planar
+capsule with a positive core length has straight sides, round ends and
+flat top and bottom faces at the committed slab heights. The core uses
+the planar yaw and retains fractional endpoints. A zero-length core uses
+the circle test.
 
-When a candidate overlaps a collider's conservative bounds and the exact
-shape-pair check is unavailable, the attempt returns `UnsupportedGeometry`.
+For capsule slabs with a positive core length, mesh checks charge one
+geometry unit per triangle before scanning. Closed convex meshes charge
+another unit per triangle for containment. A short budget leaves the
+outcome unresolved even if the first triangle would have blocked.
+
 A circular slab still holding an unrepresentable full height from a pure-mode
 configuration returns `Unrepresentable` until its committed geometry is
-refreshed. Both statuses clear the outcome and blocker and leave the live state
+refreshed. Incomplete attempts clear the outcome and blocker and leave the live state
 unchanged. A bounds-disjoint collider can be skipped independently of its shape.
 
 ## Grid Changes And Query Readiness

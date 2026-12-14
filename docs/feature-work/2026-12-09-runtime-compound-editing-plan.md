@@ -1,9 +1,8 @@
 # Runtime Compound Editing
 
 **Status** — Active. Native 3D, native 2D, and `Both` compound editing are
-implemented and verified. Phase 4 Part 2 has completed circular and flat
-prism clearance. Finish nonzero-axis capsule slabs before enabling `Mixed`
-compound edits in Part 3.
+implemented and verified. Phase 4 Part 2 covers every supported Mixed leaf
+pair. Part 3 will enable `Mixed` compound edits.
 
 A body can grow or lose a rigid solid part during play while keeping the same
 registered compound collider. Compound parts share body response, layer
@@ -594,10 +593,13 @@ before enabling Mixed compound edits. Stage that work in separate changes.
    prism axes against the authored geometry frame without building prism
    topology. Closed convex hulls have a filled interior. Open or concave
    meshes use each finite triangle independently.
-3. **Finish nonzero-axis capsule slabs.** Preserve the stadium footprint
-   and its independent vertical interval through exact projection. Cover
-   tilted shapes and witness families at end caps, along the straight span,
-   and at vertical rims.
+3. **Nonzero-axis capsule slabs, complete.** Preserve the native planar
+   yaw, both fractional core endpoints and the independent vertical interval.
+   Spheres and capsules use core distance to the straight section and the
+   two finite end cylinders. Cylinders and cones check visible faces and
+   finite rims of the straight section, then any reachable end cylinders.
+   Tilted cuboids and meshes use finite triangles in their authored frames.
+   Preserve the aligned cuboid shortcut and closed convex containment.
 
 For every group, verify symmetry where callers can swap the edited
 dimension, exact touch, sub-raw penetration, finite separation, shape
@@ -698,6 +700,73 @@ branch and executable-method coverage. All 63 shared replay frames matched
 the preceding capsule-prism captures byte for byte in both configurations.
 Both `netstandard2.1` builds, DocFX and independent review passed. Land
 FixedMathSharp first and update the Gravitas CI pin to that commit.
+
+#### Nonzero-axis capsule slab verification
+
+The bounded pair check now handles every spatial leaf against a capsule
+slab. Planar capsule growth reports the registered tilted cuboid blocker.
+In the opposite direction, a spatial capsule at a compound slab rim
+distinguishes exact touch from a sub-raw crossing with a 5-12-13 distance
+control. One unit short of the geometry budget leaves no result or blocker
+and preserves the replay hash. Tests also cover both fractional ends under
+tilt and yaw, long-side tangency, cap and rim contact, large translations,
+the Mixed reach boundary and closed hull versus open surface semantics.
+
+A separate host check matched all 2,016 classifications against the union
+of a 1×4 AABB and two radius-1/2 circles centered at Z = ±2. All slabs
+had half-thickness 1. The spatial fixtures were a sphere, capsule, cuboid,
+cylinder, cone, closed cube and single triangle. Each used rotations of
+0.7 radians about X, Z and the normalized (1, 2, 2) axis. For i from 0
+through 95, the three position components were fixed-point fractions
+`((37i mod 31)-15)/13`, `((43i mod 47)-23)/14` and `((53i mod 73)-36)/12`.
+
+The Windows x64 Release probe used Gravitas `34ecbb7c` and FixedMathSharp
+`6b3f614` with the Step 3 edits, .NET 10.0.16, one logical processor and
+tiering disabled. A 60 Hz Mixed scene paired a kinematic capsule slab
+(radius 1/2, full length 5, half-thickness 1) with a bodyless spatial
+collider at X = 1 or one raw unit inward. The spatial shapes had half-unit
+X reach, with tilt of 1/2 radian about X where indicated. Three launches
+used 24 warmups and 65 timed calls per case, reversing order on the middle
+launch. The probe called `CheckPenetration` with a geometry budget of
+1,000,000 and asserted the expected result on every call. Its Release
+Gravitas and FixedMathSharp binaries matched the local test outputs by
+SHA-256. These ranges cover launch medians for the pair check alone.
+Checks and the separately timed following steps allocated 0 B after
+warmup. The steps took 6.6–10.2 µs across the side and tip workloads.
+
+| Straight side | One raw unit inward | Touch |
+| --- | ---: | ---: |
+| Sphere, upright capsule or upright cylinder | 1.1–1.3 µs | 1.1–1.3 µs |
+| Tilted capsule | 9.3–9.5 µs | 39.0–39.5 µs |
+| Tilted cylinder | 10.3–10.5 µs | 47.6–47.9 µs |
+| Tilted cone | 10.4–10.6 µs | 51.8–52.3 µs |
+| Tilted cuboid | 10.8–11.1 µs | 102.0–102.7 µs |
+| Tilted closed cube | 9.8–9.9 µs | 102.2–103.1 µs |
+| Tilted open triangle | 8.7–8.8 µs | 9.2 µs |
+
+The first development probe measured 1,289 µs for tilted cuboid touch.
+An exact separating plane or a vertex strictly inside the slab can decide
+a triangle before the full support search. A conservative projection also
+skips unreachable end cylinders, reducing tilted cylinder and cone touch
+from 256 and 304 µs respectively. These comparisons measure the new
+classification path. Previously these overlapping pairs were unsupported.
+
+The rounded-end control placed the upright shape at Z = 3 or one raw
+unit inward. Testing the end planes as well as the sides brought exact
+touch for a closed 12-triangle cube from 492–495 µs to 77–78 µs, with
+about 4 µs added to the tilted side touch. The one-raw crossing through
+the cube face still required the full finite triangle test and measured
+208–209 µs. The equivalent aligned cuboid took 1.5 µs for touch and
+7.7–7.8 µs for intrusion. Use the primitive for a box-shaped blocker.
+
+With `UseLocalLsfStack=true`, Release and ReleaseLean passed 9,093 and
+8,985 Gravitas tests, 7,699 and 7,677 FixedMathSharp core tests and 49
+FixedMathSharp.Chronicler tests each. Both core suites passed full line,
+branch and executable-method coverage. All 63 frames in eight shared
+fixtures matched the pre-Step 3 captures byte for byte in both builds.
+Both `netstandard2.1` builds, DocFX with warnings as errors and independent
+review passed. Land FixedMathSharp first and update the Gravitas CI pin
+to its commit.
 
 ### Part 3 — Publish Mixed compound edits
 

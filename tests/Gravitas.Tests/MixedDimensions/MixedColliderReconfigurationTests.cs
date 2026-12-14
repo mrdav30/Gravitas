@@ -332,7 +332,7 @@ public sealed class MixedColliderReconfigurationTests
     }
 
     [Fact]
-    public void UnsupportedOverlappingGeometryLeavesPostureUnchangedAndDisjointGeometryDoesNotBlock()
+    public void TiltedCuboidBlocksCapsuleGrowthAndDisjointGeometryDoesNotBlock()
     {
         using var context = GravitasWorldContext.CreateOwned();
         context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
@@ -345,9 +345,9 @@ public sealed class MixedColliderReconfigurationTests
         var before = context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
 
         body.TryReconfigureColliderMixed(posture, Vector2d.Zero, Vector2d.Zero, Budget, scratch,
-            out var result, out var blocker, out var failure, out _).Should().Be(PhysicsQueryExecutionStatus.UnsupportedGeometry);
-        result.Should().BeNull();
-        AssertNoBlocker(blocker);
+            out var result, out var blocker, out var failure, out _).Should().Be(PhysicsQueryExecutionStatus.Completed);
+        result.Should().Be(ColliderReconfigurationStatus.Blocked);
+        blocker.Collider3D.Should().BeSameAs(cuboid);
         failure.Should().BeNull();
         context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches).Should().Be(before);
 
@@ -410,16 +410,21 @@ public sealed class MixedColliderReconfigurationTests
     }
 
     [Theory]
-    [InlineData(-1)]
-    [InlineData(0)]
-    [InlineData(1)]
-    public void SpatialCapsuleUsesStrictClearanceAtACompoundPolygonPrismRim(int xGapRaw)
+    [InlineData(-1, false)]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(-1, true)]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    public void SpatialCapsuleUsesStrictClearanceAtACompoundSlabRim(int xGapRaw, bool capsule)
     {
         using var context = GravitasWorldContext.CreateOwned();
         context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
         Fixed64 half = Fixed64.Half;
-        var shape = ColliderShapeDefinition2D.ConvexPolygon(
-            [new(-half, -half), new(half, -half), new(half, half), new(-half, half)]);
+        var shape = capsule
+            ? ColliderShapeDefinition2D.Capsule(half, Fixed64.Three)
+            : ColliderShapeDefinition2D.ConvexPolygon(
+                [new(-half, -half), new(half, -half), new(half, half), new(-half, half)]);
         var compound = new LSCompoundCollider2D(
             new CompoundColliderPart2D(shape, Vector2d.Right * (Fixed64)40),
             new CompoundColliderPart2D(shape))

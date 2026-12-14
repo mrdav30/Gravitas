@@ -20,8 +20,7 @@ public static partial class CollisionDetectionMixed
     /// <remarks>
     /// Exact touching is clear. This geometry-only check uses the last committed poses and slab thickness,
     /// including compound parts. It ignores triggers, layers, activity, and other pair filters.
-    /// Serialize the call with collider mutation. Unsupported pairs can return
-    /// <see cref="PhysicsQueryExecutionStatus.UnsupportedGeometry"/> when their bounds intersect.
+    /// Serialize the call with collider mutation.
     /// </remarks>
     /// <param name="collider3D">The spatial collider.</param>
     /// <param name="collider2D">The planar collider with its finite slab.</param>
@@ -100,16 +99,59 @@ public static partial class CollisionDetectionMixed
             case LSCapsuleCollider2D capsule when spatial is LSCuboidCollider box && box.Rotation == FixedQuaternion.Identity:
                 penetrates = DoesSlabPenetrateAlignedBox(capsule, box);
                 return PhysicsQueryExecutionStatus.Completed;
+            case LSCapsuleCollider2D capsule:
+                return CheckCapsuleSlabPenetration(spatial, capsule, ref meter, out penetrates);
             case LSAABBoxCollider2D slab when spatial is LSSphereCollider or LSCapsuleCollider:
                 penetrates = DoesRoundShapePenetrateBoxSlab(spatial, slab);
                 return PhysicsQueryExecutionStatus.Completed;
-            case LSAABBoxCollider2D or LSPolygonCollider2D:
+            default: // AABB or convex polygon prism
                 return spatial is LSCuboidCollider or LSMeshCollider
                     ? CheckFlatPolyPenetration(spatial, planar, ref meter, out penetrates)
                     : CheckCurvedPrismPenetration(spatial, planar, ref meter, out penetrates);
-            default:
-                return PhysicsQueryExecutionStatus.UnsupportedGeometry;
         }
+    }
+
+    private static PhysicsQueryExecutionStatus CheckCapsuleSlabPenetration(
+        LSCollider spatial, LSCapsuleCollider2D slab, ref PhysicsQueryMeter meter, out bool penetrates)
+    {
+        penetrates = false;
+        Vector3d center = GetEmbeddedCenter3D(slab);
+        if (spatial is LSSphereCollider or LSCapsuleCollider)
+        {
+            Fixed64 coreLength = spatial is LSCapsuleCollider capsule ? capsule.AxisLength : Fixed64.Zero;
+            penetrates = WideFiniteAxisIntersection.DoesCapsuleSlabPenetrateCapsule(
+                center, slab.Rotation, slab.AxisLength, slab.ScaledRadius, slab.MixedHalfThickness,
+                spatial.Center, spatial.Rotation, coreLength, spatial.ScaledRadius);
+        }
+        else if (spatial is LSCylinderCollider or LSConeCollider)
+        {
+            // These targets see an admitted planar posture or a validated
+            // committed pair. The Mixed reach limit bounds the full height.
+            Fixed64 height = spatial is LSCylinderCollider cylinder ? cylinder.Height : ((LSConeCollider)spatial).Height;
+            penetrates = WideFiniteAxisIntersection.DoesCapsuleSlabPenetrateCircularSolid(
+                center, slab.Rotation, slab.AxisLength, slab.ScaledRadius, slab.MixedHalfThickness,
+                spatial.Center, spatial.Rotation, height, spatial.ScaledRadius, spatial is LSConeCollider);
+        }
+        else if (spatial is LSCuboidCollider box)
+        {
+            Span<Vector3d> vertices = stackalloc Vector3d[8];
+            WideOrientedBox.GetBoxHullVertices(box.OrientedBox.HalfExtents, vertices);
+            penetrates = WideOrientedBox.DoesConvexHullPenetrateCapsuleSlab(
+                ScaledRigidFrame3d.Rigid(box.Center, box.Rotation), vertices, WideOrientedBox.BoxHullTriangles,
+                true, center, slab.Rotation, slab.AxisLength, slab.ScaledRadius, slab.MixedHalfThickness);
+        }
+        else
+        {
+            PhysicsMesh mesh = ((LSMeshCollider)spatial).Mesh;
+            // Charge the finite triangles and, for a filled hull, one containment scan.
+            bool closed = mesh.Mode == MeshColliderMode.Convex && mesh.IsClosedSurface;
+            if (!meter.ChargeGeometry((ulong)mesh.Triangles.Length / 3 * (closed ? 2UL : 1UL)))
+                return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
+            penetrates = WideOrientedBox.DoesConvexHullPenetrateCapsuleSlab(
+                mesh.GeometryFrame, mesh.GeometryVertices, mesh.Triangles, closed,
+                center, slab.Rotation, slab.AxisLength, slab.ScaledRadius, slab.MixedHalfThickness);
+        }
+        return PhysicsQueryExecutionStatus.Completed;
     }
 
     private static PhysicsQueryExecutionStatus CheckPostureCircleSlabPenetration(

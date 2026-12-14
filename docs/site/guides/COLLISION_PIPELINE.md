@@ -130,9 +130,9 @@ The committed slab must fit the Mixed geometry envelope. No contact manifold,
 partition search or simulation step is required.
 
 Only the geometry budget is charged. An incomplete check leaves
-`penetrates` null. In particular, treat `WorkBudgetExceeded` and
-`UnsupportedGeometry` as unresolved. The [Mixed clearance matrix](QUERY_SERVICES.md#mixed-posture-clearance)
-also applies to this pair check. For accepted shapes, a closed convex mesh
+`penetrates` null. Treat `WorkBudgetExceeded` as unresolved. The
+[Mixed clearance rules](QUERY_SERVICES.md#mixed-posture-clearance)
+also apply to this pair check. A closed convex mesh
 has a solid interior. Open and concave meshes contribute only their finite
 triangles.
 

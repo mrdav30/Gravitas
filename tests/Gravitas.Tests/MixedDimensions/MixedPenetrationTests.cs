@@ -28,19 +28,102 @@ public sealed class MixedPenetrationTests
         var slab = Square(polygon);
         slab.MixedHalfThicknessOverride = Fixed64.One;
         slab.InitializeWithNoBody(Agent(context, Vector3d.Zero));
-        var shape = kind switch
-        {
-            ColliderShapeDefinitionKind.Cuboid => ColliderShapeDefinition.Cuboid(Vector3d.One),
-            ColliderShapeDefinitionKind.Cylinder => ColliderShapeDefinition.Cylinder(Fixed64.Half, Fixed64.One),
-            ColliderShapeDefinitionKind.Cone => ColliderShapeDefinition.Cone(Fixed64.Half, Fixed64.One),
-            _ => MeshTestFixtures.CreateConvexCubeDefinition()
-        };
+        var shape = SpatialShape(kind);
         // Even the widest ring of the cone is strictly between the slab caps.
         foreach (int gap in new[] { -1, 0, 1 })
         {
             var spatial = shape.CreateCollider();
             spatial.InitializeWithNoBody(Agent(context, Vector3d.Right * (Fixed64.One + Fixed64.FromRaw(gap))));
             AssertPair(spatial, slab, gap < 0);
+        }
+    }
+
+    [Theory]
+    [InlineData(ColliderShapeDefinitionKind.Sphere)]
+    [InlineData(ColliderShapeDefinitionKind.Capsule)]
+    [InlineData(ColliderShapeDefinitionKind.Cuboid)]
+    [InlineData(ColliderShapeDefinitionKind.Cylinder)]
+    [InlineData(ColliderShapeDefinitionKind.Cone)]
+    [InlineData(ColliderShapeDefinitionKind.ConvexMesh)]
+    public void CapsuleSlabChecksStraightSpanAgainstTiltedShapes(ColliderShapeDefinitionKind kind)
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+        var slab = new LSCapsuleCollider2D(Fixed64.One, (Fixed64)6) { MixedHalfThicknessOverride = Fixed64.Two };
+        slab.InitializeWithNoBody(Agent(context, Vector3d.Zero));
+        var spatial = SpatialShape(kind).CreateCollider();
+        // Tilt about X preserves the half-unit X support. Neither rounded end reaches the target.
+        spatial.InitializeWithNoBody(new TestMatterAgent(context, new FixedTransform(
+            Vector3d.Zero, FixedQuaternion.FromAxisAngle(Vector3d.Right, Fixed64.Half), Vector3d.One)));
+        foreach (int gap in new[] { 1, 0, -1 })
+        {
+            spatial.Position = Vector3d.Right * (Fixed64.One + Fixed64.Half + Fixed64.FromRaw(gap));
+            AssertPair(spatial, slab, gap < 0);
+        }
+    }
+
+    [Theory]
+    [InlineData(ColliderShapeDefinitionKind.Sphere)]
+    [InlineData(ColliderShapeDefinitionKind.Capsule)]
+    [InlineData(ColliderShapeDefinitionKind.Cuboid)]
+    [InlineData(ColliderShapeDefinitionKind.Cylinder)]
+    [InlineData(ColliderShapeDefinitionKind.Cone)]
+    [InlineData(ColliderShapeDefinitionKind.ConvexMesh)]
+    public void CapsuleSlabKeepsHalfRawEndDiskIntrusion(ColliderShapeDefinitionKind kind)
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+        var spatial = SpatialShape(kind).CreateCollider();
+        spatial.InitializeWithNoBody(Agent(context, new Vector3d(Fixed64.Zero, Fixed64.Zero, Fixed64.Three + Fixed64.Half)));
+        // Six units of full height touches at Z = 3. Odd heights move the disk center by half a raw unit.
+        foreach (int delta in new[] { -1, 0, 1 })
+        {
+            var slab = new LSCapsuleCollider2D(Fixed64.One, (Fixed64)6 + Fixed64.FromRaw(delta))
+                { MixedHalfThicknessOverride = Fixed64.Two };
+            slab.InitializeWithNoBody(Agent(context, Vector3d.Zero));
+            AssertPair(spatial, slab, delta > 0);
+        }
+    }
+
+    [Fact]
+    public void YawedCapsuleSlabUsesTheCommittedPlanarAxisAtLargeCoordinates()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+        var origin = new Vector3d(1_900_000_000, 3, -1_900_000_000);
+        var slab = new LSCapsuleCollider2D(Fixed64.One, (Fixed64)6);
+        slab.InitializeWithNoBody(new TestMatterAgent(context, new FixedTransform(
+            origin, PhysicsScenarioBuilder.Yaw(37), Vector3d.One)));
+        var sphere = ColliderShapeDefinition.Sphere(Fixed64.Half).CreateCollider();
+        sphere.InitializeWithNoBody(Agent(context, origin));
+        var tip = origin + new Vector3d(-FixedMath.Sin(slab.Rotation) * Fixed64.Two, Fixed64.Zero,
+            FixedMath.Cos(slab.Rotation) * Fixed64.Two);
+        foreach (int gap in new[] { 1, 0, -1 })
+        {
+            sphere.Position = tip + new Vector3d(Fixed64.Zero, Fixed64.Zero, Fixed64.One + Fixed64.Half + Fixed64.FromRaw(gap));
+            AssertPair(sphere, slab, gap < 0);
+        }
+    }
+
+    [Theory]
+    [InlineData(MeshColliderMode.Convex)]
+    [InlineData(MeshColliderMode.Concave)]
+    public void CapsuleSlabTestsFiniteTriangleAtVerticalRim(MeshColliderMode mode)
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+        var slab = new LSCapsuleCollider2D(Fixed64.One, (Fixed64)6) { MixedHalfThicknessOverride = Fixed64.One };
+        slab.InitializeWithNoBody(Agent(context, Vector3d.Zero));
+        // The triangle in y + z = 4 just touches the end disk on the top cap.
+        var triangle = new LSMeshCollider(
+            new[] { new Vector3d(-1, 0, 4), new Vector3d(1, 0, 4), new Vector3d(0, 2, 2) },
+            new[] { 0, 1, 2 }, mode, MeshInertiaPolicy.SurfaceApproximation);
+        triangle.InitializeWithNoBody(Agent(context, Vector3d.Zero));
+        foreach (int gap in new[] { 1, 0, -1 })
+        {
+            triangle.Position = Vector3d.Up * Fixed64.FromRaw(gap);
+            Assert.True(triangle.Bounds.Intersects(slab.MixedBounds3D));
+            AssertPair(triangle, slab, gap < 0);
         }
     }
 
@@ -114,13 +197,16 @@ public sealed class MixedPenetrationTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void OnlyClosedConvexMeshesBlockAContainedPrism(bool polygon)
+    [InlineData(ColliderShapeDefinition2DKind.AABBox)]
+    [InlineData(ColliderShapeDefinition2DKind.ConvexPolygon)]
+    [InlineData(ColliderShapeDefinition2DKind.Capsule)]
+    public void OnlyClosedConvexMeshesBlockAContainedSlab(ColliderShapeDefinition2DKind kind)
     {
         using var context = GravitasWorldContext.CreateOwned();
         context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
-        var slab = Square(polygon);
+        var slab = kind == ColliderShapeDefinition2DKind.Capsule
+            ? new LSCapsuleCollider2D(Fixed64.Half, Fixed64.Two)
+            : Square(kind == ColliderShapeDefinition2DKind.ConvexPolygon);
         slab.MixedHalfThicknessOverride = Fixed64.Quarter;
         slab.InitializeWithNoBody(new TestMatterAgent(context, new FixedTransform(
             Vector3d.Zero, PhysicsScenarioBuilder.Yaw(37), Vector3d.One)));
@@ -153,17 +239,22 @@ public sealed class MixedPenetrationTests
         AssertPair(spatial, slab, false);
     }
 
-    [Fact]
-    public void CommittedSlabReachIsCheckedEvenOutsideMixedMode()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CommittedSlabReachIsCheckedEvenOutsideMixedMode(bool capsule)
     {
         using var context = GravitasWorldContext.CreateOwned();
         context.Settings.RuntimeMode = PhysicsRuntimeMode.Both;
         var box = new LSCuboidCollider { Size = Vector3d.One };
         box.InitializeWithNoBody(Agent(context, Vector3d.Zero));
-        // The 3:4:5 footprint has reach 2,000. The thicknesses bracket the 4,096 limit.
+        // Both footprints have reach 2,000. The thicknesses bracket the 4,096 limit.
         foreach (int y in new[] { 3574, 3575 })
         {
-            var slab = new LSAABBoxCollider2D(new Vector2d(2400, 3200)) { MixedHalfThicknessOverride = (Fixed64)y };
+            LSCollider2D slab = capsule
+                ? new LSCapsuleCollider2D(Fixed64.One, (Fixed64)4000)
+                : new LSAABBoxCollider2D(new Vector2d(2400, 3200));
+            slab.MixedHalfThicknessOverride = (Fixed64)y;
             slab.InitializeWithNoBody(Agent(context, Vector3d.Zero));
             if (y == 3574)
                 AssertPair(box, slab, true);
@@ -173,7 +264,7 @@ public sealed class MixedPenetrationTests
     }
 
     [Fact]
-    public void InvalidOrUnsupportedPairsCannotReportClearance()
+    public void PairCheckRequiresBoundCollidersInTheSameContext()
     {
         using var context = GravitasWorldContext.CreateOwned();
         using var other = GravitasWorldContext.CreateOwned();
@@ -188,10 +279,18 @@ public sealed class MixedPenetrationTests
         foreign.InitializeWithNoBody(Agent(other, Vector3d.Zero));
         Assert.Throws<ArgumentException>(() => CollisionDetectionMixed.CheckPenetration(spatial, foreign, Budget, out _, out _));
         stadium.InitializeWithNoBody(Agent(context, Vector3d.Zero));
-        Assert.Equal(PhysicsQueryExecutionStatus.UnsupportedGeometry,
-            CollisionDetectionMixed.CheckPenetration(spatial, stadium, Budget, out bool? hit, out _));
-        Assert.Null(hit);
+        AssertPair(spatial, stadium, true);
     }
+
+    private static ColliderShapeDefinition SpatialShape(ColliderShapeDefinitionKind kind) => kind switch
+    {
+        ColliderShapeDefinitionKind.Sphere => ColliderShapeDefinition.Sphere(Fixed64.Half),
+        ColliderShapeDefinitionKind.Capsule => ColliderShapeDefinition.Capsule(Fixed64.Half, Fixed64.Two),
+        ColliderShapeDefinitionKind.Cuboid => ColliderShapeDefinition.Cuboid(Vector3d.One),
+        ColliderShapeDefinitionKind.Cylinder => ColliderShapeDefinition.Cylinder(Fixed64.Half, Fixed64.One),
+        ColliderShapeDefinitionKind.Cone => ColliderShapeDefinition.Cone(Fixed64.Half, Fixed64.One),
+        _ => MeshTestFixtures.CreateConvexCubeDefinition()
+    };
 
     private static void AssertPair(LSCollider spatial, LSCollider2D planar, bool expected)
     {
