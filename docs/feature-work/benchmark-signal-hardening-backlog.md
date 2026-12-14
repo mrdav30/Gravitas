@@ -7,7 +7,7 @@ outside active feature plans. Report correctness defects in the
 ## Intake Rules
 
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
-  `GRV-Benchmark-046`. Keep IDs and anchors through promotion and closure.
+  `GRV-Benchmark-047`. Keep IDs and anchors through promotion and closure.
 - Require a benchmark, profiler trace, allocation guard, or repeated validation
   run. Record the revision, profile, command, affected workload, measurements,
   impact, and smallest experiment that could change the decision.
@@ -95,6 +95,31 @@ mesh rows if representative dense mesh contacts exceed budget. Investigate
 reducing complete exact SAT evaluations through topology or exact
 classification.
 [Throughput experiments and original baseline](done/benchmark-signal-evidence.md#grv-benchmark-014--exact-triangle-pair-contacts-regress-dense-concave-mesh-throughput)
+
+<a id="grv-benchmark-046"></a>
+
+#### GRV-Benchmark-046 — Mixed capsule slab clearance against a closed mesh
+
+With a closed unit cube penetrating the rounded end of a capsule slab by
+one raw unit, `CollisionDetectionMixed.CheckPenetration` took **207.7–209.4 µs**
+per call. Exact touch took 77.4–78.0 µs. The equivalent aligned cuboid took
+7.7–7.8 µs and 1.5 µs respectively. All four cases allocated 0 B after
+warmup. The following fixed step took 10.2 µs for mesh intrusion. The
+frequency of these explicit checks in a host edit batch is still unknown.
+
+The [Step 3 probe](2026-12-09-runtime-compound-editing-plan.md#nonzero-axis-capsule-slab-verification)
+used the changes committed as Gravitas `9dacc305` and FixedMathSharp
+`78ec558`. The disposable Release probe ran with `DOTNET_TieredCompilation=0`
+and `dotnet Probe.dll`, reversing the middle of three launches with
+`--reverse`. To reproduce, use the 12 triangles in `MeshTestFixtures.CreateConvexCube()`
+at (0, 0, 3) and one raw unit toward the origin. The centered slab has
+radius 1/2, full length 5 and half-thickness 1. Both mesh cases charged
+26 geometry units despite the timing difference.
+
+Repeat with a gap, deeper crossings and a lateral offset away from the
+face diagonal. Count triangles reaching the full support search and time
+the pair check separately from publication and the next step. Prioritize
+kernel work if those checks dominate representative Mixed edit batches.
 
 <a id="grv-benchmark-040"></a>
 
