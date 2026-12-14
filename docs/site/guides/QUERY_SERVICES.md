@@ -528,7 +528,8 @@ touching. See the [host contract](HOST_INTEGRATION.md#clearance-in-mixed-worlds)
 The exact cross-dimension check supports circular slabs, including zero-axis
 capsules, against built-in spatial primitives and meshes. Nonzero-axis capsule
 slabs can be tested against 3D cuboids with identity rotation. Planar AABB
-slabs can be tested against 3D spheres and capsules. Compounds are
+slabs can be tested against 3D spheres and capsules, and convex polygon prisms
+can be tested against 3D spheres. Compounds are
 inspected by part and retain their registered blocker identity.
 
 When a candidate overlaps a collider's conservative bounds and the exact

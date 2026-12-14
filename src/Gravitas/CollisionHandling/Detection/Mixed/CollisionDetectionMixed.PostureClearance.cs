@@ -70,6 +70,14 @@ public static partial class CollisionDetectionMixed
             case LSAABBoxCollider2D box:
                 penetrates = DoesPostureRoundShapePenetrateBoxSlab(spatial, box);
                 return PhysicsQueryExecutionStatus.Completed;
+            case LSPolygonCollider2D polygon when spatial is LSSphereCollider sphere:
+                // Charge full scans of both the polygon interior and its edges.
+                if (!meter.ChargeGeometry(2UL * (ulong)polygon.VertexCount))
+                    return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
+                penetrates = WideConvexPrismRelations.DoesSpherePenetrateConvexPrism(
+                    sphere.Center, sphere.ScaledRadius, GetEmbeddedCenter3D(polygon), polygon.ConvexRotation,
+                    polygon.ScaledLocalVertices, polygon.MixedHalfThickness);
+                return PhysicsQueryExecutionStatus.Completed;
             default:
                 return PhysicsQueryExecutionStatus.UnsupportedGeometry;
         }
