@@ -37,7 +37,7 @@ public sealed class SolidBodyCompoundEditingTests
         Assert.Equal(ColliderReconfigurationStatus.Applied,
             edited.Body.TryReconfigureCompoundParts(WithExtension, out var blocker, out var failure));
 
-        Assert.Null(blocker);
+        Assert.Equal(default, blocker);
         Assert.Null(failure);
         Assert.Equal(registration, edited.Collider.Id);
         Assert.Equal(1, editedScene.Context.Physics.ColliderCount);
@@ -65,7 +65,7 @@ public sealed class SolidBodyCompoundEditingTests
         Assert.Equal(ColliderReconfigurationStatus.Applied,
             edited.Body.TryReconfigureCompoundParts([Core], out blocker, out failure));
 
-        Assert.Null(blocker);
+        Assert.Equal(default, blocker);
         Assert.Null(failure);
         Assert.Equal(registration, edited.Collider.Id);
         Assert.Same(retainedCore, edited.Collider.GetPartCollider(0));
@@ -93,7 +93,7 @@ public sealed class SolidBodyCompoundEditingTests
         Assert.Equal(ColliderReconfigurationStatus.Blocked,
             actor.Body.TryReconfigureCompoundParts(WithExtension, out var blocker, out var failure));
 
-        Assert.Same(obstacle, blocker);
+        Assert.Same(obstacle, blocker.Collider3D);
         Assert.Null(failure);
         Assert.Equal(snapshot, scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches));
         Assert.Equal(coordinates, SerializationPartitionAssertions.CopyCoordinates(actor.Collider.PartitionCoordinates!));
@@ -105,7 +105,7 @@ public sealed class SolidBodyCompoundEditingTests
         obstacle.Position = Extension.LocalOffset + Vector3d.Forward;
         Assert.Equal(ColliderReconfigurationStatus.Applied,
             actor.Body.TryReconfigureCompoundParts(WithExtension, out blocker, out failure));
-        Assert.Null(blocker);
+        Assert.Equal(default, blocker);
         Assert.Null(failure);
         Assert.Equal(2, actor.Collider.PartCount);
     }
@@ -151,13 +151,13 @@ public sealed class SolidBodyCompoundEditingTests
 
         Assert.Equal(ColliderReconfigurationStatus.Blocked,
             edited.Body.TryReconfigureCompoundParts(WithExtension, out var blocker, out var failure));
-        Assert.Same(obstruction, blocker);
+        Assert.Same(obstruction, blocker.Collider3D);
         Assert.Null(failure);
 
         obstruction.Position = expectedPart.Center + Vector3d.Up * (Fixed64)8;
         Assert.Equal(ColliderReconfigurationStatus.Applied,
             edited.Body.TryReconfigureCompoundParts(WithExtension, out blocker, out failure));
-        Assert.Null(blocker);
+        Assert.Equal(default, blocker);
         Assert.Null(failure);
         var actualPart = edited.Collider.GetPartCollider(1);
         Assert.Equal(expectedPart.Center, actualPart.Center);
@@ -177,7 +177,7 @@ public sealed class SolidBodyCompoundEditingTests
         var original = CreateFastMover(originalScene, new LSCompoundCollider(Core));
         Assert.Equal(ColliderReconfigurationStatus.Applied,
             edited.Body.TryReconfigureCompoundParts(WithExtension, out var blocker, out var failure));
-        Assert.Null(blocker);
+        Assert.Equal(default, blocker);
         Assert.Null(failure);
 
         StepFastMover(editedScene.Context, edited.Body);
@@ -231,7 +231,7 @@ public sealed class SolidBodyCompoundEditingTests
         Assert.Equal(ColliderReconfigurationStatus.Applied,
             actor.Body.TryReconfigureCompoundParts([Core], out var blocker, out var failure));
 
-        Assert.Null(blocker);
+        Assert.Equal(default, blocker);
         Assert.Same(callbackError, failure);
         Assert.Equal(1, exits);
         Assert.Equal((1, colliderId, false), observed);
@@ -259,13 +259,13 @@ public sealed class SolidBodyCompoundEditingTests
             Assert.Equal(2, actor.Collider.PartCount);
             Assert.Equal(ColliderReconfigurationStatus.Applied,
                 actor.Body.TryReconfigureCompoundParts([Core], out var nestedBlocker, out var nestedFailure));
-            Assert.Null(nestedBlocker);
+            Assert.Equal(default, nestedBlocker);
             Assert.Null(nestedFailure);
         };
 
         Assert.Equal(ColliderReconfigurationStatus.Applied,
             actor.Body.TryReconfigureCompoundParts(WithExtension, out var blocker, out var failure));
-        Assert.Null(blocker);
+        Assert.Equal(default, blocker);
         Assert.Null(failure);
         Assert.Equal(2, exits);
         Assert.Equal(0, actor.Collider.CollisionPairCount);
@@ -334,7 +334,7 @@ public sealed class SolidBodyCompoundEditingTests
         Assert.Equal(2, capsuleTail.Collider.PartCount);
         Assert.Equal(ColliderReconfigurationStatus.Applied,
             capsuleTail.Body.TryReconfigureCompoundParts([Extension], out var blocker, out var failure));
-        Assert.Null(blocker);
+        Assert.Equal(default, blocker);
         Assert.Null(failure);
         Assert.Equal(ColliderType.Sphere, capsuleTail.Collider.GetPartCollider(0).Shape);
     }
@@ -351,7 +351,7 @@ public sealed class SolidBodyCompoundEditingTests
 
         Assert.Equal(ColliderReconfigurationStatus.Unchanged,
             actor.Body.TryReconfigureCompoundParts([coreWithMaterial], out var blocker, out var failure));
-        Assert.Null(blocker);
+        Assert.Equal(default, blocker);
         Assert.Null(failure);
 
         CompoundColliderPart[] changedDescriptors =
@@ -378,7 +378,7 @@ public sealed class SolidBodyCompoundEditingTests
         var primitive = scene.CreateSphere(Vector3d.Right * (Fixed64)5);
         Assert.Throws<InvalidOperationException>(() => primitive.Body.TryReconfigureCompoundParts(WithExtension, out _, out _));
 
-        scene.Context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+        scene.Context.Settings.RuntimeMode = PhysicsRuntimeMode.TwoD;
         Assert.Throws<InvalidOperationException>(() => compound.Body.TryReconfigureCompoundParts(WithExtension, out _, out _));
         scene.Context.Settings.RuntimeMode = PhysicsRuntimeMode.ThreeD;
 
@@ -455,7 +455,7 @@ public sealed class SolidBodyCompoundEditingTests
 
         Assert.Equal(ColliderReconfigurationStatus.Blocked,
             edited.Body.TryReconfigureCompoundParts([mesh, Extension], out var blocker, out var failure));
-        Assert.Same(obstruction, blocker);
+        Assert.Same(obstruction, blocker.Collider3D);
         Assert.Null(failure);
         Assert.Same(originalLeaf, edited.Collider.GetPartCollider(0));
         Assert.Equal(originalBvhBuilds, originalLeaf.Mesh.TriangleBvhBuildCount);
@@ -463,7 +463,7 @@ public sealed class SolidBodyCompoundEditingTests
         obstruction.Position = Extension.LocalOffset + Vector3d.Forward;
         Assert.Equal(ColliderReconfigurationStatus.Applied,
             edited.Body.TryReconfigureCompoundParts([mesh, Extension], out blocker, out failure));
-        Assert.Null(blocker);
+        Assert.Equal(default, blocker);
         Assert.Null(failure);
         Assert.Same(originalLeaf, edited.Collider.GetPartCollider(0));
         Assert.Equal(originalBvhBuilds, originalLeaf.Mesh.TriangleBvhBuildCount);
@@ -476,7 +476,7 @@ public sealed class SolidBodyCompoundEditingTests
 
         Assert.Equal(ColliderReconfigurationStatus.Applied,
             edited.Body.TryReconfigureCompoundParts([mesh], out blocker, out failure));
-        Assert.Null(blocker);
+        Assert.Equal(default, blocker);
         Assert.Null(failure);
         Assert.Same(originalLeaf, edited.Collider.GetPartCollider(0));
         Assert.Equal(originalBvhBuilds, originalLeaf.Mesh.TriangleBvhBuildCount);

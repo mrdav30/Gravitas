@@ -43,9 +43,9 @@ public sealed class SolidBodyCompoundPartOperationTests
         var blockedSpatial = spatial.Body.TryAddCompoundPart(spatialPart);
         var blockedPlanar = planarBody.TryAddCompoundPart(planarPart);
         Assert.Equal(ColliderReconfigurationStatus.Blocked, blockedSpatial.Status);
-        Assert.Same(spatialBlocker, blockedSpatial.Blocker);
+        Assert.Same(spatialBlocker, blockedSpatial.Blocker.Collider3D);
         Assert.Equal(ColliderReconfigurationStatus.Blocked, blockedPlanar.Status);
-        Assert.Same(planarBlocker, blockedPlanar.Blocker);
+        Assert.Same(planarBlocker, blockedPlanar.Blocker.Collider2D);
         Assert.Equal(before, context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches));
 
         // Each append still overlaps a registered collider in the other dimension.
@@ -133,14 +133,14 @@ public sealed class SolidBodyCompoundPartOperationTests
         var append = actor.Body.TryAddCompoundPart(bumper);
         Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
         Assert.Equal(default, append.PartId);
-        Assert.Same(obstacle, append.Blocker);
+        Assert.Same(obstacle, append.Blocker.Collider3D);
         Assert.Null(append.NotificationFailure);
         Assert.Equal(before, scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches));
 
         obstacle.Position = tangent;
         append = actor.Body.TryAddCompoundPart(bumper);
         Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
-        Assert.Null(append.Blocker);
+        Assert.Equal(default, append.Blocker);
         Assert.Null(append.NotificationFailure);
         Assert.Equal(2, actor.Collider.PartCount);
         Assert.Equal(chassisId, actor.Collider.GetPartIdAt(0));
@@ -168,13 +168,13 @@ public sealed class SolidBodyCompoundPartOperationTests
 
         var append = actor.Body.TryAddCompoundPart(bumper);
         Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
-        Assert.Same(obstacle, append.Blocker);
+        Assert.Same(obstacle, append.Blocker.Collider3D);
         Assert.Null(append.NotificationFailure);
 
         obstacle.Position = tangent;
         append = actor.Body.TryAddCompoundPart(bumper);
         Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
-        Assert.Null(append.Blocker);
+        Assert.Equal(default, append.Blocker);
         Assert.Null(append.NotificationFailure);
     }
 
@@ -197,7 +197,7 @@ public sealed class SolidBodyCompoundPartOperationTests
         var before = scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
         var append = actor.Body.TryAddCompoundPart(bumper);
         Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
-        Assert.Same(obstacle, append.Blocker);
+        Assert.Same(obstacle, append.Blocker.Collider3D);
         Assert.Null(append.NotificationFailure);
         Assert.Equal(1, actor.Collider.PartCount);
         Assert.Equal(before, scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches));
@@ -205,7 +205,7 @@ public sealed class SolidBodyCompoundPartOperationTests
         obstacle.Position = tangent;
         append = actor.Body.TryAddCompoundPart(bumper);
         Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
-        Assert.Null(append.Blocker);
+        Assert.Equal(default, append.Blocker);
         Assert.Null(append.NotificationFailure);
         Assert.Equal(2, actor.Collider.PartCount);
     }
@@ -234,13 +234,13 @@ public sealed class SolidBodyCompoundPartOperationTests
 
         var append = actor.Body.TryAddCompoundPart(bumper);
         Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
-        Assert.Same(obstacle, append.Blocker);
+        Assert.Same(obstacle, append.Blocker.Collider3D);
         Assert.Null(append.NotificationFailure);
 
         obstacleBody.SetPosition(touch);
         append = actor.Body.TryAddCompoundPart(bumper);
         Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
-        Assert.Null(append.Blocker);
+        Assert.Equal(default, append.Blocker);
         Assert.Null(append.NotificationFailure);
 
         var removal = actor.Body.TryRemoveCompoundPartAt(1);
@@ -250,7 +250,7 @@ public sealed class SolidBodyCompoundPartOperationTests
         obstacleBody.SetPosition(touch + Vector3d.Forward * Fixed64.MinIncrement);
         append = actor.Body.TryAddCompoundPart(bumper);
         Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
-        Assert.Null(append.Blocker);
+        Assert.Equal(default, append.Blocker);
         Assert.Null(append.NotificationFailure);
     }
 
@@ -274,14 +274,14 @@ public sealed class SolidBodyCompoundPartOperationTests
 
         var append = actor.Body.TryAddCompoundPart(bumper);
         Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
-        Assert.Same(obstacle, append.Blocker);
+        Assert.Same(obstacle, append.Blocker.Collider3D);
         Assert.Null(append.NotificationFailure);
         Assert.Equal(before, scene.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches));
 
         target.Body.SetPosition(touching);
         append = actor.Body.TryAddCompoundPart(bumper);
         Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
-        Assert.Null(append.Blocker);
+        Assert.Equal(default, append.Blocker);
         Assert.Null(append.NotificationFailure);
     }
 
@@ -300,13 +300,13 @@ public sealed class SolidBodyCompoundPartOperationTests
 
         var append = actor.Body.TryAddCompoundPart(bumper);
         Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
-        Assert.Same(obstacle, append.Blocker);
+        Assert.Same(obstacle, append.Blocker.Collider3D);
         Assert.Null(append.NotificationFailure);
 
         target.Body.SetPosition(touch);
         append = actor.Body.TryAddCompoundPart(bumper);
         Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
-        Assert.Null(append.Blocker);
+        Assert.Equal(default, append.Blocker);
         Assert.Null(append.NotificationFailure);
     }
 
@@ -342,7 +342,7 @@ public sealed class SolidBodyCompoundPartOperationTests
         actor.Collider.OnContactExit -= OnExit;
         Assert.Equal(ColliderReconfigurationStatus.Applied, removal.Status);
         Assert.Equal(middleId, removal.PartId);
-        Assert.Null(removal.Blocker);
+        Assert.Equal(default, removal.Blocker);
         Assert.Same(callbackError, removal.NotificationFailure);
         Assert.Equal(1, exits);
         Assert.Same(tailPart, observedTail);
@@ -414,7 +414,7 @@ public sealed class SolidBodyCompoundPartOperationTests
         var removal = actor.Body.TryRemoveCompoundPart(firstId);
         Assert.Equal(ColliderReconfigurationStatus.Applied, removal.Status);
         Assert.Equal(firstId, removal.PartId);
-        Assert.Null(removal.Blocker);
+        Assert.Equal(default, removal.Blocker);
         Assert.Null(removal.NotificationFailure);
         Assert.True(collider.TryGetPartIndex(savedSecondId, out int secondIndex));
         Assert.Equal(0, secondIndex);
@@ -423,7 +423,7 @@ public sealed class SolidBodyCompoundPartOperationTests
         removal = actor.Body.TryRemoveCompoundPart(firstId);
         Assert.Equal(ColliderReconfigurationStatus.Unchanged, removal.Status);
         Assert.Equal(default, removal.PartId);
-        Assert.Null(removal.Blocker);
+        Assert.Equal(default, removal.Blocker);
         Assert.Null(removal.NotificationFailure);
         removal = actor.Body.TryRemoveCompoundPart(fourthId);
         Assert.Equal(ColliderReconfigurationStatus.Applied, removal.Status);
@@ -467,7 +467,7 @@ public sealed class SolidBodyCompoundPartOperationTests
         Assert.Equal(observed, nestedRemoval.PartId);
         Assert.Null(nestedRemoval.NotificationFailure);
         Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
-        Assert.Null(append.Blocker);
+        Assert.Equal(default, append.Blocker);
         Assert.Same(callbackError, append.NotificationFailure);
         Assert.Equal(2, actor.Collider.PartCount);
         Assert.NotEqual(default, observed);
@@ -476,7 +476,7 @@ public sealed class SolidBodyCompoundPartOperationTests
 
         var retry = actor.Body.TryAddCompoundPart(rear);
         Assert.Equal(ColliderReconfigurationStatus.Applied, retry.Status);
-        Assert.Null(retry.Blocker);
+        Assert.Equal(default, retry.Blocker);
         Assert.Null(retry.NotificationFailure);
         Assert.Equal(append.PartId.Serial + 1, retry.PartId.Serial);
         Assert.Equal(retry.PartId, actor.Collider.GetPartIdAt(2));
@@ -562,7 +562,7 @@ public sealed class SolidBodyCompoundPartOperationTests
         {
             Assert.Equal(ColliderReconfigurationStatus.Unchanged, result.Status);
             Assert.Equal(default, result.PartId);
-            Assert.Null(result.Blocker);
+            Assert.Equal(default, result.Blocker);
             Assert.Null(result.NotificationFailure);
         });
         Assert.Equal(1, actor.Collider.PartCount);

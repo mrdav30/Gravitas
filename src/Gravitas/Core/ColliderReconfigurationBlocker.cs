@@ -10,7 +10,7 @@ using Gravitas.Diagnostics;
 
 namespace Gravitas;
 
-/// <summary>Identifies the registered root collider that blocked a mixed reconfiguration.</summary>
+/// <summary>Identifies the registered root that blocked a posture change or compound append.</summary>
 public readonly struct ColliderReconfigurationBlocker
 {
     internal ColliderReconfigurationBlocker(LSCollider collider) => Collider3D = collider;

@@ -21,6 +21,41 @@ outside active feature plans. Report correctness defects in the
 
 ### Experimental Signals
 
+<a id="grv-benchmark-046"></a>
+
+#### GRV-Benchmark-046 — Mixed capsule slab clearance against a closed mesh
+
+With a closed unit cube penetrating the rounded end of a capsule slab by
+one raw unit, `CollisionDetectionMixed.CheckPenetration` took **207.7–209.4 µs**
+per call. Exact touch took 77.4–78.0 µs. The equivalent aligned cuboid took
+7.7–7.8 µs and 1.5 µs respectively. All four cases allocated 0 B after
+warmup. The following fixed step took 10.2 µs for mesh intrusion. The
+[Mixed edit batches](2026-12-09-runtime-compound-editing-plan.md#mixed-compound-edit-batches)
+confirmed that 16 blocked appends took **3.57–4.29 ms** against closed
+cubes and **0.20–0.21 ms** against cuboids with identical allocations.
+
+The [Step 3 probe](2026-12-09-runtime-compound-editing-plan.md#nonzero-axis-capsule-slab-verification)
+used the changes committed as Gravitas `9dacc305` and FixedMathSharp
+`78ec558`. The disposable Release probe ran with `DOTNET_TieredCompilation=0`
+and `dotnet Probe.dll`, reversing the middle of three launches with
+`--reverse`. To reproduce, use the 12 triangles in `MeshTestFixtures.CreateConvexCube()`
+at (0, 0, 3) and one raw unit toward the origin. The centered slab has
+radius 1/2, full length 5 and half-thickness 1. Both mesh cases charged
+26 geometry units despite the timing difference.
+
+In a separate untimed run, count entries to `TriangleCylinderContact.DoesPenetrate`
+and calls to `TriangleCylinderAnalyticFeatures.TryGetBest` and
+`TriangleCylinderEdgeContacts.TryGetContact` during the 16 appends.
+Centered intrusion by one raw unit or 1/4 unit produced 16 visits, 16
+support searches and 16 edge solves. Shifting the shallow case by 1/4 unit
+along X avoided all edge solves but still needed 16 searches. Touch visited
+192 triangles with no searches or edge solves. A 1/4-unit gap visited none.
+
+Prioritize an exact early proof of penetration where a finite triangle edge
+crosses the rounded end inside the slab height. Keep the full classifier
+for inconclusive cases. Compare centered and offset batches, verify touch
+and one-raw gaps, and preserve the allocation-free pair check.
+
 <a id="grv-benchmark-045"></a>
 
 #### GRV-Benchmark-045 — Repeated Mixed posture pair retirement
@@ -95,31 +130,6 @@ mesh rows if representative dense mesh contacts exceed budget. Investigate
 reducing complete exact SAT evaluations through topology or exact
 classification.
 [Throughput experiments and original baseline](done/benchmark-signal-evidence.md#grv-benchmark-014--exact-triangle-pair-contacts-regress-dense-concave-mesh-throughput)
-
-<a id="grv-benchmark-046"></a>
-
-#### GRV-Benchmark-046 — Mixed capsule slab clearance against a closed mesh
-
-With a closed unit cube penetrating the rounded end of a capsule slab by
-one raw unit, `CollisionDetectionMixed.CheckPenetration` took **207.7–209.4 µs**
-per call. Exact touch took 77.4–78.0 µs. The equivalent aligned cuboid took
-7.7–7.8 µs and 1.5 µs respectively. All four cases allocated 0 B after
-warmup. The following fixed step took 10.2 µs for mesh intrusion. The
-frequency of these explicit checks in a host edit batch is still unknown.
-
-The [Step 3 probe](2026-12-09-runtime-compound-editing-plan.md#nonzero-axis-capsule-slab-verification)
-used the changes committed as Gravitas `9dacc305` and FixedMathSharp
-`78ec558`. The disposable Release probe ran with `DOTNET_TieredCompilation=0`
-and `dotnet Probe.dll`, reversing the middle of three launches with
-`--reverse`. To reproduce, use the 12 triangles in `MeshTestFixtures.CreateConvexCube()`
-at (0, 0, 3) and one raw unit toward the origin. The centered slab has
-radius 1/2, full length 5 and half-thickness 1. Both mesh cases charged
-26 geometry units despite the timing difference.
-
-Repeat with a gap, deeper crossings and a lateral offset away from the
-face diagonal. Count triangles reaching the full support search and time
-the pair check separately from publication and the next step. Prioritize
-kernel work if those checks dominate representative Mixed edit batches.
 
 <a id="grv-benchmark-040"></a>
 

@@ -1,8 +1,7 @@
 # Runtime Compound Editing
 
-**Status** — Active. Native 3D, native 2D, and `Both` compound editing are
-implemented and verified. Phase 4 Part 2 covers every supported Mixed leaf
-pair. Part 3 will enable `Mixed` compound edits.
+**Status** — Active. Native 3D, native 2D, `Both` and `Mixed` compound editing
+are implemented and verified. The remaining work is a final review and closeout.
 
 A body can grow or lose a rigid solid part during play while keeping the same
 registered compound collider. Compound parts share body response, layer
@@ -770,26 +769,82 @@ to its commit.
 
 ### Part 3 — Publish Mixed compound edits
 
-Extend compound edits to the explicit `Mixed` runtime before closing this plan.
-For append, classify the new leaf against native blockers, then against
-eligible opposite-dimension roots in registration order. Report a
-dimension-tagged registered root. Use the finite slab height and thickness
-committed by the planar root, including per-collider overrides. Validate the
-compound's composed slab reach before clearance. Removal needs no additional
-clearance and uses the same publication and notification rules.
+Both bodies now support [Mixed compound editing](../site/guides/HOST_INTEGRATION.md#editing-compounds-in-mixed-worlds).
+An append checks only the new leaf. Eligible native roots take precedence,
+then the Mixed service visits opposite-dimension registrations in order,
+including roots outside loaded voxels. It uses the strict Mixed posture
+classifier. Exact touch succeeds. A positive overlap reports the registered
+root through the shared dimension-tagged blocker. See the
+[development API migration](../MIGRATION.md#read-the-dimension-of-a-compound-edit-blocker).
+Removal skips clearance and preserves survivor IDs.
 
-Start from the [Mixed posture contract](done/2026-12-06-collider-reconfiguration-runtime-mode-plan.md#phase-2--mixed-clearance-and-publication).
-Reuse the same strict leaf classifier as `CollisionDetectionMixed.CheckPenetration`.
-Keep candidate filtering, blocker order and root identity in the Mixed service.
-Verify the completed matrix in both edit directions before opening the mode.
+Planar admission includes the root and part offsets, shape reach, committed
+height and thickness override. An overlapping slab that still exceeds the
+admission limit after a mode change must be synchronized before a spatial
+append can use it. Compound edits run synchronously with the maximum
+candidate and geometry allowances. Incomplete checks abort before publication.
 
-Finish geometry admission before publishing mass properties, geometry, and
-both memberships. Invalidate native and mixed warm starts and CCD state
-before exit callbacks, then retire pairs in stable order. Test reentrant
-callbacks, budget or classification failure when applicable, out-of-grid
-blockers, filtered and trigger pairs, and clearance at exact touch and one
-raw unit on either side. Verify against authored Mixed controls in both
-directions, including CCD and checkpoint continuation.
+Publish membership, mass properties, native and Mixed partitions and CCD
+state before dispatching exits. Clear stale solver and manifold data and
+capture sorted Mixed pair lifetimes **before native exits**. With the old
+ordering a native callback could edit again, step and create a fresh Mixed
+pair that the outer edit would then retire. All four direction and pooling
+combinations reproduced the failure. Retirement now checks the captured
+lifetime, including when a pooled pair object has been reused.
+
+#### Mixed verification
+
+- Exercised all 4 planar × 6 spatial part combinations in both directions at
+  exact touch and one raw unit to either side. Covered filtering, root order,
+  offsets, vertical reach, out-of-grid blockers and rejection without mutation.
+- Verified publication and ordered exits, reentrant stepping with a removed
+  contact, callback failures and disposal. Edited and restored compounds
+  matched authored controls through opposite-dimension CCD. Those controls
+  set the speed limit to 16 for an eight-unit sweep. The pre-existing
+  [speed limit discrepancy](issue-tracker.md#grv-issue-173) remains separate.
+- With the local stack, Release passed 9,265 tests and ReleaseLean passed
+  9,153. Both reached 100% reported line, branch and executable-method
+  coverage and matched the previous eight replay captures byte for byte
+  across 63 frames. Both `netstandard2.1` builds passed. A fresh DocFX build
+  passed with warnings as errors. The local Pages check covered 548 rendered
+  pages and 27 required files. Independent review found no remaining blockers.
+
+#### Mixed compound edit batches
+
+The 2026-12-14 Release host probe used Gravitas `43676bda` plus Part 3,
+FixedMathSharp `78ec558`, Windows x64 and .NET 10.0.16. Run a single-threaded
+host pinned to one logical processor with `DOTNET_TieredCompilation=0`
+and `dotnet Probe.dll`. Reverse target order on the middle of three launches.
+After 24 warmups, record the median of 65 batches using `Stopwatch` and
+`GC.GetAllocatedBytesForCurrentThread`. Ranges below span launch medians
+in µs **per 16 edits**. Time one `Simulate` and `LateSimulate` after the
+requests, then remove successful additions by ID and step again to reset.
+Check each result, blocker identity, removed ID and callback outcome.
+
+In a zero-gravity 60 Hz Mixed world with half-thickness 1, place 16 kinematic
+roots at (6 × column, 0, 7 × row − 4) on a 4 × 4 grid. Use identity poses.
+Each planar circle or spatial sphere has radius 1/2. Append at local Z = 4.
+Pair a planar capsule (radius 1/2, full length 5) with a bodyless unit cuboid
+or the closed convex cube from `MeshTestFixtures.CreateConvexCube()`. Pair a
+spatial sphere (radius 1/2) with the equivalent capsule slab. Place each
+target at Z = 7 relative to its root, subtracting one raw unit for intrusion.
+
+| Append vs target | Intrusion, blocked | Step after block | Touch, applied | Step after touch | Remove after touch |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Capsule vs cuboid | 205–210 | 55–58 | 576–635 | 97–119 | 270–296 |
+| Capsule vs closed cube | 3,575–4,294 | 100–131 | 1,907–2,271 | 114–168 | 287–345 |
+| Sphere vs capsule slab | 76–147 | 75–216 | 549–625 | 104–138 | 346–396 |
+
+Planar batches allocated 17,536 B blocked, 50,816 B applied and 28,672 B
+removed. Spatial batches allocated 21,376 B, 69,120 B and 41,472 B
+respectively. Every measured following step allocated 0 B.
+
+With 1/4 unit of penetration the closed cube batch took 3,383–5,271 µs.
+Moving the one-raw intrusion sideways by 1/4 unit took 2,126–2,503 µs.
+At a 1/4-unit gap the cube took 556–805 µs and the cuboid 533–2,308 µs.
+The spread in clear runs makes their relative cost inconclusive.
+[GRV-Benchmark-046](benchmark-signal-hardening-backlog.md#grv-benchmark-046)
+records separate triangle counts and the next optimization experiment.
 
 ## Related work
 

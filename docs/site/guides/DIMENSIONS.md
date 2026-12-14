@@ -414,9 +414,11 @@ stable part order, assigns area-proportional part mass, applies owner local
 offset, and honors authored part scale/rotation before computing center of mass
 and scalar moment.
 
-Registered compounds support runtime part edits in their native mode and in
-`Both`, where each dimension checks its own registry. Native 2D edits use
-planar clearance and area-based mass properties. Part IDs survive slot
+Registered compounds support runtime part edits in every mode that runs
+their dimension. In `Both`, each dimension checks its own registry.
+In [Mixed worlds](HOST_INTEGRATION.md#editing-compounds-in-mixed-worlds),
+an append also checks the opposite registry against the finite slab.
+Planar mass properties remain area-based. Part IDs survive slot
 compaction and checkpoint restore in both dimensions.
 [2D compound editing](HOST_INTEGRATION.md#editing-a-registered-2d-compound)
 

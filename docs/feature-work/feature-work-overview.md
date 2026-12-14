@@ -30,8 +30,8 @@ instead of burying it in notes.
 
 - [`Runtime Compound Editing`](2026-12-09-runtime-compound-editing-plan.md)
   - Registered bodies support exact append clearance, stable part IDs, and
-    membership checkpoints in native modes and `Both`. Phase 4 also tracks
-    the exact clearance and publication work for `Mixed`.
+    membership checkpoints in native modes, `Both` and `Mixed`. Final review
+    and closeout remain.
 
 ## Deferred Design
 

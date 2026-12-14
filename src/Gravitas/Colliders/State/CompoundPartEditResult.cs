@@ -16,7 +16,7 @@ public readonly struct CompoundPartEditResult
     private readonly ColliderReconfigurationStatus? _status;
 
     internal CompoundPartEditResult(ColliderReconfigurationStatus status, CompoundPartId partId = default,
-        LSCollider? blocker = null, Exception? notificationFailure = null)
+        ColliderReconfigurationBlocker blocker = default, Exception? notificationFailure = null)
     {
         _status = status;
         PartId = partId;
@@ -30,8 +30,8 @@ public readonly struct CompoundPartEditResult
     /// <summary>Gets the ID added or removed by an applied edit, or the default ID otherwise.</summary>
     public CompoundPartId PartId { get; }
 
-    /// <summary>Gets the registered collider that blocked an append, if any.</summary>
-    public LSCollider? Blocker { get; }
+    /// <summary>Gets the dimension and registered root that blocked an append, if any.</summary>
+    public ColliderReconfigurationBlocker Blocker { get; }
 
     /// <summary>Gets the contact or trigger exit callback failure after an applied edit, if any.</summary>
     /// <remarks>Multiple failures are combined into an <see cref="AggregateException"/>.</remarks>

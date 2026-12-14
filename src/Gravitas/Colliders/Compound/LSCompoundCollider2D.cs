@@ -178,9 +178,13 @@ public sealed class LSCompoundCollider2D : LSCollider2D
         collider.ReserveCompoundPart(this, part.LocalRotation, part.LocalScale);
         collider.PrepareCompoundPart(snapshot, part.LocalRotation, part.LocalScale, Context);
         Fixed64 rootReach = ColliderGeometryPolicy.Attachment(snapshot.LocalOffset, snapshot.OwnerScale);
-        ColliderGeometryPolicy.ValidateReach(
-            ColliderGeometryPolicy.Add(rootReach, ColliderGeometryPolicy.Add(
-                collider.PreparedAttachmentReach, collider.PreparedGeometryReach)), nameof(part));
+        Fixed64 reach = ColliderGeometryPolicy.Add(rootReach, ColliderGeometryPolicy.Add(
+            collider.PreparedAttachmentReach, collider.PreparedGeometryReach));
+        // Retained parts already fit this committed slab. Check the complete
+        // new path from the body pivot before looking for any blocker.
+        if (Context.Settings.RuntimeMode.RunsMixedContacts())
+            reach = ColliderGeometryPolicy.Mixed(reach, snapshot.MixedHalfThickness);
+        ColliderGeometryPolicy.ValidateReach(reach, nameof(part));
         collider.PublishCompoundPart(part.LocalRotation, part.LocalScale, Context);
         return collider;
     }

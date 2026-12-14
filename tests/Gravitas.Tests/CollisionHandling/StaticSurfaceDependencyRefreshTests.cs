@@ -385,7 +385,7 @@ public sealed class StaticSurfaceDependencyRefreshTests
             pair.MarkColliding(scene.Context.FrameCount, contacts);
         }
         body.Sleep();
-        pair.InvalidateSurfaceContact(wake: true);
+        pair.InvalidateContactCache(wake: true);
         Assert.True(body.IsSleeping);
         Assert.False(pair.HasCurrentManifoldCache);
     }

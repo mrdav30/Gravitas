@@ -77,7 +77,8 @@ public sealed partial class SolidBody2D
         }
 
         PhysicsQueryMeter meter = default;
-        FindColliderReconfigurationBlocker(candidate, ref meter, bounded: false, out blocker);
+        FindColliderReconfigurationBlocker(candidate, ref meter, bounded: false, mixed: false, out var found);
+        blocker = found.Collider2D;
         if (blocker != null)
             return ColliderReconfigurationStatus.Blocked;
 
@@ -194,17 +195,9 @@ public sealed partial class SolidBody2D
             ColliderReconfigurationBlocker found = default;
             if (!unchanged)
             {
-                status = FindColliderReconfigurationBlocker(candidate, ref meter, bounded: true, out var nativeBlocker);
+                status = FindColliderReconfigurationBlocker(candidate, ref meter, bounded: true, mixed, out found);
                 if (status != PhysicsQueryExecutionStatus.Completed)
                     return status;
-                if (nativeBlocker != null)
-                    found = new(nativeBlocker);
-                else if (mixed)
-                {
-                    status = Context.MixedCollisions.FindReconfigurationBlocker(Collider, candidate, ref meter, out found);
-                    if (status != PhysicsQueryExecutionStatus.Completed)
-                        return status;
-                }
             }
             status = PhysicsQueryScratch.CheckView(Context, sequence, ref meter);
             if (status != PhysicsQueryExecutionStatus.Completed)
@@ -259,9 +252,9 @@ public sealed partial class SolidBody2D
         _position == position && Collider.MatchesCommittedReconfigurationCandidate(candidate);
 
     private PhysicsQueryExecutionStatus FindColliderReconfigurationBlocker(
-        LSCollider2D candidate, ref PhysicsQueryMeter meter, bool bounded, out LSCollider2D? blocker)
+        LSCollider2D candidate, ref PhysicsQueryMeter meter, bool bounded, bool mixed, out ColliderReconfigurationBlocker blocker)
     {
-        blocker = null;
+        blocker = default;
         // The grid-backed query index excludes unpartitioned colliders. A rare
         // explicit posture transaction must not omit those registered blockers.
         var physics = Context.Physics2D;
@@ -286,10 +279,12 @@ public sealed partial class SolidBody2D
             if (!penetrates)
                 continue;
 
-            blocker = other;
-            break;
+            blocker = new(other);
+            return PhysicsQueryExecutionStatus.Completed;
         }
-        return PhysicsQueryExecutionStatus.Completed;
+        return mixed
+            ? Context.MixedCollisions.FindReconfigurationBlocker(Collider, candidate, ref meter, out blocker)
+            : PhysicsQueryExecutionStatus.Completed;
     }
 
     private bool TryCommitReconfigurationGeometry(
@@ -345,9 +340,12 @@ public sealed partial class SolidBody2D
         SwiftList<Exception>? failures = null;
         CaptureSynchronizedStatePublication(publisher, ref failures);
         if (result == ColliderReconfigurationStatus.Applied && registration.IsCurrentLifetime)
+        {
+            var mixed = Context.MixedCollisions;
+            var pending = mixed.CaptureReconfigurationPairs(null, Collider);
             Context.Physics2D.InvalidatePairsForColliderReconfiguration(Collider, ref failures);
-        if (result == ColliderReconfigurationStatus.Applied && registration.IsCurrentLifetime)
-            Context.MixedCollisions.InvalidatePairsForColliderReconfiguration(null, Collider, ref failures);
+            mixed.RetireReconfigurationPairs(pending, ref failures);
+        }
         return CollisionNotificationExceptions.ToException(failures);
     }
 

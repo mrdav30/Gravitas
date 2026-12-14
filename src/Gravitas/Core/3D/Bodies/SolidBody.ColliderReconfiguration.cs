@@ -89,7 +89,8 @@ public partial class SolidBody
         }
 
         PhysicsQueryMeter meter = default;
-        FindColliderReconfigurationBlocker(candidate, ref meter, bounded: false, out blocker);
+        FindColliderReconfigurationBlocker(candidate, ref meter, bounded: false, mixed: false, out var found);
+        blocker = found.Collider3D;
         if (blocker != null)
             return ColliderReconfigurationStatus.Blocked;
 
@@ -211,17 +212,9 @@ public partial class SolidBody
             ColliderReconfigurationBlocker found = default;
             if (!unchanged)
             {
-                status = FindColliderReconfigurationBlocker(candidate, ref meter, bounded: true, out var nativeBlocker);
+                status = FindColliderReconfigurationBlocker(candidate, ref meter, bounded: true, mixed, out found);
                 if (status != PhysicsQueryExecutionStatus.Completed)
                     return status;
-                if (nativeBlocker != null)
-                    found = new(nativeBlocker);
-                else if (mixed)
-                {
-                    status = Context.MixedCollisions.FindReconfigurationBlocker(Collider, candidate, ref meter, out found);
-                    if (status != PhysicsQueryExecutionStatus.Completed)
-                        return status;
-                }
             }
             status = PhysicsQueryScratch.CheckView(Context, sequence, ref meter);
             if (status != PhysicsQueryExecutionStatus.Completed)
@@ -251,16 +244,16 @@ public partial class SolidBody
         return PhysicsQueryExecutionStatus.Completed;
     }
 
-    /// <summary>Attempts to change the ordered parts of a registered native 3D compound.</summary>
+    /// <summary>Attempts to change the ordered parts of a registered 3D compound.</summary>
     /// <param name="parts">
     /// The desired nonempty list. Keep the surviving prefix as authored, append one part,
     /// or remove one trailing part. The transaction copies the authored descriptors it keeps.
     /// </param>
-    /// <param name="blocker">The registered collider blocking the new part, if any.</param>
+    /// <param name="blocker">The dimension and registered root blocking the new part, if any.</param>
     /// <param name="notificationException">Any contact or trigger exit callback failures after publication.</param>
     /// <returns>The outcome of the membership request. Callback failures do not change the outcome.</returns>
     /// <remarks>
-    /// Call between fixed steps in <see cref="PhysicsRuntimeMode.ThreeD"/> or <see cref="PhysicsRuntimeMode.Both"/>. An append admits exact
+    /// Call between fixed steps in ThreeD, Both or Mixed mode. An append admits exact
     /// touching and rejects positive penetration with a physically eligible collider. An applied edit
     /// retains the root pose, velocities, and total mass, recomputes automatic center of mass and
     /// inertia, and retires the previous contact pairs after geometry and partitions are published.
@@ -269,17 +262,17 @@ public partial class SolidBody
     /// </remarks>
     /// <exception cref="ArgumentException">The requested membership or its geometry is invalid.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The body is outside the native compound lifecycle or has an uncommitted pose or scale change.
+    /// The body is outside the compound lifecycle or has an uncommitted pose or scale change.
     /// </exception>
     /// <exception cref="OverflowException">An append would exhaust the compound's part ID sequence.</exception>
     public ColliderReconfigurationStatus TryReconfigureCompoundParts(
-        ReadOnlySpan<CompoundColliderPart> parts, out LSCollider? blocker, out Exception? notificationException)
+        ReadOnlySpan<CompoundColliderPart> parts, out ColliderReconfigurationBlocker blocker, out Exception? notificationException)
     {
         LSCompoundCollider compound = RequireEditableCompound();
         int change = parts.Length - compound.PartCount;
         ValidateCompoundMembership(compound.Parts, parts, change);
 
-        blocker = null;
+        blocker = default;
         notificationException = null;
         if (change == 0)
             return ColliderReconfigurationStatus.Unchanged;
@@ -292,27 +285,27 @@ public partial class SolidBody
         return edit.Status;
     }
 
-    /// <summary>Attempts to append one part to this registered native 3D compound and returns its stable ID.</summary>
+    /// <summary>Attempts to append one part to this registered 3D compound and returns its stable ID.</summary>
     /// <param name="part">The authored part to append after the current parts.</param>
     /// <returns>The membership outcome, added part ID, blocker, and any post-commit callback failure.</returns>
     /// <remarks>
-    /// Call between fixed steps in <see cref="PhysicsRuntimeMode.ThreeD"/> or <see cref="PhysicsRuntimeMode.Both"/>.
+    /// Call between fixed steps in ThreeD, Both or Mixed mode.
     /// The ID belongs to this compound. It identifies the committed addition
     /// even if a callback removes that part before the call returns.
     /// </remarks>
     /// <exception cref="ArgumentException">The part is undefined or its geometry is invalid.</exception>
-    /// <exception cref="InvalidOperationException">The body is outside the native compound lifecycle or has an uncommitted pose or scale change.</exception>
+    /// <exception cref="InvalidOperationException">The body is outside the compound lifecycle or has an uncommitted pose or scale change.</exception>
     /// <exception cref="OverflowException">The compound's part ID sequence is exhausted.</exception>
     public CompoundPartEditResult TryAddCompoundPart(CompoundColliderPart part) =>
         AppendCompoundPart(RequireEditableCompound(), part);
 
-    /// <summary>Attempts to remove the part with the given stable ID from this registered native 3D compound.</summary>
+    /// <summary>Attempts to remove the part with the given stable ID from this registered 3D compound.</summary>
     /// <param name="partId">A part ID scoped to this compound.</param>
     /// <returns>
     /// The membership outcome, removed part ID, and any post-commit callback failure.
     /// An absent or default ID or a request to remove the final part leaves membership unchanged.
     /// </returns>
-    /// <remarks>Call between fixed steps in ThreeD or Both mode. Surviving parts keep their IDs and relative order.</remarks>
+    /// <remarks>Call between fixed steps in ThreeD, Both or Mixed mode. Surviving parts keep their IDs and relative order.</remarks>
     /// <exception cref="InvalidOperationException">The body is outside the required lifecycle.</exception>
     public CompoundPartEditResult TryRemoveCompoundPart(CompoundPartId partId)
     {
@@ -322,14 +315,14 @@ public partial class SolidBody
             : default;
     }
 
-    /// <summary>Attempts to remove the part at the current zero-based index from this registered native 3D compound.</summary>
+    /// <summary>Attempts to remove the part at the current zero-based index from this registered 3D compound.</summary>
     /// <param name="index">The part's current source-order index.</param>
     /// <returns>
     /// The membership outcome, removed part ID, and any post-commit callback failure.
     /// An out-of-range index or a request to remove the final part leaves membership unchanged.
     /// </returns>
     /// <remarks>
-    /// Call between fixed steps in ThreeD or Both mode. At least one part must remain. Survivors keep their relative
+    /// Call between fixed steps in ThreeD, Both or Mixed mode. At least one part must remain. Survivors keep their relative
     /// order and IDs, and later slots shift down. Reacquire current parts and indices after the edit.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The body is outside the required lifecycle.</exception>
@@ -343,8 +336,8 @@ public partial class SolidBody
         Context.ThrowIfFixedStepMutationNotAllowed();
         ChronicleGuard.ThrowIfTrue(Collider.IsDeactivationInProgress,
             nameof(Collider), "A compound cannot be edited during deactivation.");
-        ChronicleGuard.ThrowIfTrue(Context.Settings.RuntimeMode is not (PhysicsRuntimeMode.ThreeD or PhysicsRuntimeMode.Both),
-            nameof(Collider), "Spatial compound membership edits require ThreeD or Both mode.");
+        ChronicleGuard.ThrowIfTrue(!Context.Settings.RuntimeMode.Runs3D(),
+            nameof(Collider), "Spatial compound membership edits require ThreeD, Both or Mixed mode.");
         return Collider as LSCompoundCollider
             ?? throw new InvalidOperationException("The body must own a registered compound collider.");
     }
@@ -353,9 +346,12 @@ public partial class SolidBody
     {
         ColliderShapeSnapshot snapshot = compound.CaptureCompoundEditSnapshot();
         LSCollider added = compound.PrepareAppendedPart(part, snapshot);
-        PhysicsQueryMeter meter = default;
-        FindColliderReconfigurationBlocker(added, ref meter, bounded: false, out LSCollider? blocker);
-        if (blocker != null)
+        bool mixed = Context.Settings.RuntimeMode.RunsMixedContacts();
+        var meter = new PhysicsQueryMeter(new PhysicsQueryBudget(0, ulong.MaxValue, ulong.MaxValue));
+        var status = FindColliderReconfigurationBlocker(added, ref meter, bounded: mixed, mixed, out var blocker);
+        ChronicleGuard.ThrowIfTrue(status != PhysicsQueryExecutionStatus.Completed,
+            nameof(part), "Compound clearance could not be completed.");
+        if (blocker.Dimension != GravitasColliderDimension.None)
             return new CompoundPartEditResult(ColliderReconfigurationStatus.Blocked, blocker: blocker);
 
         var candidate = new LSCompoundCollider(compound, compound.PartCount, part, added, snapshot);
@@ -400,6 +396,8 @@ public partial class SolidBody
         InvalidateMassDependentSolverState();
         InvalidateContinuousCollisionTrajectory();
         compound.Simulate();
+        if (Context.Settings.RuntimeMode.RunsMixedContacts())
+            Context.MixedCollisions.Refresh3DColliderPartition(compound);
         Wake();
         return NotifyColliderReconfiguration(ColliderReconfigurationStatus.Applied, publishSynchronizedState: null);
     }
@@ -425,9 +423,9 @@ public partial class SolidBody
         && Collider.MatchesCommittedReconfigurationCandidate(candidate);
 
     private PhysicsQueryExecutionStatus FindColliderReconfigurationBlocker(
-        LSCollider candidate, ref PhysicsQueryMeter meter, bool bounded, out LSCollider? blocker)
+        LSCollider candidate, ref PhysicsQueryMeter meter, bool bounded, bool mixed, out ColliderReconfigurationBlocker blocker)
     {
-        blocker = null;
+        blocker = default;
         var physics = Context.Physics;
         int count = physics.ColliderCount;
         int cursor = bounded ? physics.FirstColliderRegistrationId : 0;
@@ -465,11 +463,13 @@ public partial class SolidBody
             if (!penetrates)
                 continue;
 
-            blocker = other;
-            break;
+            blocker = new(other);
+            return PhysicsQueryExecutionStatus.Completed;
         }
 
-        return PhysicsQueryExecutionStatus.Completed;
+        return mixed
+            ? Context.MixedCollisions.FindReconfigurationBlocker(Collider, candidate, ref meter, out blocker)
+            : PhysicsQueryExecutionStatus.Completed;
     }
 
     private bool TryCommitReconfigurationGeometry(ColliderShapeDefinition definition, Vector3d localOffset, Vector3d position)
@@ -501,13 +501,12 @@ public partial class SolidBody
             publishSynchronizedState,
             ref notificationExceptions);
         if (result == ColliderReconfigurationStatus.Applied && registration.IsCurrentLifetime)
-            Context.Physics.InvalidatePairsForColliderReconfiguration(
-                Collider,
-                ref notificationExceptions);
-        if (result == ColliderReconfigurationStatus.Applied && registration.IsCurrentLifetime)
-            Context.MixedCollisions.InvalidatePairsForColliderReconfiguration(
-                Collider, null,
-                ref notificationExceptions);
+        {
+            var mixed = Context.MixedCollisions;
+            var pending = mixed.CaptureReconfigurationPairs(Collider, null);
+            Context.Physics.InvalidatePairsForColliderReconfiguration(Collider, ref notificationExceptions);
+            mixed.RetireReconfigurationPairs(pending, ref notificationExceptions);
+        }
         return CollisionNotificationExceptions.ToException(notificationExceptions);
     }
 

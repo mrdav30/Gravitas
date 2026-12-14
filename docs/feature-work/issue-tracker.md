@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-173`. Check Git history before correcting the counter and leave
+  `GRV-Issue-174`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -21,7 +21,27 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-No active issues.
+<a id="grv-issue-173"></a>
+
+### GRV-Issue-173 — Planar bodies ignore the environment speed limit
+
+**P2 — Open.** The motion paths at `43676bda` predate Mixed compound edits.
+`PhysicsEnvironment.MaxSpeed` documents a maximum linear or angular speed.
+Hosts relying on that setting to bound motion can see longer planar sweeps
+than spatial sweeps under the same input.
+
+In separate 1 Hz Mixed worlds, start a unit-mass sphere or circle at X = −4
+with a clear path, continuous collision enabled, gravity, air density and
+damping zero, and the default `MaxSpeed` of 7. Apply force 8 along +X and
+run `Simulate` and `LateSimulate` once. The spatial control reached X = 3
+as expected. The planar control reached X = 4. The existing pure 2D
+`ContinuousMode_ShouldNotClampCompoundWhenAggregateProxyHitsButPartsMiss`
+also expects speed 10 with the default limit.
+
+`SolidBody.ResolveLimitedVelocity` caps speed. `SolidBody2D.RefreshLinearSpeed`
+and `RefreshAngularSpeed` only clear near-zero motion. Decide whether to
+apply the shared limit or explicitly scope it to 3D. Check linear and angular
+drive, impulses, CCD and replay compatibility before changing trajectories.
 
 ## Resolved Issues
 

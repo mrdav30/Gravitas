@@ -51,7 +51,7 @@ public sealed class RuntimeCompoundEditingCheckpointTests
         CompoundPartId temporaryId = edited.Collider.GetPartIdAt(1);
         var append = edited.Body.TryAddCompoundPart(bumper);
         Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
-        Assert.Null(append.Blocker);
+        Assert.Null(append.Blocker.Collider3D);
         Assert.Null(append.NotificationFailure);
         CompoundPartId bumperId = append.PartId;
         Assert.Equal(bumperId, edited.Collider.GetPartIdAt(2));
@@ -64,7 +64,7 @@ public sealed class RuntimeCompoundEditingCheckpointTests
 
         append = edited.Body.TryAddCompoundPart(temporary);
         Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
-        Assert.Null(append.Blocker);
+        Assert.Null(append.Blocker.Collider3D);
         Assert.Null(append.NotificationFailure);
         CompoundPartId retiredId = append.PartId;
         removal = edited.Body.TryRemoveCompoundPart(retiredId);
@@ -105,11 +105,11 @@ public sealed class RuntimeCompoundEditingCheckpointTests
 
         var sourceAppend = edited.Body.TryAddCompoundPart(temporary);
         Assert.Equal(ColliderReconfigurationStatus.Applied, sourceAppend.Status);
-        Assert.Null(sourceAppend.Blocker);
+        Assert.Null(sourceAppend.Blocker.Collider3D);
         Assert.Null(sourceAppend.NotificationFailure);
         var restoredAppend = restored.Body.TryAddCompoundPart(temporary);
         Assert.Equal(ColliderReconfigurationStatus.Applied, restoredAppend.Status);
-        Assert.Null(restoredAppend.Blocker);
+        Assert.Null(restoredAppend.Blocker.Collider3D);
         Assert.Null(restoredAppend.NotificationFailure);
         Assert.Equal(retiredId.Serial + 1, restoredAppend.PartId.Serial);
         Assert.Equal(sourceAppend.PartId, restoredAppend.PartId);
@@ -214,7 +214,7 @@ public sealed class RuntimeCompoundEditingCheckpointTests
         Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
         CompoundPartId finalId = append.PartId;
         Assert.Equal(ulong.MaxValue, finalId.Serial);
-        Assert.Null(append.Blocker);
+        Assert.Null(append.Blocker.Collider3D);
         Assert.Null(append.NotificationFailure);
         var removal = body.Body.TryRemoveCompoundPart(finalId);
         Assert.Equal(ColliderReconfigurationStatus.Applied, removal.Status);

@@ -698,8 +698,9 @@ double-interpolate the Gravitas result.
 
 A rover can start with a capsule chassis, install a solid bumper when it fits,
 and shed the bumper after a hit. Create the rover with an `LSCompoundCollider`
-containing the chassis. Call the edit methods between fixed steps in `ThreeD`
-or `Both` mode. In `Both`, clearance checks the native 3D registry.
+containing the chassis. Call the edit methods between fixed steps in `ThreeD`,
+`Both` or `Mixed`. In `Both`, clearance checks the native 3D registry.
+In [Mixed mode](#editing-compounds-in-mixed-worlds) it also checks planar slabs.
 
 ```csharp
 using FixedMathSharp;
@@ -731,7 +732,7 @@ appended part, or removal of its trailing part while preserving the retained
 prefix.
 
 When exact clearance finds penetration, an append reports `Blocked` and
-sets `Blocker` to the eligible registered collider it would penetrate. Exact
+identifies the registered root in `Blocker.Collider3D` or `Blocker.Collider2D`. Exact
 touching is accepted. Append classifies clearance for spheres, capsules, cylinders,
 cuboids, cones, and meshes before solver contact rounding. Closed convex
 meshes block entry into their enclosed volume. Open convex and concave
@@ -756,14 +757,14 @@ resolve the owning compound first when applying a saved command. Save
 
 ### Editing A Registered 2D Compound
 
-In `TwoD` or `Both` mode, create a `SolidBody2D` with an `LSCompoundCollider2D`.
+In `TwoD`, `Both` or `Mixed`, create a `SolidBody2D` with an `LSCompoundCollider2D`.
 The body can append a `CompoundColliderPart2D` or remove a part by ID or
 current slot between fixed steps. For example, start with a capsule and
 try adding an offset circle.
 
 ```csharp
 var bumper = CompoundColliderPart2D.Circle(Fixed64.Half, Vector2d.Right * Fixed64.Two);
-CompoundPartEditResult2D install = rover2D.TryAddCompoundPart(bumper);
+CompoundPartEditResult install = rover2D.TryAddCompoundPart(bumper);
 ```
 
 When `install.Status` is `Applied`, save `install.PartId` with the rover's
@@ -774,9 +775,9 @@ ID or index and an attempt to remove the last part report `Unchanged`.
 `TryReconfigureCompoundParts` accepts an unchanged list, one append, or
 one trailing removal with the same retained prefix.
 
-Clearance tests the new leaf against eligible native planar roots in either mode. Exact
-touching is allowed and positive penetration reports `Blocked` with the
-registered `LSCollider2D` in `Blocker`. An applied edit preserves body and
+Clearance tests the new leaf against eligible planar roots first. In `Mixed`,
+it also checks spatial roots. Exact touching is allowed and positive penetration
+reports `Blocked`. An applied edit preserves body and
 collider identity, root pose, mass, and velocities. It recomputes the
 area-weighted mass properties and refreshes the planar partition and CCD
 state. Contact and trigger exit failures are returned in `NotificationFailure`
@@ -785,6 +786,35 @@ after the edit commits.
 Part IDs survive compaction and checkpoint restore. Reacquire current part
 spans and indices after an edit.
 [Compound part checkpoints](SERIALIZATION.md#compound-part-checkpoints)
+
+### Editing Compounds In Mixed Worlds
+
+Use the same edit methods in both dimensions. An append tests only the new
+part. It checks eligible native roots first, then opposite-dimension roots,
+in registration order within each registry. This includes colliders outside
+loaded grids. Triggers and filtered pairs cannot block. Removing a part
+needs no clearance.
+
+When `Status` is `Blocked`, inspect `Blocker.Dimension` and the corresponding
+`Collider3D` or `Collider2D`. Even when a child caused the overlap, these
+properties identify the registered root. The ordered-list method returns
+the same `ColliderReconfigurationBlocker` through its `out` parameter.
+An applied or unchanged edit has blocker dimension `None`.
+
+The [strict geometry tests](QUERY_SERVICES.md#mixed-posture-clearance)
+use the committed planar height and thickness, including a root override.
+Publish pending transform and slab changes before editing. The complete
+planar reach, including root and part offsets, must fit the Mixed geometry
+envelope together with the half-thickness. An invalid shape or an overlapping
+slab outside the envelope can raise an argument exception before publication.
+Edits scan the registries synchronously and can allocate. They take no
+caller-supplied query budget.
+
+Before exit callbacks, an applied edit publishes the new mass properties,
+geometry and both partition memberships and invalidates stale solver and
+CCD state. Native exits precede Mixed exits ordered by 3D and 2D root IDs.
+A callback may edit the compound again. The outer edit retires only the
+pair lifetimes it captured, so a newly created pair with reused IDs survives.
 
 ### Representable Body Positions
 

@@ -253,7 +253,7 @@ internal sealed partial class CollisionPairMixed
         return true;
     }
 
-    internal void InvalidateSurfaceContact(bool wake)
+    internal void InvalidateContactCache(bool wake)
     {
         _hasManifoldCache = false;
         ClearSolveState();

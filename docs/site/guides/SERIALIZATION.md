@@ -78,7 +78,7 @@ empty overlap history. Callbacks remain host-owned.
 
 ### Compound Part Checkpoints
 
-Capture a native compound's membership with `compound.CapturePartState()` at
+Capture a compound's membership with `compound.CapturePartState()` at
 the same fixed-step boundary as its body record. The snapshot contains the
 ordered authored parts, their IDs, and the last issued serial, even if the
 part with that serial has been removed. Serialize it as a separate record

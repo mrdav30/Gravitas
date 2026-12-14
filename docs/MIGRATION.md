@@ -6,17 +6,19 @@
 
 `LSCompoundCollider.GetPartId(int)` and `LSCompoundCollider2D.GetPartId(int)`
 have been removed. This breaks source and binary compatibility. Use the
-zero-based index directly and read the authored part with `compound.Parts[index]`.
-If the old call validated an external index, check it against `PartCount`
-before using it. Rebuild assemblies that called either method.
+zero-based index directly and read the authored part with
+`compound.Parts[index]`. If the old call validated an external index, check it
+against `PartCount` before using it. Rebuild assemblies that called either
+method.
 
-When editing a registered native compound, reacquire the parts after the edit.
-Removing a part shifts subsequent slots down. Use `GetPartIdAt(index)` to
-retain a stable ID for a part and `TryRemoveCompoundPart` to remove it by ID.
-Replay hashes for scenes with 2D or 3D compounds now include part IDs and the last
-issued serial. Regenerate stored hash baselines for those scenes when upgrading.
+When editing a registered compound, reacquire the parts after the edit. Removing
+a part shifts subsequent slots down. Use `GetPartIdAt(index)` to retain a stable
+ID for a part and `TryRemoveCompoundPart` to remove it by ID. Replay hashes for
+scenes with 2D or 3D compounds now include part IDs and the last issued serial.
+Regenerate stored hash baselines for those scenes when upgrading.
 [3D compound editing](site/guides/HOST_INTEGRATION.md#editing-a-registered-3d-compound)
-and [2D compound editing](site/guides/HOST_INTEGRATION.md#editing-a-registered-2d-compound)
+and
+[2D compound editing](site/guides/HOST_INTEGRATION.md#editing-a-registered-2d-compound)
 
 ### Configure body dissipation
 
@@ -145,9 +147,9 @@ if (voxel.TryRemovePartition<PhysicsPartition>())
 Mesh, polygon, and compound element accessors throw
 `ArgumentOutOfRangeException` for any index below zero or at or above the
 corresponding count. If your code caught `IndexOutOfRangeException` at the end
-of a vertex or triangle buffer, iterate only while `index < count`. In
-v3.0.0, both compound colliders also rejected `GetPartId(PartCount)`.
-For later upgrades, see [the compound API removal](#use-compound-part-indices-directly).
+of a vertex or triangle buffer, iterate only while `index < count`. In v3.0.0,
+both compound colliders also rejected `GetPartId(PartCount)`. For later
+upgrades, see [the compound API removal](#use-compound-part-indices-directly).
 
 For `ColliderShapeDefinition.GetMeshTriangleIndex`, the bound is
 `MeshTriangleIndexCount`, the number of entries in the flat index buffer. For

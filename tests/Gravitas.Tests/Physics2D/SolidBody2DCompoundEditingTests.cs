@@ -38,7 +38,7 @@ public sealed class SolidBody2DCompoundEditingTests
         var append = body.TryAddCompoundPart(Extension);
 
         Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
-        Assert.Null(append.Blocker);
+        Assert.Equal(default, append.Blocker);
         Assert.Null(append.NotificationFailure);
         Assert.Equal(append.PartId, compound.GetPartIdAt(1));
         Assert.Equal(colliderId, compound.Id);
@@ -117,7 +117,7 @@ public sealed class SolidBody2DCompoundEditingTests
         if (signedGapRaw < 0)
         {
             Assert.Equal(ColliderReconfigurationStatus.Blocked, append.Status);
-            Assert.Same(obstacle, append.Blocker);
+            Assert.Same(obstacle, append.Blocker.Collider2D);
             Assert.Equal(default, append.PartId);
             Assert.Equal(before, context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches));
             Assert.Equal(coordinates, SerializationPartitionAssertions.CopyCoordinates(compound.PartitionCoordinates!));
@@ -127,7 +127,7 @@ public sealed class SolidBody2DCompoundEditingTests
         else
         {
             Assert.Equal(ColliderReconfigurationStatus.Applied, append.Status);
-            Assert.Null(append.Blocker);
+            Assert.Equal(default, append.Blocker);
             Assert.Equal(2UL, append.PartId.Serial);
             Assert.Equal(append.PartId, compound.GetPartIdAt(1));
         }
@@ -185,7 +185,7 @@ public sealed class SolidBody2DCompoundEditingTests
         var blocked = editedBody.TryAddCompoundPart(extension);
 
         Assert.Equal(ColliderReconfigurationStatus.Blocked, blocked.Status);
-        Assert.Same(obstacle, blocked.Blocker);
+        Assert.Same(obstacle, blocked.Blocker.Collider2D);
         obstacleBody.SetPosition(expected.Center + Vector2d.Right * (Fixed64)9);
 
         var append = editedBody.TryAddCompoundPart(extension);
@@ -327,10 +327,10 @@ public sealed class SolidBody2DCompoundEditingTests
     }
 
     [Fact]
-    public void EditsInMixedMode_ShouldFailBeforeChangingMembership()
+    public void EditsWithPlanarPhysicsDisabled_ShouldFailBeforeChangingMembership()
     {
         using var context = CreateContext();
-        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.ThreeD;
         var compound = new LSCompoundCollider2D(Chassis, Extension);
         var body = CreateBody(context, compound);
         var before = context.ComputeReplayHash();

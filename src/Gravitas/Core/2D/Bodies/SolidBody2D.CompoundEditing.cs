@@ -7,24 +7,25 @@
 
 using System;
 using Gravitas.Colliders;
+using Gravitas.Diagnostics;
 using Gravitas.Queries;
 
 namespace Gravitas;
 
-/// <content>Owns transactional native 2D compound membership edits.</content>
+/// <content>Owns transactional planar compound membership edits.</content>
 public sealed partial class SolidBody2D
 {
     /// <summary>Attempts to change the ordered parts of a registered planar compound.</summary>
     /// <param name="parts">The desired nonempty list. Append one part or remove the trailing part, preserving the authored prefix.</param>
-    /// <param name="blocker">The registered planar collider blocking the appended part, if any.</param>
+    /// <param name="blocker">The dimension and registered root blocking the appended part, if any.</param>
     /// <param name="notificationException">Any contact or trigger exit callback failures after publication.</param>
     /// <returns>The membership outcome, independently of post-commit callback failures.</returns>
-    /// <remarks>Call between fixed steps in TwoD or Both mode. Reacquire part spans and indices after an edit.</remarks>
+    /// <remarks>Call between fixed steps in TwoD, Both or Mixed mode. Reacquire part spans and indices after an edit.</remarks>
     /// <exception cref="ArgumentException">The requested membership or geometry is invalid.</exception>
-    /// <exception cref="InvalidOperationException">The body is outside the native compound lifecycle or has an uncommitted transform change.</exception>
+    /// <exception cref="InvalidOperationException">The body is outside the compound lifecycle or has an uncommitted transform change.</exception>
     /// <exception cref="OverflowException">An append would exhaust the compound's part ID sequence.</exception>
     public ColliderReconfigurationStatus TryReconfigureCompoundParts(
-        ReadOnlySpan<CompoundColliderPart2D> parts, out LSCollider2D? blocker, out Exception? notificationException)
+        ReadOnlySpan<CompoundColliderPart2D> parts, out ColliderReconfigurationBlocker blocker, out Exception? notificationException)
     {
         LSCompoundCollider2D compound = RequireEditableCompound();
         ReadOnlySpan<CompoundColliderPart2D> current = compound.Parts;
@@ -35,12 +36,12 @@ public sealed partial class SolidBody2D
             ChronicleGuard.ThrowIfArgument(!current[i].MatchesAuthoredPart(parts[i]),
                 nameof(parts), "A compound edit must preserve the authored prefix.");
 
-        blocker = null;
+        blocker = default;
         notificationException = null;
         if (change == 0)
             return ColliderReconfigurationStatus.Unchanged;
 
-        CompoundPartEditResult2D edit = change > 0
+        CompoundPartEditResult edit = change > 0
             ? AppendCompoundPart(compound, parts[^1])
             : TryRemoveCompoundPartAt(compound, compound.PartCount - 1);
         blocker = edit.Blocker;
@@ -52,13 +53,13 @@ public sealed partial class SolidBody2D
     /// <param name="part">The part to append after the current parts.</param>
     /// <returns>The membership outcome, added part ID, blocker, and any post-commit callback failure.</returns>
     /// <remarks>
-    /// Call between fixed steps in TwoD or Both mode. Exact touching is allowed.
+    /// Call between fixed steps in TwoD, Both or Mixed mode. Exact touching is allowed.
     /// The ID identifies the committed addition even if an exit callback subsequently removes it.
     /// </remarks>
     /// <exception cref="ArgumentException">The part is undefined or its geometry is invalid.</exception>
-    /// <exception cref="InvalidOperationException">The body is outside the native compound lifecycle or has an uncommitted transform change.</exception>
+    /// <exception cref="InvalidOperationException">The body is outside the compound lifecycle or has an uncommitted transform change.</exception>
     /// <exception cref="OverflowException">The compound's part ID sequence is exhausted.</exception>
-    public CompoundPartEditResult2D TryAddCompoundPart(CompoundColliderPart2D part) =>
+    public CompoundPartEditResult TryAddCompoundPart(CompoundColliderPart2D part) =>
         AppendCompoundPart(RequireEditableCompound(), part);
 
     /// <summary>Attempts to remove the part with the given stable ID from this registered planar compound.</summary>
@@ -67,9 +68,9 @@ public sealed partial class SolidBody2D
     /// The membership outcome, removed part ID, and any post-commit callback failure.
     /// An absent or default ID or a request to remove the final part leaves membership unchanged.
     /// </returns>
-    /// <remarks>Call between fixed steps in TwoD or Both mode. Survivors keep their IDs and relative order.</remarks>
+    /// <remarks>Call between fixed steps in TwoD, Both or Mixed mode. Survivors keep their IDs and relative order.</remarks>
     /// <exception cref="InvalidOperationException">The body is outside the required lifecycle.</exception>
-    public CompoundPartEditResult2D TryRemoveCompoundPart(CompoundPartId partId)
+    public CompoundPartEditResult TryRemoveCompoundPart(CompoundPartId partId)
     {
         LSCompoundCollider2D compound = RequireEditableCompound();
         return compound.TryGetPartIndex(partId, out int index)
@@ -83,9 +84,9 @@ public sealed partial class SolidBody2D
     /// The membership outcome, removed part ID, and any post-commit callback failure.
     /// An out-of-range index or a request to remove the final part leaves membership unchanged.
     /// </returns>
-    /// <remarks>Call between fixed steps in TwoD or Both mode. Reacquire indices after an edit.</remarks>
+    /// <remarks>Call between fixed steps in TwoD, Both or Mixed mode. Reacquire indices after an edit.</remarks>
     /// <exception cref="InvalidOperationException">The body is outside the required lifecycle.</exception>
-    public CompoundPartEditResult2D TryRemoveCompoundPartAt(int index) =>
+    public CompoundPartEditResult TryRemoveCompoundPartAt(int index) =>
         TryRemoveCompoundPartAt(RequireEditableCompound(), index);
 
     private LSCompoundCollider2D RequireEditableCompound()
@@ -95,28 +96,31 @@ public sealed partial class SolidBody2D
         Context.ThrowIfFixedStepMutationNotAllowed();
         ChronicleGuard.ThrowIfTrue(Collider.IsDeactivationInProgress,
             nameof(Collider), "A compound cannot be edited during deactivation.");
-        ChronicleGuard.ThrowIfTrue(!SupportsNativeColliderReconfiguration,
-            nameof(Collider), "Planar compound membership edits require TwoD or Both mode.");
+        ChronicleGuard.ThrowIfTrue(!Context.Settings.RuntimeMode.Runs2D(),
+            nameof(Collider), "Planar compound membership edits require TwoD, Both or Mixed mode.");
         return Collider as LSCompoundCollider2D
             ?? throw new InvalidOperationException("The body must own a registered planar compound collider.");
     }
 
-    private CompoundPartEditResult2D AppendCompoundPart(LSCompoundCollider2D compound, in CompoundColliderPart2D part)
+    private CompoundPartEditResult AppendCompoundPart(LSCompoundCollider2D compound, in CompoundColliderPart2D part)
     {
         ColliderShapeSnapshot2D snapshot = compound.CaptureCompoundEditSnapshot();
         LSCollider2D added = compound.PrepareAppendedPart(part, snapshot);
-        PhysicsQueryMeter meter = default;
-        FindColliderReconfigurationBlocker(added, ref meter, bounded: false, out LSCollider2D? blocker);
-        if (blocker != null)
-            return new CompoundPartEditResult2D(ColliderReconfigurationStatus.Blocked, blocker: blocker);
+        bool mixed = Context.Settings.RuntimeMode.RunsMixedContacts();
+        var meter = new PhysicsQueryMeter(new PhysicsQueryBudget(0, ulong.MaxValue, ulong.MaxValue));
+        var status = FindColliderReconfigurationBlocker(added, ref meter, bounded: mixed, mixed, out var blocker);
+        ChronicleGuard.ThrowIfTrue(status != PhysicsQueryExecutionStatus.Completed,
+            nameof(part), "Compound clearance could not be completed.");
+        if (blocker.Dimension != GravitasColliderDimension.None)
+            return new CompoundPartEditResult(ColliderReconfigurationStatus.Blocked, blocker: blocker);
 
         var candidate = new LSCompoundCollider2D(compound, compound.PartCount, part, added, snapshot);
         CompoundPartId addedId = candidate.GetPartIdAt(candidate.PartCount - 1);
-        return new CompoundPartEditResult2D(ColliderReconfigurationStatus.Applied, addedId,
+        return new CompoundPartEditResult(ColliderReconfigurationStatus.Applied, addedId,
             notificationFailure: PublishCompoundMembership(compound, candidate));
     }
 
-    private CompoundPartEditResult2D TryRemoveCompoundPartAt(LSCompoundCollider2D compound, int index)
+    private CompoundPartEditResult TryRemoveCompoundPartAt(LSCompoundCollider2D compound, int index)
     {
         if ((uint)index >= (uint)compound.PartCount || compound.PartCount == 1)
             return default;
@@ -124,7 +128,7 @@ public sealed partial class SolidBody2D
         CompoundPartId removedId = compound.GetPartIdAt(index);
         ColliderShapeSnapshot2D snapshot = compound.CaptureCompoundEditSnapshot();
         var candidate = new LSCompoundCollider2D(compound, index, default, added: null, snapshot);
-        return new CompoundPartEditResult2D(ColliderReconfigurationStatus.Applied, removedId,
+        return new CompoundPartEditResult(ColliderReconfigurationStatus.Applied, removedId,
             notificationFailure: PublishCompoundMembership(compound, candidate));
     }
 

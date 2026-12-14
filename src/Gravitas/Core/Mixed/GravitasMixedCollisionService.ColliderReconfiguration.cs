@@ -29,6 +29,15 @@ internal sealed partial class GravitasMixedCollisionService
             if (other.IsTrigger || !RequireCollisionPair(source, other))
                 continue;
 
+            // After a pure-to-Mixed transition the last committed slab may
+            // predate the admitted settings. Compound edits can supply every
+            // spatial leaf, including kernels that require bounded thickness.
+            if (source is LSCompoundCollider)
+            {
+                if (!candidate.Bounds.Intersects(other.MixedBounds3D))
+                    continue;
+                other.ValidateCommittedMixedGeometry();
+            }
             var status = CollisionDetectionMixed.CheckPenetration(candidate, other, ref meter, out bool penetrates);
             if (status != PhysicsQueryExecutionStatus.Completed)
                 return status;

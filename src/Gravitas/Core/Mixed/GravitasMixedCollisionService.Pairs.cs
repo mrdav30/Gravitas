@@ -27,16 +27,11 @@ internal sealed partial class GravitasMixedCollisionService
         RemoveQueuedPairs(removalStart, _pairsToRemove.Count, ref notificationExceptions);
     }
 
-    internal void InvalidatePairsForColliderReconfiguration(
-        LSCollider? spatial,
-        LSCollider2D? planar,
-        ref SwiftList<Exception>? notificationExceptions)
+    internal SwiftList<MixedPairLifetimeToken>? CaptureReconfigurationPairs(
+        LSCollider? spatial, LSCollider2D? planar)
     {
-        if (_context.IsDisposed)
-            return;
-
-        // Host callbacks can reset the mixed service or start a nested transaction.
-        // Keep the old lifetimes local so neither operation can overwrite them.
+        // Native exits may step the world or edit the compound again. Invalidate
+        // the old geometry now and freeze the lifetimes before any exit runs.
         SwiftList<MixedPairLifetimeToken>? pending = null;
         foreach (var entry in _pairs)
         {
@@ -48,16 +43,22 @@ internal sealed partial class GravitasMixedCollisionService
                 pending = _idleReconfigurationSnapshot ?? new();
                 _idleReconfigurationSnapshot = null;
             }
+            pair.InvalidateContactCache(wake: false);
             pending.Add(new MixedPairLifetimeToken(pair));
         }
+        pending?.SortInPlace(PairLifetimeComparer);
+        return pending;
+    }
 
-        if (pending == null)
+    internal void RetireReconfigurationPairs(
+        SwiftList<MixedPairLifetimeToken>? pending, ref SwiftList<Exception>? notificationExceptions)
+    {
+        if (pending == null || _context.IsDisposed)
             return;
 
         object contextLifetime = _context.CaptureClockLifetime();
         try
         {
-            pending.SortInPlace(PairLifetimeComparer);
             foreach (MixedPairLifetimeToken token in pending)
             {
                 if (!IsCurrentPair(token))
@@ -150,7 +151,7 @@ internal sealed partial class GravitasMixedCollisionService
             int supplier = (sourceIsPlanar ? pair.Collider2DId : pair.Collider3DId) + 1;
             if (!changedSuppliers.Contains(supplier)
                 && !pair.Manifold.ReferencesSuppliers(changedSuppliers, !sourceIsPlanar, supplier)) continue;
-            pair.InvalidateSurfaceContact(wake: true);
+            pair.InvalidateContactCache(wake: true);
             movers.Add(sourceIsPlanar ? pair.Collider3DId : pair.Collider2DId);
         }
         // Response can move to an existing empty noncarrier. Discard its old
@@ -159,7 +160,7 @@ internal sealed partial class GravitasMixedCollisionService
         {
             CollisionPairMixed pair = entry.Value;
             if (OwnsSurface(pair) && movers.Contains(sourceIsPlanar ? pair.Collider3DId : pair.Collider2DId))
-                pair.InvalidateSurfaceContact(wake: false);
+                pair.InvalidateContactCache(wake: false);
         }
         movers.Clear();
 
