@@ -85,6 +85,44 @@ public sealed class MixedPenetrationTests
         }
     }
 
+    [Theory]
+    [InlineData(3, 0, 0)]
+    [InlineData(-3, 0, 0)]
+    [InlineData(0, 3, 0)]
+    [InlineData(0, -3, 0)]
+    [InlineData(0, 0, 6)]
+    [InlineData(0, 0, -6)]
+    public void CapsuleSlabTouchingMeshBoundsStillChargesEntireHull(int x, int y, int z)
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+        var slab = new LSCapsuleCollider2D(Fixed64.One, (Fixed64)5) { MixedHalfThicknessOverride = Fixed64.One };
+        slab.InitializeWithNoBody(Agent(context, Vector3d.Zero));
+        var cube = MeshTestFixtures.CreateConvexCube();
+        cube.InitializeWithNoBody(Agent(context, new Vector3d(x, y, z) * Fixed64.Half));
+        var work = AssertPair(cube, slab, false);
+        Assert.Equal(26UL, work.Geometry);
+    }
+
+    [Theory]
+    [InlineData(long.MinValue)]
+    [InlineData(0L)]
+    [InlineData(long.MaxValue)]
+    public void FlatSurfaceInsideCapsuleSlabStillPenetratesAtClippedBounds(long z)
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+        var origin = new Vector3d(Fixed64.Zero, Fixed64.Zero, Fixed64.FromRaw(z));
+        var slab = new LSCapsuleCollider2D(Fixed64.One, (Fixed64)5) { MixedHalfThicknessOverride = Fixed64.One };
+        slab.InitializeWithNoBody(Agent(context, origin));
+        var surface = new LSMeshCollider(
+            new[] { new Vector3d(-2, -1, 0), new Vector3d(2, -1, 0), new Vector3d(0, 1, 0) },
+            new[] { 0, 1, 2 }, MeshColliderMode.Convex, MeshInertiaPolicy.SurfaceApproximation);
+        surface.InitializeWithNoBody(Agent(context, origin));
+        Assert.Equal(surface.Bounds.Min.Z, surface.Bounds.Max.Z);
+        AssertPair(surface, slab, true);
+    }
+
     [Fact]
     public void YawedCapsuleSlabUsesTheCommittedPlanarAxisAtLargeCoordinates()
     {
@@ -292,7 +330,7 @@ public sealed class MixedPenetrationTests
         _ => MeshTestFixtures.CreateConvexCubeDefinition()
     };
 
-    private static void AssertPair(LSCollider spatial, LSCollider2D planar, bool expected)
+    private static PhysicsQueryWork AssertPair(LSCollider spatial, LSCollider2D planar, bool expected)
     {
         var before = spatial.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
         Assert.Equal(PhysicsQueryExecutionStatus.Completed, CollisionDetectionMixed.CheckPenetration(
@@ -310,6 +348,7 @@ public sealed class MixedPenetrationTests
         Assert.Equal(expected, hit);
         Assert.Equal(work, repeated);
         Assert.Equal(before, spatial.Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches));
+        return work;
     }
 
     private static LSCollider2D Square(bool polygon) => polygon

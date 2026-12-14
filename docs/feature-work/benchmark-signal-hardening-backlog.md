@@ -21,41 +21,6 @@ outside active feature plans. Report correctness defects in the
 
 ### Experimental Signals
 
-<a id="grv-benchmark-046"></a>
-
-#### GRV-Benchmark-046 — Mixed capsule slab clearance against a closed mesh
-
-With a closed unit cube penetrating the rounded end of a capsule slab by
-one raw unit, `CollisionDetectionMixed.CheckPenetration` took **207.7–209.4 µs**
-per call. Exact touch took 77.4–78.0 µs. The equivalent aligned cuboid took
-7.7–7.8 µs and 1.5 µs respectively. All four cases allocated 0 B after
-warmup. The following fixed step took 10.2 µs for mesh intrusion. The
-[Mixed edit batches](2026-12-09-runtime-compound-editing-plan.md#mixed-compound-edit-batches)
-confirmed that 16 blocked appends took **3.57–4.29 ms** against closed
-cubes and **0.20–0.21 ms** against cuboids with identical allocations.
-
-The [Step 3 probe](2026-12-09-runtime-compound-editing-plan.md#nonzero-axis-capsule-slab-verification)
-used the changes committed as Gravitas `9dacc305` and FixedMathSharp
-`78ec558`. The disposable Release probe ran with `DOTNET_TieredCompilation=0`
-and `dotnet Probe.dll`, reversing the middle of three launches with
-`--reverse`. To reproduce, use the 12 triangles in `MeshTestFixtures.CreateConvexCube()`
-at (0, 0, 3) and one raw unit toward the origin. The centered slab has
-radius 1/2, full length 5 and half-thickness 1. Both mesh cases charged
-26 geometry units despite the timing difference.
-
-In a separate untimed run, count entries to `TriangleCylinderContact.DoesPenetrate`
-and calls to `TriangleCylinderAnalyticFeatures.TryGetBest` and
-`TriangleCylinderEdgeContacts.TryGetContact` during the 16 appends.
-Centered intrusion by one raw unit or 1/4 unit produced 16 visits, 16
-support searches and 16 edge solves. Shifting the shallow case by 1/4 unit
-along X avoided all edge solves but still needed 16 searches. Touch visited
-192 triangles with no searches or edge solves. A 1/4-unit gap visited none.
-
-Prioritize an exact early proof of penetration where a finite triangle edge
-crosses the rounded end inside the slab height. Keep the full classifier
-for inconclusive cases. Compare centered and offset batches, verify touch
-and one-raw gaps, and preserve the allocation-free pair check.
-
 <a id="grv-benchmark-045"></a>
 
 #### GRV-Benchmark-045 — Repeated Mixed posture pair retirement
@@ -167,6 +132,7 @@ signal anchors remain on the rows below.
 
 | Signal                                                                                                                                                                                                    | Closed     | Outcome                                                                                                                                                                                    | Evidence                                                                                                                                 |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="grv-benchmark-046"></a>GRV-Benchmark-046 — Mixed capsule slab clearance against a closed mesh | 2026-12-14 | Exact edge crossings reduced 16 blocked appends from 3.51–3.56 ms to 208–219 µs. Unclipped bounds at touch reduced 16 accepted appends from 1.87–1.90 ms to 548–562 µs. Work charges and allocations were unchanged. | [Pair checks, batches and reopening criteria](2026-12-09-runtime-compound-editing-plan.md#mesh-clearance-follow-up) |
 | <a id="grv-benchmark-044"></a>GRV-Benchmark-044 — Accepted spatial posture publication allocation | 2026-12-07 | Skipping empty native snapshots removes the measured 40 B per accepted spatial call. The warmed no-pair controls measured 0 B in ThreeD, Both, and Mixed. | [Allocation follow-up](done/2026-12-06-collider-reconfiguration-runtime-mode-plan.md#mixed-pair-retirement-follow-up) |
 | <a id="grv-benchmark-043"></a>GRV-Benchmark-043 — Opt-in quadratic drag step cost | 2026-12-07 | Warm 64-body steps cost +5.09% for 3D spheres, +1.58% for 3D cuboids, +5.84% for pure 2D cargo and +3.46% for Mixed cargo versus empirical drag. Measured warmed allocation was 0 B/op. | [Measurements and reopening criteria](done/2026-12-06-mass-dependent-linear-drag-plan.md#grv-benchmark-043-disposition) |
 | <a id="grv-benchmark-042"></a>GRV-Benchmark-042 — Opt-in planar dissipation step cost | 2026-12-07 | Enabling dissipation at 64 bodies added about 98 µs per pure 2D step and 121 µs per Mixed step at Phase 2. Phase 3 found no repeatable regression in retained 3D or default-disabled planar cases. Warm allocation was 0 B/op. | [Baseline and reopening criteria](done/2026-10-16-body-dissipation-parity-and-configuration-plan.md#grv-benchmark-042-disposition) |

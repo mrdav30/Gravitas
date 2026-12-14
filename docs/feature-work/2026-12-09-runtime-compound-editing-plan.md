@@ -843,8 +843,79 @@ With 1/4 unit of penetration the closed cube batch took 3,383–5,271 µs.
 Moving the one-raw intrusion sideways by 1/4 unit took 2,126–2,503 µs.
 At a 1/4-unit gap the cube took 556–805 µs and the cuboid 533–2,308 µs.
 The spread in clear runs makes their relative cost inconclusive.
+
+#### Mesh clearance follow-up
+
 [GRV-Benchmark-046](benchmark-signal-hardening-backlog.md#grv-benchmark-046)
-records separate triangle counts and the next optimization experiment.
+first measured 207.7–209.4 µs per penetrating cube and 77.4–78.0 µs at
+touch with Gravitas `9dacc305` and FixedMathSharp `78ec558`. The aligned
+cuboid took 7.7–7.8 µs and 1.5 µs. Two exact early exits address the
+different causes of those costs.
+
+- FixedMathSharp reuses the triangle vertices' exact projections. If two
+  vertices lie strictly between the slab caps and the tip planes, their
+  entire edge does too. Opposite sides of the core line then prove an
+  interior point. All inconclusive cases retain the full support search.
+- Gravitas skips the mesh traversal if opposing conservative bounds meet
+  on an unclipped plane. A flat surface inside the slab can still penetrate.
+  Equality at a fixed-point limit falls through to exact classification.
+  The check runs after charging the mesh work.
+
+The 2026-12-14 comparison used Gravitas `638b7efe` and FixedMathSharp
+`78ec558` before and after both changes. The [16-edit workload](#mixed-compound-edit-batches)
+ran on Windows x64, Core i7-9700K, SDK 10.0.405 and .NET 10.0.16 with local
+Release builds. For the isolated pair, center the same capsule at the origin
+and place the cube at (0, 0, 3) plus the Z gap. Call
+`CollisionDetectionMixed.CheckPenetration` with a geometry budget of
+1,000,000, then time the next step separately. Both disposable probes used
+`DOTNET_TieredCompilation=0`, processor affinity mask 16 and `dotnet Probe.dll`.
+Run baseline A and candidate B in ABBA then BAAB order, adding `--reverse`
+to reverse shape order on launches 3, 4, 7 and 8. Each range spans four
+launch medians in µs with 24 warmups and 65 samples per case.
+
+| Closed cube workload | Baseline | Optimized |
+| --- | ---: | ---: |
+| One pair, one raw unit inside | 209.2–211.4 | 8.2–8.4 |
+| One pair, touch | 77.2–78.2 | 0.1 |
+| 16 appends, one raw unit inside | 3,513–3,556 | 208–219 |
+| 16 appends, 1/4 unit inside | 3,348–3,423 | 208–216 |
+| 16 appends, shallow intrusion shifted 1/4 along X | 2,085–2,133 | 209–213 |
+| 16 appends, touch | 1,869–1,898 | 548–562 |
+| 16 appends, 1/4-unit gap | 528–555 | 531–550 |
+
+The blocked batch's per-launch sample p95 fell from 3,835–4,692 to
+216–578 µs. The aligned cuboid control ranged from 204–208 to 206–262 µs
+at the median. Control timings varied, so these runs establish no small
+difference between the optimized mesh and box. Touch is near timer
+resolution in the isolated pair. The initial bounds test still rejects
+the one-raw gap. Touch and penetration each cost 26 geometry units.
+Pair checks and following steps allocated 0 B. Blocked and applied batches
+retained the same allocations as above.
+
+Separate untimed counters recorded one triangle visit per blocked append.
+Centered shallow and deep batches originally made 16 support searches and
+16 edge solves each. The offset batch made 16 searches and no edge solves.
+All three now bypass both operations. Touch fell from 192 triangle visits
+to zero.
+
+An additional 4,096 pair checks matched the baseline results and work
+charges in Release and both `netstandard2.1` builds hosted on .NET 10.
+Use a capsule of full length 5 plus one raw unit, radius 1/2 and
+half-thickness 1. For each yaw (identity or 0.5 radians about Y), check
+the closed cube and a triangle with vertices (−2, −1, 0), (1, 0, 1) and
+(0, 2, −1) tilted 0.5 radians about X. Repeat with scale (1/2, 2, 1 plus
+one raw unit). With one `Random(46)`, draw 512 positions per case in
+integer eighths within ±(12, 14, 26), adding −1, 0 or 1 raw unit after
+each coordinate. The baseline reported 2,054 penetrations.
+
+Release and ReleaseLean passed 7,704 and 7,682 FixedMathSharp tests,
+49 Chronicler integration tests each, and 9,274 and 9,162 Gravitas tests.
+Both repositories retained full line, branch and executable-method coverage.
+All 63 shared replay frames matched the pre-optimization captures byte for
+byte in both configurations.
+
+Reopen if representative oblique or vertically clipped faces still
+spend a material share of the edit budget in the full search.
 
 ## Related work
 

@@ -147,11 +147,25 @@ public static partial class CollisionDetectionMixed
             bool closed = mesh.Mode == MeshColliderMode.Convex && mesh.IsClosedSurface;
             if (!meter.ChargeGeometry((ulong)mesh.Triangles.Length / 3 * (closed ? 2UL : 1UL)))
                 return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
+            if (BoundsOnlyTouch(spatial.Bounds, slab.MixedBounds3D))
+                return PhysicsQueryExecutionStatus.Completed;
             penetrates = WideOrientedBox.DoesConvexHullPenetrateCapsuleSlab(
                 mesh.GeometryFrame, mesh.GeometryVertices, mesh.Triangles, closed,
                 center, slab.Rotation, slab.AxisLength, slab.ScaledRadius, slab.MixedHalfThickness);
         }
         return PhysicsQueryExecutionStatus.Completed;
+    }
+
+    // An open surface can have zero extent inside the slab. Only opposing
+    // outer faces at a common, unclipped coordinate prove separation here.
+    private static bool BoundsOnlyTouch(in FixedBoundBox mesh, in FixedBoundBox slab)
+    {
+        static bool Touch(Fixed64 upper, Fixed64 lower) =>
+            upper == lower && upper != Fixed64.MaxValue && upper != Fixed64.MinValue;
+
+        return Touch(mesh.Max.X, slab.Min.X) || Touch(slab.Max.X, mesh.Min.X)
+            || Touch(mesh.Max.Y, slab.Min.Y) || Touch(slab.Max.Y, mesh.Min.Y)
+            || Touch(mesh.Max.Z, slab.Min.Z) || Touch(slab.Max.Z, mesh.Min.Z);
     }
 
     private static PhysicsQueryExecutionStatus CheckPostureCircleSlabPenetration(
