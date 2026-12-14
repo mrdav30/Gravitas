@@ -580,11 +580,19 @@ before enabling Mixed compound edits. Stage that work in separate changes.
    production caller. This first kernel covers sub-raw rim penetration,
    face and vertex touch, a yawed footprint at a large translation, and
    a one-unit work shortfall with unchanged body state.
-2. **Finish flat prisms.** Treat the planar AABB as a finite identity box
-   and preserve the native planar yaw chart of polygon prisms. Reuse
-   strict box and exact hull projection stages for capsule, cuboid, cylinder,
-   cone, and mesh cases where they fit. Cover closed-hull containment and
-   finite open triangles separately.
+2. **Finish flat prisms.** Use the bounded Mixed spatial capsule posture
+   request to verify capsule clearance against a polygon prism. For upright
+   cores, combine exact footprint and vertical interval distances. For other
+   orientations, check containment and the exact distance from the finite
+   core to the native-yaw prism boundary. A face is eligible for the distance
+   test when a core endpoint lies on or outside its plane. Keep odd raw core
+   lengths and fractional rim distances through the final comparison.
+
+   For the remaining cuboid, cylinder, cone, and mesh cases, treat the planar
+   AABB as a finite identity box and retain the native planar yaw chart of
+   polygon prisms. Reuse the strict box and exact hull projection stages with
+   an admitted Mixed edit caller. Verify closed-hull containment and finite
+   open triangles separately.
 3. **Finish nonzero-axis capsule slabs.** Preserve the stadium footprint
    and its independent vertical interval through exact projection. Cover
    tilted shapes and witness families at end caps, along the straight span,
@@ -604,6 +612,43 @@ and 8,939 Lean tests with full coverage. Both configurations matched all 63
 shared replay frames. Both `netstandard2.1` builds and DocFX passed. Land
 the provider first and update the Gravitas CI dependency pin to the provider
 commit.
+
+#### Capsule and polygon prism verification
+
+Five host cases returned `UnsupportedGeometry` before the capsule route.
+The exact route distinguishes a one-raw-unit gap, touch, and sub-raw
+penetration on a compound polygon rim, and recognizes a horizontal core
+that reaches a cap away from its center. A one-unit work shortfall leaves
+the body and its replay hash intact. The conservative work charge is seven
+units per footprint vertex.
+
+The host probe compared a square polygon and an AABB with identical geometry
+in 60 Hz Mixed scenes. A capsule of radius 13/16 with a one-unit core reached a
+rim with planar and vertical gaps of 5/16 and 12/16. It used three launches on
+one Windows x64 logical processor, tiered compilation disabled, with 24 warmup
+and 65 timed requests per case. The middle launch reversed the lane order.
+
+| Request | Polygon square | AABB control |
+| --- | ---: | ---: |
+| Upright rim penetration | 5.2–5.4 µs | 46.4–46.9 µs |
+| Upright touch or separation | 57.2–62.9 µs | 100.5–107.2 µs |
+| Horizontal rim penetration | 116.5–117.6 µs | 56.3–57.9 µs |
+| Horizontal touch or separation | 503.6–511.3 µs | 119.9–126.6 µs |
+
+Rejecting hidden faces cut the horizontal polygon touch and separation
+requests from 1.34–1.40 ms. A larger 13-unit-radius control measured
+183.6–184.7 µs for upright penetration with the original triangle scan
+and 4.9–5.0 µs with the vertical interval shortcut. Requests and their
+following steps allocated 0 B after warmup. Accepted compact steps took
+10.1–14.0 µs in the final polygon lanes.
+
+FixedMathSharp passed 7,615 Release and 7,593 Lean core tests, and the
+Chronicler companion passed 49 in each configuration. Gravitas passed
+9,052 Release and 8,944 Lean tests against the local stack. Both repositories
+passed the full coverage gates. All 63 shared replay frames matched the
+sphere-prism baseline in both configurations. Both `netstandard2.1` builds,
+DocFX, and independent review passed. Land FixedMathSharp first and update
+the Gravitas CI dependency pin to its commit.
 
 ### Part 3 — Publish Mixed compound edits
 

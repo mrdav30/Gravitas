@@ -409,6 +409,104 @@ public sealed class MixedColliderReconfigurationTests
         }
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void SpatialCapsuleUsesStrictClearanceAtACompoundPolygonPrismRim(int xGapRaw)
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+        Fixed64 half = Fixed64.Half;
+        var shape = ColliderShapeDefinition2D.ConvexPolygon(
+            [new(-half, -half), new(half, -half), new(half, half), new(-half, half)]);
+        var compound = new LSCompoundCollider2D(
+            new CompoundColliderPart2D(shape, Vector2d.Right * (Fixed64)40),
+            new CompoundColliderPart2D(shape))
+        {
+            MixedHalfThicknessOverride = Fixed64.One
+        };
+        compound.InitializeWithNoBody(CreateAgent(context, Vector3d.Up * (Fixed64)7));
+
+        var start = Vector3d.Up * (Fixed64)40;
+        var body = new SolidBody(CreateAgent(context, start), new LSCapsuleCollider(
+            ColliderShapeDefinition.Capsule(half, Fixed64.Two)));
+        body.Initialize(start, FixedQuaternion.Identity, PhysicsMobilityType.Kinematic);
+        var posture = ColliderShapeDefinition.Capsule((Fixed64)13, (Fixed64)27);
+        var scratch = new PhysicsQueryScratch(0, 0);
+        // The bottom core endpoint is at y = 20. Gaps of 5 and 12 from the
+        // finite rim give exact distance 13.
+        var candidate = new Vector3d(half + (Fixed64)5 + Fixed64.FromRaw(xGapRaw),
+            (Fixed64)20 + half, Fixed64.Zero);
+        var before = context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
+        var budget = new PhysicsQueryBudget(2, 32, 256);
+        body.TryReconfigureColliderMixed(posture, Vector3d.Zero, candidate, budget, scratch,
+            out var result, out var blocker, out var failure, out var work).Should().Be(PhysicsQueryExecutionStatus.Completed);
+
+        failure.Should().BeNull();
+        if (xGapRaw < 0)
+        {
+            result.Should().Be(ColliderReconfigurationStatus.Blocked);
+            blocker.Collider2D.Should().BeSameAs(compound);
+            context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches).Should().Be(before);
+
+            body.TryReconfigureColliderMixed(posture, Vector3d.Zero, candidate,
+                new PhysicsQueryBudget(budget.DiscoveryLimit, work.Candidates, work.Geometry - 1), scratch,
+                out result, out blocker, out failure, out _).Should().Be(PhysicsQueryExecutionStatus.WorkBudgetExceeded);
+            result.Should().BeNull();
+            AssertNoBlocker(blocker);
+            failure.Should().BeNull();
+            context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches).Should().Be(before);
+        }
+        else
+        {
+            result.Should().Be(ColliderReconfigurationStatus.Applied);
+            AssertNoBlocker(blocker);
+            body.Position3d.Should().Be(candidate);
+        }
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void SpatialCapsuleChecksTheInteriorOfItsCoreAgainstAPolygonCap(int heightGapRaw)
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+        var polygon = new LSPolygonCollider2D(new Vector2d(-1, -1), new Vector2d(1, -1),
+            new Vector2d(1, 1), new Vector2d(-1, 1))
+        {
+            MixedHalfThicknessOverride = Fixed64.One
+        };
+        polygon.InitializeWithNoBody(CreateAgent(context, Vector3d.Zero));
+        var start = Vector3d.Up * (Fixed64)10;
+        // Equal X and W make local Up exactly parallel to world Z.
+        var rotation = new FixedQuaternion(Fixed64.Half, Fixed64.Zero, Fixed64.Zero, Fixed64.Half);
+        var body = new SolidBody(CreateAgent(context, start), new LSCapsuleCollider(
+            ColliderShapeDefinition.Capsule(Fixed64.Half, (Fixed64)8)));
+        body.Initialize(start, rotation, PhysicsMobilityType.Kinematic);
+        var candidate = new Vector3d(Fixed64.Zero, Fixed64.Two + Fixed64.FromRaw(heightGapRaw), Fixed64.Two);
+        // The six-unit core covers z = -1 through 5 at this pose. Its
+        // center is off the cap while the interior reaches the cap.
+        var posture = ColliderShapeDefinition.Capsule(Fixed64.One, (Fixed64)8);
+        body.TryReconfigureColliderMixed(posture, Vector3d.Zero, candidate, new PhysicsQueryBudget(2, 32, 256),
+            new PhysicsQueryScratch(0, 0), out var result, out var blocker, out var failure, out _)
+            .Should().Be(PhysicsQueryExecutionStatus.Completed);
+        failure.Should().BeNull();
+
+        if (heightGapRaw < 0)
+        {
+            result.Should().Be(ColliderReconfigurationStatus.Blocked);
+            blocker.Collider2D.Should().BeSameAs(polygon);
+            body.Position3d.Should().Be(start);
+        }
+        else
+        {
+            result.Should().Be(ColliderReconfigurationStatus.Applied);
+            AssertNoBlocker(blocker);
+        }
+    }
+
     private static SolidBody2D CreatePlanarBody(GravitasWorldContext context, LSCollider2D collider, Vector3d position)
     {
         var body = new SolidBody2D(CreateAgent(context, position), collider) { Mass = Fixed64.One };

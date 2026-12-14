@@ -78,6 +78,16 @@ public static partial class CollisionDetectionMixed
                     sphere.Center, sphere.ScaledRadius, GetEmbeddedCenter3D(polygon), polygon.ConvexRotation,
                     polygon.ScaledLocalVertices, polygon.MixedHalfThickness);
                 return PhysicsQueryExecutionStatus.Completed;
+            case LSPolygonCollider2D polygon when spatial is LSCapsuleCollider spatialCapsule:
+                // Cover containment, winding, face rejection, and the full boundary.
+                ulong vertexCount = (ulong)polygon.VertexCount;
+                if (!meter.ChargeGeometry(7 * vertexCount))
+                    return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
+                penetrates = WideConvexPrismRelations.DoesCenteredCapsulePenetrateConvexPrism(
+                    spatialCapsule.Center, spatialCapsule.Rotation, Vector3d.Up, spatialCapsule.AxisLength,
+                    spatialCapsule.ScaledRadius, GetEmbeddedCenter3D(polygon), polygon.ConvexRotation,
+                    polygon.ScaledLocalVertices, polygon.MixedHalfThickness);
+                return PhysicsQueryExecutionStatus.Completed;
             default:
                 return PhysicsQueryExecutionStatus.UnsupportedGeometry;
         }
