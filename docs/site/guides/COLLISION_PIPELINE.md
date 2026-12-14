@@ -107,6 +107,35 @@ point on the floor. Supported shape coverage includes:
 | 2D     | circle, capsule, AABB, convex polygon, compound                                    |
 | Mixed  | supported 3D shapes against embedded 2D circle/capsule/AABB/polygon/compound slabs |
 
+### Checking Mixed Penetration
+
+Use `CollisionDetectionMixed.CheckPenetration` when you already have a pair
+and need to know whether the shapes cross into each other. Exact touching
+returns `false`, even when `TryCollide` reports a contact. A positive overlap
+smaller than one raw unit returns `true` even if the solver depth rounds to zero.
+
+```csharp
+var budget = new PhysicsQueryBudget(0, 0, 10_000);
+var status = CollisionDetectionMixed.CheckPenetration(
+    spatial, planar, budget, out bool? penetrates, out var work);
+if (status == PhysicsQueryExecutionStatus.Completed && penetrates == true)
+    ReportOverlap(spatial, planar);
+```
+
+Supply two bound colliders in one context and serialize the call with
+mutation. The check reads the last committed shapes, including their
+compound parts, slab height and thickness. It runs independently of runtime
+mode and pair filters, so it also works for triggers and inactive colliders.
+The committed slab must fit the Mixed geometry envelope. No contact manifold,
+partition search or simulation step is required.
+
+Only the geometry budget is charged. An incomplete check leaves
+`penetrates` null. In particular, treat `WorkBudgetExceeded` and
+`UnsupportedGeometry` as unresolved. The [Mixed clearance matrix](QUERY_SERVICES.md#mixed-posture-clearance)
+also applies to this pair check. For accepted shapes, a closed convex mesh
+has a solid interior. Open and concave meshes contribute only their finite
+triangles.
+
 ### Planar Contact Samples
 
 Pure 2D convex contacts retain paired anchors clipped to the finite contact

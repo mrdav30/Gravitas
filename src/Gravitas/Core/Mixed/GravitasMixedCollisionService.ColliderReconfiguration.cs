@@ -29,7 +29,7 @@ internal sealed partial class GravitasMixedCollisionService
             if (other.IsTrigger || !RequireCollisionPair(source, other))
                 continue;
 
-            var status = CollisionDetectionMixed.CheckPostureCandidatePenetration(candidate, other, ref meter, out bool penetrates);
+            var status = CollisionDetectionMixed.CheckPenetration(candidate, other, ref meter, out bool penetrates);
             if (status != PhysicsQueryExecutionStatus.Completed)
                 return status;
             if (penetrates)
@@ -55,7 +55,7 @@ internal sealed partial class GravitasMixedCollisionService
             if (other.IsTrigger || !RequireCollisionPair(other, source))
                 continue;
 
-            var status = CollisionDetectionMixed.CheckPostureCandidatePenetration(other, candidate, ref meter, out bool penetrates);
+            var status = CollisionDetectionMixed.CheckPenetration(other, candidate, ref meter, out bool penetrates);
             if (status != PhysicsQueryExecutionStatus.Completed)
                 return status;
             if (penetrates)

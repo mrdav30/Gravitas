@@ -1,8 +1,9 @@
 # Runtime Compound Editing
 
 **Status** — Active. Native 3D, native 2D, and `Both` compound editing are
-implemented and verified. Phase 4 tracks the strict kernels and publication
-required for `Mixed`.
+implemented and verified. Phase 4 Part 2 has completed circular and flat
+prism clearance. Finish nonzero-axis capsule slabs before enabling `Mixed`
+compound edits in Part 3.
 
 A body can grow or lose a rigid solid part during play while keeping the same
 registered compound collider. Compound parts share body response, layer
@@ -580,19 +581,19 @@ before enabling Mixed compound edits. Stage that work in separate changes.
    production caller. This first kernel covers sub-raw rim penetration,
    face and vertex touch, a yawed footprint at a large translation, and
    a one-unit work shortfall with unchanged body state.
-2. **Finish flat prisms.** Use the bounded Mixed spatial capsule posture
-   request to verify capsule clearance against a polygon prism. For upright
-   cores, combine exact footprint and vertical interval distances. For other
-   orientations, check containment and the exact distance from the finite
-   core to the native-yaw prism boundary. A face is eligible for the distance
-   test when a core endpoint lies on or outside its plane. Keep odd raw core
+2. **Flat prisms, complete.** AABB and native-yaw polygon prisms support all
+   spatial leaves. Upright capsules use footprint and vertical interval
+   distances. Other capsules, cylinders and cones share a visible-face
+   traversal. When the solid center is outside the prism, any segment from
+   that center to a shared interior point crosses a face visible from the
+   center. Test those finite triangles before rounding. Keep odd raw core
    lengths and fractional rim distances through the final comparison.
 
-   For the remaining cuboid, cylinder, cone, and mesh cases, treat the planar
-   AABB as a finite identity box and retain the native planar yaw chart of
-   polygon prisms. Reuse the strict box and exact hull projection stages with
-   an admitted Mixed edit caller. Verify closed-hull containment and finite
-   open triangles separately.
+   Aligned cuboids use strict planar and vertical overlap. Rotated cuboids
+   use the exact signed exit from the contact axis search. Mesh tests stream
+   prism axes against the authored geometry frame without building prism
+   topology. Closed convex hulls have a filled interior. Open or concave
+   meshes use each finite triangle independently.
 3. **Finish nonzero-axis capsule slabs.** Preserve the stadium footprint
    and its independent vertical interval through exact projection. Cover
    tilted shapes and witness families at end caps, along the straight span,
@@ -650,6 +651,54 @@ sphere-prism baseline in both configurations. Both `netstandard2.1` builds,
 DocFX, and independent review passed. Land FixedMathSharp first and update
 the Gravitas CI dependency pin to its commit.
 
+#### Flat prism verification
+
+The [read-only pair check](../site/guides/COLLISION_PIPELINE.md#checking-mixed-penetration)
+shares the metered classifier with posture clearance. It accepts committed
+shapes independently of the families supported for posture replacement.
+Exercising the new entry point against the original dispatcher exposed
+four unsupported polygon pairs and four invalid AABB casts. These pairs
+were unreachable through posture replacement. Regressions cover exact touch, one raw
+unit either side, a 5/13 raw intrusion at a translated oblique wall, odd
+heights, yawed and tilted shapes, finite surface edges, containment, work
+shortfalls, and unchanged replay state.
+
+The 60 Hz Mixed host probe used one kinematic unit-square footprint
+(AABB or polygon, half-thickness 1) and one bodyless spatial shape. A
+one-unit box, cylinder, cone, closed cube or single vertical triangle met
+the wall at X = 1/2. Each lane timed strict penetration separately from
+the following `Simulate` and `LateSimulate` step. Three Windows x64 Release launches
+on one logical processor used .NET 10.0.16 with tiering disabled, 24 warmups
+and 65 samples. The middle launch reversed the order. Ranges span the
+launch medians for both footprints. Checks and following steps allocated
+0 B after warmup. Following steps took 5.2–6.7 µs.
+
+| Pair check | One raw unit inward | Touch |
+| --- | ---: | ---: |
+| Aligned cuboid | 20.4–21.4 µs | 20.2–21.0 µs |
+| Cylinder | 8.0–8.3 µs | 21.3–21.6 µs |
+| Cone | 12.6–12.8 µs | 20.7–21.0 µs |
+| Closed cube | 99.2–99.9 µs | 24.1–24.8 µs |
+| Open triangle | 37.4–38.1 µs | 4.8–5.0 µs |
+
+In the initial implementation, the full cuboid axis search took 58–60 µs
+for aligned boxes. Skipping redundant horizontal and vertical edge crosses
+reduced the closed cube intrusion check from 236 µs. Routing cylinders and
+cones through the same prism traversal for both footprints reduced the AABB
+wall intrusion checks from 47 and 84 µs respectively. The equivalent routes
+also agreed on a cap touch, rim crossing and three tilted placements.
+The compact horizontal capsule posture control measured 487–489 µs for
+polygon rim touch or separation versus 492–501 µs on Gravitas `58dd2914`
+and FixedMathSharp `de203cd`, with the same results and work charges.
+
+Local stack verification passed 9,071 Release and 8,963 Lean Gravitas tests,
+7,637 Release and 7,615 Lean FixedMathSharp core tests, and 49 Chronicler
+companion tests per configuration. Both repositories passed full line,
+branch and executable-method coverage. All 63 shared replay frames matched
+the preceding capsule-prism captures byte for byte in both configurations.
+Both `netstandard2.1` builds, DocFX and independent review passed. Land
+FixedMathSharp first and update the Gravitas CI pin to that commit.
+
 ### Part 3 — Publish Mixed compound edits
 
 Extend compound edits to the explicit `Mixed` runtime before closing this plan.
@@ -661,12 +710,9 @@ compound's composed slab reach before clearance. Removal needs no additional
 clearance and uses the same publication and notification rules.
 
 Start from the [Mixed posture contract](done/2026-12-06-collider-reconfiguration-runtime-mode-plan.md#phase-2--mixed-clearance-and-publication).
-Circular slabs and zero-axis capsule slabs reuse strict finite-cylinder tests.
-Other nonzero-axis capsule slabs and convex polygon prisms require additional
-exact classification. Planar AABBs use a finite axis-aligned box in the mixed
-frame. Inventory their pair routes before extending the posture dispatcher,
-whose existing AABB branch assumes a sphere or capsule. Use committed authored
-frames for mesh triangles and closed-convex containment.
+Reuse the same strict leaf classifier as `CollisionDetectionMixed.CheckPenetration`.
+Keep candidate filtering, blocker order and root identity in the Mixed service.
+Verify the completed matrix in both edit directions before opening the mode.
 
 Finish geometry admission before publishing mass properties, geometry, and
 both memberships. Invalidate native and mixed warm starts and CCD state

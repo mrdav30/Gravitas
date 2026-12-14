@@ -13,10 +13,43 @@ using Gravitas.Queries;
 
 namespace Gravitas.CollisionHandling;
 
-/// <content>Classifies cross-dimensional posture clearance before solver contact rounding.</content>
+/// <content>Classifies cross-dimensional penetration before solver contact rounding.</content>
 public static partial class CollisionDetectionMixed
 {
-    internal static PhysicsQueryExecutionStatus CheckPostureCandidatePenetration(
+    /// <summary>Checks for strict penetration between two committed shapes without building a contact manifold.</summary>
+    /// <remarks>
+    /// Exact touching is clear. This geometry-only check uses the last committed poses and slab thickness,
+    /// including compound parts. It ignores triggers, layers, activity, and other pair filters.
+    /// Serialize the call with collider mutation. Unsupported pairs can return
+    /// <see cref="PhysicsQueryExecutionStatus.UnsupportedGeometry"/> when their bounds intersect.
+    /// </remarks>
+    /// <param name="collider3D">The spatial collider.</param>
+    /// <param name="collider2D">The planar collider with its finite slab.</param>
+    /// <param name="budget">Only the geometry allowance is consumed for a supplied pair.</param>
+    /// <param name="penetrates">True for positive penetration, false for touch or separation, or null on incomplete execution.</param>
+    /// <param name="work">Work charged, including on incomplete execution.</param>
+    /// <returns>Completed when the penetration result is authoritative.</returns>
+    /// <exception cref="ArgumentNullException">Either collider is null.</exception>
+    /// <exception cref="InvalidOperationException">Either collider is unbound.</exception>
+    /// <exception cref="ArgumentException">The contexts differ or the committed slab exceeds the Mixed geometry envelope.</exception>
+    public static PhysicsQueryExecutionStatus CheckPenetration(
+        LSCollider collider3D, LSCollider2D collider2D, in PhysicsQueryBudget budget,
+        out bool? penetrates, out PhysicsQueryWork work)
+    {
+        ChronicleGuard.ThrowIfNull(collider3D, nameof(collider3D));
+        ChronicleGuard.ThrowIfNull(collider2D, nameof(collider2D));
+        ChronicleGuard.ThrowIfArgument(collider3D.Context != collider2D.Context,
+            nameof(collider2D), "Both colliders must belong to the same context.");
+        collider2D.ValidateCommittedMixedGeometry();
+
+        var meter = new PhysicsQueryMeter(budget);
+        var status = CheckPenetration(collider3D, collider2D, ref meter, out bool hit);
+        penetrates = status == PhysicsQueryExecutionStatus.Completed ? hit : null;
+        work = meter.Work;
+        return status;
+    }
+
+    internal static PhysicsQueryExecutionStatus CheckPenetration(
         LSCollider spatial, LSCollider2D planar, ref PhysicsQueryMeter meter, out bool penetrates)
     {
         penetrates = false;
@@ -29,7 +62,7 @@ public static partial class CollisionDetectionMixed
         {
             for (int i = 0; i < compound3D.PartCount; i++)
             {
-                var status = CheckPostureCandidatePenetration(
+                var status = CheckPenetration(
                     compound3D.GetPartCollider(i), planar, ref meter, out penetrates);
                 if (status != PhysicsQueryExecutionStatus.Completed || penetrates)
                     return status;
@@ -40,7 +73,7 @@ public static partial class CollisionDetectionMixed
         {
             for (int i = 0; i < compound2D.PartCount; i++)
             {
-                var status = CheckPostureCandidatePenetration(
+                var status = CheckPenetration(
                     spatial, compound2D.GetPartCollider(i), ref meter, out penetrates);
                 if (status != PhysicsQueryExecutionStatus.Completed || penetrates)
                     return status;
@@ -48,10 +81,10 @@ public static partial class CollisionDetectionMixed
             return PhysicsQueryExecutionStatus.Completed;
         }
 
-        return CheckPostureLeafPenetration(spatial, planar, ref meter, out penetrates);
+        return CheckLeafPenetration(spatial, planar, ref meter, out penetrates);
     }
 
-    private static PhysicsQueryExecutionStatus CheckPostureLeafPenetration(
+    private static PhysicsQueryExecutionStatus CheckLeafPenetration(
         LSCollider spatial, LSCollider2D planar, ref PhysicsQueryMeter meter, out bool penetrates)
     {
         penetrates = false;
@@ -65,29 +98,15 @@ public static partial class CollisionDetectionMixed
             case LSCapsuleCollider2D capsule when capsule.AxisLength == Fixed64.Zero:
                 return CheckPostureCircleSlabPenetration(spatial, capsule, capsule.ScaledRadius, ref meter, out penetrates);
             case LSCapsuleCollider2D capsule when spatial is LSCuboidCollider box && box.Rotation == FixedQuaternion.Identity:
-                penetrates = DoesPostureCapsuleSlabPenetrateAlignedBox(capsule, box);
+                penetrates = DoesSlabPenetrateAlignedBox(capsule, box);
                 return PhysicsQueryExecutionStatus.Completed;
-            case LSAABBoxCollider2D box:
-                penetrates = DoesPostureRoundShapePenetrateBoxSlab(spatial, box);
+            case LSAABBoxCollider2D slab when spatial is LSSphereCollider or LSCapsuleCollider:
+                penetrates = DoesRoundShapePenetrateBoxSlab(spatial, slab);
                 return PhysicsQueryExecutionStatus.Completed;
-            case LSPolygonCollider2D polygon when spatial is LSSphereCollider sphere:
-                // Charge full scans of both the polygon interior and its edges.
-                if (!meter.ChargeGeometry(2UL * (ulong)polygon.VertexCount))
-                    return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
-                penetrates = WideConvexPrismRelations.DoesSpherePenetrateConvexPrism(
-                    sphere.Center, sphere.ScaledRadius, GetEmbeddedCenter3D(polygon), polygon.ConvexRotation,
-                    polygon.ScaledLocalVertices, polygon.MixedHalfThickness);
-                return PhysicsQueryExecutionStatus.Completed;
-            case LSPolygonCollider2D polygon when spatial is LSCapsuleCollider spatialCapsule:
-                // Cover containment, winding, face rejection, and the full boundary.
-                ulong vertexCount = (ulong)polygon.VertexCount;
-                if (!meter.ChargeGeometry(7 * vertexCount))
-                    return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
-                penetrates = WideConvexPrismRelations.DoesCenteredCapsulePenetrateConvexPrism(
-                    spatialCapsule.Center, spatialCapsule.Rotation, Vector3d.Up, spatialCapsule.AxisLength,
-                    spatialCapsule.ScaledRadius, GetEmbeddedCenter3D(polygon), polygon.ConvexRotation,
-                    polygon.ScaledLocalVertices, polygon.MixedHalfThickness);
-                return PhysicsQueryExecutionStatus.Completed;
+            case LSAABBoxCollider2D or LSPolygonCollider2D:
+                return spatial is LSCuboidCollider or LSMeshCollider
+                    ? CheckFlatPolyPenetration(spatial, planar, ref meter, out penetrates)
+                    : CheckCurvedPrismPenetration(spatial, planar, ref meter, out penetrates);
             default:
                 return PhysicsQueryExecutionStatus.UnsupportedGeometry;
         }
@@ -109,13 +128,13 @@ public static partial class CollisionDetectionMixed
         return PhysicsQueryExecutionStatus.Completed;
     }
 
-    private static bool DoesPostureCapsuleSlabPenetrateAlignedBox(LSCapsuleCollider2D capsule, LSCuboidCollider box)
+    private static bool DoesSlabPenetrateAlignedBox(LSCollider2D planar, LSCuboidCollider box)
     {
         Vector3d halfExtents = box.OrientedBox.HalfExtents;
         Signed192 yOffset = WideArithmetic.SubtractSigned192(
-            Signed192.Raw(capsule.MixedSlabCenterY), Signed192.Raw(box.Center.Y));
+            Signed192.Raw(planar.MixedSlabCenterY), Signed192.Raw(box.Center.Y));
         Signed192 yReach = WideArithmetic.AddSigned192(
-            Signed192.Raw(capsule.MixedHalfThickness), Signed192.Raw(halfExtents.Y));
+            Signed192.Raw(planar.MixedHalfThickness), Signed192.Raw(halfExtents.Y));
         // The two shapes are Cartesian products of their planar footprints and
         // vertical intervals. Both factors must overlap strictly.
         if (WideArithmetic.SubtractSigned192(yOffset, yReach).Sign >= 0
@@ -129,19 +148,52 @@ public static partial class CollisionDetectionMixed
             new(halfExtents.X, halfExtents.Z),
             new(-halfExtents.X, halfExtents.Z)
         };
-        return FixedSegment2d.DoesCenteredCapsulePenetrateConvex(
-            capsule.Center, capsule.Rotation, capsule.AxisLength, capsule.ScaledRadius,
-            new Vector2d(box.Center.X, box.Center.Z), Fixed64.Zero, offsets);
+        Vector2d center = new(box.Center.X, box.Center.Z);
+        if (planar is LSCapsuleCollider2D capsule)
+            return FixedSegment2d.DoesCenteredCapsulePenetrateConvex(
+                capsule.Center, capsule.Rotation, capsule.AxisLength, capsule.ScaledRadius,
+                center, Fixed64.Zero, offsets);
+
+        Span<Vector2d> slab = stackalloc Vector2d[4];
+        return WideConvex2dRelations.DoConvexesOverlap(center, Fixed64.Zero, offsets,
+            planar.Center, planar.ConvexRotation, GetConvexPrismOffsets(planar, slab));
     }
 
-    private static bool DoesPostureRoundShapePenetrateBoxSlab(LSCollider spatial, LSAABBoxCollider2D planar)
+    private static PhysicsQueryExecutionStatus CheckCurvedPrismPenetration(
+        LSCollider spatial, LSCollider2D planar, ref PhysicsQueryMeter meter, out bool penetrates)
+    {
+        penetrates = false;
+        // A sphere scans the interior and edges. Other solids also test
+        // winding, face visibility and the finite boundary triangles.
+        ulong passes = spatial is LSSphereCollider ? 2UL : 7UL;
+        if (!meter.ChargeGeometry(passes * (ulong)planar.VertexCount))
+            return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
+        Span<Vector2d> boxOffsets = stackalloc Vector2d[4];
+        ReadOnlySpan<Vector2d> offsets = GetConvexPrismOffsets(planar, boxOffsets);
+        Vector3d center = GetEmbeddedCenter3D(planar);
+        if (spatial is LSSphereCollider)
+            penetrates = WideConvexPrismRelations.DoesSpherePenetrateConvexPrism(
+                spatial.Center, spatial.ScaledRadius, center, planar.ConvexRotation, offsets, planar.MixedHalfThickness);
+        else if (spatial is LSCapsuleCollider capsule)
+            penetrates = WideConvexPrismRelations.DoesCenteredCapsulePenetrateConvexPrism(
+                capsule.Center, capsule.Rotation, Vector3d.Up, capsule.AxisLength, capsule.ScaledRadius,
+                center, planar.ConvexRotation, offsets, planar.MixedHalfThickness);
+        else
+        {
+            Fixed64 height = spatial is LSCylinderCollider cylinder ? cylinder.Height : ((LSConeCollider)spatial).Height;
+            penetrates = WideConvexPrismRelations.DoesCenteredCircularSolidPenetrateConvexPrism(
+                spatial.Center, spatial.Rotation, height, spatial.ScaledRadius, spatial is LSConeCollider,
+                center, planar.ConvexRotation, offsets, planar.MixedHalfThickness);
+        }
+        return PhysicsQueryExecutionStatus.Completed;
+    }
+
+    private static bool DoesRoundShapePenetrateBoxSlab(LSCollider spatial, LSAABBoxCollider2D planar)
     {
         Vector3d center = GetEmbeddedCenter3D(planar);
         Vector2d planarHalfExtents = planar.ScaledHalfExtents;
         Vector3d halfExtents = new(planarHalfExtents.X, planar.MixedHalfThickness, planarHalfExtents.Y);
 
-        // A planar box can only be a target. The spatial candidate has
-        // already passed bounded sphere/capsule admission.
         if (spatial is LSSphereCollider sphere)
             return WideOrientedBox.DoesSpherePenetrate(
                 center, FixedQuaternion.Identity, halfExtents, sphere.Center, sphere.ScaledRadius);

@@ -525,11 +525,17 @@ The search includes eligible registered colliders outside voxel coverage. It
 uses the same committed slab geometry as Mixed queries and permits exact
 touching. See the [host contract](HOST_INTEGRATION.md#clearance-in-mixed-worlds).
 
-The exact cross-dimension check supports circular slabs, including zero-axis
-capsules, against built-in spatial primitives and meshes. Nonzero-axis capsule
-slabs can be tested against 3D cuboids with identity rotation. Planar AABB
-slabs and convex polygon prisms can be tested against 3D spheres and capsules.
-Compounds are inspected by part and retain their registered blocker identity.
+Posture changes and the [read-only pair check](COLLISION_PIPELINE.md#checking-mixed-penetration)
+share these strict geometry tests. The pair check accepts committed shapes
+directly. Posture candidates still use the circle or capsule family in 2D
+and the sphere or capsule family in 3D. Compounds are inspected by part and
+retain their registered blocker identity during posture changes.
+
+| Planar slab | Spatial shapes with strict clearance |
+| --- | --- |
+| Circle or zero-axis capsule | Sphere, capsule, cuboid, cylinder, cone and mesh |
+| AABB or convex polygon | Sphere, capsule, cuboid, cylinder, cone and mesh |
+| Nonzero-axis capsule | Cuboid with identity rotation |
 
 When a candidate overlaps a collider's conservative bounds and the exact
 shape-pair check is unavailable, the attempt returns `UnsupportedGeometry`.

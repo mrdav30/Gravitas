@@ -104,6 +104,7 @@ public sealed class PhysicsQueryScratchTests
     {
         var meter = new PhysicsQueryMeter(new PhysicsQueryBudget(ulong.MaxValue, ulong.MaxValue, ulong.MaxValue));
         Assert.True(meter.ChargeCandidates(ulong.MaxValue));
+        Assert.False(meter.ChargeGeometryProduct(1UL << 63, 2));
         Assert.True(meter.ChargeGeometry(ulong.MaxValue - 1));
         Assert.False(meter.ChargeCandidate());
         Assert.False(meter.ChargeGeometry(2));
