@@ -106,6 +106,8 @@ public readonly struct CompoundColliderPart2D
         ? material
         : PhysicsMaterial.Default;
 
+    internal PhysicsMaterial? MaterialOverride => _hasMaterial ? _material : null;
+
     internal bool HasMaterial
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -282,6 +284,14 @@ public readonly struct CompoundColliderPart2D
 
     internal PhysicsMaterial ResolveMaterial(PhysicsMaterial ownerMaterial) =>
         TryGetMaterial(out PhysicsMaterial material) ? material : ownerMaterial;
+
+    internal bool MatchesAuthoredPart(in CompoundColliderPart2D other) =>
+        LocalOffset == other.LocalOffset
+        && LocalRotation == other.LocalRotation
+        && LocalScale == other.LocalScale
+        && _hasMaterial == other._hasMaterial
+        && (!_hasMaterial || _material == other._material)
+        && Shape == other.Shape;
 
     private static void ValidateScale(Vector2d localScale)
     {

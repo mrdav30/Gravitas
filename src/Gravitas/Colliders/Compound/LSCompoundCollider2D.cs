@@ -20,11 +20,10 @@ namespace Gravitas.Colliders;
 /// </summary>
 public sealed class LSCompoundCollider2D : LSCollider2D
 {
-    private readonly CompoundColliderPart2D[] _parts;
-    private readonly LSCollider2D[] _partColliders;
-    private readonly ExactMassPoint2D[] _massPointScratch;
-    private readonly ExactMassWeight[] _massWeightScratch;
-    private readonly ContactManifold2D _partManifoldScratch = new();
+    private CompoundPartMembership<CompoundColliderPart2D, LSCollider2D> _membership;
+    private ExactMassPoint2D[] _massPointScratch;
+    private ExactMassWeight[] _massWeightScratch;
+    private readonly ContactManifold2D _partManifoldScratch;
     private bool _hasMassPropertyCenter;
     private Vector2d _massPropertyOwnerScale;
     private Vector2d _massPropertyOffset;
@@ -41,24 +40,60 @@ public sealed class LSCompoundCollider2D : LSCollider2D
     /// <param name="parts">Nonempty array of authored parts copied in source order. Later changes to the array do not change this collider.</param>
     /// <exception cref="System.ArgumentNullException"><paramref name="parts"/> is null.</exception>
     /// <exception cref="System.ArgumentException">2D compound collider must contain at least one part.</exception>
-    public LSCompoundCollider2D(params CompoundColliderPart2D[] parts)
+    public LSCompoundCollider2D(params CompoundColliderPart2D[] parts) : this(parts, null, 0)
+    {
+    }
+
+    private LSCompoundCollider2D(CompoundColliderPart2D[] parts, ulong[]? restoredSerials, ulong restoredLastSerial)
     {
         ChronicleGuard.ThrowIfNull(parts, nameof(parts));
         ChronicleGuard.ThrowIfArgument(parts.Length == 0, nameof(parts), "2D compound collider must contain at least one part.");
 
-        for (int i = 0; i < parts.Length; i++)
-            ValidatePart(parts[i]);
+        _membership = new CompoundPartMembership<CompoundColliderPart2D, LSCollider2D>(
+            parts, restoredSerials, restoredLastSerial);
+        for (int i = 0; i < _membership.Parts.Length; i++)
+            ValidatePart(_membership.Parts[i]);
 
-        _parts = new CompoundColliderPart2D[parts.Length];
-        _partColliders = new LSCollider2D[parts.Length];
         _massPointScratch = new ExactMassPoint2D[parts.Length];
         _massWeightScratch = new ExactMassWeight[parts.Length];
+        _partManifoldScratch = new ContactManifold2D();
         for (int i = 0; i < parts.Length; i++)
         {
-            _parts[i] = parts[i];
-            _partColliders[i] = MaterializePartCollider(parts[i]);
-            _partColliders[i].ReserveCompoundPart(this, parts[i].LocalRotation, parts[i].LocalScale);
+            ref readonly CompoundColliderPart2D part = ref _membership.Parts[i];
+            LSCollider2D collider = MaterializePartCollider(part, PhysicsMaterial.Default);
+            collider.ReserveCompoundPart(this, part.LocalRotation, part.LocalScale);
+            _membership.Colliders[i] = collider;
         }
+    }
+
+    internal LSCompoundCollider2D(LSCompoundCollider2D owner, int index, CompoundColliderPart2D part,
+        LSCollider2D? added, in ColliderShapeSnapshot2D snapshot)
+    {
+        _membership = new CompoundPartMembership<CompoundColliderPart2D, LSCollider2D>(
+            owner._membership, index, part, added);
+        _massPointScratch = new ExactMassPoint2D[_membership.Parts.Length];
+        _massWeightScratch = new ExactMassWeight[_membership.Parts.Length];
+        _partManifoldScratch = owner._partManifoldScratch;
+
+        // Reuse committed child geometry. A rejected pose can leave scratch
+        // for a different transform on the live children.
+        Vector2d min = _membership.Colliders[0].Bounds.Min;
+        Vector2d max = _membership.Colliders[0].Bounds.Max;
+        Fixed64 reach = Fixed64.Zero;
+        foreach (LSCollider2D child in _membership.Colliders)
+        {
+            Vector2d childMin = child.Bounds.Min;
+            Vector2d childMax = child.Bounds.Max;
+            min = new Vector2d(FixedMath.Min(min.X, childMin.X), FixedMath.Min(min.Y, childMin.Y));
+            max = new Vector2d(FixedMath.Max(max.X, childMax.X), FixedMath.Max(max.Y, childMax.Y));
+            reach = FixedMath.Max(reach, ColliderGeometryPolicy.Add(
+                ColliderGeometryPolicy.Attachment(child.LocalOffset, snapshot.OwnerScale),
+                child.CanonicalCenteredProxyRadius));
+        }
+
+        StageCompoundEditBounds(snapshot, FixedBoundArea.FromMinMax(min, max), reach);
+        EnsureMassPropertyCenter();
+        _dragArea = CalculateAreaForMassProperties();
     }
 
     /// <inheritdoc/>
@@ -83,31 +118,90 @@ public sealed class LSCompoundCollider2D : LSCollider2D
     }
 
     /// <summary>Gets the authored parts in stable source order.</summary>
-    /// <value>Read-only view into collider-owned storage in authored order.</value>
-    public ReadOnlySpan<CompoundColliderPart2D> Parts => _parts;
+    /// <value>Read-only view into the current collider-owned storage in authored order.</value>
+    /// <remarks>Read this property again after a successful membership edit.</remarks>
+    public ReadOnlySpan<CompoundColliderPart2D> Parts => _membership.Parts;
 
     /// <summary>Gets the number of authored compound parts.</summary>
     public int PartCount
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _parts.Length;
+        get => _membership.Parts.Length;
+    }
+
+    internal ulong LastIssuedPartSerial => _membership.LastIssuedSerial;
+
+    /// <summary>Gets the stable ID of the part at a current source-order index.</summary>
+    /// <param name="index">The zero-based index into <see cref="Parts"/>.</param>
+    /// <returns>An ID scoped to this logical compound.</returns>
+    /// <exception cref="System.ArgumentOutOfRangeException">The index is outside the current parts.</exception>
+    public CompoundPartId GetPartIdAt(int index) => _membership.GetPartIdAt(index);
+
+    /// <summary>Finds the current source-order index of a live part ID.</summary>
+    /// <param name="partId">An ID issued by this logical compound.</param>
+    /// <param name="index">The current index, or -1 if the ID is absent.</param>
+    /// <returns>Whether the part is present.</returns>
+    public bool TryGetPartIndex(CompoundPartId partId, out int index) =>
+        _membership.TryGetPartIndex(partId, out index);
+
+    /// <summary>Captures the current compound membership and allocator state for a checkpoint.</summary>
+    /// <returns>An owned snapshot to save alongside this compound's body and persistent owner key.</returns>
+    public CompoundPartState2D CapturePartState() =>
+        new(_membership.Parts, _membership.Serials, LastIssuedPartSerial);
+
+    /// <summary>Creates a detached compound from a captured membership checkpoint.</summary>
+    /// <param name="state">The saved state for the same logical owner.</param>
+    /// <returns>A compound to bind and register before populating its body record.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="state"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The saved schema, IDs, or part descriptors are invalid.</exception>
+    public static LSCompoundCollider2D FromPartState(CompoundPartState2D state)
+    {
+        ChronicleGuard.ThrowIfNull(state, nameof(state));
+        state.RestoreMembership(out CompoundColliderPart2D[] parts, out ulong[] partSerials);
+        return new LSCompoundCollider2D(parts, partSerials, state.LastIssuedPartSerial);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal LSCollider2D GetPartCollider(int index)
     {
-        ChronicleGuard.ThrowIfElementIndexInvalid(index, _parts.Length);
-        return _partColliders[index];
+        ChronicleGuard.ThrowIfElementIndexInvalid(index, _membership.Parts.Length);
+        return _membership.Colliders[index];
     }
 
     internal ContactManifold2D PartManifoldScratch => _partManifoldScratch;
 
+    internal LSCollider2D PrepareAppendedPart(
+        in CompoundColliderPart2D part, in ColliderShapeSnapshot2D snapshot)
+    {
+        ValidatePart(part);
+        LSCollider2D collider = MaterializePartCollider(part, Material);
+        collider.ReserveCompoundPart(this, part.LocalRotation, part.LocalScale);
+        collider.PrepareCompoundPart(snapshot, part.LocalRotation, part.LocalScale, Context);
+        Fixed64 rootReach = ColliderGeometryPolicy.Attachment(snapshot.LocalOffset, snapshot.OwnerScale);
+        ColliderGeometryPolicy.ValidateReach(
+            ColliderGeometryPolicy.Add(rootReach, ColliderGeometryPolicy.Add(
+                collider.PreparedAttachmentReach, collider.PreparedGeometryReach)), nameof(part));
+        collider.PublishCompoundPart(part.LocalRotation, part.LocalScale, Context);
+        return collider;
+    }
+
+    internal void PublishCompoundEdit(LSCompoundCollider2D candidate)
+    {
+        _membership = candidate._membership;
+        _massPointScratch = candidate._massPointScratch;
+        _massWeightScratch = candidate._massWeightScratch;
+        _hasMassPropertyCenter = false;
+        _hasMomentGeometry = false;
+        _dragArea = candidate._dragArea;
+        PublishCompoundEditBounds(candidate);
+    }
+
     /// <inheritdoc/>
     public override bool ContainsPoint(Vector2d point)
     {
-        for (int i = 0; i < _partColliders.Length; i++)
+        for (int i = 0; i < _membership.Colliders.Length; i++)
         {
-            if (_partColliders[i].ContainsPoint(point))
+            if (_membership.Colliders[i].ContainsPoint(point))
                 return true;
         }
 
@@ -133,11 +227,11 @@ public sealed class LSCompoundCollider2D : LSCollider2D
     /// <inheritdoc/>
     public override Vector2d GetSupportPoint(Vector2d direction)
     {
-        Vector2d bestPoint = _partColliders[0].GetSupportPoint(direction);
+        Vector2d bestPoint = _membership.Colliders[0].GetSupportPoint(direction);
         Fixed64 bestProjection = Vector2d.Dot(bestPoint, direction);
-        for (int i = 1; i < _partColliders.Length; i++)
+        for (int i = 1; i < _membership.Colliders.Length; i++)
         {
-            Vector2d candidate = _partColliders[i].GetSupportPoint(direction);
+            Vector2d candidate = _membership.Colliders[i].GetSupportPoint(direction);
             Fixed64 projection = Vector2d.Dot(candidate, direction);
             if (projection <= bestProjection)
                 continue;
@@ -166,9 +260,9 @@ public sealed class LSCompoundCollider2D : LSCollider2D
     private ExactMassPoint2D CalculateAggregateMassPoint(bool usePrepared)
     {
         bool hasPositiveWeight = false;
-        for (int i = 0; i < _partColliders.Length; i++)
+        for (int i = 0; i < _membership.Colliders.Length; i++)
         {
-            LSCollider2D partCollider = _partColliders[i];
+            LSCollider2D partCollider = _membership.Colliders[i];
             ExactMassWeight weight = usePrepared
                 ? partCollider.CalculatePreparedAreaForMassProperties()
                 : partCollider.CalculateAreaForMassProperties();
@@ -201,7 +295,7 @@ public sealed class LSCompoundCollider2D : LSCollider2D
     internal override ExactMassWeight GetLinearDragArea(Vector2d direction)
     {
         ExactMassWeight total = ExactMassWeight.Zero;
-        foreach (LSCollider2D part in _partColliders)
+        foreach (LSCollider2D part in _membership.Colliders)
             total = total.Add(part.GetLinearDragArea(direction));
         return total;
     }
@@ -218,11 +312,11 @@ public sealed class LSCompoundCollider2D : LSCollider2D
     private ExactMassWeight CalculateAggregateMassWeight(bool usePrepared)
     {
         ExactMassWeight totalWeight = ExactMassWeight.Zero;
-        for (int i = 0; i < _partColliders.Length; i++)
+        for (int i = 0; i < _membership.Colliders.Length; i++)
         {
             ExactMassWeight weight = usePrepared
-                ? _partColliders[i].CalculatePreparedAreaForMassProperties()
-                : _partColliders[i].CalculateAreaForMassProperties();
+                ? _membership.Colliders[i].CalculatePreparedAreaForMassProperties()
+                : _membership.Colliders[i].CalculateAreaForMassProperties();
             totalWeight = totalWeight.Add(weight);
         }
 
@@ -280,16 +374,16 @@ public sealed class LSCompoundCollider2D : LSCollider2D
     private void CacheMomentGeometry(Vector2d referencePoint)
     {
         ExactMassWeight totalWeight = ExactMassWeight.Zero;
-        for (int i = 0; i < _partColliders.Length; i++)
+        for (int i = 0; i < _membership.Colliders.Length; i++)
         {
-            ExactMassWeight weight = _partColliders[i].CalculateAreaForMassProperties();
+            ExactMassWeight weight = _membership.Colliders[i].CalculateAreaForMassProperties();
             _massWeightScratch[i] = weight;
             totalWeight = totalWeight.Add(weight);
         }
 
         if (totalWeight.IsZero)
         {
-            for (int i = 0; i < _partColliders.Length; i++)
+            for (int i = 0; i < _membership.Colliders.Length; i++)
             {
                 _massWeightScratch[i] = ExactMassWeight.One;
                 totalWeight = totalWeight.Add(ExactMassWeight.One);
@@ -298,9 +392,9 @@ public sealed class LSCompoundCollider2D : LSCollider2D
 
         ExactMassPoint2D reference = ExactMassPoint2D.FromPoint(referencePoint);
         Signed576 geometry = default;
-        for (int i = 0; i < _partColliders.Length; i++)
+        for (int i = 0; i < _membership.Colliders.Length; i++)
         {
-            LSCollider2D part = _partColliders[i];
+            LSCollider2D part = _membership.Colliders[i];
             ExactMassWeight weight = _massWeightScratch[i];
             if (weight.IsZero)
                 continue;
@@ -312,7 +406,7 @@ public sealed class LSCompoundCollider2D : LSCollider2D
             Signed576 parallelAxis = WideArithmetic.MultiplySigned576(
                 WideArithmetic.MultiplySigned320(squaredDistance, weight.Numerator), 60);
             Signed576 intrinsic = WideArithmetic.MultiplySigned576(
-                CompoundMomentMath2D.GetWeightedMoment(part, weight, _parts[i].LocalRotation, dx, dy,
+                CompoundMomentMath2D.GetWeightedMoment(part, weight, _membership.Parts[i].LocalRotation, dx, dy,
                     out Signed576 firstMomentContribution), Signed192.One);
             geometry = WideArithmetic.AddSigned576(geometry, WideArithmetic.AddSigned576(intrinsic, parallelAxis));
             geometry = WideArithmetic.AddSigned576(geometry, firstMomentContribution);
@@ -331,12 +425,12 @@ public sealed class LSCompoundCollider2D : LSCollider2D
         Fixed64 candidateIntrinsic, Vector2d candidateOffset)
     {
         Fixed64 reach = Fixed64.Zero;
-        for (int i = 0; i < _parts.Length; i++)
+        for (int i = 0; i < _membership.Parts.Length; i++)
         {
-            LSCollider2D part = _partColliders[i];
+            LSCollider2D part = _membership.Colliders[i];
             bool replaced = ReferenceEquals(part, changed);
             Fixed64 intrinsic = replaced ? candidateIntrinsic
-                : part.GetCandidateGeometryReach(ownerScale, _parts[i].LocalScale);
+                : part.GetCandidateGeometryReach(ownerScale, _membership.Parts[i].LocalScale);
             reach = FixedMath.Max(reach, ColliderGeometryPolicy.Add(
                 ColliderGeometryPolicy.Attachment(replaced ? candidateOffset : part.LocalOffset, ownerScale),
                 intrinsic));
@@ -350,10 +444,10 @@ public sealed class LSCompoundCollider2D : LSCollider2D
         Vector2d max = Vector2d.Zero;
 
         Fixed64 reach = Fixed64.Zero;
-        for (int i = 0; i < _parts.Length; i++)
+        for (int i = 0; i < _membership.Parts.Length; i++)
         {
-            CompoundColliderPart2D part = _parts[i];
-            LSCollider2D partCollider = _partColliders[i];
+            CompoundColliderPart2D part = _membership.Parts[i];
+            LSCollider2D partCollider = _membership.Colliders[i];
             partCollider.PrepareCompoundPart(
                 snapshot,
                 part.LocalRotation,
@@ -384,10 +478,10 @@ public sealed class LSCompoundCollider2D : LSCollider2D
 
     private protected override void PublishShape()
     {
-        for (int i = 0; i < _parts.Length; i++)
+        for (int i = 0; i < _membership.Parts.Length; i++)
         {
-            CompoundColliderPart2D part = _parts[i];
-            _partColliders[i].PublishCompoundPart(
+            CompoundColliderPart2D part = _membership.Parts[i];
+            _membership.Colliders[i].PublishCompoundPart(
                 part.LocalRotation,
                 part.LocalScale,
                 PreparedContext);
@@ -395,19 +489,19 @@ public sealed class LSCompoundCollider2D : LSCollider2D
         _dragArea = _preparedDragArea;
     }
 
-    private static LSCollider2D MaterializePartCollider(CompoundColliderPart2D part)
+    private static LSCollider2D MaterializePartCollider(in CompoundColliderPart2D part, PhysicsMaterial ownerMaterial)
     {
         LSCollider2D collider = part.Shape.CreateRuntimeCollider();
         collider.LocalOffset = part.LocalOffset;
-        collider.Material = part.ResolveMaterial(PhysicsMaterial.Default);
+        collider.Material = part.ResolveMaterial(ownerMaterial);
         return collider;
     }
 
     /// <inheritdoc/>
     protected override void OnMaterialChanged()
     {
-        for (int i = 0; i < _parts.Length; i++)
-            _partColliders[i].Material = _parts[i].ResolveMaterial(Material);
+        for (int i = 0; i < _membership.Parts.Length; i++)
+            _membership.Colliders[i].Material = _membership.Parts[i].ResolveMaterial(Material);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

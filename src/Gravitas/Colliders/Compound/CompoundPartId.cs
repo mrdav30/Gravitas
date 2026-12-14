@@ -34,4 +34,8 @@ public readonly struct CompoundPartId : IEquatable<CompoundPartId>
 
     /// <summary>Tests whether two IDs have different serials.</summary>
     public static bool operator !=(CompoundPartId left, CompoundPartId right) => !left.Equals(right);
+
+    internal static void ValidateCheckpointSerial(ulong serial, ulong previous, ulong lastIssued) =>
+        ChronicleGuard.ThrowIfArgument(serial <= previous || serial > lastIssued,
+            nameof(CompoundPartState.LastIssuedPartSerial), "Checkpoint part IDs must increase from a positive serial and fit the allocator state.");
 }

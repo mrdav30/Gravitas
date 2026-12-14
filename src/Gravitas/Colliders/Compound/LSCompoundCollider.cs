@@ -21,9 +21,7 @@ namespace Gravitas.Colliders;
 /// </summary>
 public sealed class LSCompoundCollider : LSCollider
 {
-    private CompoundColliderPart[] _parts;
-    private ulong[] _partSerials;
-    private LSCollider[] _partColliders;
+    private CompoundPartMembership<CompoundColliderPart, LSCollider> _membership;
     private ExactMassPoint3D[] _massPointScratch;
     private ExactMassWeight[] _massWeightScratch;
     private bool _hasMassPropertyCenter, _massPropertyCommitted;
@@ -47,23 +45,18 @@ public sealed class LSCompoundCollider : LSCollider
         ChronicleGuard.ThrowIfNull(parts, nameof(parts));
         ChronicleGuard.ThrowIfArgument(parts.Length == 0, nameof(parts), "Compound collider must contain at least one part.");
 
-        // Restore hands over both membership arrays. Authored construction copies the caller's parts.
-        _parts = partSerials == null ? (CompoundColliderPart[])parts.Clone() : parts;
-        for (int i = 0; i < _parts.Length; i++)
-            ValidatePart(_parts[i]);
+        _membership = new CompoundPartMembership<CompoundColliderPart, LSCollider>(
+            parts, partSerials, lastIssuedPartSerial);
+        for (int i = 0; i < _membership.Parts.Length; i++)
+            ValidatePart(_membership.Parts[i]);
 
-        _partSerials = partSerials ?? new ulong[parts.Length];
-        LastIssuedPartSerial = partSerials == null ? (ulong)parts.Length : lastIssuedPartSerial;
-        _partColliders = new LSCollider[parts.Length];
         _massPointScratch = new ExactMassPoint3D[parts.Length];
         _massWeightScratch = new ExactMassWeight[parts.Length];
         for (int i = 0; i < parts.Length; i++)
         {
-            if (partSerials == null)
-                _partSerials[i] = (ulong)i + 1;
-            ref readonly CompoundColliderPart part = ref _parts[i];
-            _partColliders[i] = MaterializePartCollider(part, PhysicsMaterial.Default);
-            _partColliders[i].ReserveCompoundPart(
+            ref readonly CompoundColliderPart part = ref _membership.Parts[i];
+            _membership.Colliders[i] = MaterializePartCollider(part, PhysicsMaterial.Default);
+            _membership.Colliders[i].ReserveCompoundPart(
                 this,
                 part.LocalRotation,
                 part.LocalScale);
@@ -73,36 +66,18 @@ public sealed class LSCompoundCollider : LSCollider
     internal LSCompoundCollider(LSCompoundCollider owner, int index, CompoundColliderPart part,
         LSCollider? added, in ColliderShapeSnapshot snapshot)
     {
-        int count = owner.PartCount + (added == null ? -1 : 1);
-        LastIssuedPartSerial = owner.LastIssuedPartSerial;
-        _parts = new CompoundColliderPart[count];
-        _partSerials = new ulong[count];
-        _partColliders = new LSCollider[count];
+        _membership = new CompoundPartMembership<CompoundColliderPart, LSCollider>(
+            owner._membership, index, part, added);
+        int count = _membership.Parts.Length;
         _massPointScratch = new ExactMassPoint3D[count];
         _massWeightScratch = new ExactMassWeight[count];
-        owner.Parts[..index].CopyTo(_parts);
-        owner._partSerials.AsSpan(0, index).CopyTo(_partSerials);
-        owner._partColliders.AsSpan(0, index).CopyTo(_partColliders);
-        if (added != null)
-        {
-            _parts[^1] = part;
-            LastIssuedPartSerial = checked(LastIssuedPartSerial + 1);
-            _partSerials[^1] = LastIssuedPartSerial;
-            _partColliders[^1] = added;
-        }
-        else
-        {
-            owner.Parts[(index + 1)..].CopyTo(_parts.AsSpan(index));
-            owner._partSerials.AsSpan(index + 1).CopyTo(_partSerials.AsSpan(index));
-            owner._partColliders.AsSpan(index + 1).CopyTo(_partColliders.AsSpan(index));
-        }
 
         // The edit borrows committed child geometry. Failed pose preparation
         // can leave different values in the live children's preparation scratch.
-        Vector3d min = _partColliders[0].Bounds.Min;
-        Vector3d max = _partColliders[0].Bounds.Max;
+        Vector3d min = _membership.Colliders[0].Bounds.Min;
+        Vector3d max = _membership.Colliders[0].Bounds.Max;
         Fixed64 reach = Fixed64.Zero;
-        foreach (LSCollider child in _partColliders)
+        foreach (LSCollider child in _membership.Colliders)
         {
             min = Vector3d.Min(min, child.Bounds.Min);
             max = Vector3d.Max(max, child.Bounds.Max);
@@ -135,43 +110,33 @@ public sealed class LSCompoundCollider : LSCollider
     /// <summary>Gets the authored parts in stable source order.</summary>
     /// <value>Read-only view into the current collider-owned storage in authored order.</value>
     /// <remarks>Read this property again after a successful membership edit.</remarks>
-    public ReadOnlySpan<CompoundColliderPart> Parts => _parts;
+    public ReadOnlySpan<CompoundColliderPart> Parts => _membership.Parts;
 
     /// <summary>Gets the number of authored compound parts.</summary>
     public int PartCount
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _parts.Length;
+        get => _membership.Parts.Length;
     }
 
-    internal ulong LastIssuedPartSerial { get; private set; }
+    internal ulong LastIssuedPartSerial => _membership.LastIssuedSerial;
 
     /// <summary>Gets the stable ID of the part at a current source-order index.</summary>
     /// <param name="index">The zero-based index into <see cref="Parts"/>.</param>
     /// <returns>An ID scoped to this logical compound.</returns>
     /// <exception cref="System.ArgumentOutOfRangeException">The index is outside the current parts.</exception>
-    public CompoundPartId GetPartIdAt(int index)
-    {
-        ChronicleGuard.ThrowIfElementIndexInvalid(index, _parts.Length);
-        return new CompoundPartId(_partSerials[index]);
-    }
+    public CompoundPartId GetPartIdAt(int index) => _membership.GetPartIdAt(index);
 
     /// <summary>Finds the current source-order index of a live part ID.</summary>
     /// <param name="partId">An ID issued by this logical compound.</param>
     /// <param name="index">The current index, or -1 if the ID is absent.</param>
     /// <returns>Whether the part is present.</returns>
-    public bool TryGetPartIndex(CompoundPartId partId, out int index)
-    {
-        index = Array.BinarySearch(_partSerials, partId.Serial);
-        if (index >= 0)
-            return true;
-        index = -1;
-        return false;
-    }
+    public bool TryGetPartIndex(CompoundPartId partId, out int index) =>
+        _membership.TryGetPartIndex(partId, out index);
 
     /// <summary>Captures the current compound membership and allocator state for a checkpoint.</summary>
     /// <returns>An owned snapshot to save alongside this compound's body and persistent owner key.</returns>
-    public CompoundPartState CapturePartState() => new(_parts, _partSerials, LastIssuedPartSerial);
+    public CompoundPartState CapturePartState() => new(_membership.Parts, _membership.Serials, LastIssuedPartSerial);
 
     /// <summary>Creates a detached compound from a captured membership checkpoint.</summary>
     /// <param name="state">The saved state for the same logical owner.</param>
@@ -188,8 +153,8 @@ public sealed class LSCompoundCollider : LSCollider
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal LSCollider GetPartCollider(int index)
     {
-        ChronicleGuard.ThrowIfElementIndexInvalid(index, _parts.Length);
-        return _partColliders[index];
+        ChronicleGuard.ThrowIfElementIndexInvalid(index, _membership.Parts.Length);
+        return _membership.Colliders[index];
     }
 
     internal LSCollider PrepareAppendedPart(
@@ -209,10 +174,7 @@ public sealed class LSCompoundCollider : LSCollider
 
     internal void PublishCompoundEdit(LSCompoundCollider candidate)
     {
-        _parts = candidate._parts;
-        _partSerials = candidate._partSerials;
-        LastIssuedPartSerial = candidate.LastIssuedPartSerial;
-        _partColliders = candidate._partColliders;
+        _membership = candidate._membership;
         _massPointScratch = candidate._massPointScratch;
         _massWeightScratch = candidate._massWeightScratch;
         _hasMassPropertyCenter = false;
@@ -223,11 +185,11 @@ public sealed class LSCompoundCollider : LSCollider
     internal Fixed64 GetMutationGeometryReach(LSCollider changed, in ColliderShapeSnapshot candidate)
     {
         Fixed64 reach = Fixed64.Zero;
-        for (int i = 0; i < _parts.Length; i++)
+        for (int i = 0; i < _membership.Parts.Length; i++)
         {
-            LSCollider part = _partColliders[i];
+            LSCollider part = _membership.Colliders[i];
             ColliderShapeSnapshot snapshot = ReferenceEquals(part, changed) ? candidate
-                : new ColliderShapeSnapshot(default, default, candidate.OwnerScale, _parts[i].LocalScale,
+                : new ColliderShapeSnapshot(default, default, candidate.OwnerScale, _membership.Parts[i].LocalScale,
                     part.LocalOffset, part.Size, part.Radius);
             reach = FixedMath.Max(reach, ColliderGeometryPolicy.Add(
                 ColliderGeometryPolicy.Attachment(snapshot.LocalOffset, snapshot.OwnerScale),
@@ -242,10 +204,10 @@ public sealed class LSCompoundCollider : LSCollider
         Vector3d max = Vector3d.Zero;
 
         Fixed64 reach = Fixed64.Zero;
-        for (int i = 0; i < _parts.Length; i++)
+        for (int i = 0; i < _membership.Parts.Length; i++)
         {
-            CompoundColliderPart part = _parts[i];
-            LSCollider partCollider = _partColliders[i];
+            CompoundColliderPart part = _membership.Parts[i];
+            LSCollider partCollider = _membership.Colliders[i];
             partCollider.PrepareCompoundPart(
                 snapshot,
                 part.LocalRotation,
@@ -276,14 +238,14 @@ public sealed class LSCompoundCollider : LSCollider
     private protected override void PublishShape()
     {
         Fixed64 area = Fixed64.Zero;
-        for (int i = 0; i < _parts.Length; i++)
+        for (int i = 0; i < _membership.Parts.Length; i++)
         {
-            CompoundColliderPart part = _parts[i];
-            _partColliders[i].PublishCompoundPart(
+            CompoundColliderPart part = _membership.Parts[i];
+            _membership.Colliders[i].PublishCompoundPart(
                 part.LocalRotation,
                 part.LocalScale,
                 PreparedContext);
-            area += _partColliders[i].Area;
+            area += _membership.Colliders[i].Area;
         }
 
         Area = area;
@@ -304,9 +266,9 @@ public sealed class LSCompoundCollider : LSCollider
     private ExactMassPoint3D CalculateAggregateMassPoint(bool usePrepared)
     {
         bool hasPositiveWeight = false;
-        for (int i = 0; i < _partColliders.Length; i++)
+        for (int i = 0; i < _membership.Colliders.Length; i++)
         {
-            LSCollider part = _partColliders[i];
+            LSCollider part = _membership.Colliders[i];
             ExactMassWeight weight = usePrepared
                 ? part.CalculatePreparedMassPropertyWeight()
                 : part.CalculateMassPropertyWeight();
@@ -355,11 +317,11 @@ public sealed class LSCompoundCollider : LSCollider
     private ExactMassWeight CalculateAggregateMassWeight(bool usePrepared)
     {
         ExactMassWeight totalWeight = ExactMassWeight.Zero;
-        for (int i = 0; i < _parts.Length; i++)
+        for (int i = 0; i < _membership.Parts.Length; i++)
         {
             ExactMassWeight weight = usePrepared
-                ? _partColliders[i].CalculatePreparedMassPropertyWeight()
-                : _partColliders[i].CalculateMassPropertyWeight();
+                ? _membership.Colliders[i].CalculatePreparedMassPropertyWeight()
+                : _membership.Colliders[i].CalculateMassPropertyWeight();
             totalWeight = totalWeight.Add(weight);
         }
         return totalWeight;
@@ -383,9 +345,9 @@ public sealed class LSCompoundCollider : LSCollider
         {
             ExactMassWeight total = ExactMassWeight.Zero;
             CompoundInertiaTensor geometry = default;
-            for (int i = 0; i < _partColliders.Length; i++)
+            for (int i = 0; i < _membership.Colliders.Length; i++)
             {
-                LSCollider part = _partColliders[i];
+                LSCollider part = _membership.Colliders[i];
                 if (!part.SupportsMassProperties)
                     continue;
                 ExactMassWeight weight = part.CalculateMassPropertyWeight();
@@ -412,8 +374,8 @@ public sealed class LSCompoundCollider : LSCollider
     public override Fixed64 GetFrontalArea(Vector3d direction)
     {
         Fixed64 area = Fixed64.Zero;
-        for (int i = 0; i < _parts.Length; i++)
-            area += _partColliders[i].GetFrontalArea(direction);
+        for (int i = 0; i < _membership.Parts.Length; i++)
+            area += _membership.Colliders[i].GetFrontalArea(direction);
         return area;
     }
 
@@ -421,16 +383,16 @@ public sealed class LSCompoundCollider : LSCollider
     {
         // Individual admitted primitive and convex mesh parts fit a scalar area.
         Signed192 area = default;
-        for (int i = 0; i < _parts.Length; i++)
-            area = WideArithmetic.AddSigned192(area, Signed192.Raw(_partColliders[i].GetFrontalArea(direction)));
+        for (int i = 0; i < _membership.Parts.Length; i++)
+            area = WideArithmetic.AddSigned192(area, Signed192.Raw(_membership.Colliders[i].GetFrontalArea(direction)));
         return area;
     }
 
     internal override Signed192 GetQuadraticDragArea(Vector3d direction)
     {
         Signed192 area = default;
-        for (int i = 0; i < _parts.Length; i++)
-            area = WideArithmetic.AddSigned192(area, _partColliders[i].GetQuadraticDragArea(direction));
+        for (int i = 0; i < _membership.Parts.Length; i++)
+            area = WideArithmetic.AddSigned192(area, _membership.Colliders[i].GetQuadraticDragArea(direction));
         return area;
     }
 
@@ -470,11 +432,11 @@ public sealed class LSCompoundCollider : LSCollider
             point,
             FixedQuaternion.Identity,
             Vector3d.Zero);
-        surfaceOwner = _partColliders[0];
+        surfaceOwner = _membership.Colliders[0];
         FixedPointAnchor closest = GetPartSurfaceAnchor(surfaceOwner, out normal);
-        for (int i = 1; i < _partColliders.Length; i++)
+        for (int i = 1; i < _membership.Colliders.Length; i++)
         {
-            FixedPointAnchor candidate = GetPartSurfaceAnchor(_partColliders[i], out Vector3d candidateNormal);
+            FixedPointAnchor candidate = GetPartSurfaceAnchor(_membership.Colliders[i], out Vector3d candidateNormal);
             if (reference.CompareSquaredDistance(
                     candidate,
                     closest) >= 0)
@@ -484,7 +446,7 @@ public sealed class LSCompoundCollider : LSCollider
 
             closest = candidate;
             normal = candidateNormal;
-            surfaceOwner = _partColliders[i];
+            surfaceOwner = _membership.Colliders[i];
         }
 
         return closest;
@@ -499,8 +461,8 @@ public sealed class LSCompoundCollider : LSCollider
     public override bool ColliderOverlapsRay(RaycastSegmentWorker worker, ref SwiftList<Vector3d> outputIntersectionPoints)
     {
         bool hit = false;
-        for (int i = 0; i < _parts.Length; i++)
-            hit |= _partColliders[i].ColliderOverlapsRay(worker, ref outputIntersectionPoints);
+        for (int i = 0; i < _membership.Parts.Length; i++)
+            hit |= _membership.Colliders[i].ColliderOverlapsRay(worker, ref outputIntersectionPoints);
         return hit;
     }
 
@@ -519,8 +481,8 @@ public sealed class LSCompoundCollider : LSCollider
     /// <inheritdoc/>
     protected override void OnMaterialChanged()
     {
-        for (int i = 0; i < _parts.Length; i++)
-            _partColliders[i].Material = _parts[i].ResolveMaterial(Material);
+        for (int i = 0; i < _membership.Parts.Length; i++)
+            _membership.Colliders[i].Material = _membership.Parts[i].ResolveMaterial(Material);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

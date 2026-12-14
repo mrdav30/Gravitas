@@ -29,8 +29,9 @@ instead of burying it in notes.
 ## Active Coordination
 
 - [`Runtime Compound Editing`](2026-12-09-runtime-compound-editing-plan.md)
-  - Registered native 3D bodies support exact append clearance, stable part
-    IDs, and membership checkpoints. Phase 3 covers pure 2D parity.
+  - Registered bodies in `ThreeD` and `TwoD` support exact append clearance,
+    stable part IDs, and membership checkpoints. `Both` and `Mixed` are
+    follow-up design decisions.
 
 ## Deferred Design
 

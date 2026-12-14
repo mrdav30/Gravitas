@@ -295,13 +295,7 @@ public sealed partial class SolidBody2D
     private bool TryCommitReconfigurationGeometry(
         LSCollider2D candidate, Vector2d position, Vector3d worldPosition, bool preserveSlabHeight = false)
     {
-        Vector2d centerOfMass = _centerOfMassOffsetExplicit
-            ? _localCenterOfMassOffset
-            : candidate.CalculateLocalCenterOfMassOffset();
-        Fixed64 moment = _mass > Fixed64.Zero
-            ? candidate.CalculateMomentOfInertia(_mass, centerOfMass)
-            : Fixed64.Zero;
-        Fixed64 inverseMoment = moment > Fixed64.Zero ? Fixed64.One / moment : Fixed64.Zero;
+        var massProperties = CalculateReconfigurationMassProperties(candidate);
 
         // All geometry and mass work has succeeded on detached state. There are
         // no host callbacks until every authoritative view has been published.
@@ -318,10 +312,20 @@ public sealed partial class SolidBody2D
         }
         _position = position;
         Collider.PublishBodyReconfigurationCandidate(candidate);
-        _localCenterOfMassOffset = centerOfMass;
-        _momentOfInertia = moment;
-        _inverseMomentOfInertia = inverseMoment;
+        (_localCenterOfMassOffset, _momentOfInertia, _inverseMomentOfInertia) = massProperties;
         return true;
+    }
+
+    private (Vector2d CenterOfMass, Fixed64 Moment, Fixed64 InverseMoment) CalculateReconfigurationMassProperties(
+        LSCollider2D candidate)
+    {
+        Vector2d centerOfMass = _centerOfMassOffsetExplicit
+            ? _localCenterOfMassOffset
+            : candidate.CalculateLocalCenterOfMassOffset();
+        Fixed64 moment = _mass > Fixed64.Zero
+            ? candidate.CalculateMomentOfInertia(_mass, centerOfMass)
+            : Fixed64.Zero;
+        return (centerOfMass, moment, moment > Fixed64.Zero ? Fixed64.One / moment : Fixed64.Zero);
     }
 
     private Exception? CompleteColliderReconfiguration(ColliderReconfigurationStatus result, Action? publisher)

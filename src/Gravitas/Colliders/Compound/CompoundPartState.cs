@@ -72,8 +72,7 @@ public sealed class CompoundPartState : IRecordable
         {
             ref readonly CompoundPartStateEntry entry = ref entries[i];
             ulong serial = entry.Serial;
-            ChronicleGuard.ThrowIfArgument(serial <= previous || serial > LastIssuedPartSerial,
-                nameof(LastIssuedPartSerial), "Checkpoint part IDs must increase from a positive serial and fit the allocator state.");
+            CompoundPartId.ValidateCheckpointSerial(serial, previous, LastIssuedPartSerial);
             partSerials[i] = serial;
             previous = serial;
             parts[i] = entry.RestorePart();

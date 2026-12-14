@@ -48,6 +48,7 @@ flowchart TB
 | Register bodyless geometry      | `collider.InitializeWithNoBody(agent)`                     |
 | Reconfigure a 3D primitive body | `body.TryReconfigureCollider(...)`                         |
 | Add or remove a 3D compound part | `body.TryAddCompoundPart(...)`, `body.TryRemoveCompoundPart(...)` |
+| Add or remove a 2D compound part | `body2D.TryAddCompoundPart(...)`, `body2D.TryRemoveCompoundPart(...)` |
 | Set runtime mode                | `context.Settings.RuntimeMode`                             |
 | Run 3D constraints/ragdolls     | `context.Constraints3D`                                    |
 | Run 2D constraints/ragdolls     | `context.Constraints2D`                                    |
@@ -751,6 +752,38 @@ edit. IDs stay with surviving parts and removed IDs stay retired along the
 current timeline. Two different compounds can issue the same serial, so
 resolve the owning compound first when applying a saved command. Save
 `compound.CapturePartState()` alongside the body record.
+[Compound part checkpoints](SERIALIZATION.md#compound-part-checkpoints)
+
+### Editing A Registered 2D Compound
+
+In `TwoD` mode, create a `SolidBody2D` with an `LSCompoundCollider2D`.
+The body can append a `CompoundColliderPart2D` or remove a part by ID or
+current slot between fixed steps. For example, start with a capsule and
+try adding an offset circle.
+
+```csharp
+var bumper = CompoundColliderPart2D.Circle(Fixed64.Half, Vector2d.Right * Fixed64.Two);
+CompoundPartEditResult2D install = rover2D.TryAddCompoundPart(bumper);
+```
+
+When `install.Status` is `Applied`, save `install.PartId` with the rover's
+persistent host key.
+Use `TryRemoveCompoundPart(id)` for a saved ID and
+`TryRemoveCompoundPartAt(index)` for an immediate edit by slot. An invalid
+ID or index and an attempt to remove the last part report `Unchanged`.
+`TryReconfigureCompoundParts` accepts an unchanged list, one append, or
+one trailing removal with the same retained prefix.
+
+Clearance tests the new leaf against eligible native planar roots. Exact
+touching is allowed and positive penetration reports `Blocked` with the
+registered `LSCollider2D` in `Blocker`. An applied edit preserves body and
+collider identity, root pose, mass, and velocities. It recomputes the
+area-weighted mass properties and refreshes the planar partition and CCD
+state. Contact and trigger exit failures are returned in `NotificationFailure`
+after the edit commits.
+
+Part IDs survive compaction and checkpoint restore. Reacquire current part
+spans and indices after an edit.
 [Compound part checkpoints](SERIALIZATION.md#compound-part-checkpoints)
 
 ### Representable Body Positions

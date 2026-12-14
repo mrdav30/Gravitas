@@ -414,6 +414,12 @@ stable part order, assigns area-proportional part mass, applies owner local
 offset, and honors authored part scale/rotation before computing center of mass
 and scalar moment.
 
+Registered compounds support runtime part edits in `ThreeD` and `TwoD`,
+respectively. Native 2D edits use planar clearance and area-based mass
+properties. Both dimensions keep stable part IDs through slot compaction and
+checkpoint restore.
+[2D compound editing](HOST_INTEGRATION.md#editing-a-registered-2d-compound)
+
 `FixedTransform.LocalScale` is general authored transform data and may be signed
 or zero. Gravitas collider dimensions are a stricter boundary: runtime colliders
 require every consumed authored local axis throughout the transform ancestry and

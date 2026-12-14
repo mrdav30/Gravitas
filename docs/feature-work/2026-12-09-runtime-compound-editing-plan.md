@@ -1,7 +1,7 @@
 # Runtime Compound Editing
 
-**Status** — Active. Native 3D feasibility, direct edits, exact cone
-clearance, and stable part IDs are complete. Phase 3 covers pure 2D parity.
+**Status** — Active. Native 3D and pure 2D compound editing, exact clearance,
+stable part IDs, and membership checkpoints are implemented and verified.
 
 A body can grow or lose a rigid solid part during play while keeping the same
 registered compound collider. Compound parts share body response, layer
@@ -497,17 +497,63 @@ compound-only replay section.
 
 ## Phase 3 — Pure 2D parity
 
-Repeat the add/remove cycle with `LSCompoundCollider2D`, using one capsule part
-and an offset circle. Reuse `CompoundPartId` and the 3D rules for fixed-step
-edits, ID lifetime and lookup, blocked transactions, callback failures, and
-checkpoint continuation. Share membership and identity logic where those rules
-agree. Keep planar clearance, area-based mass distribution, moment of inertia,
-partitions, and CCD in their 2D owners.
+In `TwoD`, the capsule chassis can append an offset circle, make contact
+through the same planar body, then remove the part by its stable ID.
+`SolidBody2D` exposes the same direct and ordered-list edits as `SolidBody`.
+Clearance uses the existing exact planar classifiers for circle, capsule,
+AABB, and convex polygon leaves and reports the registered root as blocker.
+Mass distribution, scalar moment, partitions, and CCD stay with their planar
+owners. Contact warm starts are cleared before any exit callback can reenter.
 
-Check that the new part participates in contacts and CCD through the same
-planar body, and that removal retires its contact state. Compare against an
-equivalent authored 2D compound and measure the same three costs as in 3D.
-Run Release and ReleaseLean test, coverage, and replay gates.
+Both compound colliders share ordered membership storage, ID allocation,
+lookup, and compaction. `CompoundPartState2D` records authored membership and
+the issued serial high-water mark. A versioned planar compound-only replay
+section records the ID history in source order.
+
+### Phase 3 timing controls
+
+The 60 Hz host probe started with a capsule and appended a circle touching
+the obstacle exactly. The next impulse established contact through the circle.
+The probe removed that part during contact and compared the edited compound
+with an authored capsule-and-circle compound and a capsule-only control.
+Both two-part scenes agreed on pose, velocity, bounds, mass properties, and
+the first contact. Their replay hashes reflect their different ID histories.
+
+Three process launches used .NET 10.0.16 on one Windows x64 logical processor,
+with tiered compilation disabled, 64 edit warmups, 256 step warmups, and 101
+samples per arm. The second launch reversed the measurement order.
+
+| Operation | Edited | Authored two-part control |
+| --- | ---: | ---: |
+| Append at exact touch | 16.8–21.5 µs, 3,120 B | |
+| Remove during contact | 10.7–12.4 µs, 1,944 B | |
+| First following step | 42.3–48.9 µs, 0 B | 36.4–39.2 µs, 0 B |
+| Warmed step | 11.1–12.1 µs, 0 B | 10.7–11.7 µs, 0 B |
+
+The paired first-step medians differed by 5.5–9.7 µs. Warmed medians differed
+by −0.2 to +0.6 µs. Reusing the live compound's contact manifold scratch saved
+624 B on both append and removal.
+
+The 3D control repeated append, middle removal, and warmed steps at 1, 8,
+and 32 retained spheres before and after extraction of the shared membership
+owner. Allocation matched at every count. At 32 parts, append medians were
+366–399 µs before and 366–379 µs after. Removal medians were 350–380 µs
+before and 350–362 µs after. Warmed steps allocated 0 B in both builds.
+
+### Phase 3 verification
+
+Release passed 9,044 tests and ReleaseLean passed 8,936. Both passed the
+full line, branch, and executable-method coverage gate. All 63 shared replay
+frames matched the fixtures and matched byte-for-byte across the two local
+Windows x64 captures. Both `netstandard2.1` builds and DocFX passed.
+
+The native 2D tests cover all 16 ordered leaf-pair combinations at exact
+touch and one raw unit on either side, transformed blocking and authored
+mass properties, contact retirement and cached impulse invalidation, and a
+CCD impact that the capsule chassis alone misses. JSON and Standard
+MemoryPack checkpoints cover all four planar part families and continue the
+same replay after compaction and serial retirement. Independent review
+checked the shared membership owner and planar publication boundary.
 
 ## Follow-up decisions
 

@@ -78,7 +78,7 @@ empty overlap history. Callbacks remain host-owned.
 
 ### Compound Part Checkpoints
 
-Capture a 3D compound's membership with `compound.CapturePartState()` at
+Capture a native compound's membership with `compound.CapturePartState()` at
 the same fixed-step boundary as its body record. The snapshot contains the
 ordered authored parts, their IDs, and the last issued serial, even if the
 part with that serial has been removed. Serialize it as a separate record
@@ -96,14 +96,16 @@ JsonRecordSerializer.Populate(partState, membership);
 LSCompoundCollider restored = LSCompoundCollider.FromPartState(partState);
 ```
 
+For a planar compound, populate a `CompoundPartState2D` and pass it to
+`LSCompoundCollider2D.FromPartState` before registering the destination body.
+
 Store `CompoundPartId.Serial` with the host's compound key in commands and
 gameplay records. Resolve the compound and reconstruct the ID with
 `new CompoundPartId(serial)` before using it. A rollback restores the saved
 serial sequence. Discard queued commands from the abandoned future, where
-those serials might have referred to different parts. For legacy 3D saves
+those serials might have referred to different parts. For legacy saves
 that contain only ordered descriptors, construct the compound normally to
-assign IDs in that order. For 2D saves, continue supplying the ordered
-descriptors at construction.
+assign IDs in that order.
 
 ### Validation And Publication
 

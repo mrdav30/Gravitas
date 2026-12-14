@@ -292,6 +292,11 @@ public abstract partial class LSCollider2D
         if (_compoundOwner == null && _preparedContext?.Settings.RuntimeMode.RunsMixedContacts() == true)
             completeReach = ColliderGeometryPolicy.Mixed(completeReach, snapshot.MixedHalfThickness);
         ColliderGeometryPolicy.ValidateReach(completeReach, nameof(snapshot));
+        PrepareMixedBounds(snapshot);
+    }
+
+    private void PrepareMixedBounds(in ColliderShapeSnapshot2D snapshot)
+    {
         Vector2d min = _preparedBounds.Min;
         Vector2d max = _preparedBounds.Max;
         _preparedMixedBounds = FixedBoundBox.FromMinMax(
@@ -307,6 +312,13 @@ public abstract partial class LSCollider2D
 
     private void PublishPreparedShape(bool contactDependencyChanged = true)
     {
+        PublishPreparedPlacement(includeBodyAttachment: _body != null);
+        PublishShape();
+        CommitPreparedShape(contactDependencyChanged);
+    }
+
+    private void PublishPreparedPlacement(bool includeBodyAttachment)
+    {
         _committedCenter = _preparedSnapshot.Center;
         _committedRotation = _preparedSnapshot.Rotation;
         _committedOwnerScale = _preparedSnapshot.OwnerScale;
@@ -316,9 +328,13 @@ public abstract partial class LSCollider2D
         _mixedSlabCenterY = _preparedSnapshot.MixedSlabCenterY;
         _mixedHalfThickness = _preparedSnapshot.MixedHalfThickness;
         // Queries must not read preparation scratch after a rejected transaction.
-        _committedGeometryReach = _body == null ? _preparedGeometryReach
-            : ColliderGeometryPolicy.Add(_preparedAttachmentReach, _preparedGeometryReach);
-        PublishShape();
+        _committedGeometryReach = includeBodyAttachment
+            ? ColliderGeometryPolicy.Add(_preparedAttachmentReach, _preparedGeometryReach)
+            : _preparedGeometryReach;
+    }
+
+    private void CommitPreparedShape(bool contactDependencyChanged)
+    {
         Fixed64 intrinsic;
         if (this is LSCompoundCollider2D compound)
             _canonicalCenteredProxyRadius = ColliderCanonicalBounds2D.GetCompoundCenteredProxyRadius(compound, out intrinsic);
@@ -340,6 +356,42 @@ public abstract partial class LSCollider2D
             ContactDependencyVersion++;
             StaticSurface?.Invalidate(this);
         }
+    }
+
+    internal ColliderShapeSnapshot2D CaptureCompoundEditSnapshot()
+    {
+        ColliderShapeSnapshot2D snapshot = CaptureShapeSnapshot();
+        ChronicleGuard.ThrowIfTrue(_runtimeShapeState.ShouldRebuild(snapshot),
+            nameof(LSCompoundCollider2D), "Publish pending compound pose or scale changes before editing its parts.");
+        return snapshot;
+    }
+
+    private protected void StageCompoundEditBounds(
+        in ColliderShapeSnapshot2D snapshot, FixedBoundArea bounds, Fixed64 reach)
+    {
+        _localOffset = snapshot.LocalOffset;
+        _preparedSnapshot = snapshot;
+        _preparedBounds = bounds;
+        _preparedGeometryReach = reach;
+        _preparedAttachmentReach = ColliderGeometryPolicy.Attachment(snapshot.LocalOffset, snapshot.OwnerScale);
+        ColliderGeometryPolicy.ValidateReach(ColliderGeometryPolicy.Add(_preparedAttachmentReach, reach), nameof(snapshot));
+        PrepareMixedBounds(snapshot);
+        // Staging only changes this candidate. Its borrowed leaf colliders
+        // already have committed poses and cannot publish preparation scratch.
+        PublishPreparedPlacement(includeBodyAttachment: true);
+        CommitPreparedShape(contactDependencyChanged: false);
+    }
+
+    private protected void PublishCompoundEditBounds(LSCompoundCollider2D candidate)
+    {
+        _bounds = candidate._bounds;
+        _mixedBounds3D = candidate._mixedBounds3D;
+        _committedGeometryReach = candidate._committedGeometryReach;
+        _canonicalCenteredProxyRadius = candidate._canonicalCenteredProxyRadius;
+        _canonicalPivotProxyRadius = candidate._canonicalPivotProxyRadius;
+        _canonicalGroundProbeRadius = candidate._canonicalGroundProbeRadius;
+        _runtimeShapeState.Commit(candidate._preparedSnapshot);
+        ContactDependencyVersion++;
     }
 
     internal bool TryPrepareBodyPose(
