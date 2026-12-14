@@ -38,6 +38,18 @@ public sealed class LSPolygonCollider2DCanonicalGeometryTests
     }
 
     [Fact]
+    public void Construction_ShouldRejectATriangleTracedTwice()
+    {
+        Vector2d[] vertices = { new(0, 0), new(2, 0), new(0, 2), new(0, 0), new(2, 0), new(0, 2) };
+
+        Action construct = () => _ = new LSPolygonCollider2D(vertices);
+        Action define = () => ColliderShapeDefinition2D.ConvexPolygon(vertices);
+
+        construct.Should().Throw<ArgumentException>().WithParameterName("vertices");
+        define.Should().Throw<ArgumentException>().WithParameterName("vertices");
+    }
+
+    [Fact]
     public void OversizedPolygon_ShouldRejectEvenWhenRotationAndWorldTranslationFit()
     {
         Fixed64 inset = (Fixed64)2;

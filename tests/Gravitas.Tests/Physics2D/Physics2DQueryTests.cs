@@ -208,6 +208,17 @@ public sealed class Physics2DQueryTests
     }
 
     [Fact]
+    public void OverlapPolygon_ShouldRejectASelfCrossingStarWithConsistentTurns()
+    {
+        using GravitasWorldContext context = Create2DContext();
+        Vector2d[] vertices = { new(0, 3), new(2, -3), new(-3, 1), new(3, 1), new(-2, -3) };
+
+        Action query = () => context.Query2D.OverlapPolygon(vertices, out _);
+
+        query.Should().Throw<ArgumentException>().WithParameterName("vertices");
+    }
+
+    [Fact]
     public void ValidateConvexQueryPolygon_WithFullDomainEdges_ShouldRejectReachAfterExactOrientation()
     {
         Vector2d[] vertices =
