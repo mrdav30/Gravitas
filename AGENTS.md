@@ -60,11 +60,17 @@ Read these in order before making non-trivial changes:
    - [`issue-tracker.md`](docs/feature-work/issue-tracker.md) for out-of-scope
      bugs, correctness risks, doc defects, and RCA items that should not be
      buried inside feature plans.
-5. [`src/Gravitas/Runtime/GravitasWorldContext.cs`](src/Gravitas/Runtime/GravitasWorldContext.cs),
-   [`src/Gravitas/Core/3D/Services/GravitasPhysicsService.cs`](src/Gravitas/Core/3D/Services/GravitasPhysicsService.cs),
-   and
-   [`src/Gravitas/Core/3D/Bodies/SolidBody.cs`](src/Gravitas/Core/3D/Bodies/SolidBody.cs).
-6. The relevant source folder under [`src/Gravitas`](src/Gravitas).
+5. [GravitasWorldContext](src/Gravitas/Runtime/GravitasWorldContext.cs)
+   and the owners for the affected dimensions.
+   - [2D service](src/Gravitas/Core/2D/Services/GravitasPhysics2DService.cs)
+     and [2D body](src/Gravitas/Core/2D/Bodies/SolidBody2D.cs).
+   - [3D service](src/Gravitas/Core/3D/Services/GravitasPhysicsService.cs)
+     and [3D body](src/Gravitas/Core/3D/Bodies/SolidBody.cs).
+   - [Mixed service](src/Gravitas/Core/Mixed/GravitasMixedCollisionService.cs)
+     for cross-dimensional contacts.
+6. The relevant source folder in the [repository map](#repository-map).
+   See [Find the code and tests](CONTRIBUTING.md#find-the-code-and-tests)
+   for task-specific entry points.
 7. The matching test or benchmark area under [`tests`](tests). Runtime,
    collision, partition, query, serialization, CCD, shape definition, and
    benchmark coverage should move with the behavior being changed.
@@ -112,14 +118,20 @@ other libraries' documentation.
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`src/Gravitas`](src/Gravitas)                                     | Main library project                                                                                               | Multi-targets `netstandard2.1` and `net10.0`.                                                                                                                  |
 | [`src/Gravitas/Core`](src/Gravitas/Core)                           | Shared host agent interface, collider registry, and island graph helpers                                           | Start here for body and registration architecture changes.                                                                                                     |
+| [Body attachments](src/Gravitas/Core/Attachments)                  | 2D and 3D attachment types, overlap history, registration and recording                                            | Start with the body's `Attachments` partial for host calls.                                                                                                     |
+| [Motion](src/Gravitas/Core/Motion)                                 | Shared mobility, grounding and drag modes and quadratic drag math                                                  | The dimensional bodies integrate motion.                                                                                                                        |
+| [Reconfiguration](src/Gravitas/Core/Reconfiguration)               | Shared status, blockers and compound edit results                                                                  | The body's `ColliderReconfiguration` and `CompoundEditing` partials perform the edits.                                                                          |
 | [`src/Gravitas/Core/3D`](src/Gravitas/Core/3D)                     | 3D `Bodies`, simulation `Services`, and `StaticSurfaces`                                                           | Keep 3D-only behavior out of pure 2D services.                                                                                                                 |
 | [`src/Gravitas/Core/2D`](src/Gravitas/Core/2D)                     | 2D `Bodies`, simulation `Services`, and `StaticSurfaces`                                                           | Keep 2D semantics first-class rather than accidental 3D projection.                                                                                            |
+| [Mixed static surfaces](src/Gravitas/Core/2D/StaticSurfaces/Mixed) | Finite slab geometry for joined planar surfaces in Mixed mode                                                      | The planar surface owns the geometry. The Mixed service owns the pairs.                                                                                         |
 | [`src/Gravitas/Core/Mixed`](src/Gravitas/Core/Mixed)               | Dedicated mixed 2D/3D broad-phase, pair, and response lifecycle                                                    | Mixed mode is separate from `Both` and should stay explicit.                                                                                                   |
 | [`src/Gravitas/Runtime`](src/Gravitas/Runtime)                     | Explicit world context, deterministic clock, lifecycle hooks, and coroutines                                       | Start here for host integration changes.                                                                                                                       |
 | [`src/Gravitas/Colliders`](src/Gravitas/Colliders)                 | 3D and 2D collider bases, primitive colliders, shape definitions, compound collider data, and physics mesh helpers | Keep authored shape data separate from runtime collider state.                                                                                                 |
 | [`src/Gravitas/CollisionHandling`](src/Gravitas/CollisionHandling) | Collision detection, response, pairs, contact data                                                                 | Determinism and ordering are high risk here.                                                                                                                   |
 | [`src/Gravitas/Constraints`](src/Gravitas/Constraints)             | 2D and 3D joint solvers, joint definitions, and ragdoll assembly                                                   | Each dimension groups `Joints` and `Ragdolls` separately.                                                                                                      |
-| [`src/Gravitas/Queries`](src/Gravitas/Queries)                     | 2D/3D raycast, swept-sphere, and overlap query support                                                             | Keep result ordering stable.                                                                                                                                   |
+| [`src/Gravitas/Queries`](src/Gravitas/Queries)                     | 2D, 3D and explicit Mixed queries, reusable buffers and result ordering                                            | Start with the query service for the dimension and follow the partial for the operation.                                                                        |
+| [`src/Gravitas/Determinism`](src/Gravitas/Determinism)             | Canonical replay ordering and hashing                                                                              | Look in the owning type's `Serialization` partial for checkpoint recording and restore.                                                                         |
+| [`src/Gravitas/Materials`](src/Gravitas/Materials)                 | Physics materials and combine rules                                                                                | Collision response consumes the combined material.                                                                                                              |
 | [`src/Gravitas/Diagnostics`](src/Gravitas/Diagnostics)             | Context-owned diagnostic events and engine-agnostic debug draw commands                                            | Keep disabled paths allocation-free and renderer-neutral.                                                                                                      |
 | [`src/Gravitas/Partitions`](src/Gravitas/Partitions)               | GridForge-backed physics partitions                                                                                | Tied to voxel ownership and pooling.                                                                                                                           |
 | [`src/Gravitas/Settings`](src/Gravitas/Settings)                   | Physics settings and save helpers                                                                                  | Includes frame rate and layer collision matrix behavior.                                                                                                       |
@@ -170,12 +182,15 @@ The runtime uses explicit world-context ownership:
   through `PhysicsPartition2D`, using the internal Y=0 storage plane as
   deterministic broad-phase identity rather than physical thickness. It follows
   the same static/kinematic/dynamic partition policy as the 3D service.
-- `GravitasQuery3DService` owns 3D raycast, swept-sphere, and X/Z
-  projected-circle overlap workers, intersection state, candidate gathering,
-  filtering, and result ordering for one context. X/Z circle queries are not
-  swept casts.
-- `GravitasQuery2DService` owns pure 2D overlap-circle and segment raycast query
-  buffers and hit ordering for one context.
+- `GravitasQuery3DService` owns shared query buffers, counters and cleanup.
+  Follow `Raycast` for line hits, `Sweep` for sphere and registered-source
+  sweeps, and `Circle` and `Cone` for overlaps. `Batch.Sweeps` contains sweep
+  batches. `Batch` owns the remaining batches and common output handling.
+- `GravitasQuery2DService` owns planar overlaps, circle sweeps, segment
+  raycasts, batched queries and support queries.
+- `GravitasQueryMixedService` owns explicit circle sweeps against 3D targets
+  and sphere sweeps against 2D slabs. Trace automatic contact processing
+  through `GravitasMixedCollisionService`.
 - All-hit query paths should write into caller-owned hit buffers.
 - `GravitasCoroutineService` owns lockstep coroutine state and context-bound
   wait instructions for one context.

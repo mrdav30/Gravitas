@@ -8,6 +8,37 @@ reproducer. For simulation bugs, include the starting state, ordered inputs, and
 the first frame that diverges. Discuss substantial API or physics changes before
 implementation. Report vulnerabilities through [SECURITY.md](SECURITY.md).
 
+## Find the code and tests
+
+Start at [GravitasWorldContext](src/Gravitas/Runtime/GravitasWorldContext.cs)
+for step order. For a specific behavior, follow the service or body that owns
+it. `Both` runs the two native paths independently. For interactions between
+dimensions, follow the Mixed path.
+
+| Task                                          | Start here                                                                                                                                                        | Related tests                                                                                                                                                                                         |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Change body motion or collider membership     | [2D bodies](src/Gravitas/Core/2D/Bodies) · [3D bodies](src/Gravitas/Core/3D/Bodies)                                                                               | [Physics2D](tests/Gravitas.Tests/Physics2D) · [Core](tests/Gravitas.Tests/Core)                                                                                                                       |
+| Trace a fast body through a step              | [2D CCD](src/Gravitas/Core/2D/Bodies/ContinuousCollision) · [3D CCD](src/Gravitas/Core/3D/Bodies/ContinuousCollision)                                             | [2D](tests/Gravitas.Tests/Physics2D/ContinuousCollision2DTests.cs) · [3D](tests/Gravitas.Tests/CollisionHandling/ContinuousCollisionDetectionTests.cs)                                                |
+| Follow a collision from detection to response | [Detection](src/Gravitas/CollisionHandling/Detection) · [Contacts](src/Gravitas/CollisionHandling/Contacts) · [Response](src/Gravitas/CollisionHandling/Response) | [Collision handling](tests/Gravitas.Tests/CollisionHandling)                                                                                                                                          |
+| Trace a cross-dimensional contact             | [Mixed service](src/Gravitas/Core/Mixed) · [Mixed detection](src/Gravitas/CollisionHandling/Detection/Mixed)                                                      | [Mixed dimensions](tests/Gravitas.Tests/MixedDimensions)                                                                                                                                              |
+| Investigate a query result                    | [2D](src/Gravitas/Queries/2D) · [3D](src/Gravitas/Queries/3D) · [Mixed](src/Gravitas/Queries/Mixed)                                                               | [2D batches](tests/Gravitas.Tests/Physics2D/Physics2DBatchQueryTests.cs) · [3D queries](tests/Gravitas.Tests/Queries) · [Mixed batches](tests/Gravitas.Tests/MixedDimensions/MixedBatchQueryTests.cs) |
+| Diagnose a checkpoint or replay divergence    | [Recording and hashing](docs/site/guides/SERIALIZATION.md#source-map) · [Replay ordering](src/Gravitas/Determinism)                                               | [Serialization](tests/Gravitas.Tests/Serialization) · [Determinism](tests/Gravitas.Tests/Determinism)                                                                                                 |
+
+For example, if `TryAddCompoundPart` reports a blocker, start in
+[SolidBody2D.CompoundEditing.cs](src/Gravitas/Core/2D/Bodies/SolidBody2D.CompoundEditing.cs)
+or
+[SolidBody.CompoundEditing.cs](src/Gravitas/Core/3D/Bodies/SolidBody.CompoundEditing.cs).
+Follow `FindColliderReconfigurationBlocker` into the same body's
+`ColliderReconfiguration.cs` partial. For a blocker in the other dimension,
+continue to the
+[Mixed clearance checks](src/Gravitas/Core/Mixed/GravitasMixedCollisionService.ColliderReconfiguration.cs)
+and
+[Mixed clearance tests](tests/Gravitas.Tests/MixedDimensions/MixedCompoundClearanceTests.cs).
+
+See the [repository map](AGENTS.md#repository-map) for other subsystems and the
+[file organization guidance](AGENTS.md#file-organization-and-navigation) when
+deciding where a change belongs.
+
 ## Set up, build, and test
 
 Install the .NET SDK selected by [global.json](global.json) and the .NET 10
@@ -26,16 +57,19 @@ when changing a dependency alongside Gravitas.
 
 ### Build with local LSF sources
 
-With the sibling checkouts beside Gravitas, run a serialized source build
-from the repository root.
+With the sibling checkouts beside Gravitas, run a serialized source build from
+the repository root.
 
 ```bash
 dotnet build Gravitas.slnx -c Debug -p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true -m:1 -p:BuildInParallel=false
 ```
 
-Use the same configuration and source properties for a separate restore.
-Keep other builds of those same sibling checkouts idle while this command
-runs because they share project output directories.
+When switching between `Release` and `ReleaseLean`, let the build restore each
+profile. Reusing a Lean restore for Standard can leave MemoryPack references
+missing in sibling projects. For a separate restore, use the same configuration
+and source properties as the build. Keep other builds of those same sibling
+checkouts idle while this command runs because they share project output
+directories.
 
 ### Coverage gate
 

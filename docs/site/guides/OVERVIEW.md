@@ -154,6 +154,9 @@ These are deliberate public-runtime boundaries:
 
 ## Source Map
 
+For a change to the library, use the [contributor guide](https://github.com/mrdav30/Gravitas/blob/main/CONTRIBUTING.md#find-the-code-and-tests)
+to find a starting file and its tests.
+
 - Context and lifecycle
   - [Context](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Runtime/GravitasWorldContext.cs)
   - [Clock](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Runtime/GravitasClock.cs)
@@ -162,17 +165,20 @@ These are deliberate public-runtime boundaries:
   - [Host agent](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Core/IMatterAgent.cs)
   - [3D body](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Core/3D/Bodies/SolidBody.cs)
   - [2D body](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Core/2D/Bodies/SolidBody2D.cs)
+  - [Motion modes and shared drag math](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Core/Motion)
+  - [Body-relative attachments](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Core/Attachments)
+  - [Collider changes](COLLIDER_SHAPE_REFERENCE.md#source-map)
 - Physics services
-  - [3D](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Core/3D)
-  - [2D](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Core/2D)
+  - [3D](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Core/3D/Services)
+  - [2D](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Core/2D/Services)
   - [Mixed](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Core/Mixed)
 - [Collider implementations](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Colliders)
 - [Detection and response](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/CollisionHandling)
 - Constraints
   - [3D constraints](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Constraints/3D)
   - [2D constraints](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Constraints/2D)
-- [Query implementations](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Queries)
-- Serialization and replay
+- [Query implementations](QUERY_SERVICES.md#source-map)
+- [Serialization and replay](SERIALIZATION.md#source-map)
   - [Replay hashing](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Determinism)
   - [Settings saver](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Settings/PhysicsSettingsSaver.cs)
 - [Diagnostic implementations](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Diagnostics)

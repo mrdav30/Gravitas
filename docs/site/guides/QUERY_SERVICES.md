@@ -652,9 +652,14 @@ explicit caller-owned query job/state design with tests and benchmarks.
 
 ## Source Map
 
-- [3D query service](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Queries/3D)
-- [2D query service](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Queries/2D)
-- [Mixed query service](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Queries/Mixed)
+- [3D query service](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.cs)
+  - [Raycasts](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.Raycast.cs) · [Sweeps](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.Sweep.cs) · [Batched sweeps](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.Batch.Sweeps.cs) · [Raycast and overlap batches](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.Batch.cs)
+  - [Bounded sphere sweeps](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.BoundedSweep.cs) · [Circle overlaps](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.Circle.cs) · [Cone overlaps](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.Cone.cs)
+- [2D query service](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/2D/GravitasQuery2DService.cs)
+  - [Raycasts](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/2D/GravitasQuery2DService.Raycast.cs) · [Sweeps](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/2D/GravitasQuery2DService.Sweep.cs) · [Batches](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/2D/GravitasQuery2DService.Batch.cs)
+  - [Overlaps](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/2D/GravitasQuery2DService.Overlap.cs) · [Support](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/2D/GravitasQuery2DService.SupportQuery.cs) · [Bounded support](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/2D/GravitasQuery2DService.BoundedSupport.cs)
+- [Mixed query service](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/Mixed/GravitasQueryMixedService.cs)
+  - [Circles against 3D targets](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/Mixed/GravitasQueryMixedService.SweepCircle3D.cs) · [Spheres against 2D targets](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/Mixed/GravitasQueryMixedService.SweepSphere2D.cs) · [Batches](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/Mixed/GravitasQueryMixedService.Batch.cs)
 - [Query hit ranges](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/PhysicsQueryHitRange.cs)
 - [Query tests](https://github.com/mrdav30/Gravitas/tree/main/tests/Gravitas.Tests/Queries)
 - [2D tests](https://github.com/mrdav30/Gravitas/tree/main/tests/Gravitas.Tests/Physics2D)
