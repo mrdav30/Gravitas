@@ -155,6 +155,7 @@ public sealed class SolidBody2DContinuousCollisionHitTests
         context.SetFrameRate(1);
         context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
         context.Environment.Gravity = Fixed64.Zero;
+        context.Environment.MaxSpeed = (Fixed64)10;
         context.World.TryAddGrid(
             new GridConfiguration(
                 new Vector3d((Fixed64)(-16), (Fixed64)(-4), (Fixed64)(-16)),

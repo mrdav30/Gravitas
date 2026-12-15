@@ -801,7 +801,7 @@ lifetime, including when a pooled pair object has been reused.
   contact, callback failures and disposal. Edited and restored compounds
   matched authored controls through opposite-dimension CCD. Those controls
   set the speed limit to 16 for an eight-unit sweep. The pre-existing
-  [speed limit discrepancy](issue-tracker.md#grv-issue-173) remains separate.
+  [speed limit discrepancy](issue-tracker.md#grv-issue-173) was fixed separately.
 - With the local stack, Release passed 9,265 tests and ReleaseLean passed
   9,153. Both reached 100% reported line, branch and executable-method
   coverage and matched the previous eight replay captures byte for byte

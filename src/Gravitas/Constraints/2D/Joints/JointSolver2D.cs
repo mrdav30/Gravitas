@@ -54,8 +54,8 @@ internal static class JointSolver2D
             JointConstraintRow2D row = rows[i];
             if (applyCachedImpulse)
             {
-                row.AccumulatedImpulse = joint.GetCachedImpulse(row.CacheIndex);
-                ApplyImpulse(joint.BodyA, joint.BodyB, row, row.AccumulatedImpulse);
+                row.AccumulatedImpulse = ApplyImpulse(joint.BodyA, joint.BodyB, row,
+                    joint.GetCachedImpulse(row.CacheIndex));
             }
 
             Fixed64 impulse = SolveRow(joint.BodyA, joint.BodyB, row, out bool clamped);
@@ -518,11 +518,7 @@ internal static class JointSolver2D
         Fixed64 clamped = FixedMath.Clamp(unclamped, row.LowerImpulse, row.UpperImpulse);
         clampedToBounds = clamped != unclamped;
         lambda = clamped - row.AccumulatedImpulse;
-        if (lambda == Fixed64.Zero)
-            return Fixed64.Zero;
-
-        ApplyImpulse(bodyA, bodyB, row, lambda);
-        return lambda;
+        return ApplyImpulse(bodyA, bodyB, row, lambda);
     }
 
     private static Fixed64 ComputeRelativeVelocity(SolidBody2D bodyA, SolidBody2D bodyB, JointConstraintRow2D row)
@@ -550,26 +546,71 @@ internal static class JointSolver2D
             + torqueB * torqueB * bodyB.EffectiveInverseMomentOfInertia;
     }
 
-    private static void ApplyImpulse(SolidBody2D bodyA, SolidBody2D bodyB, JointConstraintRow2D row, Fixed64 lambda)
+    private static Fixed64 ApplyImpulse(SolidBody2D bodyA, SolidBody2D bodyB, JointConstraintRow2D row, Fixed64 lambda)
     {
-        if (lambda == Fixed64.Zero)
-            return;
-
-        if (row.Kind != JointConstraintRowKind2D.Linear && row.Axis == Vector2d.Zero)
+        // Recompute both endpoints from the same reduced scalar before publication.
+        Fixed64 magnitude = lambda.Abs();
+        Fixed64 retreat = Fixed64.MinIncrement;
+        while (magnitude > Fixed64.Zero)
         {
-            bodyA.ApplyCollisionAngularVelocityDelta(-lambda * bodyA.EffectiveInverseMomentOfInertia);
-            bodyB.ApplyCollisionAngularVelocityDelta(lambda * bodyB.EffectiveInverseMomentOfInertia);
-            return;
+            bool fits = Fixed64.TrySubtract(Fixed64.Zero, lambda, out Fixed64 opposite);
+            Vector2d impulse = default, oppositeImpulse = default;
+            if (row.Axis != Vector2d.Zero)
+            {
+                fits &= Fixed64.TryMultiplyDivide(row.Axis.X, lambda, Fixed64.One, out Fixed64 x)
+                    & Fixed64.TryMultiplyDivide(row.Axis.Y, lambda, Fixed64.One, out Fixed64 y);
+                impulse = new Vector2d(x, y);
+                fits &= Vector2d.TrySubtract(Vector2d.Zero, impulse, out oppositeImpulse);
+            }
+            if (!fits)
+                return Fixed64.Zero;
+            Fixed64 allowed = FixedMath.Min(
+                PrepareImpulse(bodyA, row.Axis, row.RelativeAnchorA, oppositeImpulse, opposite, magnitude, out var linearA, out var angularA),
+                PrepareImpulse(bodyB, row.Axis, row.RelativeAnchorB, impulse, lambda, magnitude, out var linearB, out var angularB));
+            if (allowed == magnitude)
+            {
+                bodyA.ApplyCollisionLinearVelocityDelta(linearA);
+                bodyB.ApplyCollisionLinearVelocityDelta(linearB);
+                bodyA.ApplyCollisionAngularVelocityDelta(angularA);
+                bodyB.ApplyCollisionAngularVelocityDelta(angularB);
+                return lambda;
+            }
+            // A quantized response can round the clipped endpoint back outside
+            // the disk. Double the minimum retreat from one raw impulse unit
+            // so a one-bit miss keeps the useful correction. At most 63 retries.
+            magnitude = FixedMath.Min(allowed, magnitude - retreat);
+            lambda = lambda < Fixed64.Zero ? -magnitude : magnitude;
+            retreat += retreat;
+        }
+        return Fixed64.Zero;
+    }
+
+    private static Fixed64 PrepareImpulse(SolidBody2D body, Vector2d axis, Vector2d anchor,
+        Vector2d impulse, Fixed64 torque, Fixed64 magnitude, out Vector2d linearDelta, out Fixed64 angularDelta)
+    {
+        bool fits = true;
+        linearDelta = default;
+        if (axis != Vector2d.Zero)
+        {
+            // Keep the original planar rounding of each product before the cross difference.
+            Fixed64 inverseMass = body.GetConstrainedInverseMass(axis);
+            fits = Fixed64.TryMultiplyDivide(impulse.X, inverseMass, Fixed64.One, out Fixed64 dx)
+                & Fixed64.TryMultiplyDivide(impulse.Y, inverseMass, Fixed64.One, out Fixed64 dy)
+                & Fixed64.TryMultiplyDivide(anchor.X, impulse.Y, Fixed64.One, out Fixed64 xy)
+                & Fixed64.TryMultiplyDivide(anchor.Y, impulse.X, Fixed64.One, out Fixed64 yx)
+                & Fixed64.TrySubtract(xy, yx, out torque);
+            linearDelta = body.ProjectLinearMotion(new Vector2d(dx, dy));
         }
 
-        Vector2d impulse = row.Axis * lambda;
-        bodyA.ApplyCollisionLinearVelocityDelta(-impulse * bodyA.GetConstrainedInverseMass(row.Axis));
-        bodyB.ApplyCollisionLinearVelocityDelta(impulse * bodyB.GetConstrainedInverseMass(row.Axis));
-
-        Fixed64 angularA = Cross(row.RelativeAnchorA, -impulse) * bodyA.EffectiveInverseMomentOfInertia;
-        Fixed64 angularB = Cross(row.RelativeAnchorB, impulse) * bodyB.EffectiveInverseMomentOfInertia;
-        bodyA.ApplyCollisionAngularVelocityDelta(angularA);
-        bodyB.ApplyCollisionAngularVelocityDelta(angularB);
+        fits &= Fixed64.TryMultiplyDivide(torque, body.EffectiveInverseMomentOfInertia, Fixed64.One, out angularDelta)
+            & Vector2d.TryAdd(body.LinearVelocity, linearDelta, out Vector2d linear)
+            & Fixed64.TryAdd(body.AngularVelocity, angularDelta, out Fixed64 angular);
+        if (!fits)
+            return Fixed64.Zero;
+        Fixed64 limit = body.Context.Environment.MaxSpeed;
+        return FixedMath.Min(
+            JointImpulseLimit.GetAllowedMagnitude(body.LinearVelocity, linear, limit, magnitude),
+            JointImpulseLimit.GetAllowedMagnitude(body.AngularVelocity, angular, limit, magnitude));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -145,11 +145,12 @@ impulses. An overflowing error on a zero-response frozen row contributes no
 bias, preserving the joint's feasible rows. Unrepresentable anchors reject
 only that joint, without suppressing a valid neighbor's repair.
 
-A 3D joint speed ceiling limits the common impulse scalar before either endpoint
-is published. Both linear and angular speeds constrain that scalar, and the
-joint caches the impulse actually applied. Frozen-axis projection and the body
-owner's low-speed cutoff still apply. This preserves the shared impulse at the
-speed ceiling without changing motor impulse bounds per row and iteration.
+For both 2D and 3D joints, the solver checks each endpoint's projected linear
+and angular velocities against the [body speed limit](HOST_INTEGRATION.md#dynamic-body-speed-limits).
+It reduces the common impulse scalar as needed and checks both endpoints before
+publishing either. The joint caches the impulse actually applied, including
+when the limit reduces a warm start. The body's low-speed cutoff and the
+motor's per-row, per-iteration impulse bounds still apply.
 
 ## Position Correction Limits
 

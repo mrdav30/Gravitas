@@ -131,10 +131,24 @@ public sealed partial class PhysicsEnvironment
     /// </summary>
     public Fixed64 MinSpeed { get; set; }
 
+    private Fixed64 _maxSpeed;
+
     /// <summary>
-    /// Gets or sets the maximum linear or angular speed.
+    /// Gets or sets the shared dynamic body limit in world units per second
+    /// for linear motion and radians per second for angular motion.
     /// </summary>
-    public Fixed64 MaxSpeed { get; set; }
+    /// <remarks>Zero stops driven motion. Use <see cref="Fixed64.MaxValue"/> for unrestricted speed.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The speed limit is negative.</exception>
+    public Fixed64 MaxSpeed
+    {
+        get => _maxSpeed;
+        set
+        {
+            if (value < Fixed64.Zero)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "Maximum speed must be nonnegative.");
+            _maxSpeed = value;
+        }
+    }
 
     /// <summary>
     /// Gets or sets the maximum downward fall speed.

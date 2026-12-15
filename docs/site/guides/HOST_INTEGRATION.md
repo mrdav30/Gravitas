@@ -848,6 +848,26 @@ point. See [serialization and replay](SERIALIZATION.md).
 
 ## Common Configuration
 
+### Dynamic Body Speed Limits
+
+`context.Environment.MaxSpeed` defaults to 7. In every runtime mode it limits
+linear speed in world units per second and angular speed in radians per second
+independently. For example, a planar body moving at (3, 4) can still rotate at
+7 radians per second. The limit applies to dynamic bodies. Hosts control
+kinematic transforms directly.
+
+Set a nonnegative limit before driving bodies. Changing it alone leaves stored
+velocities intact. Impulses and collision response limit the velocity they
+change immediately. During a step, bodies combine the drive with existing
+motion and apply dissipation before limiting the velocity used for the sweep.
+Zero stops motion on the next velocity refresh. `Fixed64.MaxValue` allows the
+full representable component range, even when the vector length exceeds it.
+
+Planar motion compares squared lengths exactly and rounds a limited velocity
+inside the speed disk. It retains its `Fixed64.Epsilon` low-speed cutoff.
+Spatial motion uses its existing rounded magnitude, `MinSpeed` cutoff and
+separate `MaxFallSpeed` setting.
+
 ### Surface Materials
 
 `PhysicsMaterial` is deterministic collider surface data. Assign it before

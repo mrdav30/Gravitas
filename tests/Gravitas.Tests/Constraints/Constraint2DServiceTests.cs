@@ -1850,9 +1850,110 @@ public sealed class Constraint2DServiceTests
     }
 
     [Fact]
+    public void PinAtSpeedLimitPreservesMomentumAndReducesTheWarmStart()
+    {
+        using GravitasWorldContext context = CreateConstraintContext();
+        context.Settings.DiscreteSolverIterations = 1;
+        context.Environment.MaxSpeed = Fixed64.One;
+        SolidBody2D first = CreateBody(context, Vector2d.Zero);
+        SolidBody2D second = CreateBody(context, Vector2d.Right * (Fixed64)3);
+        second.Mass = Fixed64.Two;
+        first.AddLinearImpulse(Vector2d.Right * Fixed64.Half);
+        second.AddLinearImpulse(Vector2d.Right);
+        Joint2D joint = context.Constraints2D.RegisterJoint(CreatePin(first, second));
+
+        Step(context);
+
+        Fixed64 tolerance = Fixed64.FromRaw(16);
+        Assert.True((first.LinearVelocity.X - Fixed64.One).Abs() <= tolerance);
+        Assert.True((second.LinearVelocity.X - Fixed64.Quarter).Abs() <= tolerance);
+        Assert.True((joint.GetCachedImpulse(0) + Fixed64.Half).Abs() <= tolerance);
+        Assert.Equal(joint.GetCachedImpulse(0).Abs(), joint.LastSolveMetrics.IncrementalImpulseMagnitude);
+        Step(context);
+        Assert.True(joint.GetCachedImpulse(0).Abs() <= tolerance);
+        Assert.True((first.LinearVelocity.X + Fixed64.Two * second.LinearVelocity.X
+            - (Fixed64.One + Fixed64.Half)).Abs() <= tolerance);
+    }
+
+    [Fact]
+    public void PinRechecksBothVelocitiesAfterRoundingTheLimitedImpulse()
+    {
+        using GravitasWorldContext context = CreateConstraintContext();
+        context.Settings.DiscreteSolverIterations = 1;
+        context.Environment.MaxSpeed = Fixed64.One;
+        SolidBody2D first = CreateBody(context, Vector2d.Zero);
+        SolidBody2D second = CreateBody(context, Vector2d.Right * (Fixed64)3);
+        first.Mass = second.Mass = (Fixed64)4;
+        first.AddLinearImpulse(Vector2d.Forward * Fixed64.Half);
+        second.AddLinearImpulse(Vector2d.Forward * Fixed64.Half);
+        Joint2D joint = context.Constraints2D.RegisterJoint(CreatePin(first, second));
+
+        Step(context);
+
+        // The 1/8 transverse velocity leaves sqrt(63)/8 along X. Multiplying the
+        // reduced impulse by 1/4 can round that component just outside the disk.
+        Assert.Equal(Fixed64.FromRaw(4_261_280_757), first.LinearVelocity.X);
+        Assert.True(Vector2d.CompareMagnitudeSquared(first.LinearVelocity, Vector2d.Right) <= 0);
+        Assert.True(Vector2d.CompareMagnitudeSquared(second.LinearVelocity, Vector2d.Right) <= 0);
+        Assert.Equal(-first.LinearVelocity.X, second.LinearVelocity.X);
+        Assert.Equal(Vector2d.Forward * Fixed64.Quarter, first.LinearVelocity + second.LinearVelocity);
+        Assert.Equal(second.LinearVelocity.X, joint.GetCachedImpulse(0) * Fixed64.Quarter);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AngularSpeedLimitRestrictsTheWholeJointRow(bool motor)
+    {
+        using GravitasWorldContext context = CreateConstraintContext();
+        context.Settings.DiscreteSolverIterations = 1;
+        context.Environment.MaxSpeed = Fixed64.One;
+        SolidBody2D first = CreateBody(context, Vector2d.Zero);
+        SolidBody2D second = CreateBody(context, motor ? Vector2d.Zero : Vector2d.Right * (Fixed64)3);
+        second.Mass = Fixed64.Two;
+        var frame = motor ? JointFrame2D.Identity : new JointFrame2D(Vector2d.Forward, Fixed64.Zero);
+        Joint2D joint = context.Constraints2D.RegisterJoint(new JointDefinition2D(
+            first, second, frame, frame, JointType2D.Pin, JointLimit2D.Unrestricted,
+            motor ? JointMotor2D.Angular(Fixed64.One, (Fixed64)10, Fixed64.Zero, Fixed64.One) : JointMotor2D.Disabled,
+            JointCollisionPolicy.SuppressLinked));
+
+        Step(context);
+
+        // The two disks have inverse moments 8 and 4. The first limits the row to 1/8.
+        Fixed64 tolerance = Fixed64.FromRaw(32);
+        Fixed64 applied = joint.GetCachedImpulse(motor ? 4 : 0).Abs();
+        Assert.True((applied - Fixed64.FromFraction(1, 8)).Abs() <= tolerance);
+        Assert.True((first.AngularVelocity + Fixed64.One).Abs() <= tolerance);
+        Assert.True((second.AngularVelocity - Fixed64.Half).Abs() <= tolerance);
+        Assert.Equal(motor ? Fixed64.Zero : applied, first.LinearVelocity.X);
+        Assert.Equal(motor ? applied : Fixed64.Zero, joint.LastSolveMetrics.MotorImpulseMagnitude);
+    }
+
+    [Theory]
+    [InlineData(long.MinValue)]
+    [InlineData(long.MaxValue)]
+    public void UnrepresentableWarmStartLeavesBothEndpointsAtRest(long raw)
+    {
+        using GravitasWorldContext context = CreateConstraintContext();
+        context.Settings.DiscreteSolverIterations = 1;
+        SolidBody2D first = CreateBody(context, Vector2d.Zero);
+        SolidBody2D second = CreateBody(context, Vector2d.Zero);
+        second.Mass = Fixed64.Quarter;
+        Joint2D joint = context.Constraints2D.RegisterJoint(CreatePin(first, second));
+        joint.SetCachedImpulse(0, Fixed64.FromRaw(raw));
+
+        Step(context);
+
+        Assert.Equal(Vector2d.Zero, first.LinearVelocity);
+        Assert.Equal(Vector2d.Zero, second.LinearVelocity);
+        Assert.Equal(Fixed64.Zero, joint.GetCachedImpulse(0));
+    }
+
+    [Fact]
     public void ContinuousCollision_ShouldSuppressAdjacentLinked2DSelfHitButClipExternalBlockers()
     {
         using GravitasWorldContext context = CreateConstraintContext(frameRate: 1);
+        context.Environment.MaxSpeed = (Fixed64)16;
         SolidBody2D source = CreateBody(context, new Vector2d((Fixed64)(-4), Fixed64.Zero));
         SolidBody2D linked = CreateBody(context, Vector2d.Zero);
         SolidBody2D blocker = CreateBody(context, Vector2d.Right * (Fixed64)4, immovable: true);

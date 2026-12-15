@@ -8,6 +8,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
+using FixedMathSharp.Geometry;
 using Gravitas.Colliders;
 
 namespace Gravitas;
@@ -385,24 +386,67 @@ public sealed partial class SolidBody2D
         return _sleepFrameCount >= SleepFrameThreshold;
     }
 
-    private void RefreshLinearSpeed()
+    private void RefreshLinearSpeed() =>
+        _linearVelocity = ResolveLinearVelocity(_linearVelocity, out _linearSpeed);
+
+    private Vector2d ResolveLinearVelocity(Vector2d velocity, out Fixed64 speed)
     {
-        _linearSpeed = _linearVelocity.Magnitude;
-        if (_linearSpeed <= Fixed64.Epsilon)
+        Fixed64 limit = Context.Environment.MaxSpeed;
+        if (ExceedsSpeedLimit(velocity, limit))
+            velocity = LimitLinearVelocity(velocity, limit);
+
+        // Keep the existing planar speed and sleep thresholds. Rounded
+        // magnitude can read just above a representable limit.
+        speed = FixedMath.Min(velocity.Magnitude, limit);
+        if (speed <= Fixed64.Epsilon)
         {
-            _linearVelocity = Vector2d.Zero;
-            _linearSpeed = Fixed64.Zero;
+            speed = Fixed64.Zero;
+            return Vector2d.Zero;
         }
+
+        return velocity;
     }
 
-    private void RefreshAngularSpeed()
+    // MaxValue keeps the full representable component range, as in 3D.
+    internal static bool ExceedsSpeedLimit(Vector2d velocity, Fixed64 limit) =>
+        limit != Fixed64.MaxValue && Vector2d.CompareMagnitudeSquared(velocity, new Vector2d(limit, Fixed64.Zero)) > 0;
+
+    private static Vector2d LimitLinearVelocity(Vector2d velocity, Fixed64 limit)
     {
-        _angularSpeed = _angularVelocity.Abs();
-        if (_angularSpeed <= Fixed64.Epsilon)
+        // Two raw squares sum to at most 2^127. The outward length fits
+        // one unsigned word even when it exceeds the Fixed64 range.
+        Signed192 x = Signed192.Raw(velocity.X), y = Signed192.Raw(velocity.Y);
+        Signed320 squared = WideGeometry.GetSquaredMagnitude(x, y, default, out _, out _, out _);
+        Signed192 length = WideArithmetic.GetFloorSquareRoot(squared, out Signed192 remainder);
+        if (!remainder.IsZero)
+            length = WideArithmetic.AddSigned192(length, Signed192.Signed(1));
+
+        // Round only the final components. If they land outside the disk,
+        // retreat one raw radius unit, more than their combined rounding
+        // error (sqrt(2)/2). The resulting velocity survives a second refresh.
+        Vector2d result = Scale(limit);
+        return ExceedsSpeedLimit(result, limit) ? Scale(limit - Fixed64.MinIncrement) : result;
+
+        Vector2d Scale(Fixed64 radius) => new(
+            Fixed64.GetSignedRawRatio(WideArithmetic.MultiplySigned192(x, Signed192.Raw(radius)), length),
+            Fixed64.GetSignedRawRatio(WideArithmetic.MultiplySigned192(y, Signed192.Raw(radius)), length));
+    }
+
+    private void RefreshAngularSpeed() =>
+        _angularVelocity = ResolveAngularVelocity(_angularVelocity, out _angularSpeed);
+
+    private Fixed64 ResolveAngularVelocity(Fixed64 velocity, out Fixed64 speed)
+    {
+        Fixed64 limit = Context.Environment.MaxSpeed;
+        speed = FixedMath.Min(velocity.Abs(), limit);
+        if (speed <= Fixed64.Epsilon)
         {
-            _angularVelocity = Fixed64.Zero;
-            _angularSpeed = Fixed64.Zero;
+            speed = Fixed64.Zero;
+            return Fixed64.Zero;
         }
+        if (limit == Fixed64.MaxValue)
+            return velocity;
+        return FixedMath.Clamp(velocity, -limit, limit);
     }
 
     internal void RefreshMassPropertiesFromColliderShape()

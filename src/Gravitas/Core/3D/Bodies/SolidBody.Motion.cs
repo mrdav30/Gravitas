@@ -122,19 +122,24 @@ public partial class SolidBody
         _angularSpeed = Fixed64.Zero;
     }
 
-    private void ApplyFreezeConstraintsToMotion()
+    private void ApplyFreezeConstraintsToMotion(bool restoring = false)
     {
         Vector3d lastLinearVelocity = _linearVelocity;
         _linearVelocity = ProjectLinearMotion(_linearVelocity);
         _linearAccelerationStore = ProjectLinearMotion(_linearAccelerationStore);
         _deltaAcceleration = ProjectLinearMotion(_deltaAcceleration);
-        RefreshLinearMotionState(lastLinearVelocity);
+        // A checkpoint already records the post-limit motion. Reapplying
+        // thresholds here can change it before the next drive. Refresh for
+        // a changed projection or a record without a populated speed.
+        if (!restoring || _linearVelocity != lastLinearVelocity || _linearSpeed == Fixed64.Zero)
+            RefreshLinearMotionState(lastLinearVelocity);
 
         Vector3d lastAngularVelocity = _angularVelocity;
         _angularVelocity = ProjectAngularMotion(_angularVelocity);
         _deltaTorque = ProjectAngularMotion(_deltaTorque);
         _angularAccelerationStore = ProjectAngularMotion(_angularAccelerationStore);
-        RefreshAngularMotionState(lastAngularVelocity);
+        if (!restoring || _angularVelocity != lastAngularVelocity || _angularSpeed == Fixed64.Zero)
+            RefreshAngularMotionState(lastAngularVelocity);
     }
 
     private void RefreshPartitionAwakeState()

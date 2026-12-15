@@ -2,6 +2,21 @@
 
 ## Updating from Gravitas v3.0.0
 
+### Check planar speed limits
+
+`SolidBody2D` now honors `PhysicsEnvironment.MaxSpeed` for both linear and
+angular motion in `TwoD`, `Both` and `Mixed`. At the default limit of 7,
+a planar body driven to 10 units per second now sweeps 7 units in a clear
+one-second step. Set a suitable limit before driving fast bodies. To retain
+the previous unrestricted planar range, set `MaxSpeed` to `Fixed64.MaxValue`.
+This setting also affects 3D bodies sharing the context. Negative limits now
+throw `ArgumentOutOfRangeException`.
+
+The checkpoint format is unchanged. Restoring either dimension preserves
+saved motion until the next velocity refresh, even if the host just lowered
+the limit. Regenerate replay baselines for scenes whose trajectories change.
+See [dynamic body speed limits](site/guides/HOST_INTEGRATION.md#dynamic-body-speed-limits).
+
 ### Use compound part indices directly
 
 `LSCompoundCollider.GetPartId(int)` and `LSCompoundCollider2D.GetPartId(int)`

@@ -133,7 +133,6 @@ public sealed partial class ContinuousCollision2DTests
     public void ContinuousCollisionHandoff_UnrepresentableVelocity_ShouldRejectWithoutMutation2D()
     {
         using GravitasWorldContext context = CreateContext(frameRate: 1);
-        context.Environment.MaxSpeed = Fixed64.MaxValue;
         SolidBody2D body = CreateBody(
             context,
             new LSCircleCollider2D(Fixed64.Half),
@@ -265,7 +264,6 @@ public sealed partial class ContinuousCollision2DTests
     public void TranslationalDynamicResponse_UnrepresentableRestitutionSpeed_ShouldRejectWithoutMutation2D()
     {
         using GravitasWorldContext context = CreateContext(frameRate: 1);
-        context.Environment.MaxSpeed = Fixed64.MaxValue;
         context.Settings.RestitutionVelocityThreshold = Fixed64.Zero;
         SolidBody2D source = CreateBody(
             context,

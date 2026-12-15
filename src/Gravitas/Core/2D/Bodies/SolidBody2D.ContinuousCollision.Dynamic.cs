@@ -149,10 +149,8 @@ public sealed partial class SolidBody2D
     internal void ValidateContinuousCollisionHandoffPosition(
         Vector2d position, Vector2d linearVelocity, Fixed64 angularVelocity, Fixed64 remainingTime)
     {
-        linearVelocity = ProjectLinearMotion(linearVelocity);
-        if (linearVelocity.Magnitude <= Fixed64.Epsilon)
-            linearVelocity = Vector2d.Zero;
-        angularVelocity = CanRotate && angularVelocity.Abs() > Fixed64.Epsilon ? angularVelocity : Fixed64.Zero;
+        linearVelocity = ResolveLinearVelocity(ProjectLinearMotion(linearVelocity), out _);
+        angularVelocity = CanRotate ? ResolveAngularVelocity(angularVelocity, out _) : Fixed64.Zero;
         if (HasRemainingHandoffMotion(linearVelocity, angularVelocity, remainingTime))
             _ = AddPositionDisplacement(position, linearVelocity * remainingTime);
     }

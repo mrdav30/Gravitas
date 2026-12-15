@@ -124,7 +124,7 @@ public static partial class CollisionResponse2D
         }
 
         if (!SmallContactNormalSolver.TrySolve(count, matrix, speeds, impulses)
-            || !TryPrepareSupportVelocities(rows, impulses, lowerMotion, upperMotion,
+            || !TryPrepareSupportVelocities(rows, impulses, lowerMotion, upperMotion, lower.Context.Environment.MaxSpeed,
                 out Vector3d lowerDelta, out Vector3d upperDelta))
             return false;
 
@@ -204,7 +204,7 @@ public static partial class CollisionResponse2D
     }
 
     private static bool TryPrepareSupportVelocities(ReadOnlySpan<SupportNormal> rows, ReadOnlySpan<Fixed64> impulses,
-        Vector3d lowerMotion, Vector3d upperMotion, out Vector3d lowerDelta, out Vector3d upperDelta)
+        Vector3d lowerMotion, Vector3d upperMotion, Fixed64 limit, out Vector3d lowerDelta, out Vector3d upperDelta)
     {
         lowerDelta = upperDelta = default;
         bool valid = true;
@@ -214,8 +214,8 @@ public static partial class CollisionResponse2D
                 & TryAccumulateSupportDelta(upperDelta, rows[i].UpperResponse, impulses[i], out upperDelta);
         }
 
-        valid &= TryPreparePublishedSupportMotion(lowerMotion, lowerDelta, out Vector3d lowerState)
-            & TryPreparePublishedSupportMotion(upperMotion, upperDelta, out Vector3d upperState);
+        valid &= TryPreparePublishedSupportMotion(lowerMotion, lowerDelta, limit, out Vector3d lowerState)
+            & TryPreparePublishedSupportMotion(upperMotion, upperDelta, limit, out Vector3d upperState);
         Fixed64 tolerance = PhysicsEnvironment.DefaultMinSpeed;
         for (int i = 0; i < rows.Length; i++)
         {
@@ -225,16 +225,18 @@ public static partial class CollisionResponse2D
         return valid;
     }
 
-    private static bool TryPreparePublishedSupportMotion(Vector3d motion, Vector3d delta, out Vector3d state)
+    private static bool TryPreparePublishedSupportMotion(Vector3d motion, Vector3d delta, Fixed64 limit, out Vector3d state)
     {
         bool fits = Vector3d.TryAdd(motion, delta, out state);
         // Applying a nonzero delta refreshes the corresponding body's motion deadband.
         var linear = new Vector2d(state.X, state.Y);
-        if ((delta.X != Fixed64.Zero | delta.Y != Fixed64.Zero) && linear.Magnitude <= Fixed64.Epsilon)
+        Fixed64 linearSpeed = linear.Magnitude;
+        if ((delta.X != Fixed64.Zero | delta.Y != Fixed64.Zero) && linearSpeed <= Fixed64.Epsilon)
             linear = Vector2d.Zero;
         Fixed64 angular = delta.Z != Fixed64.Zero && state.Z.Abs() <= Fixed64.Epsilon ? Fixed64.Zero : state.Z;
         state = new Vector3d(linear.X, linear.Y, angular);
-        return fits;
+        // A capped endpoint would invalidate the solved row impulses. Fall back to ordinary sweeps.
+        return fits & !SolidBody2D.ExceedsSpeedLimit(linear, limit) & (angular.Abs() <= limit);
     }
 
     private static bool TryProjectSupportSpeed(in SupportNormal row, Vector3d lower, Vector3d upper, out Fixed64 speed)

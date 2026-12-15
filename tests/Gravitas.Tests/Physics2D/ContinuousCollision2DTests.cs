@@ -1131,7 +1131,6 @@ public sealed partial class ContinuousCollision2DTests
     public void ContinuousMode_WithAllowedTargetComponentOverflow_ShouldRejectPairAtomically()
     {
         using GravitasWorldContext context = CreateContext(frameRate: 65536);
-        context.Environment.MaxSpeed = Fixed64.MaxValue;
         context.Environment.MaxFallSpeed = Fixed64.MaxValue;
         Fixed64 normalOffset = Fixed64.FromFraction(1, 65536);
         Vector2d direction = new Vector2d(Fixed64.One, normalOffset).Normalized;
@@ -2665,8 +2664,13 @@ public sealed partial class ContinuousCollision2DTests
         allocatedBytes.Should().Be(0);
     }
 
-    private static GravitasWorldContext CreateContext(int frameRate, int extent = 32) =>
-        Physics2DTestWorld.CreateContext(frameRate, extent);
+    private static GravitasWorldContext CreateContext(int frameRate, int extent = 32)
+    {
+        // These sweeps exercise authored trajectories up to the numeric boundary.
+        var context = Physics2DTestWorld.CreateContext(frameRate, extent);
+        context.Environment.MaxSpeed = Fixed64.MaxValue;
+        return context;
+    }
 
     private static GravitasWorldContext CreateHexContext(int frameRate, int extent = 32)
     {

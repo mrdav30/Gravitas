@@ -23,6 +23,7 @@ public sealed partial class MixedQueryCcdTests
         int a, int b, int radius, bool reverse)
     {
         using GravitasWorldContext context = CreateMixedContext(frameRate: 1);
+        context.Environment.MaxSpeed = (Fixed64)128;
         var mesh = new LSMeshCollider(new[]
         {
             new Vector3d(0, -2, 0), new Vector3d(0, 2, 0),

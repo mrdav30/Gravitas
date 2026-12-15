@@ -7,7 +7,6 @@
 
 using System;
 using FixedMathSharp;
-using FixedMathSharp.Geometry;
 using Gravitas.CollisionHandling;
 
 namespace Gravitas.Constraints;
@@ -508,10 +507,10 @@ internal static class JointSolver3D
 
             Fixed64 limit = bodyA.Context.Environment.MaxSpeed;
             Fixed64 allowed = FixedMath.Min(
-                FixedMath.Min(GetAllowedImpulseMagnitude(bodyA.LinearVelocity, linearA, limit, magnitude),
-                    GetAllowedImpulseMagnitude(bodyB.LinearVelocity, linearB, limit, magnitude)),
-                FixedMath.Min(GetAllowedImpulseMagnitude(bodyA.AngularVelocity, angularA, limit, magnitude),
-                    GetAllowedImpulseMagnitude(bodyB.AngularVelocity, angularB, limit, magnitude)));
+                FixedMath.Min(JointImpulseLimit.GetAllowedMagnitude(bodyA.LinearVelocity, linearA, limit, magnitude),
+                    JointImpulseLimit.GetAllowedMagnitude(bodyB.LinearVelocity, linearB, limit, magnitude)),
+                FixedMath.Min(JointImpulseLimit.GetAllowedMagnitude(bodyA.AngularVelocity, angularA, limit, magnitude),
+                    JointImpulseLimit.GetAllowedMagnitude(bodyB.AngularVelocity, angularB, limit, magnitude)));
             if (allowed == magnitude)
             {
                 bodyA.ApplyCollisionVelocityState(linearA, angularA);
@@ -536,18 +535,5 @@ internal static class JointSolver3D
                 & Vector3d.TryCross(relativeAnchor, impulse, out torque);
         prepared &= Fixed3x3.TryTransformDirection(body.GetConstrainedInverseInertiaTensor(), torque, out Vector3d angularDelta);
         return prepared & body.TryPrepareCollisionVelocityState(linearDelta, angularDelta, out linear, out angular);
-    }
-
-    private static Fixed64 GetAllowedImpulseMagnitude(Vector3d current, Vector3d prepared, Fixed64 limit, Fixed64 magnitude)
-    {
-        // Match the body's rounded speed admission so publication cannot apply a different radial cap.
-        if (current == prepared || prepared.Magnitude <= limit)
-            return magnitude;
-        var bound = new FixedBoundSphere(Vector3d.Zero, limit);
-        var segment = new FixedSegment(current, prepared);
-        if (!segment.TryGetSphereIntersectionDistanceInterval(bound, magnitude, out _, out Fixed64 exit))
-            return Fixed64.Zero;
-        // The interval rounds half to even. Retreat one impulse LSB and recheck the materialized endpoint.
-        return exit > Fixed64.Zero ? exit - Fixed64.FromRaw(1) : Fixed64.Zero;
     }
 }

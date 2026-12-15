@@ -59,6 +59,13 @@ as needed, and the host supplies bindings and callbacks.
 - host transform object identity.
 - 3D visual interpolation buffers and presentation-only rotation speed state.
 
+Restore the same `PhysicsEnvironment` configuration, including `MaxSpeed`,
+on the destination context. Loading a body preserves its recorded velocities
+and speeds when the frozen axes leave them unchanged. If the host lowered the
+limit just before saving, the next velocity refresh applies it to the combined
+motion, just as in uninterrupted simulation. Loading still projects motion
+onto the allowed axes and rebuilds missing speed values.
+
 <a id="planar-collider-attachment-checkpoints"></a>
 
 ### Collider Attachment Checkpoints

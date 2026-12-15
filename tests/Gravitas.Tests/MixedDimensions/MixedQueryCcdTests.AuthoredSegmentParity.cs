@@ -49,6 +49,7 @@ public sealed partial class MixedQueryCcdTests
         int a, int b, int radius, bool capsule, bool reverse)
     {
         using GravitasWorldContext context = CreateMixedContext(frameRate: 1);
+        context.Environment.MaxSpeed = (Fixed64)128;
         context.Environment.Gravity = context.Environment.AirDensity = context.Environment.DampingFactor = Fixed64.Zero;
         CreateBodylessBox2D(context, new Vector2d(50, -50), new Vector2d(100, 100));
         Vector2d tangent = new(-b, a), travel = new(a, b);

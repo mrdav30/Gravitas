@@ -81,6 +81,7 @@ public sealed partial class CollisionResponse2DManifoldTests
     {
         using GravitasWorldContext context =
             Physics2DTestWorld.CreateContext();
+        context.Environment.MaxSpeed = Fixed64.MaxValue;
         SolidBody2D moving = CreateBox(context, Vector2d.Zero);
         SolidBody2D wall = CreateBox(
             context,
@@ -172,6 +173,7 @@ public sealed partial class CollisionResponse2DManifoldTests
     {
         using GravitasWorldContext context =
             Physics2DTestWorld.CreateContext();
+        context.Environment.MaxSpeed = Fixed64.MaxValue;
         SolidBody2D left = CreateBox(context, Vector2d.Zero);
         SolidBody2D right = CreateBox(context, Vector2d.Right);
         left.Collider.Material = PhysicsMaterial.Frictionless;
@@ -1416,6 +1418,7 @@ public sealed partial class CollisionResponse2DManifoldTests
     {
         using GravitasWorldContext context =
             Physics2DTestWorld.CreateContext();
+        context.Environment.MaxSpeed = Fixed64.MaxValue;
         SolidBody2D moving = CreateBox(context, Vector2d.Zero);
         SolidBody2D wall = CreateBox(
             context,

@@ -323,8 +323,8 @@ public sealed partial class SolidBody2D
     internal void ValidateContinuousCollisionPosition(Vector2d position, Vector2d velocity, Fixed64 remainingTime)
     {
         velocity = ProjectLinearMotion(velocity);
-        if (velocity != _linearVelocity && velocity.Magnitude <= Fixed64.Epsilon)
-            velocity = Vector2d.Zero;
+        if (velocity != _linearVelocity)
+            velocity = ResolveLinearVelocity(velocity, out _);
         _ = AddPositionDisplacement(position, velocity * remainingTime);
     }
 

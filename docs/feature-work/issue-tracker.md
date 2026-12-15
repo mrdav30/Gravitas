@@ -21,27 +21,7 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-<a id="grv-issue-173"></a>
-
-### GRV-Issue-173 — Planar bodies ignore the environment speed limit
-
-**P2 — Open.** The motion paths at `43676bda` predate Mixed compound edits.
-`PhysicsEnvironment.MaxSpeed` documents a maximum linear or angular speed.
-Hosts relying on that setting to bound motion can see longer planar sweeps
-than spatial sweeps under the same input.
-
-In separate 1 Hz Mixed worlds, start a unit-mass sphere or circle at X = −4
-with a clear path, continuous collision enabled, gravity, air density and
-damping zero, and the default `MaxSpeed` of 7. Apply force 8 along +X and
-run `Simulate` and `LateSimulate` once. The spatial control reached X = 3
-as expected. The planar control reached X = 4. The existing pure 2D
-`ContinuousMode_ShouldNotClampCompoundWhenAggregateProxyHitsButPartsMiss`
-also expects speed 10 with the default limit.
-
-`SolidBody.ResolveLimitedVelocity` caps speed. `SolidBody2D.RefreshLinearSpeed`
-and `RefreshAngularSpeed` only clear near-zero motion. Decide whether to
-apply the shared limit or explicitly scope it to 3D. Check linear and angular
-drive, impulses, CCD and replay compatibility before changing trajectories.
+No active issues.
 
 ## Resolved Issues
 
@@ -53,6 +33,63 @@ are historical, not a claim of a fresh rerun or package release.
 **Closeout** links point to maintained completion records or pin pre-compaction
 entries in committed Git history, preserving reproducers, root causes,
 validation, tradeoffs and links to focused records.
+
+<a id="grv-issue-173"></a>
+
+### GRV-Issue-173 — Planar bodies ignore the environment speed limit
+
+**P2 — Fixed 2026-12-14.** Present at `43676bda` and reproduced at `eb3468dd`.
+In separate 1 Hz Mixed worlds, place a unit-mass sphere or circle at X = −4
+with a clear path, continuous collision enabled, gravity, air density and
+damping zero, and the default `MaxSpeed` of 7. Apply force 8 along +X and
+run `Simulate` and `LateSimulate` once. The sphere reached X = 3. The circle
+reached X = 4 because planar speed refresh only applied a low-speed cutoff.
+Both now reach X = 3. High-speed CCD fixtures now set their limits explicitly.
+
+Planar motion limits the combined velocity after drive and dissipation,
+including immediate impulses and response. The exact squared-length check
+and inward rounding keep the result inside the disk on repeated refresh.
+Yaw has its own signed clamp. Handoff validation uses the same endpoints.
+Joint rows limit one shared impulse before either body changes and cache
+the applied value. An infeasible support seed falls back to ordinary sweeps.
+See the [migration notes](../MIGRATION.md#check-planar-speed-limits).
+
+Loading also used to apply a newly reduced limit early in 3D. Save at speed
+5 after lowering the limit to 2, then add −3 on that axis. Uninterrupted
+motion reached +2 while restored motion reached −1. Both dimensions now
+retain recorded motion until refresh unless frozen axes change the velocity
+or the record lacks a populated speed. The checkpoint format is unchanged.
+
+**Verification.** With local FixedMathSharp `aa6b616`, Release passed 9,295
+tests and ReleaseLean passed 9,183, both with 100% reported line, branch
+and executable method coverage. Both built for `netstandard2.1`. All eight
+replay captures (63 frames per configuration) matched the baseline byte for
+byte. [Body speed tests](../../tests/Gravitas.Tests/Core/BodySpeedLimitTests.cs)
+cover the original sweep, impulses, extreme components, rounding, restore
+and handoffs. Reopen for a limit overrun, repeated clamping drift, or a
+different post-load trajectory under matching settings.
+
+**Step cost.** Compared `eb3468dd` with the fix on Windows x64, i7-9700K,
+.NET 10.0.16 Release, local stack, affinity mask 16, tiering disabled.
+Run a 60 Hz TwoD world with 64 awake unit-mass unit circles, sleep disabled,
+an 8×8 grid at four-unit spacing and zero gravity, air density and damping.
+Each step apply a linear impulse equal to target minus current velocity,
+alternating target sign, then call `Simulate` and `LateSimulate`. Measure
+that entire sequence with `Stopwatch` and thread allocation counters.
+After 64 warmups take the median of 257 steps, then the median across
+four launches per build in ABBA BAAB order.
+
+| Target | Before | After |
+| --- | ---: | ---: |
+| (3, 4) within the limit | 392.0 µs | 393.4 µs |
+| 32 coincident pin pairs, opposing ±1 X, linked collisions suppressed, eight solver iterations | 732.0 µs | 738.2 µs |
+| (6, 8) on all 64 bodies, now limited to speed 7 | 391.0 µs | 412.5 µs |
+
+Median warm allocation was 0 B in every launch. The last workload deliberately
+changes every trajectory. A separate run before the final restore-only changes
+measured 389.5–409.2 µs before and 411.9–414.5 µs after for the saturated
+case. The smaller control differences varied between runs. Revisit scaling
+if hosts frequently saturate large populations.
 
 <a id="grv-issue-172"></a>
 

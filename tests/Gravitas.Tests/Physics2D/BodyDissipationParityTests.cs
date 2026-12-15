@@ -231,6 +231,7 @@ public sealed class BodyDissipationParityTests
     public void PlanarDrag_ShouldNarrowTheCompletedSupportedVelocity(bool retryAfterOverflow)
     {
         using var scene = PhysicsScenarioBuilder.Create();
+        scene.Context.Environment.MaxSpeed = Fixed64.MaxValue;
         SolidBody2D body = CreateBody(scene.Context, PhysicsRuntimeMode.TwoD, 1, 1);
         body.SetManualGrounding(Vector2d.Zero, new Vector2d(Fixed64.FromFraction(5, 13), Fixed64.FromFraction(12, 13)));
         body.Gravity = new Vector2d(-2_000_000_000, 1_600_000_000);
@@ -338,6 +339,7 @@ public sealed class BodyDissipationParityTests
     public void MixedSlabThickness_ShouldLeavePlanarDecayUnchangedDuringContact(int thickness)
     {
         using var scene = PhysicsScenarioBuilder.Create();
+        scene.Context.Environment.MaxSpeed = (Fixed64)8;
         SolidBody2D body = CreateBody(scene.Context, PhysicsRuntimeMode.Mixed, 4, 1);
         scene.Context.Environment.AirDensity = Fixed64.One;
         scene.Context.Settings.Mixed2DHalfThickness = (Fixed64)thickness;

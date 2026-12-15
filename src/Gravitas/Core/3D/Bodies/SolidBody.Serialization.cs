@@ -217,7 +217,7 @@ public partial class SolidBody
         // measured in the saved step instead of measuring the population itself.
         Vector3d linearAcceleration = ProjectLinearMotion(_linearAcceleration);
         Vector3d angularAcceleration = ProjectAngularMotion(_angularAcceleration);
-        ApplyFreezeConstraintsToMotion();
+        ApplyFreezeConstraintsToMotion(restoring: true);
         _linearAcceleration = linearAcceleration;
         _angularAcceleration = angularAcceleration;
 

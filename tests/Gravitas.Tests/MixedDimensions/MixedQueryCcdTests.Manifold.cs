@@ -177,6 +177,7 @@ public sealed partial class MixedQueryCcdTests
     public void MixedCcdPreview_WithCenterAnchor_ShouldPreserveMinimumPlanarYawWhenTorqueIsZero()
     {
         using GravitasWorldContext context = CreateMixedContext(frameRate: 1);
+        context.Environment.MaxSpeed = Fixed64.MaxValue;
         SolidBody2D source = CreateCircle2D(context, Vector2d.Zero);
         LSSphereCollider target = CreateBodyless3D(context, new LSSphereCollider(), Vector3d.Left);
         source.ApplyCollisionLinearVelocityDelta(Vector2d.Left);

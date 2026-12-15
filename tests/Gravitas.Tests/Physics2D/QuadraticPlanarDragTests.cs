@@ -22,6 +22,7 @@ public sealed class QuadraticPlanarDragTests
         PhysicsRuntimeMode mode, int rate, int slabQuarters, bool quadratic)
     {
         using var scene = CreateScene(mode, rate);
+        scene.Context.Environment.MaxSpeed = (Fixed64)8;
         scene.Context.Settings.Mixed2DHalfThickness = Fixed64.FromFraction(slabQuarters, 4);
         if (mode == PhysicsRuntimeMode.Mixed)
             scene.CreateSphere(new Vector3d(-8, 0, -8), immovable: true);
@@ -114,6 +115,7 @@ public sealed class QuadraticPlanarDragTests
     public void MixedContact_ShouldStartFromQuadraticallyPreparedDisplacement(int thickness)
     {
         using var scene = CreateScene(PhysicsRuntimeMode.Mixed, 4);
+        scene.Context.Environment.MaxSpeed = (Fixed64)8;
         scene.Context.Settings.Mixed2DHalfThickness = (Fixed64)thickness;
         SolidBody2D body = CreateCargo(scene.Context, new LSCircleCollider2D(Fixed64.Half), Vector2d.Zero, 1);
         int entered = 0;

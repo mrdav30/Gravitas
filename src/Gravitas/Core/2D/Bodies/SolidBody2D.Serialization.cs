@@ -194,10 +194,14 @@ public sealed partial class SolidBody2D
 
     private void ApplyLoadedFreezeConstraintsToMotion()
     {
+        // Loading is not an integration step. A newly lowered limit must
+        // act on the same combined drive as in the uninterrupted world.
+        Vector2d savedVelocity = _linearVelocity;
         _linearVelocity = ProjectLinearMotion(_linearVelocity);
         _linearAccelerationStore = ProjectLinearMotion(_linearAccelerationStore);
         _deltaAcceleration = ProjectLinearMotion(_deltaAcceleration);
-        RefreshLinearSpeed();
+        if (_linearVelocity != savedVelocity || _linearSpeed == Fixed64.Zero)
+            RefreshLinearSpeed();
 
         if (IsRotationFullyFrozen)
         {
@@ -208,6 +212,7 @@ public sealed partial class SolidBody2D
             return;
         }
 
-        RefreshAngularSpeed();
+        if (_angularSpeed == Fixed64.Zero)
+            RefreshAngularSpeed();
     }
 }
