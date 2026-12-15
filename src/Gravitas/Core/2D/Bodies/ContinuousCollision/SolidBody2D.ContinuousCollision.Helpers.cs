@@ -16,6 +16,39 @@ namespace Gravitas;
 /// <content>Selects planar sweep modes and proxy radii and filters eligible continuous collision hits.</content>
 public sealed partial class SolidBody2D
 {
+    private bool IsEligibleDynamicContinuousCollisionTarget(SolidBody2D target)
+    {
+        return (IsKinematic || !target.ShouldOwnContinuousCollisionMovingPair(
+                HasContinuousCollisionRotationalMotion))
+            && !ContinuousCollisionCandidateOrdering.IsIgnoredTarget(
+                target.Collider,
+                _continuousCollisionHandoffIgnoredCollider2D)
+            && ContinuousCollisionTargetPolicy.AllowsIndexed2DTarget(
+                ReferenceEquals(target, this),
+                target.Active,
+                target.IsDynamic,
+                target.IsKinematic,
+                target.IsKinematic && target.HasContinuousCollisionMotion,
+                target.Collider.IsTrigger,
+                Context.Physics2D.RequireCollisionPair(Collider, target.Collider));
+    }
+
+    private bool IsEligibleDynamicMixed3DTarget(SolidBody target)
+    {
+        return (IsKinematic || !target.ShouldOwnContinuousCollisionMovingPair(
+                HasContinuousCollisionRotationalMotion))
+            && !ContinuousCollisionCandidateOrdering.IsIgnoredTarget(
+                target.Collider,
+                _continuousCollisionHandoffIgnoredCollider3D)
+            && ContinuousCollisionTargetPolicy.AllowsMixedIndexedTarget(
+                target.Active,
+                target.IsDynamic,
+                target.IsKinematic,
+                target.IsKinematic && target.HasContinuousCollisionMotion,
+                target.Collider.IsTrigger,
+                Context.MixedCollisions.RequireCollisionPair(target.Collider, Collider));
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool ShouldUseContinuousCollision(out ContinuousCollisionMode mode)
     {

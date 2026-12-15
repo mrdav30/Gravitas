@@ -18,14 +18,12 @@ using SwiftCollections;
 
 namespace Gravitas.Colliders;
 
-
-
 /// <summary>
 /// Common runtime type for the closed set of Gravitas-owned pure 2D collider
 /// shapes. Use <see cref="ColliderShapeDefinition2D.CreateCollider"/> when
 /// constructing from engine-adapter shape data.
 /// </summary>
-/// <content>Owns planar collider state, registration, authored mutations and recording.</content>
+/// <content>Owns planar collider state, registration and authored mutations.</content>
 public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode, IPhysicsColliderRegistryItem
 {
     internal LSCollider2D() { }
@@ -915,75 +913,6 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
             "2D trigger colliders must be initialized without a SolidBody2D. Use InitializeWithNoBody for trigger volumes.");
     }
 
-    private void ThrowIfLoadedTriggerHasBody(string operation)
-    {
-        ChronicleGuard.ThrowIfArgument(
-            _isTrigger && _body != null,
-            operation,
-            "Loaded 2D trigger state is invalid for a collider attached to a SolidBody2D.");
-    }
-
-    /// <inheritdoc/>
-    /// <exception cref="System.ArgumentException">2D mixed half-thickness override must be greater than zero.</exception>
-    public void RecordData(IChronicler chronicler)
-    {
-        if (chronicler.Mode == SerializationMode.Loading)
-            _context?.ThrowIfDispatchingColliderAttachments();
-        RecordValues.Look(chronicler, ref _isActive, "Active", true);
-        RecordValues.Look(chronicler, ref _isTrigger, "IsTrigger", false);
-        RecordValues.Look(chronicler, ref _layer, "Layer", new());
-        RecordValues.Look(chronicler, ref _ignoredCollisionLayers, "IgnoredCollisionLayers", PhysicsLayerMask.None);
-        RecordValues.Look(chronicler, ref _material, "Material", PhysicsMaterial.Default);
-        RecordValues.Look(chronicler, ref _localOffset, "LocalOffset", Vector2d.Zero);
-        RecordValues.Look(chronicler, ref _mixedHalfThicknessOverride, "MixedHalfThicknessOverride");
-        RecordShapeData(chronicler);
-
-        if (chronicler.Mode == SerializationMode.Loading)
-        {
-            ChronicleGuard.ThrowIfArgument(_mixedHalfThicknessOverride <= Fixed64.Zero,
-                nameof(MixedHalfThicknessOverride), "2D mixed half-thickness override must be greater than zero.");
-            ThrowIfLoadedTriggerHasBody(nameof(IsTrigger));
-            ApplyLoadedState();
-        }
-    }
-
-    /// <summary>Records derived authored shape data.</summary>
-    /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
-    protected virtual void RecordShapeData(IChronicler chronicler) { }
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool IgnoresCollisionLayer(PhysicsLayer layer) => _ignoredCollisionLayers.Includes(layer);
-
-    private void ApplyLoadedState()
-    {
-        // The record populates the field directly. Refresh inherited part
-        // materials without waking the restored body through its setter.
-        OnMaterialChanged();
-        _runtimeShapeState.MarkDirty();
-        if (_context == null)
-            return;
-
-        RebuildRuntimeShapeState();
-
-        if (_id < 0)
-            return;
-
-        if (!_isActive)
-        {
-            if (IsPartitioned)
-                _context.Collisions2D.ClearPartitionedCollider(this, force: true);
-            MarkUnpartitioned();
-            ClearPartitionCoordinates();
-
-            if (IsMixedPartitioned)
-                _context.MixedCollisions.ClearPartitioned2DCollider(this, force: true);
-            MarkMixedUnpartitioned();
-            ClearMixedPartitionCoordinates();
-            return;
-        }
-
-        _context.Collisions2D.RefreshColliderPartition(this);
-        if (_context.Settings.RuntimeMode.RunsMixedContacts())
-            _context.MixedCollisions.Refresh2DColliderPartition(this);
-    }
 }

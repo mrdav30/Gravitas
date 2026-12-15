@@ -644,10 +644,10 @@ Test and benchmark files under `tests` have no license header. Use the explicit
 cleanup/check commands in [CONTRIBUTING.md](CONTRIBUTING.md); exclude generated
 output and leave cleanup changes unstaged for review.
 
-Large source files are a maintainability and reviewability risk in this
-codebase. Treat `1000` lines as a hard warning threshold, not a normal target.
-When a file approaches that size, look for an intentional split before adding
-more behavior.
+Treat `1000` lines as a soft limit. When a file approaches that size, check
+whether it contains distinct responsibilities that would be easier to find
+and review separately. Keep cohesive code together, even above the limit.
+Avoid creating a partial for a single method just to reduce the line count.
 
 Preferred split order:
 
@@ -892,9 +892,8 @@ For both humans and AI agents, use this order:
    changes if a relevant artifact does not already exist.
 5. Decide whether the design should be preserved or intentionally changed.
    Preserve public compatibility unless the task permits a breaking redesign.
-6. Check whether touched files are approaching the `1000` line warning
-   threshold, and split by helper, service, or responsibility-based partial
-   before adding more behavior.
+6. Review large files for cohesive splits using the
+   [file organization guidance](#file-organization-and-navigation).
 7. Add or update focused tests that pin the intended behavior.
 8. Make the smallest coherent code change that solves the real issue.
 9. Add XML docs or clarifying comments while the code is open.
