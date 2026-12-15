@@ -731,7 +731,8 @@ its current slot. `TryReconfigureCompoundParts` accepts an unchanged list, one
 appended part, or removal of its trailing part while preserving the retained
 prefix.
 
-When exact clearance finds penetration, an append reports `Blocked` and
+Appends check eligible native roots in registration order, including after
+other colliders are removed. When clearance finds penetration, an append reports `Blocked` and
 identifies the registered root in `Blocker.Collider3D` or `Blocker.Collider2D`. Exact
 touching is accepted. Append classifies clearance for spheres, capsules, cylinders,
 cuboids, cones, and meshes before solver contact rounding. Closed convex
@@ -775,7 +776,7 @@ ID or index and an attempt to remove the last part report `Unchanged`.
 `TryReconfigureCompoundParts` accepts an unchanged list, one append, or
 one trailing removal with the same retained prefix.
 
-Clearance tests the new leaf against eligible planar roots first. In `Mixed`,
+Clearance tests the new leaf against eligible planar roots in registration order. In `Mixed`,
 it also checks spatial roots. Exact touching is allowed and positive penetration
 reports `Blocked`. An applied edit preserves body and
 collider identity, root pose, mass, and velocities. It recomputes the
@@ -892,8 +893,10 @@ var compound = new LSCompoundCollider(
         PhysicsMaterial.Default));
 ```
 
-Compound parts without an explicit material use the owning compound collider's
-material when private part colliders are materialized.
+A compound part uses its explicit override first, then the shape definition's
+material. Parts with neither inherit the root material, including after a
+checkpoint restore. Preserve the override when submitting an ordered part
+list, even if it matches the current shape material.
 
 ### Local Physical Filtering
 

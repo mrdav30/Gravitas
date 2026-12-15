@@ -20,24 +20,24 @@ internal sealed partial class GravitasMixedCollisionService
     {
         blocker = default;
         var physics = _context.Physics2D;
+        bool editingCompound = source is LSCompoundCollider;
         int cursor = physics.FirstColliderRegistrationId;
         while (cursor >= 0)
         {
             if (!meter.ChargeCandidate())
                 return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
             var other = physics.GetColliderByRegistrationId(cursor, out cursor);
-            if (other.IsTrigger || !RequireCollisionPair(source, other))
+            // Compound edits scan the entire registry with no caller budget.
+            // Cull distant roots before checking their layers and hierarchy.
+            if (other.IsTrigger || (editingCompound && !candidate.Bounds.Intersects(other.MixedBounds3D))
+                || !RequireCollisionPair(source, other))
                 continue;
 
             // After a pure-to-Mixed transition the last committed slab may
             // predate the admitted settings. Compound edits can supply every
             // spatial leaf, including kernels that require bounded thickness.
-            if (source is LSCompoundCollider)
-            {
-                if (!candidate.Bounds.Intersects(other.MixedBounds3D))
-                    continue;
+            if (editingCompound)
                 other.ValidateCommittedMixedGeometry();
-            }
             var status = CollisionDetectionMixed.CheckPenetration(candidate, other, ref meter, out bool penetrates);
             if (status != PhysicsQueryExecutionStatus.Completed)
                 return status;
@@ -55,13 +55,15 @@ internal sealed partial class GravitasMixedCollisionService
     {
         blocker = default;
         var physics = _context.Physics;
+        bool editingCompound = source is LSCompoundCollider2D;
         int cursor = physics.FirstColliderRegistrationId;
         while (cursor >= 0)
         {
             if (!meter.ChargeCandidate())
                 return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
             var other = physics.GetColliderByRegistrationId(cursor, out cursor);
-            if (other.IsTrigger || !RequireCollisionPair(other, source))
+            if (other.IsTrigger || (editingCompound && !other.Bounds.Intersects(candidate.MixedBounds3D))
+                || !RequireCollisionPair(other, source))
                 continue;
 
             var status = CollisionDetectionMixed.CheckPenetration(other, candidate, ref meter, out bool penetrates);

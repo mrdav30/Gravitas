@@ -94,14 +94,15 @@ public abstract partial class LSCollider2D
                 break;
 
             case LSCompoundCollider2D compound:
+                writer.WriteSection("collider.2d.compound.identity", 2);
+                writer.WriteUInt64(compound.LastIssuedPartSerial);
                 writer.WriteInt32(compound.PartCount);
                 ReadOnlySpan<CompoundColliderPart2D> parts = compound.Parts;
                 for (int i = 0; i < parts.Length; i++)
-                    ContributeCompoundPartReplayHash(ref writer, parts[i]);
-                writer.WriteSection("collider.2d.compound.identity", 1);
-                writer.WriteUInt64(compound.LastIssuedPartSerial);
-                for (int i = 0; i < parts.Length; i++)
+                {
                     writer.WriteUInt64(compound.GetPartIdAt(i).Serial);
+                    ContributeCompoundPartReplayHash(ref writer, parts[i]);
+                }
                 break;
         }
 
@@ -146,8 +147,11 @@ public abstract partial class LSCollider2D
         writer.WriteVector2d(part.LocalOffset);
         writer.WriteFixed64(part.LocalRotation);
         writer.WriteVector2d(part.LocalScale);
-        writer.WriteBool(part.HasMaterial);
-        if (part.TryGetMaterial(out PhysicsMaterial material))
+        // Ordered edits distinguish an explicit override from the same
+        // material inherited from the shape definition below.
+        PhysicsMaterial? partOverride = part.MaterialOverride;
+        writer.WriteBool(partOverride.HasValue);
+        if (partOverride is PhysicsMaterial material)
             WriteMaterial(ref writer, material);
         ContributeShapeDefinitionReplayHash(ref writer, part.Shape);
     }

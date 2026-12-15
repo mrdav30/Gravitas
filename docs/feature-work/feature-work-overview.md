@@ -28,10 +28,7 @@ instead of burying it in notes.
 
 ## Active Coordination
 
-- [`Runtime Compound Editing`](2026-12-09-runtime-compound-editing-plan.md)
-  - Registered bodies support exact append clearance, stable part IDs, and
-    membership checkpoints in native modes, `Both` and `Mixed`. Final review
-    and closeout remain.
+No active coordination plans.
 
 ## Deferred Design
 
@@ -104,6 +101,11 @@ host-facing need appears.
     [GridForge priority closeout](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/named-grids-and-priority-lookup-plan.md#phase-3--validate-and-close).
 
 ## Recently Completed
+
+- [`Runtime Compound Editing`](done/2026-12-09-runtime-compound-editing-plan.md)
+  - Registered 2D and 3D compounds support adding and removing solid parts in
+    native modes, `Both` and `Mixed`. Appends check exact clearance. Part IDs
+    survive slot compaction and checkpoint restore.
 
 - [`Body-Relative Collider Attachments`](done/2026-12-06-body-relative-collider-attachments-plan.md)
   - Pure 2D circles and pure 3D spheres sample committed poses and share

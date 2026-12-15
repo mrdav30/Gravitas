@@ -108,7 +108,7 @@ public sealed partial class SolidBody2D
         LSCollider2D added = compound.PrepareAppendedPart(part, snapshot);
         bool mixed = Context.Settings.RuntimeMode.RunsMixedContacts();
         var meter = new PhysicsQueryMeter(new PhysicsQueryBudget(0, ulong.MaxValue, ulong.MaxValue));
-        var status = FindColliderReconfigurationBlocker(added, ref meter, bounded: mixed, mixed, out var blocker);
+        var status = FindColliderReconfigurationBlocker(added, ref meter, bounded: true, mixed, out var blocker);
         ChronicleGuard.ThrowIfTrue(status != PhysicsQueryExecutionStatus.Completed,
             nameof(part), "Compound clearance could not be completed.");
         if (blocker.Dimension != GravitasColliderDimension.None)

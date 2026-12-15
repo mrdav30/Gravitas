@@ -20,6 +20,31 @@ public sealed class SolidBodyCompoundEditingTests
     private static readonly CompoundColliderPart[] WithExtension = [Core, Extension];
 
     [Fact]
+    public void ChangingMassAfterCompactionAndRegrowth_ShouldUseOnlyLiveParts()
+    {
+        using var editedScene = CreateScene();
+        using var authoredScene = CreateScene();
+        var heavy = CompoundColliderPart.Sphere(Fixed64.Two, Vector3d.Right * (Fixed64)5);
+        var edited = editedScene.CreateBody(
+            new LSCompoundCollider(Core, heavy, Extension), Vector3d.Zero, FixedQuaternion.Identity);
+        var authored = authoredScene.CreateBody(
+            new LSCompoundCollider(Core, Extension), Vector3d.Zero, FixedQuaternion.Identity);
+
+        Assert.Equal(ColliderReconfigurationStatus.Applied, edited.Body.TryRemoveCompoundPartAt(1).Status);
+        CheckMass(Fixed64.Two);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, edited.Body.TryRemoveCompoundPartAt(1).Status);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, edited.Body.TryAddCompoundPart(Extension).Status);
+        CheckMass((Fixed64)3);
+
+        void CheckMass(Fixed64 mass)
+        {
+            edited.Body.Mass = authored.Body.Mass = mass;
+            Assert.Equal(authored.Body.LocalCenterOfMassOffset, edited.Body.LocalCenterOfMassOffset);
+            Assert.Equal(authored.Body.InverseInertiaTensor, edited.Body.InverseInertiaTensor);
+        }
+    }
+
+    [Fact]
     public void Append_ShouldPublishTheSameShapeAndMassPropertiesAsAnAuthoredCompound()
     {
         using PhysicsScenarioBuilder editedScene = CreateScene();
@@ -75,6 +100,25 @@ public sealed class SolidBodyCompoundEditingTests
         Assert.False(RaycastExtension(editedScene.Context, out _));
         Assert.True(SerializationPartitionAssertions.StalePrimary3DPartitionsShouldBeCleared(
             editedScene.Context, expandedCoordinates, edited.Collider.PartitionCoordinates!, registration));
+    }
+
+    [Theory]
+    [InlineData(PhysicsRuntimeMode.ThreeD)]
+    [InlineData(PhysicsRuntimeMode.Both)]
+    [InlineData(PhysicsRuntimeMode.Mixed)]
+    public void Append_ShouldReportOldestNativeBlockerAfterRegistryCompaction(PhysicsRuntimeMode mode)
+    {
+        using var scene = CreateScene();
+        scene.Context.Settings.RuntimeMode = mode;
+        var actor = scene.CreateBody(new LSCompoundCollider(Core), Vector3d.Zero, FixedQuaternion.Identity);
+        var retired = scene.CreateStaticSphere(Extension.LocalOffset);
+        var oldest = scene.CreateStaticSphere(Extension.LocalOffset);
+        var newest = scene.CreateStaticSphere(Extension.LocalOffset);
+        retired.Deactivate(); // Moves newest ahead of oldest in dense storage.
+
+        Assert.Same(oldest, actor.Body.TryAddCompoundPart(Extension).Blocker.Collider3D);
+        oldest.Deactivate();
+        Assert.Same(newest, actor.Body.TryAddCompoundPart(Extension).Blocker.Collider3D);
     }
 
     [Fact]

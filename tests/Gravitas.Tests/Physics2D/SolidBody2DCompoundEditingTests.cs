@@ -18,6 +18,29 @@ public sealed class SolidBody2DCompoundEditingTests
         Fixed64.Half, Vector2d.Forward * Fixed64.Two);
 
     [Fact]
+    public void ChangingMassAfterCompactionAndRegrowth_ShouldUseOnlyLiveParts()
+    {
+        using var editedContext = CreateContext();
+        using var authoredContext = CreateContext();
+        var heavy = CompoundColliderPart2D.Circle(Fixed64.Two, Vector2d.Right * (Fixed64)5);
+        var edited = CreateBody(editedContext, new LSCompoundCollider2D(Chassis, heavy, Extension));
+        var authored = CreateBody(authoredContext, new LSCompoundCollider2D(Chassis, Extension));
+
+        Assert.Equal(ColliderReconfigurationStatus.Applied, edited.TryRemoveCompoundPartAt(1).Status);
+        CheckMass(Fixed64.Two);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, edited.TryRemoveCompoundPartAt(1).Status);
+        Assert.Equal(ColliderReconfigurationStatus.Applied, edited.TryAddCompoundPart(Extension).Status);
+        CheckMass((Fixed64)3);
+
+        void CheckMass(Fixed64 mass)
+        {
+            edited.Mass = authored.Mass = mass;
+            Assert.Equal(authored.LocalCenterOfMassOffset, edited.LocalCenterOfMassOffset);
+            Assert.Equal(authored.MomentOfInertia, edited.MomentOfInertia);
+        }
+    }
+
+    [Fact]
     public void AppendAndRemove_ShouldPublishAuthoredGeometryMassAndPartitionMembership()
     {
         using var editedContext = CreateContext();
@@ -77,6 +100,28 @@ public sealed class SolidBody2DCompoundEditingTests
         Assert.False(editedContext.Query2D.OverlapCircle(Extension.LocalOffset, Fixed64.Quarter, out _));
         Assert.True(SerializationPartitionAssertions.StalePrimary2DPartitionsShouldBeCleared(
             editedContext, expandedCoordinates, compound.PartitionCoordinates!, colliderId));
+    }
+
+    [Theory]
+    [InlineData(PhysicsRuntimeMode.TwoD)]
+    [InlineData(PhysicsRuntimeMode.Both)]
+    [InlineData(PhysicsRuntimeMode.Mixed)]
+    public void Append_ShouldReportOldestNativeBlockerAfterRegistryCompaction(PhysicsRuntimeMode mode)
+    {
+        using var context = CreateContext();
+        context.Settings.RuntimeMode = mode;
+        var body = CreateBody(context, new LSCompoundCollider2D(Chassis));
+        var retired = new LSCircleCollider2D(Fixed64.Half);
+        var oldest = new LSCircleCollider2D(Fixed64.Half);
+        var newest = new LSCircleCollider2D(Fixed64.Half);
+        RegisterObstacle(context, retired, Extension.LocalOffset);
+        RegisterObstacle(context, oldest, Extension.LocalOffset);
+        RegisterObstacle(context, newest, Extension.LocalOffset);
+        retired.Deactivate(); // Moves newest ahead of oldest in dense storage.
+
+        Assert.Same(oldest, body.TryAddCompoundPart(Extension).Blocker.Collider2D);
+        oldest.Deactivate();
+        Assert.Same(newest, body.TryAddCompoundPart(Extension).Blocker.Collider2D);
     }
 
     public static IEnumerable<object[]> ClearanceShapePairs()

@@ -147,6 +147,9 @@ public sealed class MixedCompoundClearanceTests
     {
         using var context = MixedContext();
         var body = RegisterPlanar(context, new LSCompoundCollider2D(PlanarCore));
+        // Earlier eligible roots overlap the retained core but miss the new leaf.
+        RegisterPlanar(context, new LSCompoundCollider2D(PlanarCore));
+        RegisterSpatial(context, new LSCompoundCollider(SpatialCore), Origin);
         var part = CompoundColliderPart2D.Circle(Fixed64.Half, Vector2d.Right * Fixed64.Three);
         Vector3d position = Origin + Vector3d.Right * Fixed64.Three;
         LSSphereCollider AddSphere(bool trigger = false)
@@ -187,6 +190,8 @@ public sealed class MixedCompoundClearanceTests
     {
         using var context = MixedContext();
         var body = RegisterSpatial(context, new LSCompoundCollider(SpatialCore), Origin);
+        RegisterSpatial(context, new LSCompoundCollider(SpatialCore), Origin);
+        RegisterPlanar(context, new LSCompoundCollider2D(PlanarCore));
         var part = CompoundColliderPart.Sphere(Fixed64.Half, Vector3d.Right * Fixed64.Three);
         Vector3d position = Origin + Vector3d.Right * Fixed64.Three;
         LSCircleCollider2D AddCircle(bool trigger = false)

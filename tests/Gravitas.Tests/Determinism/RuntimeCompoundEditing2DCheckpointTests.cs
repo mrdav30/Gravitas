@@ -35,6 +35,7 @@ public sealed class RuntimeCompoundEditing2DCheckpointTests
         using var destination = CreateContext();
         var compound = new LSCompoundCollider2D(Chassis, Temporary);
         var body = CreateBody(source, compound);
+        compound.Material = PhysicsMaterial.Frictionless;
         Step(source);
 
         var shape = kind switch
@@ -81,6 +82,8 @@ public sealed class RuntimeCompoundEditing2DCheckpointTests
 
         Assert.Equal(chassisId, restored.GetPartIdAt(0));
         Assert.Equal(extensionId, restored.GetPartIdAt(1));
+        Assert.Equal(PhysicsMaterial.Frictionless, restored.GetPartCollider(0).Material);
+        Assert.Equal(PhysicsMaterial.Bouncy, restored.GetPartCollider(1).Material);
         Assert.Equal(extension.Shape, restored.Parts[1].Shape);
         Assert.Equal(extension.LocalOffset, restored.Parts[1].LocalOffset);
         Assert.Equal(extension.LocalRotation, restored.Parts[1].LocalRotation);
@@ -141,6 +144,26 @@ public sealed class RuntimeCompoundEditing2DCheckpointTests
 
         Assert.ThrowsAny<ArgumentException>(() => LSCompoundCollider2D.FromPartState(LoadMembership(payload)));
         Assert.Throws<ArgumentNullException>("state", () => LSCompoundCollider2D.FromPartState(null!));
+    }
+
+    [Fact]
+    public void ReplayHashDistinguishesAnExplicitOverrideEqualToTheShapeMaterial()
+    {
+        var shape = ColliderShapeDefinition2D.Circle(Fixed64.Half, PhysicsMaterial.Bouncy);
+        var inherited = new CompoundColliderPart2D(shape);
+        var overridden = new CompoundColliderPart2D(shape, Vector2d.Zero, Fixed64.Zero, Vector2d.One, PhysicsMaterial.Bouncy);
+        using var first = CreateContext();
+        using var second = CreateContext();
+        using var restored = CreateContext();
+        var body = CreateBody(first, new LSCompoundCollider2D(inherited));
+        var other = CreateBody(second, new LSCompoundCollider2D(overridden));
+        CreateBody(restored, LSCompoundCollider2D.FromPartState(LoadMembership(CaptureMembershipJson(overridden))));
+
+        Assert.Equal(inherited.Material, overridden.Material);
+        Assert.Equal(ColliderReconfigurationStatus.Unchanged, body.TryReconfigureCompoundParts([inherited], out _, out _));
+        Assert.Throws<ArgumentException>(() => other.TryReconfigureCompoundParts([inherited], out _, out _));
+        Assert.Equal(second.ComputeReplayHash(), restored.ComputeReplayHash());
+        Assert.NotEqual(first.ComputeReplayHash(), second.ComputeReplayHash());
     }
 
     [Theory]

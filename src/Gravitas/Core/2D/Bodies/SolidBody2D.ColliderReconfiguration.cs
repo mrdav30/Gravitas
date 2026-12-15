@@ -258,6 +258,7 @@ public sealed partial class SolidBody2D
         // The grid-backed query index excludes unpartitioned colliders. A rare
         // explicit posture transaction must not omit those registered blockers.
         var physics = Context.Physics2D;
+        bool editingCompound = Collider is LSCompoundCollider2D;
         int count = physics.ColliderCount;
         int cursor = bounded ? physics.FirstColliderRegistrationId : 0;
         while (bounded ? cursor >= 0 : cursor < count)
@@ -267,6 +268,10 @@ public sealed partial class SolidBody2D
             LSCollider2D other = bounded ? physics.GetColliderByRegistrationId(cursor, out cursor)
                 : physics.GetColliderByServiceIndex(cursor++);
             if (ReferenceEquals(other, Collider) || other.IsTrigger)
+                continue;
+            // Preserve metered posture work but avoid linked-body and
+            // hierarchy checks for distant roots during a compound append.
+            if (editingCompound && !CollisionDetection2D.BoundsOverlap(candidate, other))
                 continue;
             if (bounded && !meter.ChargeCandidates(Context.Constraints2D.LinkedCollisionProbeLimit))
                 return PhysicsQueryExecutionStatus.WorkBudgetExceeded;

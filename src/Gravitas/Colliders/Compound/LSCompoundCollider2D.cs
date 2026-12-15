@@ -21,8 +21,7 @@ namespace Gravitas.Colliders;
 public sealed class LSCompoundCollider2D : LSCollider2D
 {
     private CompoundPartMembership<CompoundColliderPart2D, LSCollider2D> _membership;
-    private ExactMassPoint2D[] _massPointScratch;
-    private ExactMassWeight[] _massWeightScratch;
+    private CompoundMassScratch<ExactMassPoint2D> _massScratch;
     private readonly ContactManifold2D _partManifoldScratch;
     private bool _hasMassPropertyCenter;
     private Vector2d _massPropertyOwnerScale;
@@ -54,8 +53,7 @@ public sealed class LSCompoundCollider2D : LSCollider2D
         for (int i = 0; i < _membership.Parts.Length; i++)
             ValidatePart(_membership.Parts[i]);
 
-        _massPointScratch = new ExactMassPoint2D[parts.Length];
-        _massWeightScratch = new ExactMassWeight[parts.Length];
+        _massScratch = new(parts.Length);
         _partManifoldScratch = new ContactManifold2D();
         for (int i = 0; i < parts.Length; i++)
         {
@@ -71,8 +69,7 @@ public sealed class LSCompoundCollider2D : LSCollider2D
     {
         _membership = new CompoundPartMembership<CompoundColliderPart2D, LSCollider2D>(
             owner._membership, index, part, added);
-        _massPointScratch = new ExactMassPoint2D[_membership.Parts.Length];
-        _massWeightScratch = new ExactMassWeight[_membership.Parts.Length];
+        _massScratch = owner._massScratch.ForEdit(PartCount);
         _partManifoldScratch = owner._partManifoldScratch;
 
         // Reuse committed child geometry. A rejected pose can leave scratch
@@ -192,10 +189,18 @@ public sealed class LSCompoundCollider2D : LSCollider2D
     internal void PublishCompoundEdit(LSCompoundCollider2D candidate)
     {
         _membership = candidate._membership;
-        _massPointScratch = candidate._massPointScratch;
-        _massWeightScratch = candidate._massWeightScratch;
-        _hasMassPropertyCenter = false;
-        _hasMomentGeometry = false;
+        _massScratch = candidate._massScratch;
+        // Transfer the evaluated geometry and its cache keys together. The
+        // candidate used this exact membership and committed local transform.
+        _hasMassPropertyCenter = candidate._hasMassPropertyCenter;
+        _massPropertyOwnerScale = candidate._massPropertyOwnerScale;
+        _massPropertyOffset = candidate._massPropertyOffset;
+        _massPropertyCommitted = candidate._massPropertyCommitted;
+        _massPropertyCenter = candidate._massPropertyCenter;
+        _hasMomentGeometry = candidate._hasMomentGeometry;
+        _momentReferencePoint = candidate._momentReferencePoint;
+        _momentGeometry = candidate._momentGeometry;
+        _momentDenominator = candidate._momentDenominator;
         _dragArea = candidate._dragArea;
         PublishCompoundEditBounds(candidate);
     }
@@ -263,6 +268,8 @@ public sealed class LSCompoundCollider2D : LSCollider2D
 
     private ExactMassPoint2D CalculateAggregateMassPoint(bool usePrepared)
     {
+        var points = _massScratch.Points.AsSpan(0, PartCount);
+        var weights = _massScratch.Weights.AsSpan(0, PartCount);
         bool hasPositiveWeight = false;
         for (int i = 0; i < _membership.Colliders.Length; i++)
         {
@@ -270,22 +277,21 @@ public sealed class LSCompoundCollider2D : LSCollider2D
             ExactMassWeight weight = usePrepared
                 ? partCollider.CalculatePreparedAreaForMassProperties()
                 : partCollider.CalculateAreaForMassProperties();
-            _massPointScratch[i] = usePrepared
+            points[i] = usePrepared
                 ? partCollider.CalculatePreparedLocalMassPoint()
                 : partCollider.CalculateLocalMassPoint();
-            _massWeightScratch[i] = weight;
+            weights[i] = weight;
             hasPositiveWeight |= !weight.IsZero;
         }
 
         if (!hasPositiveWeight)
         {
-            for (int i = 0; i < _massWeightScratch.Length; i++)
-                _massWeightScratch[i] = ExactMassWeight.One;
+            weights.Fill(ExactMassWeight.One);
         }
 
         if (!ExactMassPoint2D.TryGetWeightedAverage(
-            _massPointScratch,
-            _massWeightScratch,
+            points,
+            weights,
             out Vector2d center))
         {
             throw new InvalidOperationException(
@@ -381,7 +387,7 @@ public sealed class LSCompoundCollider2D : LSCollider2D
         for (int i = 0; i < _membership.Colliders.Length; i++)
         {
             ExactMassWeight weight = _membership.Colliders[i].CalculateAreaForMassProperties();
-            _massWeightScratch[i] = weight;
+            _massScratch.Weights[i] = weight;
             totalWeight = totalWeight.Add(weight);
         }
 
@@ -389,7 +395,7 @@ public sealed class LSCompoundCollider2D : LSCollider2D
         {
             for (int i = 0; i < _membership.Colliders.Length; i++)
             {
-                _massWeightScratch[i] = ExactMassWeight.One;
+                _massScratch.Weights[i] = ExactMassWeight.One;
                 totalWeight = totalWeight.Add(ExactMassWeight.One);
             }
         }
@@ -399,7 +405,7 @@ public sealed class LSCompoundCollider2D : LSCollider2D
         for (int i = 0; i < _membership.Colliders.Length; i++)
         {
             LSCollider2D part = _membership.Colliders[i];
-            ExactMassWeight weight = _massWeightScratch[i];
+            ExactMassWeight weight = _massScratch.Weights[i];
             if (weight.IsZero)
                 continue;
             ExactMassPoint2D point = part.CalculateLocalMassPoint();

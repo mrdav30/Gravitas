@@ -14,7 +14,7 @@ design.
 
 This work builds on
 [registered body reconfiguration](../site/guides/HOST_INTEGRATION.md#reconfiguring-a-registered-body)
-and [runtime compound editing](2026-12-09-runtime-compound-editing-plan.md).
+and [runtime compound editing](done/2026-12-09-runtime-compound-editing-plan.md).
 Same-family posture changes and edits to a registered compound already have
 their own public entry points. Conversion changes the root shape family.
 

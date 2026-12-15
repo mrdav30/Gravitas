@@ -49,7 +49,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: mrdav30/FixedMathSharp
-          ref: 78ec55812337b59dbc6a28f17bb5d8b0a89c23ad
+          ref: aa6b61636ca29e06c7e0c3afcd38f6d9600b40bd
           path: FixedMathSharp
           persist-credentials: false
       - if: env.UseLocalLsfStack == 'true'

@@ -29,11 +29,21 @@ method.
 When editing a registered compound, reacquire the parts after the edit. Removing
 a part shifts subsequent slots down. Use `GetPartIdAt(index)` to retain a stable
 ID for a part and `TryRemoveCompoundPart` to remove it by ID. Replay hashes for
-scenes with 2D or 3D compounds now include part IDs and the last issued serial.
-Regenerate stored hash baselines for those scenes when upgrading.
-[3D compound editing](site/guides/HOST_INTEGRATION.md#editing-a-registered-3d-compound)
+scenes with 2D or 3D compounds now include part IDs, the last issued serial
+and explicit part material overrides. Regenerate stored hash baselines for
+those scenes when upgrading. Save the [membership checkpoint](site/guides/SERIALIZATION.md#compound-part-checkpoints)
+alongside the body to preserve IDs through restore.
+
+### Read the dimension of a compound edit blocker
+
+Hosts using the development API now receive a shared `CompoundPartEditResult`
+in both dimensions. For a blocked append, check `Blocker.Dimension` before
+reading `Blocker.Collider3D` or `Blocker.Collider2D`. Native blockers take
+precedence, and the first eligible penetrating root in registration order
+wins within each dimension. The same rule applies after removing a collider.
+See [3D compound editing](site/guides/HOST_INTEGRATION.md#editing-a-registered-3d-compound)
 and
-[2D compound editing](site/guides/HOST_INTEGRATION.md#editing-a-registered-2d-compound)
+[2D compound editing](site/guides/HOST_INTEGRATION.md#editing-a-registered-2d-compound).
 
 ### Configure body dissipation
 

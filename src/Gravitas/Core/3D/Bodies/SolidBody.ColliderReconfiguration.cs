@@ -348,7 +348,7 @@ public partial class SolidBody
         LSCollider added = compound.PrepareAppendedPart(part, snapshot);
         bool mixed = Context.Settings.RuntimeMode.RunsMixedContacts();
         var meter = new PhysicsQueryMeter(new PhysicsQueryBudget(0, ulong.MaxValue, ulong.MaxValue));
-        var status = FindColliderReconfigurationBlocker(added, ref meter, bounded: mixed, mixed, out var blocker);
+        var status = FindColliderReconfigurationBlocker(added, ref meter, bounded: true, mixed, out var blocker);
         ChronicleGuard.ThrowIfTrue(status != PhysicsQueryExecutionStatus.Completed,
             nameof(part), "Compound clearance could not be completed.");
         if (blocker.Dimension != GravitasColliderDimension.None)
@@ -427,6 +427,7 @@ public partial class SolidBody
     {
         blocker = default;
         var physics = Context.Physics;
+        bool editingCompound = Collider is LSCompoundCollider;
         int count = physics.ColliderCount;
         int cursor = bounded ? physics.FirstColliderRegistrationId : 0;
         while (bounded ? cursor >= 0 : cursor < count)
@@ -437,13 +438,17 @@ public partial class SolidBody
                 : physics.GetColliderByServiceIndex(cursor++);
             if (ReferenceEquals(other, Collider) || other.IsTrigger)
                 continue;
+            // Appends scan the registry without a caller budget. Reject
+            // distant roots before testing linked bodies and hierarchy.
+            if (editingCompound && !candidate.Bounds.Intersects(other.Bounds))
+                continue;
             if (bounded && !meter.ChargeCandidates(Context.Constraints3D.LinkedCollisionProbeLimit))
                 return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
             if (!physics.RequireCollisionPair(Collider, other))
                 continue;
             if (bounded && !meter.ChargeGeometry(1))
                 return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
-            if (!candidate.Bounds.Intersects(other.Bounds))
+            if (!editingCompound && !candidate.Bounds.Intersects(other.Bounds))
                 continue;
 
             LSCollider first = candidate;

@@ -13,7 +13,7 @@ filters and events. Bodyless triggers have an independent host pose and lifetime
 · [Bodyless geometry](../../site/guides/HOST_INTEGRATION.md#bodyless-geometry)
 
 Adding or removing solid parts on a registered compound is tracked in the
-[Runtime Compound Editing plan](../2026-12-09-runtime-compound-editing-plan.md).
+[Runtime Compound Editing plan](2026-12-09-runtime-compound-editing-plan.md).
 
 ## Phase 1 — 2D rover comparison
 

@@ -35,7 +35,7 @@ caches that affect the next step. See the [restore order](#replay-workflow) and
 | `IMatterAgent`, `FixedTransform`, engine wrappers          | Body position, rotation, motion type, velocities, force/torque stores, gravity scale, sleep, CCD, freeze axes.                                                |
 | `SolidBody`, `SolidBody2D`                                 | 3D grounding state and 2D planar support state.                                                                                                               |
 | Concrete `LSCollider` and `LSCollider2D` types             | Active/trigger state for bodyless trigger volumes, layer, local ignored physical layers, material, local offset, shape inputs, mixed half-thickness override. |
-| Compound collider with its ordered authored parts          | Common collider fields. 3D membership has a separate host-owned `CompoundPartState` record that includes stable IDs. |
+| Compound collider with its ordered authored parts          | Common collider fields. The host saves membership and stable IDs separately in `CompoundPartState` or `CompoundPartState2D`. |
 | Existing registered `Joint3D`, `Joint2D`, ragdoll runtimes | Joint enabled state, type, frames, limits, motors, linked collision policy, ragdoll activation state.                                                         |
 | Existing `StaticSurface`, `StaticSurface2D` handles        | Declared membership through typed links to registered collider lifetimes.                                                                                     |
 | Body-owned `BodyColliderAttachment2D` and `BodyColliderAttachment3D` handles | Identity, local geometry, target layers, last sampled center, and overlap history linked to registered targets. |
@@ -105,6 +105,9 @@ LSCompoundCollider restored = LSCompoundCollider.FromPartState(partState);
 
 For a planar compound, populate a `CompoundPartState2D` and pass it to
 `LSCompoundCollider2D.FromPartState` before registering the destination body.
+Restoring the body also updates parts that inherit the root material. A
+part override takes precedence over a shape material, which takes precedence
+over the root.
 
 Store `CompoundPartId.Serial` with the host's compound key in commands and
 gameplay records. Resolve the compound and reconstruct the ID with
@@ -277,8 +280,8 @@ this order.
    GridForge world setup.
 2. Create host agents and transforms in the same stable order the host expects.
 3. Construct and bind bodies and concrete colliders in their stable order.
-   Materialize 3D compounds from their saved `CompoundPartState` and 2D
-   compounds from their saved ordered descriptors before binding them.
+   Before binding, reconstruct 3D compounds from `CompoundPartState` and
+   planar compounds from `CompoundPartState2D` to preserve part IDs.
 4. Populate settings first when the snapshot includes `PhysicsSettingsSaver`.
 5. Populate body/collider/joint/ragdoll state into existing shells, then restore
    static-surface membership links when used.
@@ -354,6 +357,12 @@ section, which records the pending duration or deadline. The `pair.mixed`
 section is version 9 and records retained contact-geometry freshness without
 hashing historical publication counters or poses. Hashes from older schema
 versions are not comparable.
+
+The `collider.3d.compound.identity` and `collider.2d.compound.identity`
+sections use version 2. They include the last issued serial and each live
+part's ID and authored descriptor in source order. An explicit part material
+override affects prefix matching even when it equals the shape material,
+so the hash distinguishes those two inputs.
 
 Sparse transports that omit a default-valued `MotionType` deterministically
 resolve it to `Dynamic`. Both body recorders validate `GroundMinNormalDot` in

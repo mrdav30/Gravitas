@@ -42,6 +42,9 @@ public abstract partial class LSCollider
 
     private void ApplyLoadedState()
     {
+        // The record populates the field directly. Refresh inherited part
+        // materials without waking the restored body through its setter.
+        OnMaterialChanged();
         _runtimeShapeState.MarkDirty();
         if (_context == null)
             return;

@@ -19,7 +19,8 @@ diagnostics.
   explicit mixed 2D/3D contacts.
 - **Build your scene.** Use primitive, mesh, and compound colliders, along with
   body-relative overlap attachments, joints, rigid bodies, and continuous
-  collision detection for fast movers.
+  collision detection for fast movers. Add or remove solid compound parts
+  between steps while keeping the same body and collider registration.
 - **Inspect and replay it.** Use ordered spatial queries, replay hashes, and
   diagnostics that your host can render or log.
 

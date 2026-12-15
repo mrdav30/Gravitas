@@ -1,12 +1,19 @@
 # Runtime Compound Editing
 
-**Status** — Active. Native 3D, native 2D, `Both` and `Mixed` compound editing
-are implemented and verified. The remaining work is a final review and closeout.
+**Status** — Completed 2026-12-14. Native 3D, native 2D, `Both` and `Mixed`
+compound editing are implemented and verified. The phase notes below retain
+their historical scope, including the retired prototype and superseded APIs.
+See the [closeout review](#closeout-review) for the final results.
 
 A body can grow or lose a rigid solid part during play while keeping the same
 registered compound collider. Compound parts share body response, layer
 filtering, and collider-level events.
-[Compound ownership](../site/guides/COLLIDER_SHAPE_REFERENCE.md#hierarchy-versus-compound)
+[Compound ownership](../../site/guides/COLLIDER_SHAPE_REFERENCE.md#hierarchy-versus-compound)
+
+For the current API, see [editing in 3D](../../site/guides/HOST_INTEGRATION.md#editing-a-registered-3d-compound),
+[editing in 2D](../../site/guides/HOST_INTEGRATION.md#editing-a-registered-2d-compound),
+[Mixed clearance](../../site/guides/HOST_INTEGRATION.md#editing-compounds-in-mixed-worlds)
+and [membership checkpoints](../../site/guides/SERIALIZATION.md#compound-part-checkpoints).
 
 ## Phase 1 — Native 3D feasibility
 
@@ -18,7 +25,7 @@ remove it. Preserve the body and compound collider identities.
    of mass, inertia, and external clearance before committing. Use the existing
    compound mass distribution with the same authored total mass for the
    prototype. Reuse the publication and blocker semantics from
-   [registered-body reconfiguration](../site/guides/HOST_INTEGRATION.md#reconfiguring-a-registered-body).
+   [registered-body reconfiguration](../../site/guides/HOST_INTEGRATION.md#reconfiguring-a-registered-body).
    A blocked edit leaves the body unchanged. An accepted edit publishes
    geometry and mass properties together, refreshes partitions and CCD data,
    and retires affected contact state before reporting callback failures.
@@ -57,7 +64,7 @@ notification error was reported separately from acceptance.
 
 For checkpoint continuation, the host saves the current ordered part
 descriptors alongside the body record and constructs the matching compound
-before populating it. [Restore order](../site/guides/SERIALIZATION.md#replay-workflow)
+before populating it. [Restore order](../../site/guides/SERIALIZATION.md#replay-workflow)
 
 ### Initial prototype measurements
 
@@ -174,7 +181,7 @@ Append prepares only the proposed sphere before exact clearance. After
 clearance succeeds, the edit borrows the retained parts' committed shapes
 to stage bounds and mass properties. This preserves retained convex meshes
 and their BVHs. Checkpoint restore uses the host's saved ordered descriptors.
-[Rover example](../site/guides/HOST_INTEGRATION.md#editing-a-registered-3d-compound)
+[Rover example](../../site/guides/HOST_INTEGRATION.md#editing-a-registered-3d-compound)
 
 ### Initial sphere-append measurements
 
@@ -442,7 +449,7 @@ key. `CapturePartState()` returns the snapshot as a Chronicler record.
 version, descriptors, nonempty membership, strictly increasing positive IDs,
 and IDs bounded by the last issued ID, then builds a detached compound.
 Reconstruct before populating body state, following the existing
-[restore order](../site/guides/SERIALIZATION.md#replay-workflow).
+[restore order](../../site/guides/SERIALIZATION.md#replay-workflow).
 
 For example, from `[1, 2, 3]`, removing `2` shifts `3` to index `1`. Remove `3`
 as well and save `[1]` with last issued ID `3`. After restore, ID `3` still
@@ -654,7 +661,7 @@ the Gravitas CI dependency pin to its commit.
 
 #### Flat prism verification
 
-The [read-only pair check](../site/guides/COLLISION_PIPELINE.md#checking-mixed-penetration)
+The [read-only pair check](../../site/guides/COLLISION_PIPELINE.md#checking-mixed-penetration)
 shares the metered classifier with posture clearance. It accepts committed
 shapes independently of the families supported for posture replacement.
 Exercising the new entry point against the original dispatcher exposed
@@ -769,13 +776,13 @@ to its commit.
 
 ### Part 3 — Publish Mixed compound edits
 
-Both bodies now support [Mixed compound editing](../site/guides/HOST_INTEGRATION.md#editing-compounds-in-mixed-worlds).
+Both bodies now support [Mixed compound editing](../../site/guides/HOST_INTEGRATION.md#editing-compounds-in-mixed-worlds).
 An append checks only the new leaf. Eligible native roots take precedence,
 then the Mixed service visits opposite-dimension registrations in order,
 including roots outside loaded voxels. It uses the strict Mixed posture
 classifier. Exact touch succeeds. A positive overlap reports the registered
 root through the shared dimension-tagged blocker. See the
-[development API migration](../MIGRATION.md#read-the-dimension-of-a-compound-edit-blocker).
+[development API migration](../../MIGRATION.md#read-the-dimension-of-a-compound-edit-blocker).
 Removal skips clearance and preserves survivor IDs.
 
 Planar admission includes the root and part offsets, shape reach, committed
@@ -801,7 +808,7 @@ lifetime, including when a pooled pair object has been reused.
   contact, callback failures and disposal. Edited and restored compounds
   matched authored controls through opposite-dimension CCD. Those controls
   set the speed limit to 16 for an eight-unit sweep. The pre-existing
-  [speed limit discrepancy](issue-tracker.md#grv-issue-173) was fixed separately.
+  [speed limit discrepancy](../issue-tracker.md#grv-issue-173) was fixed separately.
 - With the local stack, Release passed 9,265 tests and ReleaseLean passed
   9,153. Both reached 100% reported line, branch and executable-method
   coverage and matched the previous eight replay captures byte for byte
@@ -846,7 +853,7 @@ The spread in clear runs makes their relative cost inconclusive.
 
 #### Mesh clearance follow-up
 
-[GRV-Benchmark-046](benchmark-signal-hardening-backlog.md#grv-benchmark-046)
+[GRV-Benchmark-046](../benchmark-signal-hardening-backlog.md#grv-benchmark-046)
 first measured 207.7–209.4 µs per penetrating cube and 77.4–78.0 µs at
 touch with Gravitas `9dacc305` and FixedMathSharp `78ec558`. The aligned
 cuboid took 7.7–7.8 µs and 1.5 µs. Two exact early exits address the
@@ -917,12 +924,135 @@ byte in both configurations.
 Reopen if representative oblique or vertically clipped faces still
 spend a material share of the edit budget in the full search.
 
+## Closeout review
+
+Reviewed the Gravitas history from the `082d379a` baseline through `d578655d`
+and the supporting FixedMathSharp changes from `63b8f59` through `aa6b616`.
+The review covered the prototype and its removal, direct edits, all native
+part shapes, exact cone clearance, stable identity, planar parity, the
+independent and cross-dimensional runtime modes, mesh clearance and the
+separate speed-limit correction. The development CI pin now selects the same
+FixedMathSharp revision as the local checks.
+
+The production transaction keeps the registered root and borrows retained
+child geometry. Dense source order still serves contacts and queries. IDs
+remain ordered and scoped to the compound, so lookup needs no secondary
+index. Failed appends allocate no ID. The host can distinguish a rejected
+edit from a committed edit whose exit notification failed.
+
+Independent reviews and a focused run against `d578655d` exposed three
+defects in 24 cases across the two dimensions.
+
+- Removing an unrelated registration could move a newer blocker ahead of
+  an older one in dense storage. All appends now walk registration order
+  within each dimension. Native roots still take precedence.
+- Loading the root material bypassed inheritance on existing parts. Restore
+  now updates those parts without waking the body. Explicit overrides and
+  shape materials keep their precedence.
+- An explicit override equal to the shape material hashed like an inherited
+  value, even though ordered edits distinguish them. Version 2 of each
+  compound identity hash includes the authored override, each live serial
+  and the allocator state. Regenerate compound replay baselines. The
+  membership checkpoint format is unchanged.
+
+### Closeout measurements
+
+[GRV-Benchmark-048](../benchmark-signal-hardening-backlog.md#grv-benchmark-048)
+compares `d578655d` with the closeout changes, both using FixedMathSharp
+`aa6b616`. Windows x64, Core i7-9700K, SDK 10.0.405, .NET 10.0.16, local
+Release builds, affinity mask 16 and `DOTNET_TieredCompilation=0`.
+Run the same disposable host using `dotnet Probe.dll` in ABBA then BAAB
+order. Verify the loaded provider and target binaries and check each edit
+outcome. Times are ranges of launch medians, measured with `Stopwatch`.
+Allocations are medians from `GC.GetAllocatedBytesForCurrentThread`.
+
+**Mass properties.** The candidate had already evaluated the local center
+and inertia for the exact membership being published. Dropping its cache
+forced the body to repeat that work. Transfer the values and their keys
+together. Share only the temporary mass workspace. Every evaluation writes
+the live prefix before reading it, and capacity shrinks when fewer than
+half the slots remain. Membership arrays stay independently owned.
+
+Use the [middle-slot workload](#part-3-timing-controls) with unit mass and
+radius-1/2 circles or spheres on a unit grid eight columns wide. At 60 Hz
+with gravity off, check the center after each append and middle removal.
+For the mass-change control, time setting mass to 2 immediately after
+append, then remove and restore mass 1 outside that interval. The following
+figures use 32 retained parts and measure repeated edits after warmup.
+
+| Operation | 2D before → after | 3D before → after |
+| --- | ---: | ---: |
+| Append | 12,048 → 8,040 B | 16,472 → 11,144 B |
+| Middle removal | 10,720 → 6,832 B | 14,744 → 9,576 B |
+| Mass change after append | 99.2–100.4 → 61.6–62.4 µs | 336.3–338.2 → 178.2–180.8 µs |
+
+Growth beyond capacity still allocates new scratch. The native edits show
+an allocation win. Timing was less decisive. For example, 3D removal took
+360.4–361.0 µs before and 361.3–366.2 µs after, with overlapping ranges
+in the earlier mass-only comparison. Settled steps and mass changes allocated
+0 B at all three counts.
+
+In the [planar contact control](#phase-3-timing-controls), start a unit-mass
+capsule of radius 1/2 and length 3 at the origin. Place the radius-1/2 bumper
+at X = 3 and a static circle of the same radius at X = 4. Apply a unit impulse
+along +X. Reverse scene order on launches 3, 4, 7 and 8. The first edited
+step fell from 42.4–43.7 to 36.9–38.2 µs. Previously the edited step cost
+5.6–7.5 µs more than its authored control. The final difference ranged from
+−0.3 to +1.8 µs.
+Pose, velocity, bounds, moment and contacts matched.
+
+**Clearance.** In the [Mixed batches](#mixed-compound-edit-batches), the
+initial revision showed a slower spatial append. Reversing target order
+changed the comparison. Culling only opposite-dimension roots also gave
+inconsistent timings. The final code tests the existing conservative bounds
+before hierarchy, linked-body and layer checks in both registries during
+compound edits. Bounded posture queries retain their original work charges.
+
+Run the 16-edit workload in both shape orders, reversing launches 3, 4, 7
+and 8 with `--reverse`. For the scaling control, use an 8×8 layout with
+the same spacing and a grid extending to 64 on X and Z. Run baseline,
+mass changes alone, then both changes, followed by the reverse order with
+spatial targets first. The 64-edit figures span two launches per build.
+
+| Mixed batch, µs | Before | Final |
+| --- | ---: | ---: |
+| 16 planar appends blocked by closed cubes | 213–223 | 205–209 |
+| 16 spatial appends blocked by capsule slabs | 73–83 | 75–77 |
+| 16 planar appends touching closed cubes | 545–556 | 526–530 |
+| 16 spatial appends touching capsule slabs | 545–554 | 537–566 |
+| 64 planar appends blocked by closed cubes | 1,028–1,035 | 947–950 |
+| 64 spatial appends blocked by capsule slabs | 431–441 | 338–358 |
+
+The spatial touch timings overlap. The strongest effect was on larger
+blocked batches. Successful 16-edit batches allocated 50,816 → 46,208 B
+in 2D and 69,120 → 63,232 B in 3D. Blocked allocations were unchanged and
+the following steps allocated 0 B. Registry scans still scale with the
+number of live roots. Reopen if frequent large batches dominate a host
+step or if retained workspace grows beyond twice the live count.
+
+### Closeout verification
+
+The final local stack passed 555 focused compound and replay tests, followed
+by 9,305 Release and 9,193 ReleaseLean tests. Both configurations reached
+100% reported line, branch and executable-method coverage (6,075 and 6,072
+methods respectively). Both `netstandard2.1` builds passed. The eight shared
+captures matched all 63 baseline frames byte for byte in each configuration.
+Separate compound tests verify the intentional hash distinction, restored
+continuation, material precedence, registration order and mass changes after
+compaction and regrowth. DocFX passed with warnings as errors. The local
+Pages check covered 550 rendered pages and 27 required files.
+
+The closeout added one runtime type shared by both dimensions for temporary
+mass storage and removed duplicate material resolution paths. Independent
+review found no remaining blocker. The registered root keeps its shape family
+throughout the transaction. Conversion stays in the separate plan below.
+
 ## Related work
 
-[Registered Collider Shape Conversion](2026-12-13-registered-collider-shape-conversion-plan.md)
+[Registered Collider Shape Conversion](../2026-12-13-registered-collider-shape-conversion-plan.md)
 covers replacing a registered shape across families, including upgrading a
 primitive to a compound. Evaluate independent part registration if a part
 needs its own filters or events.
 
-[Body-Relative Collider Attachments](done/2026-12-06-body-relative-collider-attachments-plan.md)
+[Body-Relative Collider Attachments](2026-12-06-body-relative-collider-attachments-plan.md)
 covers overlap attachments and their event lifecycle.

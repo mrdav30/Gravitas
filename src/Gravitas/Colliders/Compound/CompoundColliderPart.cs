@@ -96,15 +96,7 @@ public readonly struct CompoundColliderPart
     /// when no part-level material was supplied.
     /// </summary>
     /// <value>Explicit part override when present, followed by the shape material and then PhysicsMaterial.Default.</value>
-    public PhysicsMaterial Material => TryGetMaterial(out PhysicsMaterial material)
-        ? material
-        : PhysicsMaterial.Default;
-
-    internal bool HasMaterial
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _hasMaterial || Shape.HasMaterial;
-    }
+    public PhysicsMaterial Material => ResolveMaterial(PhysicsMaterial.Default);
 
     internal PhysicsMaterial? MaterialOverride => _hasMaterial ? _material : null;
 
@@ -350,26 +342,8 @@ public readonly struct CompoundColliderPart
         get => Shape.Kind == ColliderShapeDefinitionKind.Undefined;
     }
 
-    internal bool TryGetMaterial(out PhysicsMaterial material)
-    {
-        if (_hasMaterial)
-        {
-            material = _material;
-            return true;
-        }
-
-        if (Shape.HasMaterial)
-        {
-            material = Shape.Material;
-            return true;
-        }
-
-        material = PhysicsMaterial.Default;
-        return false;
-    }
-
     internal PhysicsMaterial ResolveMaterial(PhysicsMaterial ownerMaterial) =>
-        TryGetMaterial(out PhysicsMaterial material) ? material : ownerMaterial;
+        _hasMaterial ? _material : Shape.HasMaterial ? Shape.Material : ownerMaterial;
 
     internal bool MatchesAuthoredPart(in CompoundColliderPart other) =>
         LocalOffset == other.LocalOffset

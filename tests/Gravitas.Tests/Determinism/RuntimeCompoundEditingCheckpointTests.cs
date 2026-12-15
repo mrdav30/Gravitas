@@ -45,6 +45,7 @@ public sealed class RuntimeCompoundEditingCheckpointTests
             new Vector3d(Fixed64.One, Fixed64.Two, Fixed64.One), PhysicsMaterial.Bouncy);
         var edited = source.CreateBody(new LSCompoundCollider(chassis, temporary), Vector3d.Zero,
             FixedQuaternion.Identity, mass: (Fixed64)3);
+        edited.Collider.Material = PhysicsMaterial.Frictionless;
         Step(source.Context);
 
         CompoundPartId chassisId = edited.Collider.GetPartIdAt(0);
@@ -96,6 +97,8 @@ public sealed class RuntimeCompoundEditingCheckpointTests
         Assert.Equal(edited.Body.InverseInertiaTensor, restored.Body.InverseInertiaTensor);
         Assert.Equal(chassisId, restored.Collider.GetPartIdAt(0));
         Assert.Equal(bumperId, restored.Collider.GetPartIdAt(1));
+        Assert.Equal(PhysicsMaterial.Frictionless, restored.Collider.GetPartCollider(0).Material);
+        Assert.Equal(PhysicsMaterial.Bouncy, restored.Collider.GetPartCollider(1).Material);
         Assert.True(restored.Collider.Parts[1].MatchesAuthoredPart(bumper));
         removal = restored.Body.TryRemoveCompoundPart(retiredId);
         Assert.Equal(ColliderReconfigurationStatus.Unchanged, removal.Status);
@@ -125,6 +128,27 @@ public sealed class RuntimeCompoundEditingCheckpointTests
         Assert.Equal(2, restored.Collider.PartCount);
         Assert.Equal(restoredAppend.PartId, restored.Collider.GetPartIdAt(1));
         ReplayConformanceHarness.AssertNextFramesMatch(source.Context, destination.Context, frameCount: 4);
+    }
+
+    [Fact]
+    public void ReplayHashDistinguishesAnExplicitOverrideEqualToTheShapeMaterial()
+    {
+        var shape = ColliderShapeDefinition.Sphere(Fixed64.Half, PhysicsMaterial.Bouncy);
+        var inherited = new CompoundColliderPart(shape);
+        var overridden = new CompoundColliderPart(shape, Vector3d.Zero, FixedQuaternion.Identity, Vector3d.One, PhysicsMaterial.Bouncy);
+        using var first = CreateScenario();
+        using var second = CreateScenario();
+        using var restored = CreateScenario();
+        var body = first.CreateBody(new LSCompoundCollider(inherited), Vector3d.Zero, FixedQuaternion.Identity);
+        var other = second.CreateBody(new LSCompoundCollider(overridden), Vector3d.Zero, FixedQuaternion.Identity);
+        restored.CreateBody(LSCompoundCollider.FromPartState(PopulateState(CaptureStateJson(overridden))),
+            Vector3d.Zero, FixedQuaternion.Identity);
+
+        Assert.Equal(inherited.Material, overridden.Material);
+        Assert.Equal(ColliderReconfigurationStatus.Unchanged, body.Body.TryReconfigureCompoundParts([inherited], out _, out _));
+        Assert.Throws<ArgumentException>(() => other.Body.TryReconfigureCompoundParts([inherited], out _, out _));
+        Assert.Equal(second.Context.ComputeReplayHash(), restored.Context.ComputeReplayHash());
+        Assert.NotEqual(first.Context.ComputeReplayHash(), second.Context.ComputeReplayHash());
     }
 
     [Theory]

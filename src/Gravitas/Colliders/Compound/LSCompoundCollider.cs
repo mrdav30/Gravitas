@@ -22,8 +22,7 @@ namespace Gravitas.Colliders;
 public sealed class LSCompoundCollider : LSCollider
 {
     private CompoundPartMembership<CompoundColliderPart, LSCollider> _membership;
-    private ExactMassPoint3D[] _massPointScratch;
-    private ExactMassWeight[] _massWeightScratch;
+    private CompoundMassScratch<ExactMassPoint3D> _massScratch;
     private bool _hasMassPropertyCenter, _massPropertyCommitted;
     private Vector3d _massPropertyCenter, _massPropertyOwnerScale, _massPropertyOffset;
     private bool _inertiaGeometryValid, _inertiaGeometryCommitted;
@@ -50,8 +49,7 @@ public sealed class LSCompoundCollider : LSCollider
         for (int i = 0; i < _membership.Parts.Length; i++)
             ValidatePart(_membership.Parts[i]);
 
-        _massPointScratch = new ExactMassPoint3D[parts.Length];
-        _massWeightScratch = new ExactMassWeight[parts.Length];
+        _massScratch = new(parts.Length);
         for (int i = 0; i < parts.Length; i++)
         {
             ref readonly CompoundColliderPart part = ref _membership.Parts[i];
@@ -68,9 +66,7 @@ public sealed class LSCompoundCollider : LSCollider
     {
         _membership = new CompoundPartMembership<CompoundColliderPart, LSCollider>(
             owner._membership, index, part, added);
-        int count = _membership.Parts.Length;
-        _massPointScratch = new ExactMassPoint3D[count];
-        _massWeightScratch = new ExactMassWeight[count];
+        _massScratch = owner._massScratch.ForEdit(PartCount);
 
         // The edit borrows committed child geometry. Failed pose preparation
         // can leave different values in the live children's preparation scratch.
@@ -175,10 +171,21 @@ public sealed class LSCompoundCollider : LSCollider
     internal void PublishCompoundEdit(LSCompoundCollider candidate)
     {
         _membership = candidate._membership;
-        _massPointScratch = candidate._massPointScratch;
-        _massWeightScratch = candidate._massWeightScratch;
-        _hasMassPropertyCenter = false;
-        _inertiaGeometryValid = false;
+        _massScratch = candidate._massScratch;
+        // Transfer the evaluated geometry and its cache keys together. The
+        // candidate used this exact membership and committed local transform.
+        _hasMassPropertyCenter = candidate._hasMassPropertyCenter;
+        _massPropertyCommitted = candidate._massPropertyCommitted;
+        _massPropertyCenter = candidate._massPropertyCenter;
+        _massPropertyOwnerScale = candidate._massPropertyOwnerScale;
+        _massPropertyOffset = candidate._massPropertyOffset;
+        _inertiaGeometryValid = candidate._inertiaGeometryValid;
+        _inertiaGeometryCommitted = candidate._inertiaGeometryCommitted;
+        _inertiaGeometryScale = candidate._inertiaGeometryScale;
+        _inertiaGeometryOffset = candidate._inertiaGeometryOffset;
+        _inertiaGeometryReference = candidate._inertiaGeometryReference;
+        _inertiaGeometryWeight = candidate._inertiaGeometryWeight;
+        _inertiaGeometry = candidate._inertiaGeometry;
         PublishCompoundEditBounds(candidate);
     }
 
@@ -265,6 +272,8 @@ public sealed class LSCompoundCollider : LSCollider
 
     private ExactMassPoint3D CalculateAggregateMassPoint(bool usePrepared)
     {
+        var points = _massScratch.Points.AsSpan(0, PartCount);
+        var weights = _massScratch.Weights.AsSpan(0, PartCount);
         bool hasPositiveWeight = false;
         for (int i = 0; i < _membership.Colliders.Length; i++)
         {
@@ -272,10 +281,10 @@ public sealed class LSCompoundCollider : LSCollider
             ExactMassWeight weight = usePrepared
                 ? part.CalculatePreparedMassPropertyWeight()
                 : part.CalculateMassPropertyWeight();
-            _massPointScratch[i] = usePrepared
+            points[i] = usePrepared
                 ? part.CalculatePreparedLocalMassPoint()
                 : part.CalculateLocalMassPoint();
-            _massWeightScratch[i] = weight;
+            weights[i] = weight;
             hasPositiveWeight |= !weight.IsZero;
         }
 
@@ -283,13 +292,12 @@ public sealed class LSCompoundCollider : LSCollider
         {
             // Admitted solids and shells have positive exact weights. Only
             // unsupported closed-mesh parts need this equal-point fallback.
-            for (int i = 0; i < _massWeightScratch.Length; i++)
-                _massWeightScratch[i] = ExactMassWeight.One;
+            weights.Fill(ExactMassWeight.One);
         }
 
         if (!ExactMassPoint3D.TryGetWeightedAverage(
-                _massPointScratch,
-                _massWeightScratch,
+                points,
+                weights,
                 out Vector3d center))
         {
             throw new InvalidOperationException(
