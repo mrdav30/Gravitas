@@ -395,5 +395,5 @@ call, and the caller must keep that span stable for the duration of the call.
 - [3D query service](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Queries/3D)
 - [2D query service](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Queries/2D)
 - [Mixed query service](https://github.com/mrdav30/Gravitas/tree/main/src/Gravitas/Queries/Mixed)
-- [Query hit ranges](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/Common/PhysicsQueryHitRange.cs)
+- [Query hit ranges](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/PhysicsQueryHitRange.cs)
 - [Continuous collision detection guide](CONTINUOUS_COLLISION_DETECTION.md)

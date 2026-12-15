@@ -356,14 +356,14 @@ through solver-cache hash mode when useful for drift RCA.
 ## Source Map
 
 - 3D body CCD
-  - [Frame preparation](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Core/3D/Bodies/SolidBody.ContinuousCollision.cs)
-  - [Dynamic motion](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Core/3D/Bodies/SolidBody.ContinuousCollision.Dynamic.cs)
-  - [Kinematic motion](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Core/3D/Bodies/SolidBody.ContinuousCollision.Kinematic.cs)
+  - [Frame preparation](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Core/3D/Bodies/ContinuousCollision/SolidBody.ContinuousCollision.cs)
+  - [Dynamic motion](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Core/3D/Bodies/ContinuousCollision/SolidBody.ContinuousCollision.Dynamic.cs)
+  - [Kinematic motion](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Core/3D/Bodies/ContinuousCollision/SolidBody.ContinuousCollision.Kinematic.cs)
   - Rotational motion in the `SolidBody.ContinuousCollision.Rotational*.cs` partials
 - 2D body CCD
-  - [Frame preparation](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Core/2D/Bodies/SolidBody2D.ContinuousCollision.cs)
-  - [Dynamic motion](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Core/2D/Bodies/SolidBody2D.ContinuousCollision.Dynamic.cs)
-  - [Kinematic motion](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Core/2D/Bodies/SolidBody2D.ContinuousCollision.Kinematic.cs)
+  - [Frame preparation](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Core/2D/Bodies/ContinuousCollision/SolidBody2D.ContinuousCollision.cs)
+  - [Dynamic motion](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Core/2D/Bodies/ContinuousCollision/SolidBody2D.ContinuousCollision.Dynamic.cs)
+  - [Kinematic motion](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Core/2D/Bodies/ContinuousCollision/SolidBody2D.ContinuousCollision.Kinematic.cs)
   - Rotational motion in the `SolidBody2D.ContinuousCollision.Rotational*.cs` partials
 - Service-owned CCD
   - [3D service](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Core/3D/Services/GravitasPhysicsService.ContinuousCollision.cs)

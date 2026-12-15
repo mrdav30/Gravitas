@@ -125,7 +125,7 @@ queries without per-request allocations.
 
 **Tasks**
 
-- [x] Add `src/Gravitas/Queries/Common/PhysicsQueryHitRange.cs`.
+- [x] Add `src/Gravitas/Queries/PhysicsQueryHitRange.cs`.
 - [x] Add `src/Gravitas/Queries/3D/PhysicsRaycast3DRequest.cs`.
 - [x] Add tests in `tests/Gravitas.Tests/Queries/GravitasQuery3DBatchTests.cs`:
   - closest-hit output length must be at least request count.
