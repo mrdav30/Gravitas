@@ -58,11 +58,32 @@ The [Pages workflow](../.github/workflows/coverage.yml) runs the raw coverage
 gate before creating the report, builds DocFX with warnings as errors, and
 uploads the validated combined site after a successful main-branch build.
 
+## Build release ZIPs
+
+Run the [release helper](../.assets/scripts/set-version-and-build.ps1) from
+the reviewed `main` checkout with GitVersion.Tool installed. Confirm that
+`MajorMinorPatch` matches the migration guide and planned stable tag.
+GitVersion can report different versions for the same commit on other branches.
+
+```powershell
+dotnet-gitversion -output json -nofetch
+./.assets/scripts/set-version-and-build.ps1 -OutputDirectory artifacts/candidate
+```
+
+Choose a fresh destination for each candidate. Relative paths start at the
+repository root. The default is `artifacts/releases`. The helper replaces
+only the four matching filenames, leaving older versions and retired
+frameworks in a reused directory.
+
+The helper selects published dependencies even in a source-mode shell. It
+isolates each build from existing `bin` and `obj` files and checks the assembly,
+framework, XML documentation, package versions and MemoryPack profile before
+copying ZIPs. Attach the `netstandard2.1` and `net10.0` archives for both
+`Release` and `ReleaseLean`. The helper skips NuGet packing. Inspect the
+packages from candidate validation separately.
+
 ## Package and publish
 
-- Use [set-version-and-build.ps1](../.assets/scripts/set-version-and-build.ps1)
-  with GitVersion.Tool installed to build the Standard and Lean framework ZIPs
-  in `artifacts/releases`.
 - Promote the validated candidate to `main`. After Pages deploys, confirm the
   public guide, API, and coverage links.
 - The repository owner publishes the GitHub release for the approved

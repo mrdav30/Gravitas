@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-174`. Check Git history before correcting the counter and leave
+  `GRV-Issue-175`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -33,6 +33,44 @@ are historical, not a claim of a fresh rerun or package release.
 **Closeout** links point to maintained completion records or pin pre-compaction
 entries in committed Git history, preserving reproducers, root causes,
 validation, tradeoffs and links to focused records.
+
+<a id="grv-issue-174"></a>
+
+### GRV-Issue-174 — Release ZIPs can contain local assemblies and stale frameworks
+
+**P1 — Fixed 2026-12-15.** At `f852f3d0` on Windows x64 with SDK 10.0.405,
+the helper used GitVersion for filenames but inherited the shell's source
+mode for compilation. It archived every directory under the normal build
+output, including files left by older target frameworks. Consumers could
+receive development assemblies under a stable version.
+
+To reproduce, use a disposable checkout named `Gravitas` on `develop` with
+siblings Chronicler `0f0b7e4`, FixedMathSharp `d261756`, SwiftCollections
+`0f3a534` and GridForge `8bea20e`. In a fresh PowerShell process, run
+
+```powershell
+$env:UseLocalLsfStack = 'true'
+$env:DisableTransitiveProjectReferences = 'true'
+$env:DOTNET_PROCESSOR_COUNT = '1'
+$env:BuildInParallel = 'false'
+New-Item -ItemType Directory -Force src/Gravitas/bin/Release/net8.0 | Out-Null
+Set-Content src/Gravitas/bin/Release/net8.0/stale.txt 'obsolete marker'
+./.assets/scripts/set-version-and-build.ps1
+```
+
+The script exited successfully. All four supported ZIPs labeled 4.0.0
+contained `Gravitas/0.0.0-grv-local-lsf` in `Gravitas.deps.json`. A fifth
+ZIP contained the obsolete marker.
+
+The [release helper](../../.assets/scripts/set-version-and-build.ps1) now
+builds isolated profiles with published dependencies and validates both
+frameworks before copying archives. With conflicting source, MemoryPack,
+version and output settings, it produced four ZIPs and restored the caller's
+settings. The 14 Standard and 13 Lean dependency DLLs bundled for .NET
+Standard matched the restored package hashes. Suppressing the Lean dependency
+manifest with `GenerateDependencyFile=false` stopped validation and preserved
+the four previous ZIP hashes. Reopen if an unsupported framework, local
+identity or mismatched profile ships, or a failed build replaces prior ZIPs.
 
 <a id="grv-issue-173"></a>
 

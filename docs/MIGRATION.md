@@ -1,6 +1,24 @@
 # Gravitas Migration Guide
 
-## Updating from Gravitas v3.0.0
+<a id="updating-from-gravitas-v300"></a>
+
+## Updating from Gravitas v3.0.0 to v4.0.0
+
+### Update upstream dependencies
+
+If you pin packages directly, use the following versions in the same profile
+as Gravitas. For `Gravitas.Lean`, choose the corresponding `.Lean` packages.
+
+- `FixedMathSharp` and `FixedMathSharp.Chronicler` 9.2.0
+- `SwiftCollections` and `SwiftCollections.FixedMathSharp` 9.1.2
+- `GridForge` 12.0.2
+- `Chronicler.Core` 2.0.1
+
+Both profiles use `Chronicler.Diagnostics` 2.0.1. Lean also uses
+`Chronicler.MemoryPackShim` 2.0.1. Hosts that bundle DLLs should refresh the
+entire set together and rebuild the adapter. Gravitas uses internal geometry
+operations from FixedMathSharp 9.2.0, so keeping an older DLL can cause
+missing-method failures at runtime.
 
 ### Check planar speed limits
 
