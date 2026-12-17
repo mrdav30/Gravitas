@@ -13,10 +13,10 @@ namespace Gravitas.Queries;
 /// <content>Finds planar support for a registered collider under the physical collision filtering rules.</content>
 public sealed partial class GravitasQuery2DService
 {
-    /// <summary>Finds the nearest eligible physical support at a stable between-frame boundary.</summary>
+    /// <summary>Selects physical support by normal preference, distance and collider ID at a stable between-frame boundary.</summary>
     /// <remarks>
     /// Excludes triggers, dynamic carriers, and pairs disabled by physical filters.
-    /// Filters compound parts before selecting the nearest surface. Candidate storage may grow;
+    /// Ranks compound parts individually, preserving authored order for ties. Candidate storage may grow;
     /// this synchronous operation has no caller work ceiling. All non-Found results clear support.
     /// </remarks>
     /// <param name="request">Support probe describing the source, sweep and eligibility filters.</param>
@@ -41,22 +41,18 @@ public sealed partial class GravitasQuery2DService
             _context.Collisions2D.CollectBoundsCandidates(min, max, request.Layers,
                 NextRaycastVersion(), raycastQuery: true, _queryCandidates);
             LastQueryCandidateCount = _queryCandidates.Count;
-            bool found = false;
-            Physics2DHit closest = default;
+            Physics2DHit? closest = null;
             for (int i = 0; i < _queryCandidates.Count; i++)
             {
                 LSCollider2D collider = _queryCandidates[i];
                 if (!IsSupportCandidate(request, collider)
-                    || !_context.Physics2D.RequireCollisionPair(request.Source, collider)
-                    || !QueryDetection2D.TryFindSupport(request, end, collider, out Physics2DHit candidate)
-                    || !PhysicsHitSelectionPolicy.ShouldReplace(candidate, found, closest))
+                    || !_context.Physics2D.RequireCollisionPair(request.Source, collider))
                     continue;
-                closest = candidate;
-                found = true;
+                QueryDetection2D.ConsiderSupport(request, end, collider, ref closest);
             }
-            if (!found)
+            if (!closest.HasValue)
                 return Physics2DSupportQueryStatus.NoSupport;
-            support = new Physics2DSupportHit(closest, _context.FrameCount);
+            support = new Physics2DSupportHit(closest.Value, _context.FrameCount);
             return Physics2DSupportQueryStatus.Found;
         }
         finally
@@ -93,5 +89,3 @@ public sealed partial class GravitasQuery2DService
         return Vector2d.TrySubtract(centerMin, padding, out min) && Vector2d.TryAdd(centerMax, padding, out max);
     }
 }
-// MIT License, Copyright (c) 2026-present David Oravsky (mrdav30)
-// See LICENSE file in the project root for full license information.

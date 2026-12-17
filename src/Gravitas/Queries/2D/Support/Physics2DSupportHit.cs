@@ -31,5 +31,3 @@ public readonly struct Physics2DSupportHit
         && Hit.Collider.Context.Physics2D.TryGetColliderById(Hit.Collider.Id, out var registered)
         && ReferenceEquals(registered, Hit.Collider);
 }
-// MIT License, Copyright (c) 2026-present David Oravsky (mrdav30)
-// See LICENSE file in the project root for full license information.

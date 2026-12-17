@@ -19,7 +19,7 @@ internal static partial class QueryDetection2D
             return ReserveLeafSupportGeometry(collider, ref meter);
 
         int partCount = compound.PartCount;
-        // Authored compounds are flat. Reserve one visit here and one in TryFindSupport for each part.
+        // Authored compounds are flat. Reserve one visit here and one in ConsiderSupport for each part.
         if (!meter.ChargeGeometry(2UL * (ulong)partCount))
             return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
 
@@ -65,21 +65,47 @@ internal static partial class QueryDetection2D
         return vertices * vertices + 21UL * vertices + 63UL + 4UL;
     }
 
-    internal static bool TryFindSupport(in Physics2DSupportQuery request, Vector2d end,
-        LSCollider2D collider, out Physics2DHit hit)
+    internal static void ConsiderSupport(in Physics2DSupportQuery request, Vector2d end,
+        LSCollider2D collider, ref Physics2DHit? closest)
     {
         if (collider is not LSCompoundCollider2D compound)
-            return TryFindLeafSupport(request, end, collider, out hit);
-
-        bool found = false;
-        Physics2DHit best = default;
-        for (int i = 0; i < compound.PartCount; i++)
         {
-            if (TryFindLeafSupport(request, end, compound.GetPartCollider(i), out Physics2DHit candidate))
-                TryKeepEarlierHit(candidate, ref found, ref best);
+            ConsiderLeaf(request, end, collider, collider, ref closest);
+            return;
         }
-        hit = found ? new Physics2DHit(compound, best.Anchor, best.Normal, best.Distance) : default;
-        return found;
+
+        // Rank each part under its owner's ID. Equal hits keep the first authored part.
+        for (int i = 0; i < compound.PartCount; i++)
+            ConsiderLeaf(request, end, compound, compound.GetPartCollider(i), ref closest);
+    }
+
+    private static void ConsiderLeaf(in Physics2DSupportQuery request, Vector2d end,
+        LSCollider2D owner, LSCollider2D leaf, ref Physics2DHit? closest)
+    {
+        if (!TryFindLeafSupport(request, end, leaf, out var hit))
+            return;
+
+        Fixed64 dot = Vector2d.Dot(hit.Normal, request.Up);
+        if (dot < request.MinimumNormalDot)
+            return;
+
+        var candidate = new Physics2DHit(owner, hit.Anchor, hit.Normal, hit.Distance);
+        if (closest is not { } current || ComesBefore(request, candidate, dot, current))
+            closest = candidate;
+    }
+
+    private static bool ComesBefore(in Physics2DSupportQuery request, Physics2DHit candidate,
+        Fixed64 dot, Physics2DHit current)
+    {
+        if (request.PreferredNormalDot != request.MinimumNormalDot)
+        {
+            bool preferred = dot >= request.PreferredNormalDot;
+            bool currentPreferred = Vector2d.Dot(current.Normal, request.Up) >= request.PreferredNormalDot;
+            if (preferred != currentPreferred)
+                return preferred;
+        }
+
+        return Physics2DHitSorter.ComesBefore(candidate, current);
     }
 
     private static bool TryFindLeafSupport(in Physics2DSupportQuery request, Vector2d end,
@@ -102,11 +128,6 @@ internal static partial class QueryDetection2D
                     request.Radius, collider, out hit)
             };
         }
-        if (found && Vector2d.Dot(hit.Normal, request.Up) >= request.MinimumNormalDot)
-            return true;
-        hit = default;
-        return false;
+        return found;
     }
 }
-// MIT License, Copyright (c) 2026-present David Oravsky (mrdav30)
-// See LICENSE file in the project root for full license information.

@@ -665,6 +665,10 @@ public sealed class Physics2DSupportQueryTests
         var request = new Physics2DSupportQuery(source.Collider, Vector2d.Zero, Fixed64.One,
             Vector2d.Forward * (Fixed64)7, Fixed64.One, Fixed64.Half, PhysicsLayerMask.All);
         request.Up.Should().Be(Vector2d.Forward);
+        Assert.Equal(request.MinimumNormalDot, request.PreferredNormalDot);
+        foreach (var invalid in new[] { Fixed64.Quarter, Fixed64.Two })
+            Assert.Throws<ArgumentException>(() => new Physics2DSupportQuery(source.Collider, request.Center,
+                request.Radius, request.Up, request.Distance, Fixed64.Half, invalid, request.Layers));
         Assert.Throws<ArgumentNullException>(() => context.Query2D.QuerySupport(default, out _));
         source.Deactivate();
         Assert.Throws<ArgumentException>(() => context.Query2D.QuerySupport(request, out _));
@@ -793,6 +797,72 @@ public sealed class Physics2DSupportQueryTests
         support.Hit.Collider.Should().BeSameAs(closerSecond ? second : first);
         support.Hit.Distance.Should().Be(closerSecond ? Fixed64.One : Fixed64.Two);
         AssertReadyBoundedWitness(context, request);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SupportPreference_RanksPartsBeforeDistanceAndPreservesTheOwner(bool floorFirst)
+    {
+        using var context = Physics2DTestWorld.CreateContext();
+        var source = Source(context);
+        var floor = CompoundColliderPart2D.Circle(Fixed64.Half, Vector2d.Zero);
+        var slope = CompoundColliderPart2D.Circle(Fixed64.Half, new Vector2d(Fixed64.FromFraction(4, 5), Fixed64.One));
+        var compound = floorFirst ? new LSCompoundCollider2D(floor, slope) : new LSCompoundCollider2D(slope, floor);
+        Initialize(context, compound, Vector2d.Zero);
+
+        // The nearer circle gives an upward dot of 3/5. Only the lower circle reaches one.
+        var center = Vector2d.Forward * Fixed64.Two;
+        var nearest = new Physics2DSupportQuery(source.Collider, center, Fixed64.Half,
+            Vector2d.Forward, Fixed64.Two, Fixed64.Half, PhysicsLayerMask.All);
+        var preferred = new Physics2DSupportQuery(source.Collider, center, Fixed64.Half,
+            Vector2d.Forward, Fixed64.Two, Fixed64.Half, Fixed64.One, PhysicsLayerMask.All);
+
+        Assert.Equal(Physics2DSupportQueryStatus.Found, context.Query2D.QuerySupport(nearest, out var near));
+        Assert.True(near.Hit.Distance < Fixed64.One);
+        Assert.Equal(Physics2DSupportQueryStatus.Found, context.Query2D.QuerySupport(preferred, out var hit));
+        Assert.Same(compound, hit.Hit.Collider);
+        Assert.Equal(Fixed64.One, hit.Hit.Distance);
+        Assert.Equal(Vector2d.Forward, hit.Hit.Normal);
+        AssertReadyBoundedWitness(context, preferred);
+    }
+
+    [Fact]
+    public void SupportPreference_UsesStableFallbackOnlyAfterACompleteFilteredSearch()
+    {
+        using var context = Physics2DTestWorld.CreateContext();
+        var source = Source(context);
+        var floor = new LSCircleCollider2D(Fixed64.Half) { Layer = new PhysicsLayer(2) };
+        Initialize(context, floor, Vector2d.Zero);
+        var offset = Fixed64.FromFraction(4, 5);
+        var first = new LSCompoundCollider2D(
+            CompoundColliderPart2D.Circle(Fixed64.Half, new Vector2d(offset, Fixed64.One)),
+            CompoundColliderPart2D.Circle(Fixed64.Half, new Vector2d(-offset, Fixed64.One)));
+        Initialize(context, first, Vector2d.Zero);
+        Initialize(context, new LSCircleCollider2D(Fixed64.Half), new Vector2d(-offset, Fixed64.One));
+        var request = new Physics2DSupportQuery(source.Collider, Vector2d.Forward * Fixed64.Two,
+            Fixed64.Half, Vector2d.Forward, Fixed64.Two, Fixed64.Half, Fixed64.One, PhysicsLayerMask.All);
+
+        Assert.Equal(Physics2DSupportQueryStatus.Found, context.Query2D.QuerySupport(request, out var hit));
+        Assert.Same(floor, hit.Hit.Collider);
+        source.Collider.IgnoredCollisionLayers = PhysicsLayerMask.FromLayer(floor.Layer);
+        context.Simulate();
+        context.LateSimulate();
+        Assert.Equal(Physics2DSupportQueryStatus.Found, context.Query2D.QuerySupport(request, out hit));
+        Assert.Same(first, hit.Hit.Collider);
+        Assert.True(hit.Hit.Normal.X < Fixed64.Zero);
+
+        var scratch = new PhysicsQueryScratch(128, 8);
+        Assert.Equal(PhysicsQueryExecutionStatus.Completed,
+            context.Query2D.QuerySupport(request, new PhysicsQueryBudget(8192, 8192, 8192), scratch,
+                out var bounded, out var used));
+        AssertSupportWitness(hit, bounded);
+        // Exhaust the final view check after all geometry has been charged.
+        var shortBudget = new PhysicsQueryBudget(used.Discovery - 1, used.Candidates, used.Geometry);
+        Assert.Equal(PhysicsQueryExecutionStatus.WorkBudgetExceeded,
+            context.Query2D.QuerySupport(request, shortBudget, scratch, out bounded, out var partial));
+        Assert.Equal(used.Geometry, partial.Geometry);
+        Assert.Null(bounded);
     }
 
     [Fact]

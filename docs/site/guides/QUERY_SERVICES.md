@@ -448,6 +448,17 @@ layer matrix, hierarchy, linked-joint exclusions, and the query include mask.
 Normal filtering happens before compound-part selection, so a wall cannot hide
 an eligible floor part. Ties use distance, owner ID, then authored part order.
 
+To prefer walkable ground but keep a steeper slope as a fallback, pass
+`minimumNormalDot: Fixed64.MinIncrement` and
+`preferredNormalDot: Fixed64.FromFraction(3, 4)` before `layers` in the
+constructor above. A floor meeting the preferred threshold beats a nearer slope,
+even within one compound. If no floor qualifies, the nearest eligible slope
+wins. Both thresholds are inclusive. Omitting the preference keeps ordinary
+nearest-hit selection.
+
+Both query overloads apply this rule in one traversal. A bounded query must
+complete before either kind of hit is usable.
+
 Discovery uses the existing 2D physics index at world Y = 0, independently of
 the actor's host Y. As with other indexed queries, targets must be represented
 by physical grid cells. Candidate buffers are reused but may grow; this is a

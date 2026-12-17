@@ -1,5 +1,16 @@
 # Gravitas Migration Guide
 
+## Unreleased
+
+### Prefer a surface in a planar support query
+
+Existing `Physics2DSupportQuery` calls keep nearest-hit selection. To replace
+two probes that differ only in their normal threshold, pass the lower value as
+`minimumNormalDot` and the higher as `preferredNormalDot` before `layers`. Both
+[support queries](site/guides/QUERY_SERVICES.md#physical-2d-support) rank
+preferred hits first in one pass. Rebuild callers using the new overload. No
+checkpoint conversion is needed.
+
 <a id="updating-from-gravitas-v300"></a>
 
 ## Updating from Gravitas v3.0.0 to v4.0.0

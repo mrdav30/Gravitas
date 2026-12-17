@@ -14,7 +14,7 @@ namespace Gravitas.Queries;
 /// <content>Queries planar support through bounded world and candidate traversal.</content>
 public sealed partial class GravitasQuery2DService
 {
-    /// <summary>Finds the nearest eligible support within caller-owned work and scratch limits.</summary>
+    /// <summary>Applies the same support preference and tie rules within caller-owned work and scratch limits.</summary>
     /// <remarks>
     /// Requires pure 2D and a stable between-step host phase.
     /// Completed with null support is a proven miss. Other outcomes clear support.
@@ -136,9 +136,7 @@ public sealed partial class GravitasQuery2DService
         var status = QueryDetection2D.ReserveSupportGeometry(collider, ref meter);
         if (status != PhysicsQueryExecutionStatus.Completed)
             return status;
-        if (QueryDetection2D.TryFindSupport(request, end, collider, out var hit)
-            && PhysicsHitSelectionPolicy.ShouldReplace(hit, closest.HasValue, closest.GetValueOrDefault()))
-            closest = hit;
+        QueryDetection2D.ConsiderSupport(request, end, collider, ref closest);
         return PhysicsQueryExecutionStatus.Completed;
     }
 }
