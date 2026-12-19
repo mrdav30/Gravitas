@@ -7,7 +7,7 @@ outside active feature plans. Report correctness defects in the
 ## Intake Rules
 
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
-  `GRV-Benchmark-049`. Keep IDs and anchors through promotion and closure.
+  `GRV-Benchmark-052`. Keep IDs and anchors through promotion and closure.
 - Require a benchmark, profiler trace, allocation guard, or repeated validation
   run. Record the revision, profile, command, affected workload, measurements,
   impact, and smallest experiment that could change the decision.
@@ -18,6 +18,110 @@ outside active feature plans. Report correctness defects in the
   link, and reopening condition. Preserve unique evidence in tracked records.
 
 ## Active Signals
+
+### Dimensional physics audit — 2026-12-19
+
+These are local scaling signals. No
+revision-to-revision regression or frame-budget breach has been established.
+
+**Measurement method.** Windows x64, PowerShell 7.7 hosted on .NET 11.0.0.
+For 049 and 050 an in-memory Roslyn Release-optimized build of `60712f33`
+used the Lean symbol and existing local-stack Lean assemblies. For 051
+the driver invoked the compiled Release benchmark workload. The disposable
+driver ran via `$env:DOTNET_TieredCompilation='0'` and
+`pwsh -NoProfile -NonInteractive -Command` with an in-memory script.
+No executable driver or raw capture was retained. Use the recipes below
+for fresh .NET 10 controls before choosing an optimization.
+
+Per case warm 160 calls, then time three blocks of 256 calls with Stopwatch
+and GC.GetAllocatedBytesForCurrentThread. Run the cases again in reverse
+order in the same process. Each call includes Simulate and LateSimulate.
+Exclude scene creation, churn and disposal. All reported blocks measured
+0 B on the calling thread. Times are µs per call, summarized across six
+block means. Earlier tiered runs changed substantially within a process.
+Use separate alternating launches, verify identical work and track retained
+capacity as well as allocation before drawing a performance conclusion.
+
+<a id="grv-benchmark-049"></a>
+
+#### GRV-Benchmark-049 — Planar fixed steps slow with retired joint IDs
+
+[Phase 14](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14) · Joint traversal
+
+At 4 Hz in TwoD use a rectangular grid from (−8,−4,−8) to (16,4,16).
+Use two awake unit-mass circles of radius ½ at X = 0 and 2. Disable
+sleep and environmental forces. Register then remove the
+same origin-anchored distance-two joint with linked collisions suppressed
+N times. Leave one such joint live. Step and consume LastSolvedRowCount.
+One row solved and the two positions stayed fixed in every case.
+
+| Removed joints | Median µs | Range µs |
+| ---: | ---: | ---: |
+| 0 | 11.60 | 11.36–14.74 |
+| 1,024 | 14.76 | 14.61–14.99 |
+| 8,192 | 38.41 | 37.88–39.54 |
+
+Both response services scan through PeakJointCount for island and sleep
+work. The earlier tiered Release 8,192 control moved from 200.17 to
+57.82 µs across blocks. Recheck both dimensions with equal live counts,
+no live joints and dense live IDs. Attribute the cost before comparing
+ordered live traversal, including removal and re-registration cost.
+Preserve solve order, events, public IDs and replay. This concerns fixed
+steps, separate from collider hash churn in GRV-Benchmark-009.
+
+<a id="grv-benchmark-050"></a>
+
+#### GRV-Benchmark-050 — Sparse Mixed replay visits the collider cross product
+
+[Phase 14](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14) · Replay scaling
+
+At 4 Hz in Mixed use a rectangular grid from (−8,−4,−8) to (100,4,100).
+For each i from zero through N−1, set X = 3(i mod 32), Z = 3 floor(i/32).
+Register a bodyless sphere at Y = 3 and a bodyless circle at Y = 0, both
+radius ½, with default slab half-thickness. No cross contacts are possible.
+Compare stepping with a frame-count checksum to stepping followed by
+ComputeReplayHash and consuming its hash code.
+
+| N per dimension | Step median µs | Step + hash median µs | Step + hash range µs |
+| ---: | ---: | ---: | ---: |
+| 64 | 72.62 | 207.30 | 205.99–212.18 |
+| 256 | 291.06 | 1,161.87 | 1,108.03–1,244.73 |
+| 512 | 623.83 | 3,033.48 | 3,009.58–3,128.91 |
+
+The Mixed writer probes every spatial/planar registration combination,
+even for zero live pairs. The measurement also includes both native writers.
+An earlier tiered 512 run crossed compilation tiers during timing
+(7,267 to 2,757 µs with hash). Isolate hash-only cost at fixed pair count,
+then vary occupied pairs independently. Compare a zero-pair fast path and
+canonical live traversal only after attribution. Require identical ordered
+sections against the same schema, including the cache mode.
+
+<a id="grv-benchmark-051"></a>
+
+#### GRV-Benchmark-051 — Residual Mixed step cost with one sleeping population
+
+[Phase 14](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14) · Empty-dimension control
+
+**Monitor.** Use the existing local-stack Release assembly from the
+`8a90ecf7` build. Invoke MixedEmptyDimensionBenchmarks.Setup,
+SupportedSleepStep and Cleanup for PlanarPopulation true then false,
+each with MixedRuntime false then true. Repeat in reverse. At 16 Hz each
+case keeps 64 sleeping bodies above query-only floors with no opposite
+population. Cleanup checks sleeping poses, support and absence of contact.
+Include the workload checksum.
+
+| Population | Native range µs | Mixed range µs | Native / Mixed medians µs |
+| --- | ---: | ---: | ---: |
+| Planar | 302.39–313.61 | 437.14–845.39 | 309 / 456 |
+| Spatial | 462.19–643.86 | 609.57–716.86 | 513 / 674 |
+
+The broad spread includes a planar Mixed outlier and overlapping spatial
+ranges. Tiered planar native blocks ran from 708 down to 260 µs.
+[GRV-Benchmark-028](#grv-benchmark-028--mixed-broad-phase-work-with-an-empty-opposite-dimension)
+remains closed. It removed impossible distribution. If representative
+Mixed worlds miss budget, isolate retained-index refresh, sleep and cleanup
+with equal active counts before changing them. Check the first opposite
+registration and retirement as well as steady sleep.
 
 ### Experimental Signals
 

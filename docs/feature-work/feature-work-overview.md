@@ -28,7 +28,11 @@ instead of burying it in notes.
 
 ## Active Coordination
 
-No active coordination plans.
+- [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
+  — Audit complete, implementation pending. Restore context isolation,
+  checkpoint continuation and physical correctness before expanding support
+  queries and diagnostics. The plan links the defect reproductions and
+  measured performance signals to their verification phases.
 
 ## Deferred Design
 

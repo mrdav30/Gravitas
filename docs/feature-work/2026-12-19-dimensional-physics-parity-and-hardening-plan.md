@@ -1,0 +1,518 @@
+# Dimensional Physics Parity and Hardening
+
+**2026-12-19 · Phase 0 complete · Implementation pending**
+
+The audit established that a world can lose collisions after reattachment,
+independent simulations can change each other's motion and matching replay
+hashes can precede divergent frames. Fix those failures and the physical
+solver defects before broadening the public API. Treat trajectory, event,
+record and replay changes as major-version work.
+
+## Implementation sequence
+
+Work down the table one independently reviewable phase at a time. The
+[issue tracker](issue-tracker.md#active-issues) holds the reproducers.
+The [benchmark backlog](benchmark-signal-hardening-backlog.md#active-signals)
+holds the measurements. Keep each record open until its own acceptance
+evidence is available. Capture controls before changing the relevant owners.
+
+| Phase | Outcome | Tracked evidence |
+| --- | --- | --- |
+| [1](#phase-1) | World teardown and recovery | [175](issue-tracker.md#grv-issue-175), [189](issue-tracker.md#grv-issue-189) |
+| [2](#phase-2) | Runtime isolation and settings | [176](issue-tracker.md#grv-issue-176), [177](issue-tracker.md#grv-issue-177), [190](issue-tracker.md#grv-issue-190) |
+| [3](#phase-3) | Atomic articulation registration | [178](issue-tracker.md#grv-issue-178) |
+| [4](#phase-4) | Checkpoint and replay continuity | [179](issue-tracker.md#grv-issue-179), [180](issue-tracker.md#grv-issue-180), [181](issue-tracker.md#grv-issue-181), [187](issue-tracker.md#grv-issue-187), [194](issue-tracker.md#grv-issue-194), [195](issue-tracker.md#grv-issue-195), [197](issue-tracker.md#grv-issue-197) |
+| [5](#phase-5) | Center-of-mass motion and edits | [182](issue-tracker.md#grv-issue-182), [192](issue-tracker.md#grv-issue-192) |
+| [6](#phase-6) | Planar contact response | [183](issue-tracker.md#grv-issue-183), [184](issue-tracker.md#grv-issue-184) |
+| [7](#phase-7) | Joint enforcement and payloads | [185](issue-tracker.md#grv-issue-185), [186](issue-tracker.md#grv-issue-186), [193](issue-tracker.md#grv-issue-193) |
+| [8](#phase-8) | Grounding and constrained motion | [188](issue-tracker.md#grv-issue-188), [191](issue-tracker.md#grv-issue-191), [196](issue-tracker.md#grv-issue-196) |
+| [9](#phase-9) | Mixed friction and constrained response | Intentional behavior change |
+| [10](#phase-10) | Geometry and continuous collision verification | Physical verification |
+| [11](#phase-11) | Spatial physical support queries | New capability |
+| [12](#phase-12) | Trailblazer integration | Downstream migration |
+| [13](#phase-13) | Diagnostics and host integration | Observability |
+| [14](#phase-14) | Measured scaling and simplification | [Benchmark 049](benchmark-signal-hardening-backlog.md#grv-benchmark-049), [Benchmark 050](benchmark-signal-hardening-backlog.md#grv-benchmark-050), [Benchmark 051](benchmark-signal-hardening-backlog.md#grv-benchmark-051) |
+| [15](#phase-15) | Cumulative conformance and handoff | Full range |
+
+Issue numbers link to permanent GRV-Issue records. Benchmark numbers link
+to GRV-Benchmark records. The phase commit subjects are suggestions for
+future review. Use separate subjects when a phase needs smaller changes,
+and describe breaking behavior in the commit body and migration guide.
+
+## Audit evidence
+
+Phase 0 reviewed Gravitas `60712f33` on develop and Trailblazer `0121a39e`.
+The completed Trailblazer planar profiles and dimensional locomotion parity
+work informed the focus on independently usable components, accepted motion,
+continuation and complete host frames. Independent planar, spatial, Mixed,
+serialization, performance and downstream reviews were challenged against
+production callers and tests. The challenge exposed the external-world
+reuse failure. See the [issue reproductions](issue-tracker.md#active-issues)
+and [performance observations](benchmark-signal-hardening-backlog.md#active-signals).
+
+Current-source probes compiled 561 Lean C# inputs in memory with Roslyn
+optimization and existing local-stack Lean dependencies on Windows x64
+under .NET 11. Existing Release binaries identified with `8a90ecf7` supplied
+independent controls and MemoryPack observations. The intervening change
+covers planar preferred-normal support. These disposable experiments
+establish cases to reproduce. No full build, coverage, native matrix or
+canonical benchmark comparison ran in Phase 0.
+
+## Rules for every phase
+
+1. Record the committed baseline, sibling revisions, dependency selection
+   and workload before changing behavior. Reproduce the failing input on
+   that revision first. Compare both dimensions in both directions and
+   protect explicit Mixed and independent Both behavior.
+2. Exercise direct operations and full `Simulate` then `LateSimulate` frames.
+   Assert physical outputs, forbidden motion, registration identity,
+   ordered events and continuation. Derive fixed-point tolerances from
+   rounding, slop and convergence. Coverage alone cannot establish these.
+3. Compare equivalent accepted work before timing. Measure warm time and
+   calling-thread allocation for ordinary, rejected and changed cases,
+   including the following frame. Retain cold spikes, dispersion, conflicting
+   evidence and tail or capacity checks appropriate to the claim. Resolve
+   introduced regressions in the current phase. Record new independent
+   defects and measured signals in their owning trackers.
+4. Use existing owners and implemented consumers. Keep deterministic math
+   in FixedMathSharp, collections in SwiftCollections, grid identity in
+   GridForge and transport mechanics in Chronicler. Preserve engine-neutral
+   hosts and native dimensional solvers. Review complexity above 10 and
+   justify retained exceptions. Obtain independent `ponytail-review` subagent
+   review at shared implementation boundaries and before each handoff.
+5. Keep the relevant [guides](../site/guides/OVERVIEW.md), public XML and
+   [migration guidance](../MIGRATION.md) synchronized with verified examples.
+   Identify API, saved-data, hash, event and trajectory differences. Preserve
+   supported historical defaults and explicitly document incompatible
+   records. Record concise dated evidence and open decisions here. Leave
+   changes unstaged and uncommitted on develop for owner review.
+
+## Validation gates
+
+Follow the [repository validation instructions](../../AGENTS.md) and
+[contributor workflow](../../CONTRIBUTING.md). Build netstandard2.1 and
+net10.0 in Release and ReleaseLean. Run focused regressions and the full
+net10.0 suite in both profiles. Use `UseLocalLsfStack=true`,
+`DisableTransitiveProjectReferences=true`, `-m:1` and
+`BuildInParallel=false` for coordinated sibling builds. Keep source and
+package results distinct and report unavailable lanes.
+
+Require fresh 100% line, branch and executable-method coverage for Gravitas
+in both profiles through the repository runsettings and
+`.assets/scripts/assert-full-coverage.ps1`. Compare all eight native
+Windows/Linux × x64/ARM64 × Release/ReleaseLean captures using
+`.github/scripts/compare_replay_captures.py`. Review raw frames, ordered
+observations, fixture expectations, dependency identities and provenance.
+A local subset is partial evidence. Explain every intentional change
+before revising reviewed fixtures. Compare warm-cache continuation with
+equivalent live state and measure cold recovery separately. Build DocFX
+with warnings as errors and verify local links and examples.
+
+<a id="phase-1"></a>
+
+## Phase 1 — World teardown and recovery
+
+GravitasWorldContext currently releases a borrowed world while retained
+voxel payloads still refer to the old services. Reset also leaves an
+interrupted step open. Have the context coordinate session teardown and
+each collision service detach its own payloads while the grid remains
+usable. Preserve external grids, owned-world disposal, idempotence, clock
+lifetime invalidation and supported callback recovery. Build on the
+[reset closeout](done/2026-10-29-context-reset-reference-closeout.md).
+
+**Accept** when new and reattached worlds agree on contact, query, wake,
+removal and second-session traces in TwoD, ThreeD, Both and Mixed. Cover
+active and emptied partitions, pooled and unpooled sessions, interrupted
+steps, stale handles, failing cleanup callbacks and independent worlds.
+Reset must permit immediate settings replacement and registration.
+
+**Measure and document** disposal, reset and the first reused frame
+separately from warmed frames. Check retired references and retained
+capacity. Update Host Integration and Runtime Architecture with the
+external ownership and interrupted-step rules.
+
+Suggested commit — `fix(runtime): detach borrowed worlds and close interrupted steps`
+
+<a id="phase-2"></a>
+
+## Phase 2 — Runtime isolation and settings
+
+The context drains a shared 3D-first CCD queue even in Both. Mode changes
+can leave Mixed pairs alive and bound settings can bypass the clock.
+Give independent services separate budgets in Both. Preserve the shared
+causal budget in Mixed. Coordinate settings setters and replacement through
+one context preflight and commit. Retire departing Mixed pairs exactly once,
+with ordered exit notifications, lifetime checks and explicit wake effects.
+Define native suspension and resume, per-service pause and callback failure
+semantics. Preserve standalone settings construction and standalone service
+execution. Review ambient layer names as inputs to default matrix size.
+
+**Accept** when adding any opposite population to Both leaves each native
+trace equal to its isolated control. Compare per-service motion, budgets,
+events and queries, since whole-context hashes encode mode. Cover all mode
+transitions by setter and replacement, live triggers, sleeping pairs, slab
+override rejection, fresh reentry, recycled IDs and two contexts at different
+rates. Rejected changes leave settings, clock and membership unchanged.
+
+**Measure and document** competing CCD chains, transitions with zero and
+many retained pairs, rejected changes and the next frame. Update Dimensions,
+Runtime Architecture, Host Integration and migration notes.
+
+Suggested commit — `fix(runtime)!: isolate Both and retire departing Mixed contacts`
+
+<a id="phase-3"></a>
+
+## Phase 3 — Atomic articulation registration
+
+Both constraint services can publish joints and linked suppression
+before activation fails. Preflight the complete ragdoll including link
+ownership, distinct endpoints, aggregate ID capacity, host pose conversion,
+role transitions and suppression. Keep dimensional frame validation native.
+Share admission and publication rules where both services use them.
+Review public exclusion checks with equal collider IDs in different worlds.
+
+**Accept** when rejected registration preserves every role, pose, joint,
+filter, ID allocation, event and replay observation. Exercise failure on a
+later link, an open step, invalid definitions, exhausted capacity and failed
+parent transforms. Remove and re-register successfully. Compare standalone
+joints and ragdoll-owned joints with each self-collision policy.
+
+**Measure and document** accepted and rejected bursts, removal, first wake
+and steady chains. Retain benchmark controls 036 and 039. Document activation,
+ownership, error and retry semantics in Host Integration and Runtime
+Architecture.
+
+Suggested commit — `fix(constraints): preflight complete ragdoll registration`
+
+<a id="phase-4"></a>
+
+## Phase 4 — Checkpoint and replay continuity
+
+Constraint hashes omit link topology and use local collider IDs. Body
+records lose pending grounding transitions and can admit contradictory
+motion. Ragdoll population invokes activation. Assign one authority to
+each recorded field across the context, settings, body, joint and ragdoll
+owners. Hash canonical live endpoints, membership and suppression. Preserve
+meaningful history at rest, valid speed-cap rounding and pending transitions.
+Keep individual joint enablement and sleep through hydration. Define the
+pooling policy and validate stale or contradictory links before use.
+
+**Accept** when different physical graphs are distinguished before stepping
+and equivalent graphs after allocator churn agree. Compare immediate state
+and subsequent frames after manual grounding, motion, lowered limits, sleep,
+disabled joints and settings replacement. Exercise fresh and reused shells,
+missing keys, inconsistent directions and speeds, malformed roles and stale
+typed links. Test JSON in both profiles and MemoryPack in Standard. Keep
+host bindings intact and document the recovery boundary for rejected loads.
+
+**Measure and document** recording, population, first resumed step and
+steady hashes separately. Capture sparse Mixed hashing before schema edits.
+Version affected sections, reconcile the body version table and document
+legacy defaults, load order, cache recovery and incomparable hashes in
+Serialization and Migration.
+
+Suggested commit — `fix(replay)!: preserve articulation topology and checkpoint transitions`
+
+<a id="phase-5"></a>
+
+## Phase 5 — Center-of-mass motion and edits
+
+Both integrations move the authored origin by linear velocity before
+rotation. For a free dynamic body, advance world COM by COM velocity times
+the accepted duration. Recover origin from the new COM minus the rotated
+local offset. Use that trajectory during CCD, including clipped intervals.
+Preserve the host pose convention for kinematic targets. Specify the pivot
+and reaction when axes are locked before changing those cases. Keep planar
+yaw and scalar inertia separate from quaternion and tensor integration.
+
+Apply the mass mutation preflight, cache invalidation and wake guarantees to
+COM override and reset in both body owners. Define what a live COM edit
+holds fixed. Preserve same-value behavior, authored geometry and host
+transform identity.
+
+**Accept** stationary COM in free spin, linear COM travel with simultaneous
+rotation, and consistent point velocities for offset primitives, compounds
+and explicit overrides. Test repeated turns, partial-axis locks, kinematic
+sweeps, CCD contacts, failure at representability boundaries, sleeping edits
+and restored mid-spin trajectories. Bound rounding from the actual rotation
+and final materialization operations.
+
+**Measure and document** centered and offset free motion, rotational CCD,
+edit plus first-step cost and cache rebuilds. Update Host Integration,
+Dimensions, Collision Pipeline, Serialization and Migration.
+
+Suggested commit — `fix(motion)!: integrate free bodies about their center of mass`
+
+<a id="phase-6"></a>
+
+## Phase 6 — Planar contact response
+
+Single-group planar contacts can lose rebound or leave closing face
+velocity. Capture incoming velocity and contact arms before any warm start,
+including single-pair fast paths. Evaluate coupled normal loads against
+the spatial flat-support and existing planar grouped solves. Keep planar
+scalar friction and the spatial friction disk. Retire superseded response
+branches when the stronger owner covers their cases.
+
+**Accept** the frictionless square outcomes of 0 and −4 at restitution 0
+and 1, and the elastic corner result (−4,−4) at one, two and six iterations.
+Check direct and island response, reversed order, free and frozen yaw,
+off-center hits, unequal masses, compound groups, threshold boundaries,
+warm starts, sliding, stacks and repeated impacts. Verify normal velocity,
+torque, energy and complete-shape separation within the stated solver model.
+
+**Measure and document** isolated contacts, large islands, supported stacks,
+cache reuse and cold versus warm grouped contacts. Keep 3D and Mixed controls.
+Explain restitution timing, correction and fallback in Collision Response,
+Dimensions and Migration.
+
+Suggested commit — `fix(response)!: preserve incoming restitution and couple planar face loads`
+
+<a id="phase-7"></a>
+
+## Phase 7 — Joint enforcement and payloads
+
+Planar distance impulses apply directional mobility twice. Spatial fixed
+and hinge rows disappear at alignment. Keep structural velocity constraints
+present independently of positional bias. Project the applied velocity
+once. Verify the derivative of a rotating planar slider frame. Evaluate
+stable spatial cache slots using planar semantic slots as the reference.
+Reject incompatible limits on registration and load. Keep native motors
+and document their per-row, per-iteration cap.
+
+**Accept** the diagonal distance impulse relation, all three locked fixed
+axes and both hinge transverse axes under impact, with free hinge motion
+preserved. Include co-rotating extended sliders, angle limits, disappearing
+rows, changed motors, high mass ratios, wake, disabled joints and restored
+chains. Test joint components independently and in ragdolls. Compare
+constraint velocities and work alongside emitted row counts.
+
+**Measure and document** chain and ragdoll steps, first activation, variable
+row sets and equal-live joint churn before changing traversal. Update
+Dimensions, Collision Response, Host Integration and Migration with limit
+compatibility and row semantics.
+
+Suggested commit — `fix(constraints)!: enforce locked velocities and projected joint impulses`
+
+<a id="phase-8"></a>
+
+## Phase 8 — Grounding and constrained motion
+
+Automatic probes apply fewer physical exclusions than explicit support.
+Use complete physical pair eligibility in both body owners, preserving
+manual host grounding, planar gravity-derived up and spatial feet-origin
+placement. Respect frozen axes at every displacement publication. Retire
+the ineffective StepOffset calculation and specify legacy field handling.
+Evaluate per-part eligibility separately from the documented automatic
+per-owner reduction. Keep raw diagnostic observations available.
+
+**Accept** agreement on matrix, ignore-mask, hierarchy, linked-body,
+trigger and carrier exclusions, including changes while sleeping. Verify
+ray and swept probes, frozen Y, slope boundaries, manual transitions,
+translated descents and independent probe and snap results. Test stale
+support after removal, layer changes and restore.
+
+**Measure and document** sleeping support, first invalidation, dense raw
+hits and ordinary falling frames. Explain policy changes and any replacement
+for StepOffset in Dimensions, Query Services, Diagnostics and Migration.
+
+Suggested commit — `fix(grounding)!: honor physical filters and frozen displacement`
+
+<a id="phase-9"></a>
+
+## Phase 9 — Mixed friction and constrained response
+
+Exactly vertical normals currently suppress planar friction reaction.
+Change the dynamic slab contract deliberately. Retain infinite constrained
+mass along world Y while exchanging allowed X/Z tangent impulse and yaw.
+Preserve externally driven kinematic surfaces and immovable static bodies.
+Coordinate Mixed response, wake connectivity and CCD without synthetic
+planar degrees of freedom. Retain finite host-Y embedding and overrides.
+
+**Accept** horizontal momentum balance for a closed free pair and bounded
+friction work for vertical, nearly vertical and rim contacts. Compare
+equal and unequal masses, frozen axes, off-center spin, sleeping partners,
+multipoint groups, compact and exact arithmetic, and fast motion. Replace
+the existing unilateral dynamic expectations only after recording their
+baseline and explaining the intended delta. Recheck Both isolation.
+
+**Measure and document** sliding platforms, repeated stacks, exact fallbacks
+and wake bursts. Update Collision Response, Dimensions, Diagnostics and
+Migration with the new dynamic and driven-platform distinction.
+
+Suggested commit — `fix(mixed)!: exchange permitted tangent impulses on dynamic slabs`
+
+<a id="phase-10"></a>
+
+## Phase 10 — Geometry and continuous collision verification
+
+Existing geometry hardening provides the starting controls. Compare
+direct classification, manifold generation, response and clipped travel
+through the native and Mixed owners. Keep exact authored mesh charts,
+surface versus volume behavior, part IDs, genuine boundaries, finite slabs
+and deterministic feature ties. Investigate repeated mobility projection
+in position correction against the documented fractional correction model.
+
+**Accept** circle and sphere versus zero-core capsules, box versus equivalent
+polygon, primitive versus single-part compound, reversed ordering,
+containment, disconnected surfaces, winding reversal, joins, scale, far
+coordinates and tiny features. For reported exits move the complete shape
+to touching and just beyond. For bounded solver correction measure residual
+overlap, energy and convergence. Compare ray, sweep, collision and CCD
+witnesses where their contracts coincide. Exercise fast moving targets,
+rotation, proxy limits, interrupted handoffs and all runtime modes.
+
+**Measure and document** sparse and dense candidates, mesh traversal,
+curved pairs and CCD caps against benchmark signals 014 and 024. Record
+new defects separately. Update Collision Pipeline, Collider Shape Reference
+and Query Services with verified boundaries.
+
+Suggested commit — `test(collision): verify equivalent shapes and complete swept trajectories`
+
+<a id="phase-11"></a>
+
+## Phase 11 — Spatial physical support queries
+
+Planar QuerySupport ranks eligible leaves before reduction. Spatial hosts
+currently post-filter a generic sweep. Add opt-in synchronous and bounded
+Query3D.QuerySupport. Share eligibility, preferred versus fallback ranking
+and completion semantics with the existing planar consumer. Retain native
+sphere, mesh and compound geometry, exact anchors and deterministic ties.
+Expose sample frame, lifetime, supplier material and charged work. Preserve
+the general geometry query contracts.
+
+**Accept** farther walkable support over a nearer steep leaf, including
+one compound, equal-distance ties, initial contact, inclusive thresholds,
+tiny travel, invalid sources and recycled targets. Compare bounded and
+unbounded results. Exhaust each budget and scratch resource and verify
+incomplete work cannot produce usable support. Distinguish stale views,
+unrepresentable results and completed misses. Specify mode admission.
+
+**Measure and document** single floor, steep fallback, dense hits and mesh
+controls, including failed queries and output equivalence. Use signals 040
+and 041 as controls. Provide compilable examples in Query Services and
+Query Reference and explain automatic versus explicit support.
+
+Suggested commit — `feat(queries): add bounded and synchronous spatial physical support`
+
+<a id="phase-12"></a>
+
+## Phase 12 — Trailblazer integration
+
+The spatial adapter currently accepts the nearest generic hit before
+checking the normal. Its planar counterpart checks the physics distribution
+pass and consumes a lifetime-aware support result. Adopt spatial physical
+support explicitly and verify the prepared physics frame before committing
+accepted motion. Gravitas supplies physical evidence. Trailblazer retains
+walkability, slide, launch, water, carrier identity and departure policy.
+Keep top-down support inapplicable. Specify allowed modes and failure
+semantics without adding a second collision solve.
+
+**Accept** coordinated prepare, physics and commit traces for platforms,
+nearer triggers or walls, slopes, clipped travel, rejected and stale commits,
+missing support evidence and checkpoint recovery. Include multiple actors
+and independently configured worlds. Compare legacy scene outcomes before
+changing adapter defaults and preserve generic sweeps for existing callers.
+
+**Measure and document** full host frames for ordinary movement, support,
+slope fallback, budgets and carrier transitions. Validate sibling sources,
+record dependency pin follow-up after upstream landing and update the
+Trailblazer Gravitas guide and migration example in its owning repository.
+
+Suggested commit — `feat(gravitas)!: commit spatial navigation from physical support evidence`
+
+<a id="phase-13"></a>
+
+## Phase 13 — Diagnostics and host integration
+
+Planar force, torque, velocity, contact and impulse observations trail
+spatial instrumentation. Extend the context sink and typed visitors with
+dimensional data for real host workflows. Preserve borrowed buffer lifetimes
+and disabled paths. Compare committed callbacks with the publication rules
+in [attachments](done/2026-12-06-body-relative-collider-attachments-plan.md)
+and [compound edits](done/2026-12-09-runtime-compound-editing-plan.md).
+Evaluate motion notifications against a concrete host need.
+
+Evaluate native attachments in Both as a separately reviewable slice.
+Proceed only with independent target sets, post-step sampling before
+dispatch, typed history, stable callback order and acceptable measured cost.
+Keep cross-dimensional sensing separate.
+
+**Accept** ordered observations of incoming normal speed, impulse and
+angular response for the failing impact cases, including trigger, joint,
+Mixed and query events. Exercise callback mutation, exceptions after commit,
+recycling, reset and failed samples. Debug drawing and capture must leave
+authoritative traces unchanged.
+
+**Measure and document** disabled, enabled and capacity-growth frames,
+listeners and any attachment overhead. Update Diagnostics, Diagnostic
+Adapters, Host Integration and Serialization with verified examples.
+
+Suggested commit — `feat(diagnostics): expose planar motion and response observations`
+
+<a id="phase-14"></a>
+
+## Phase 14 — Measured scaling and simplification
+
+Reproduce the three audit signals on the supported runtime. Both native
+services scan historical joint IDs. Mixed hashing probes the registration
+cross product. Empty opposite populations still require index maintenance.
+Profile these costs independently. Evaluate ordered live-joint traversal
+and sparse canonical pair iteration only for demonstrated costs. Keep
+collection primitives in SwiftCollections and physical traversal policy
+in Gravitas. Remove replaced machinery and review complexity exceptions.
+
+**Accept** unchanged ordered observations, registration lifetimes and exact
+same-schema hashes for steady, churned and dense controls. Measure edits
+and subsequent frames together, empty-to-populated transitions, disabled
+paths, allocations and retained memory. Preserve conflicting results and
+close unproductive experiments with explicit reopening conditions.
+
+**Measure and document** using the linked workload recipes, independent
+alternating launches and full host-step baselines. Reconcile older signals
+033, 036, 039, 040, 041 and 045 without absorbing unrelated work. Update
+the benchmark backlog, affected guides and complexity register as needed.
+
+Suggested commit — `perf(physics): bound verified traversal costs by live work`
+
+<a id="phase-15"></a>
+
+## Phase 15 — Cumulative conformance and handoff
+
+Review the complete range from the recorded baseline through every
+pending change, including coordinated sibling work. Reconcile all tracker
+IDs and compare the original and final host workflows for discovery,
+composition, stepping, live replacement, restore and diagnosis. Remove
+obsolete paths and resolve introduced regressions before closeout.
+
+**Accept** the [validation gates](#validation-gates), reviewed migration deltas,
+independent cumulative review and explicit disposition of every scope
+decision. Missing native evidence remains outstanding. Report changed
+physics separately from equivalent-work performance comparisons.
+
+**Measure and document** cumulative warmed controls, tails, retained
+capacity, ordered replay and interrupted versus uninterrupted traces.
+Verify README routes, AGENTS guidance, API examples, conceptual guides,
+Migration and DocFX links. Archive the plan and update incoming links only
+after implementation and verification are complete.
+
+Suggested commit — `docs(physics): reconcile parity validation and migration evidence`
+
+## Boundaries and follow-ups
+
+- Preserve native X/Z and scalar yaw, spatial tensors and quaternion motion,
+  host-Y finite slabs, caller-owned hit buffers and explicit Mixed queries.
+  Keep the geometry, material supplier and response owner distinct.
+- After solver hardening, assess spatial distance and slider joints and
+  registered planar sweeps against concrete host needs. Spatial volume
+  overlaps and broader bounded queries also require demonstrated consumers.
+- Keep cross-dimensional attachments and joints, automatic breakage,
+  general spatial gravity, planar mesh tooling and world-wide rollback as
+  separate designs. Preserve existing deferred ownership for
+  [shape conversion](2026-12-13-registered-collider-shape-conversion-plan.md),
+  [mass tooling](2026-06-19-mass-inertia-tooling-and-diagnostics-follow-up-plan.md)
+  and [benchmark publishing](2026-06-21-benchmark-publishing-and-ccd-diagnostics-plan.md).
+  Reuse the completed [reconfiguration](done/2026-12-06-collider-reconfiguration-runtime-mode-plan.md)
+  and [dissipation](done/2026-10-16-body-dissipation-parity-and-configuration-plan.md)
+  contracts. Surface any consequential departure from this scope before
+  implementation.
