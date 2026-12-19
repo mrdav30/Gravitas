@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Change settings between complete steps
+
+Finish `LateSimulate()` before calling either `context.SetFrameRate(rate)` or
+`context.Settings.SetFrameRate(rate)`. Both update the clock and notify once.
+Elapsed waits keep the time already accrued. Configure an unbound settings
+object before passing it to `ApplySettings`.
+
+Move Mixed exit handling to the mode change itself. A setter or replacement
+can now wake bodies and call observers synchronously. If a handler fails,
+the change has already committed. A standalone `Physics.Reset()` or
+`Physics2D.Reset()` now rejects while a Mixed pair still references its
+registrations. Use `context.Reset()` for a new session or leave Mixed
+before clearing one registry. See [settings and environment](site/guides/HOST_INTEGRATION.md#settings-and-environment).
+
+Recheck trajectories with competing CCD relays in `Both`. Each dimension
+now gets its full handoff limit. Refresh replay expectations for those
+relays and for children of suspended parents. All peers should upgrade
+together. The checkpoint format and replay section layouts are unchanged.
+
 ### Retire handles at a session boundary
 
 After `Reset()`, discard the interrupted step and initialize the next

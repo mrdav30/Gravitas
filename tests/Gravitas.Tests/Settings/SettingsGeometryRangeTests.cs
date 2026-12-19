@@ -68,6 +68,25 @@ public sealed class SettingsGeometryRangeTests
     }
 
     [Fact]
+    public void RejectedOverride_PreservesLiveMixedPairClockAndRegistration()
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        var context = scene.Context;
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+        scene.CreateSphere(Vector3d.Zero);
+        var trigger = new LSCircleCollider2D(Fixed64.Half) { IsTrigger = true };
+        trigger.InitializeWithNoBody(new TestMatterAgent(context));
+        context.Simulate();
+        context.LateSimulate();
+        Assert.Equal(1, context.MixedCollisions.ActivePairCount);
+        var before = context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
+        Assert.Throws<ArgumentException>(() => trigger.MixedHalfThicknessOverride = (Fixed64)4096);
+        Assert.Null(trigger.MixedHalfThicknessOverride);
+        Assert.Equal(1, context.MixedCollisions.ActivePairCount);
+        Assert.Equal(before, context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches));
+    }
+
+    [Fact]
     public void RuntimeModeChange_ShouldPreflightExistingPlanarGeometry()
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();

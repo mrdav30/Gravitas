@@ -45,6 +45,9 @@ public sealed class SharedReplayFixtureTests
     [InlineData("three-d-surface-contacts-v1")]
     [InlineData("joined-surfaces-v1")]
     [InlineData("joined-mixed-surfaces-v1")]
+    [InlineData("both-ccd-relays-v1")]
+    [InlineData("mixed-suspend-2d-v1")]
+    [InlineData("mixed-suspend-3d-v1")]
     public void OrderedCommands_MatchSharedExpectedFramesAndRepeatedRuns(string name)
     {
         ReplayFixture fixture = ReplayFixture.Read(Path.Combine(AppContext.BaseDirectory, "Determinism", "Fixtures", name + ".json"));
@@ -62,7 +65,7 @@ public sealed class SharedReplayFixtureTests
         AssertScenarioSemantics(fixture, actual, first);
 
         using var repeated = new ReplayFixtureRunner(fixture);
-        ReplayFrame[] repeatedFrames = repeated.Run();
+        ReplayFrame[] repeatedFrames = repeated.Run(hashBeforeSuspension: true);
         for (int frame = 0; frame < repeatedFrames.Length; frame++)
             ReplayFixture.AssertFrame(fixture, frame, repeatedFrames[frame]);
         if (fixture.Commands.Any(command => command.Operation == "Restore"))
@@ -81,6 +84,26 @@ public sealed class SharedReplayFixtureTests
 
     private static void AssertScenarioSemantics(ReplayFixture fixture, ReplayFrame[] frames, ReplayFixtureRunner runner)
     {
+        if (fixture.Name == "both-ccd-relays-v1")
+        {
+            AssertRelay(fixture, Assert.Single(frames), runner.Context, "2D", PhysicsRuntimeMode.TwoD);
+            AssertRelay(fixture, frames[0], runner.Context, "3D", PhysicsRuntimeMode.ThreeD);
+            return;
+        }
+        if (fixture.Name is "mixed-suspend-2d-v1" or "mixed-suspend-3d-v1")
+        {
+            var hierarchy = fixture.Commands.Single(command => command.Operation == "CrossParent");
+            // Two overlapping bodies, each moving one eighth per active step.
+            // The suspended parent misses one step and remains excluded on reentry.
+            for (int frame = 0; frame < frames.Length; frame++)
+            {
+                Assert.Equal(frame * Fixed64.Eighth.m_rawValue, Body(frames[frame], hierarchy.OtherActor).PositionRaw[0]);
+                Assert.Equal((frame + 1) * Fixed64.Eighth.m_rawValue, Body(frames[frame], hierarchy.Actor).PositionRaw[0]);
+                Assert.Empty(frames[frame].Events);
+            }
+            Assert.Equal(PhysicsRuntimeMode.Mixed, runner.Context.Settings.RuntimeMode);
+            return;
+        }
         if (fixture.Name == "joined-mixed-surfaces-v1")
         {
             foreach (var (actor, seam, normalIndex, members) in new[]
@@ -214,6 +237,28 @@ public sealed class SharedReplayFixtureTests
             Assert.Contains(frames.SelectMany(frame => frame.Events), value => value.StartsWith("mixed-enter:", StringComparison.Ordinal));
         if (fixture.RuntimeMode == PhysicsRuntimeMode.Both)
             Assert.DoesNotContain(frames.SelectMany(frame => frame.Events), value => value.StartsWith("mixed-", StringComparison.Ordinal));
+    }
+
+    private static void AssertRelay(ReplayFixture fixture, ReplayFrame frame, GravitasWorldContext both,
+        string dimension, PhysicsRuntimeMode mode)
+    {
+        var actors = fixture.Actors.Where(actor => actor.Dimension == dimension).ToArray();
+        using var isolated = new ReplayFixtureRunner(fixture with
+        {
+            RuntimeMode = mode,
+            Actors = actors,
+            Commands = fixture.Commands.Where(command => actors.Any(actor => actor.Id == command.Actor)).ToArray()
+        });
+        ReplayFrame reference = Assert.Single(isolated.Run());
+        foreach (ReplayActor actor in actors)
+            Assert.Equal(ReplayFixture.Serialize(Body(reference, actor.Id)), ReplayFixture.Serialize(Body(frame, actor.Id)));
+        Assert.True(Body(reference, actors[1].Id).PositionRaw[0] > actors[1].PositionRaw[0]);
+        Assert.Equal((2, false), Budget(isolated.Context));
+        Assert.Equal(Budget(isolated.Context), Budget(both));
+
+        (int Iterations, bool LimitReached) Budget(GravitasWorldContext context) => mode == PhysicsRuntimeMode.TwoD
+            ? (context.Physics2D.LastContinuousCollisionIslandIterationCount, context.Physics2D.LastContinuousCollisionIslandLimitReached)
+            : (context.Physics.LastContinuousCollisionIslandIterationCount, context.Physics.LastContinuousCollisionIslandLimitReached);
     }
 
     private static ReplayBodyState Body(ReplayFrame frame, int id) => Assert.Single(frame.Bodies, body => body.Actor == id);

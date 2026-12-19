@@ -324,7 +324,17 @@ impulses.
 
 ### What The Hash Covers
 
-The authoritative hash covers context state that can affect continuation:
+Each read assigns live collider ordinals in both dimensions before writing
+references. A running child can therefore identify its suspended parent
+without an earlier hash. Both constraint services contribute in every mode.
+Only the native dimensions selected by the mode write their body, collider
+and pair sections. Only `Mixed` writes cross-dimensional contacts. A native
+service selected by the mode still contributes when its `SimulatePhysics`
+flag is false.
+
+A pure-mode hash cannot establish equality of all suspended motion. Keep
+the suspended graph on each peer and compare again after resume. The
+following rules apply to the sections included by the current mode.
 
 - serialized continuation state is included.
 - host-owned bindings are excluded.

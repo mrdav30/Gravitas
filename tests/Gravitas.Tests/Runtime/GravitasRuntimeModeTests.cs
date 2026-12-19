@@ -11,6 +11,53 @@ namespace Gravitas.Tests.Runtime;
 public sealed class GravitasRuntimeModeTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EveryModeTransition_PreservesRegistrationsAndResumesPendingMotion(bool replace)
+    {
+        PhysicsRuntimeMode[] modes = [PhysicsRuntimeMode.TwoD, PhysicsRuntimeMode.ThreeD,
+            PhysicsRuntimeMode.Both, PhysicsRuntimeMode.Mixed];
+        foreach (var from in modes)
+        foreach (var to in modes)
+        {
+            using var scene = PhysicsScenarioBuilder.Create();
+            var context = scene.Context;
+            context.Environment.Gravity = Fixed64.Zero;
+            context.SetFrameRate(4);
+            context.Settings.RuntimeMode = from;
+            var sphere = scene.CreateSphere(new Vector3d(0, 4, 0)).Body;
+            var circle = Create2DBody(context, Vector3d.Zero);
+            var ids = (sphere.Collider.Id, circle.Collider.Id);
+            Step();
+            sphere.AddForce(Vector3d.Right * (Fixed64)8);
+            circle.AddForce(Vector2d.Right * (Fixed64)8);
+            Change(to);
+            Step();
+            Assert.Equal(to != PhysicsRuntimeMode.TwoD, sphere.Position3d.X > Fixed64.Zero);
+            Assert.Equal(to != PhysicsRuntimeMode.ThreeD, circle.Position.X > Fixed64.Zero);
+            Change(PhysicsRuntimeMode.Both);
+            Step();
+            Assert.True(sphere.Position3d.X > Fixed64.Zero);
+            Assert.True(circle.Position.X > Fixed64.Zero);
+            Assert.Equal(ids, (sphere.Collider.Id, circle.Collider.Id));
+
+            void Change(PhysicsRuntimeMode mode)
+            {
+                if (replace)
+                    context.ApplySettings(new PhysicsSettings(4, null) { RuntimeMode = mode });
+                else
+                    context.Settings.RuntimeMode = mode;
+            }
+
+            void Step()
+            {
+                context.Simulate();
+                context.LateSimulate();
+            }
+        }
+    }
+
+    [Theory]
     [InlineData(PhysicsRuntimeMode.TwoD)]
     [InlineData(PhysicsRuntimeMode.ThreeD)]
     [InlineData(PhysicsRuntimeMode.Both)]

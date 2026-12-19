@@ -49,6 +49,7 @@ public sealed partial class GravitasWorldContext : IDisposable
 
     private bool _fixedStepOpen;
     private bool _dispatchingColliderAttachments;
+    private bool _notifyingSettings;
 
     internal bool IsBetweenFixedSteps => !_disposed && !_fixedStepOpen && _simulationPhaseDepth == 0;
 
@@ -56,7 +57,26 @@ public sealed partial class GravitasWorldContext : IDisposable
 
     internal void EnterSimulationPhase() => _simulationPhaseDepth++;
 
+    private void ThrowIfNotifyingSettings()
+    {
+        if (_notifyingSettings)
+            throw new InvalidOperationException("Settings and the simulation lifecycle cannot change during settings notifications.");
+    }
+
     internal void ExitSimulationPhase() => _simulationPhaseDepth--;
+
+    internal void ThrowIfLifecycleChangeBlocked()
+    {
+        ThrowIfNotifyingSettings();
+        ThrowIfDispatchingColliderAttachments();
+    }
+
+    internal void ThrowIfPhysicsResetBlocked()
+    {
+        ThrowIfLifecycleChangeBlocked();
+        if (!IsClearingSession && MixedCollisions.ActivePairCount != 0)
+            throw new InvalidOperationException("Reset the context or leave Mixed before clearing registrations with live Mixed pairs.");
+    }
 
     internal void ThrowIfDispatchingColliderAttachments()
     {
@@ -78,10 +98,11 @@ public sealed partial class GravitasWorldContext : IDisposable
 
     internal void ThrowIfFixedStepMutationNotAllowed()
     {
+        ThrowIfNotifyingSettings();
         ChronicleGuard.ThrowIfTrue(
             _fixedStepOpen || _simulationPhaseDepth > 0,
             nameof(GravitasWorldContext),
-            "Authoritative body roles, static poses, and loaded state can change only outside the Simulate-to-LateSimulate fixed-step transaction.");
+            "Settings, body roles, static poses and loaded state can change only outside the Simulate-to-LateSimulate fixed-step transaction.");
     }
 
     private GravitasWorldContext(GridWorld world, bool ownsWorld)
@@ -433,7 +454,7 @@ public sealed partial class GravitasWorldContext : IDisposable
     public void Simulate()
     {
         ThrowIfDisposed();
-        ThrowIfDispatchingColliderAttachments();
+        ThrowIfLifecycleChangeBlocked();
         PhysicsRuntimeMode runtimeMode = Settings.RuntimeMode;
         if ((runtimeMode.Runs3D() && Physics.SimulatePhysics)
             || (runtimeMode.Runs2D() && Physics2D.SimulatePhysics)
@@ -481,7 +502,7 @@ public sealed partial class GravitasWorldContext : IDisposable
     public void LateSimulate()
     {
         ThrowIfDisposed();
-        ThrowIfDispatchingColliderAttachments();
+        ThrowIfLifecycleChangeBlocked();
         PhysicsRuntimeMode runtimeMode = Settings.RuntimeMode;
         bool willRun3D = runtimeMode.Runs3D() && Physics.SimulatePhysics;
         bool willRun2D = runtimeMode.Runs2D() && Physics2D.SimulatePhysics;
@@ -536,33 +557,19 @@ public sealed partial class GravitasWorldContext : IDisposable
 
         try
         {
-            int iterationLimit = Settings.ContinuousCollisionMaxToiIterations;
-            int remainingIterations = iterationLimit;
-            for (int iteration = 0; iteration < iterationLimit && remainingIterations > 0; iteration++)
+            int limit = Settings.ContinuousCollisionMaxToiIterations;
+            // Each service drains its own continuations. Only Mixed can hand work
+            // back to the other service and needs a shared, 3D-first budget.
+            if (runs3D && runs2D && Settings.RuntimeMode.RunsMixedContacts())
             {
-                int processedIterations = 0;
-                if (runs3D)
-                {
-                    int usedIterations = Physics.ProcessQueuedContinuousCollisionHandoffs(remainingIterations);
-                    processedIterations += usedIterations;
-                    remainingIterations -= usedIterations;
-                }
-
-                if (remainingIterations > 0 && runs2D)
-                {
-                    int usedIterations = Physics2D.ProcessQueuedContinuousCollisionHandoffs(remainingIterations);
-                    processedIterations += usedIterations;
-                    remainingIterations -= usedIterations;
-                }
-
-                if (processedIterations == 0)
-                    return;
+                ProcessMixedHandoffs(limit);
+                return;
             }
 
             if (runs3D)
-                Physics.ProcessQueuedContinuousCollisionHandoffs(iterationBudget: 0);
+                Physics.ProcessQueuedContinuousCollisionHandoffs(limit);
             if (runs2D)
-                Physics2D.ProcessQueuedContinuousCollisionHandoffs(iterationBudget: 0);
+                Physics2D.ProcessQueuedContinuousCollisionHandoffs(limit);
         }
         catch
         {
@@ -572,6 +579,23 @@ public sealed partial class GravitasWorldContext : IDisposable
                 Physics2D.AbortContinuousCollisionHandoffFrame();
             throw;
         }
+    }
+
+    private void ProcessMixedHandoffs(int remaining)
+    {
+        while (remaining > 0)
+        {
+            int before = remaining;
+            remaining -= Physics.ProcessQueuedContinuousCollisionHandoffs(remaining);
+            if (remaining > 0)
+                remaining -= Physics2D.ProcessQueuedContinuousCollisionHandoffs(remaining);
+            if (remaining == before)
+                return;
+        }
+
+        // Discard continuations handed back to a queue after its final turn.
+        Physics.ProcessQueuedContinuousCollisionHandoffs(iterationBudget: 0);
+        Physics2D.ProcessQueuedContinuousCollisionHandoffs(iterationBudget: 0);
     }
 
     internal void AdvanceLateSimulateToken()
@@ -624,7 +648,7 @@ public sealed partial class GravitasWorldContext : IDisposable
     public void Reset()
     {
         ThrowIfDisposed();
-        ThrowIfDispatchingColliderAttachments();
+        ThrowIfLifecycleChangeBlocked();
         // A nested simulation callback still owns its phase depth until it returns.
         _fixedStepOpen = false;
         _lateSimulateToken = 0;
@@ -673,13 +697,14 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <param name="frameRate">The new frame rate. Must be within the supported physics settings range.</param>
     /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
     /// <exception cref="System.ArgumentOutOfRangeException">The specified rate is outside the supported range of 1 through PhysicsSettings.MaxResolvableFrameRate.</exception>
-    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
+    /// <exception cref="System.InvalidOperationException">The context is stepping, notifying settings observers or inactive.</exception>
     public void SetFrameRate(int frameRate)
     {
         ThrowIfDisposed();
-        Settings.SetFrameRate(frameRate);
+        ThrowIfFixedStepMutationNotAllowed();
         _clock.SetFrameRate(frameRate);
-        _hooks.InvokeFrameRateChanged();
+        Settings.FrameRate = frameRate;
+        NotifySettingsChanged(retireMixed: false, notifyRate: true);
     }
 
     /// <summary>
@@ -690,23 +715,59 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
     /// <exception cref="System.InvalidOperationException">The new settings belong to another context, a fixed step is in progress, or the bound grid world is inactive.</exception>
     /// <exception cref="System.ArgumentException">The requested mixed configuration would exceed the supported geometry reach of a registered collider.</exception>
-    /// <remarks>Validation precedes ownership transfer. On success the old settings are released, the new settings are bound, and the clock adopts their rate before frame-rate callbacks run.</remarks>
+    /// <remarks>Validation precedes ownership transfer. The new settings and clock commit before any Mixed exits,
+    /// followed by frame-rate callbacks. Callback failures do not roll back the change.</remarks>
     public void ApplySettings(PhysicsSettings settings)
     {
         ThrowIfDisposed();
         ChronicleGuard.ThrowIfNull(settings, nameof(settings));
         ChronicleGuard.ThrowIfTrue(settings.Owner != null && !ReferenceEquals(settings.Owner, this),
             nameof(settings), "Physics settings are already owned by another context.");
-        ValidateMixedGeometry(settings.RuntimeMode, settings.Mixed2DHalfThickness);
-        Settings.Owner = null;
-        Settings = settings;
-        settings.Owner = this;
-        _clock.SetFrameRate(settings.FrameRate);
-        _hooks.InvokeFrameRateChanged();
+        ApplyRuntimeMode(settings.RuntimeMode, settings);
+    }
+
+    internal void ApplyRuntimeMode(PhysicsRuntimeMode mode, PhysicsSettings? replacement = null)
+    {
+        ValidateMixedGeometry(mode, (replacement ?? Settings).Mixed2DHalfThickness);
+        bool retireMixed = Settings.RuntimeMode.RunsMixedContacts() && !mode.RunsMixedContacts();
+        if (replacement == null)
+            Settings.CommitRuntimeMode(mode);
+        else
+        {
+            _clock.SetFrameRate(replacement.FrameRate);
+            Settings.Owner = null;
+            Settings = replacement;
+            replacement.Owner = this;
+        }
+        if (retireMixed || replacement != null)
+            NotifySettingsChanged(retireMixed, notifyRate: replacement != null);
+    }
+
+    private void NotifySettingsChanged(bool retireMixed, bool notifyRate)
+    {
+        SwiftList<Exception>? failures = null;
+        _notifyingSettings = true;
+        try
+        {
+            if (retireMixed)
+                MixedCollisions.RetirePairsForModeChange(ref failures);
+            if (notifyRate)
+                _hooks.InvokeFrameRateChanged();
+        }
+        catch (Exception error)
+        {
+            CollisionNotificationExceptions.Capture(ref failures, error);
+        }
+        finally
+        {
+            _notifyingSettings = false;
+        }
+        CollisionNotificationExceptions.ThrowIfAny(failures);
     }
 
     internal void ValidateMixedGeometry(PhysicsRuntimeMode mode, Fixed64 halfThickness)
     {
+        ThrowIfDisposed();
         ThrowIfFixedStepMutationNotAllowed();
         if (mode != PhysicsRuntimeMode.TwoD && Physics2D.Attachments.HasAttachments)
             throw new InvalidOperationException("Active collider attachments require a pure 2D context.");
@@ -771,7 +832,7 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// <summary>Ends this session and detaches its physics partitions. A borrowed world remains available for reattachment.</summary>
     public void Dispose()
     {
-        ThrowIfDispatchingColliderAttachments();
+        ThrowIfLifecycleChangeBlocked();
         lock (_worldOwnershipLock)
         {
             if (_disposed)

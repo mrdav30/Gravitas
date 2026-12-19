@@ -228,7 +228,7 @@ public sealed partial class GravitasPhysics2DService
     /// <summary>Runs the authoritative pure 2D simulation phase.</summary>
     public void Simulate()
     {
-        _context.ThrowIfDispatchingColliderAttachments();
+        _context.ThrowIfLifecycleChangeBlocked();
         _context.EnterSimulationPhase();
         try
         {
@@ -246,7 +246,7 @@ public sealed partial class GravitasPhysics2DService
     /// <summary>Completes deferred pure 2D collision, response, and bookkeeping work.</summary>
     public void LateSimulate()
     {
-        _context.ThrowIfDispatchingColliderAttachments();
+        _context.ThrowIfLifecycleChangeBlocked();
         _context.EnterSimulationPhase();
         try
         {
@@ -343,9 +343,10 @@ public sealed partial class GravitasPhysics2DService
     }
 
     /// <summary>Clears all context-local pure 2D registration and solver state.</summary>
+    /// <exception cref="InvalidOperationException">Mixed pairs still reference registrations or a protected notification is in progress.</exception>
     public void Reset()
     {
-        _context.ThrowIfDispatchingColliderAttachments();
+        _context.ThrowIfPhysicsResetBlocked();
         Attachments.Clear();
         _collisionPositionPublicationPending = false;
         ReleaseStaticSurfaces();

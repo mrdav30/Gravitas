@@ -927,23 +927,50 @@ Each context owns its own `PhysicsSettings` and `PhysicsEnvironment`.
 to another context throws until the first replaces it or is disposed. Create a
 separate settings instance for each simultaneous context.
 
-Apply settings and change `RuntimeMode` or `Mixed2DHalfThickness` between fixed
-steps. Those changes preflight every registered 2D collider's complete mixed
-envelope before assignment, respecting collider thickness overrides. A rejected
-change preserves the settings, clock and committed collider state. This scan
-belongs to explicit configuration changes and adds no unchanged-frame work. Pure
-2D modes do not impose a mixed-size budget on unused thickness.
+Change mode, slab thickness, frame rate or the settings instance between
+complete fixed steps. Both `context.SetFrameRate(60)` and
+`context.Settings.SetFrameRate(60)` update the clock and settings together.
+Either call during a step throws, even for the current rate. A standalone
+settings instance has no clock until you bind it.
+
+When the requested configuration enables Mixed contacts, the context
+checks every registered planar collider's complete slab envelope, including
+overrides. A rejected change preserves ownership, clock, settings and live
+pairs. Pure modes allow unused thickness outside the Mixed geometry budget.
+
+Leaving `Mixed` commits the new settings, retires all cross-dimensional
+pairs and wakes participants before exit handlers run. Solid contacts
+wake eligible 3D bodies and wake planar bodies only for planar coupling.
+Trigger exits leave sleep unchanged. Exits follow ascending 3D then 2D
+collider IDs, with the 3D handler first in each pair. A handler may remove
+a collider. Pending notifications skip registrations that were replaced.
+A settings replacement delivers its frame-rate notification after the exits.
+
+Do not step, reset, dispose or change these settings again inside those
+notifications. The context rejects reentry. If an observer throws, remaining
+eligible pair notifications still run. A single failure propagates directly
+and multiple failures produce an `AggregateException`. The new configuration
+remains active. Inspect it before deciding how to recover.
+
+For a session reset use `context.Reset()`. The individual native physics
+services reject `Reset()` while Mixed pairs are live. This prevents a newly
+registered collider from receiving a previous occupant's exit.
 
 ```csharp
-context.SetFrameRate(60);
-
 PhysicsSettings settings = PhysicsSettings.DefaultSettings();
+settings.SetFrameRate(60);
 settings.PoolingEnabled = true;
 settings.RestitutionVelocityThreshold = Fixed64.FromFraction(1, 4);
 context.ApplySettings(settings);
 
 context.Environment.Gravity = Fixed64.FromFraction(49, 5);
 ```
+
+A default collision matrix uses the number of nonempty layer names registered
+in the process when the settings are created. Sparse names do not reserve
+intervening rows. Register the same names before setup on each peer or pass
+an explicit matrix to `new PhysicsSettings(60, matrix)`. Later changes to
+the names do not resize an existing matrix.
 
 Different contexts can run at different frame rates and settings in the same
 process. Timing values such as `DeltaTime`, `FrameCount`, and `ElapsedTime` are

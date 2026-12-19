@@ -190,7 +190,10 @@ work.
 
 Mixed CCD uses explicit mixed query reducers only in `PhysicsRuntimeMode.Mixed`.
 `PhysicsRuntimeMode.Both` advances 2D and 3D services side by side without
-cross-dimensional CCD.
+cross-dimensional CCD. Each service in `Both` can spend the full
+`ContinuousCollisionMaxToiIterations` limit on its queued handoffs.
+In `Mixed`, the context shares that budget across both queues, starting
+with 3D. The per-body TOI limit still applies in either mode.
 
 3D swept-sphere mixed CCD routes through `QueryMixed.SweepSphereAgainst2D`.
 Circle slabs use the exact spherical dilation of their finite vertical cylinder,

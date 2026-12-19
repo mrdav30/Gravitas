@@ -15,6 +15,7 @@ FULL_MATRIX = tuple(
     for configuration in ("Release", "ReleaseLean")
 )
 FIXTURE_NAMES = (
+    "both-ccd-relays-v1", "mixed-suspend-2d-v1", "mixed-suspend-3d-v1",
     "joined-mixed-surfaces-v1",
     "joined-surfaces-v1",
     "both-lifecycle-v1", "mixed-lifecycle-v1", "three-d-caches-v1",

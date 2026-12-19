@@ -687,7 +687,7 @@ public partial class SolidBody : IRecordable
     /// <exception cref="OverflowException">An integrated or corrected body position cannot be represented.</exception>
     public void LateSimulate()
     {
-        Context.ThrowIfDispatchingColliderAttachments();
+        Context.ThrowIfLifecycleChangeBlocked();
         Context.EnterSimulationPhase();
         try
         {

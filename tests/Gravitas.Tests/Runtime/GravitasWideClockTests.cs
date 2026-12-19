@@ -131,11 +131,14 @@ public sealed class GravitasWideClockTests
         context.Simulate();
         Assert.True(wait.KeepWaiting);
         Assert.True(wait.KeepWaiting);
-        context.SetFrameRate(2);
+        context.LateSimulate();
+        context.Settings.SetFrameRate(2);
         context.Simulate();
         Assert.True(wait.KeepWaiting);
+        context.LateSimulate();
         context.SetFrameRate(4);
         context.Simulate();
+        context.LateSimulate();
         Assert.False(wait.KeepWaiting);
         Assert.Equal(origin + new ChronicleDuration(1, 0), context.ElapsedTime);
     }

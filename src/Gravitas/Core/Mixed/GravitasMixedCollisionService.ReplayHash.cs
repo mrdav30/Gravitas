@@ -17,11 +17,10 @@ internal sealed partial class GravitasMixedCollisionService
 {
     internal void ContributeReplayHash(
         ref ChronicleHashWriter writer,
-        GravitasReplayHashMode mode)
+        GravitasReplayHashMode mode,
+        SwiftList<LSCollider> replay3DColliders,
+        SwiftList<LSCollider2D> replay2DColliders)
     {
-        SwiftList<LSCollider> replay3DColliders = _context.Physics.PrepareReplayColliders();
-        SwiftList<LSCollider2D> replay2DColliders = _context.Physics2D.PrepareReplayColliders();
-
         writer.WriteSection("physics.mixed", 2);
         writer.WriteUInt32(Version);
         writer.WriteInt32(ActivePairCount);

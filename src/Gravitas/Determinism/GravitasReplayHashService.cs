@@ -32,10 +32,10 @@ internal static class GravitasReplayHashService
         writer.WriteInt64(context.LateSimulateToken);
 
         PhysicsRuntimeMode runtimeMode = context.Settings.RuntimeMode;
-        if (runtimeMode.Runs3D())
-            context.Physics.PrepareReplayColliders();
-        if (runtimeMode.Runs2D())
-            context.Physics2D.PrepareReplayColliders();
+        // A running collider can reference a suspended parent. Resolve both
+        // registries on every read, independent of earlier hashes or slot reuse.
+        var colliders3D = context.Physics.PrepareReplayColliders();
+        var colliders2D = context.Physics2D.PrepareReplayColliders();
 
         context.Settings.ContributeReplayHash(ref writer);
         context.Environment.ContributeReplayHash(ref writer);
@@ -43,11 +43,11 @@ internal static class GravitasReplayHashService
         context.Constraints2D.ContributeReplayHash(ref writer, mode);
 
         if (runtimeMode.Runs3D())
-            context.Physics.ContributeReplayHash(ref writer, mode);
+            context.Physics.ContributeReplayHash(ref writer, mode, colliders3D);
         if (runtimeMode.Runs2D())
-            context.Physics2D.ContributeReplayHash(ref writer, mode);
+            context.Physics2D.ContributeReplayHash(ref writer, mode, colliders2D);
         if (runtimeMode.RunsMixedContacts())
-            context.MixedCollisions.ContributeReplayHash(ref writer, mode);
+            context.MixedCollisions.ContributeReplayHash(ref writer, mode, colliders3D, colliders2D);
 
         return writer.ToHash();
     }

@@ -18,7 +18,37 @@ namespace Gravitas;
 internal sealed partial class GravitasMixedCollisionService
 {
     private static readonly MixedPairLifetimeComparer PairLifetimeComparer = new();
-    private SwiftList<MixedPairLifetimeToken>? _idleReconfigurationSnapshot;
+    private SwiftList<MixedPairLifetimeToken>? _idlePairSnapshot;
+
+    internal void RetirePairsForModeChange(ref SwiftList<Exception>? exceptions)
+    {
+        if (_pairs.Count == 0)
+            return;
+
+        var pending = _idlePairSnapshot ?? new SwiftList<MixedPairLifetimeToken>(_pairs.Count);
+        _idlePairSnapshot = null;
+        foreach (var entry in _pairs)
+            pending.Add(new MixedPairLifetimeToken(entry.Value));
+        pending.SortInPlace(PairLifetimeComparer);
+
+        // Publish the entire departure before an exit can remove or rebind a
+        // later participant. Keep partition membership for explicit queries.
+        _pairs.Clear();
+        _mixedResponsePairs.Clear(clearRetainedReferences: true);
+        _mixedIslandNodes.Clear(clearRetainedReferences: true);
+        _mixedIslandConstraints.Clear(clearRetainedReferences: true);
+        foreach (MixedPairLifetimeToken token in pending)
+            token.Pair.PrepareSeparation();
+
+        foreach (MixedPairLifetimeToken token in pending)
+        {
+            if (token.IsCurrentLifetime)
+                token.Pair.DispatchPreparedSeparation(ref exceptions, useRetainedTriggerRole: true);
+            RecyclePair(token.Pair);
+        }
+        pending.Clear();
+        _idlePairSnapshot = pending;
+    }
 
     internal void RemovePairsFor3DCollider(LSCollider collider, ref SwiftList<Exception>? notificationExceptions)
     {
@@ -40,8 +70,8 @@ internal sealed partial class GravitasMixedCollisionService
                 continue;
             if (pending == null)
             {
-                pending = _idleReconfigurationSnapshot ?? new();
-                _idleReconfigurationSnapshot = null;
+                pending = _idlePairSnapshot ?? new();
+                _idlePairSnapshot = null;
             }
             pair.InvalidateContactCache(wake: false);
             pending.Add(new MixedPairLifetimeToken(pair));
@@ -90,7 +120,7 @@ internal sealed partial class GravitasMixedCollisionService
         {
             pending.Clear();
             if (_context.TryReadClockLifetime(contextLifetime, out _))
-                _idleReconfigurationSnapshot = pending;
+                _idlePairSnapshot = pending;
         }
     }
 

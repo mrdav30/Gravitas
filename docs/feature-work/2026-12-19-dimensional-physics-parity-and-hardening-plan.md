@@ -1,6 +1,6 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · Phase 1 implemented · Six native replay lanes pending**
+**2026-12-19 · Phases 1 and 2 implemented · Six native replay lanes pending**
 
 The audit established that a world can lose collisions after reattachment,
 independent simulations can change each other's motion and matching replay
@@ -27,7 +27,7 @@ evidence is available. Capture controls before changing the relevant owners.
 | [7](#phase-7) | Joint enforcement and payloads | [185](issue-tracker.md#grv-issue-185), [186](issue-tracker.md#grv-issue-186), [193](issue-tracker.md#grv-issue-193), [200](issue-tracker.md#grv-issue-200) |
 | [8](#phase-8) | Grounding and constrained motion | [188](issue-tracker.md#grv-issue-188), [191](issue-tracker.md#grv-issue-191), [196](issue-tracker.md#grv-issue-196), [199](issue-tracker.md#grv-issue-199) |
 | [9](#phase-9) | Mixed friction and constrained response | Intentional behavior change |
-| [10](#phase-10) | Geometry and continuous collision verification | Physical verification |
+| [10](#phase-10) | Geometry and continuous collision verification | [201](issue-tracker.md#grv-issue-201) and physical verification |
 | [11](#phase-11) | Spatial physical support queries | New capability, [199](issue-tracker.md#grv-issue-199) |
 | [12](#phase-12) | Trailblazer integration | Downstream migration |
 | [13](#phase-13) | Diagnostics and host integration | Observability |
@@ -119,11 +119,12 @@ with warnings as errors and verify local links and examples.
 ### Native replay scenarios
 
 The [runner](../../tests/Gravitas.Tests/Determinism/ReplayFixtureRunner.cs)
-currently restores a free body through JSON. The
+restores a free body through JSON. The
 [comparator](../../.github/scripts/compare_replay_captures.py) requires an
 exact fixture inventory. Extend the reviewed fixtures, runner, expectations
 and comparator together in the owning phase. Require these scenarios in
-all eight lanes alongside the existing eight fixtures.
+all eight lanes alongside the original eight fixtures. Phase 2 adds three
+fixtures, one for the relay and one for each suspension direction.
 
 | Phase | Scenario | Check independently of cross-lane hash agreement |
 | --- | --- | --- |
@@ -279,8 +280,9 @@ once, with 64 B in the other four sessions.
 
 ## Phase 2 — Runtime isolation and settings
 
-The context drains a shared 3D-first CCD queue even in Both. Mode changes
-can leave Mixed pairs alive and bound settings can bypass the clock.
+At the audit baseline a shared 3D-first CCD budget starved planar relays
+in Both. Mode changes left Mixed pairs alive and bound settings bypassed
+the clock.
 Give independent services separate budgets in Both. Preserve the shared
 causal budget in Mixed. Coordinate settings setters and replacement through
 one context preflight and commit. Retire departing Mixed pairs exactly once,
@@ -311,6 +313,113 @@ many retained pairs, rejected changes and the next frame. Update Dimensions,
 Runtime Architecture, Host Integration and migration notes.
 
 Suggested commit — `fix(runtime)!: isolate Both and retire departing Mixed contacts`
+
+### Phase 2 evidence — 2026-12-19
+
+**Reproduction.** With only tests added at `53561e89`, the first Release
+run failed 11 cases and passed 768. Ten failures demonstrated the four
+tracked defects. The eleventh incorrectly expected an ongoing contact after
+the relay separated. Removing that assumption and rerunning both budgets against
+the same DLL showed zero planar handoffs instead of one or two. At limit
+two the receiver stayed at X = 2 instead of raw X 19864223747. Both
+settings paths retained one Mixed pair. The bound clock stayed at 4 Hz
+after a 32 Hz edit and both rate paths accepted edits inside a step.
+All four suspension directions depended on earlier reads. Running the
+final Release selection against the saved baseline DLL failed 30 of 848.
+
+**Contracts.** The context gives each independent queue its full limit
+and retains the shared 3D-first Mixed drain. The controls compare native
+motion, limits, independent trigger events and queries. An offset trigger
+at the receiver exposed a separate miss on both builds, including pure
+2D. See issue 201 for the exact-pose control and [Phase 10](#phase-10) check.
+
+Bound rates and replacements synchronize the clock before observers.
+Exits see the committed configuration and completed wake effects. A
+failed notification leaves the new state in force. Tests cover all
+ordered mode combinations by setter and replacement, suspended forces,
+paused services and repeated trigger lifetimes. Review found that a
+standalone planar reset followed by rebind delivered the old exit to the
+new slot-zero trigger. Native registry resets now reject with live Mixed
+pairs. Lifecycle guards protect exit dispatch without preventing attachment
+cleanup during rate notifications. See [host changes](../MIGRATION.md#change-settings-between-complete-steps).
+
+Replay prepares both sets of ordinals once and passes the lists to each
+writer. [Hash inclusion](../site/guides/SERIALIZATION.md#what-the-hash-covers)
+and checkpoint layouts stay unchanged. Suspended joints still contribute.
+Repeat slot-reuse controls when Phase 4 changes endpoint identity.
+Default matrices remain snapshots of the process-wide count of nonempty
+names. The replay runner supplies an explicit matrix.
+
+**Validation.** Windows x64 source builds used SDK 10.0.405, .NET 10.0.16,
+FixedMathSharp `5bd231eb`, SwiftCollections `bf4613b9`, GridForge
+`9c7c8035` and Chronicler `c3158ce9`. Both profiles built netstandard2.1
+and net10.0 without warnings with the serialized local-stack properties.
+Capture metadata names the committed baseline and the same dependencies.
+The binaries include the unstaged changes. The host settings example
+compiled and ran on Release.
+
+The full suites and raw coverage gates passed with fresh results.
+All listed tests, lines, branches and executable methods passed or were
+covered in each profile.
+
+| Profile | Focused | Full | Lines | Branches | Executable methods |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Release | 848 | 9,367 | 56,652 | 23,767 | 6,089 |
+| ReleaseLean | 847 | 9,255 | 56,645 | 23,763 | 6,086 |
+
+DocFX passed with warnings as errors. The local site check covered 550
+rendered pages and 27 required files. All 70 frames across 11 fixtures
+agreed across the two local profiles and with the reviewed
+expectations. Changing the raw receiver X by one unit in a copied Lean
+capture rejected the first relay frame. The eight previous fixtures
+remain unchanged. Keep the four issues open pending Windows ARM64 and
+Linux x64 and ARM64 in both profiles.
+
+#### Runtime isolation costs
+
+A disposable Release probe checked the loaded DLLs and identical dependency
+hashes. Run baseline, revised, revised, baseline in separate .NET 10
+processes with tiered compilation off, reversing case order for the last
+two. Use a grid from (−8,−4,−8) to (28,8,28), zero gravity, air density,
+damping, minimum speed and restitution threshold, maximum speed 30.
+After 80 warmups collect 1,536 observations per case per launch, timing
+the operation and measuring calling-thread allocation. Each frame includes
+Simulate and LateSimulate. Check results outside timing.
+
+The 1 Hz relays use issue 176's registration order, with shells rebound
+outside the timer. At 4 Hz place 64 awake unit-mass radius-½ spheres on
+an 8 by 8 grid at spacing 3, Y = 4 or 0, above 64 matching planar
+triggers. Run a Mixed step, change to Both, then step again. Check exits,
+retained pairs and fresh enters on return. Separately try replacing 4 Hz
+Both with 2 Hz Mixed using one radius-½ circle and half-thickness 4097.
+Check the original settings and clock before the next step.
+
+Ranges are the two process medians in microseconds. The final column
+shows the largest observed process p90 for each build in the same units.
+
+| Operation | Baseline | Revised | Peak p90, baseline / revised |
+| --- | ---: | ---: | ---: |
+| Both, planar only | 56.60–60.70 | 56.80–58.00 | 101.10 / 71.90 |
+| Both, spatial only | 162.50–166.25 | 159.35–166.45 | 252.70 / 325.30 |
+| Both, two relays, limit 4 | 243.80–247.55 | 242.90–249.90 | 417.70 / 482.60 |
+| Both, two relays, limit 2 | 233.85–260.90 | 248.45–256.40 | 512.00 / 542.60 |
+| Leave Mixed, zero pairs | 0.10–0.40 | 0.20–0.50 | 0.70 / 1.00 |
+| Next frame, zero pairs | 510.55–598.65 | 486.15–551.60 | 1173.50 / 977.30 |
+| Leave Mixed, 64 pairs | 0.20–0.40 | 17.20–17.40 | 0.70 / 24.70 |
+| Next frame, 64 pairs | 508.85–565.50 | 488.25–497.45 | 962.30 / 761.00 |
+| Reject replacement | 4.00–4.20 | 3.90–4.00 | 6.90 / 7.00 |
+| Next frame after rejection | 1.20–1.30 | 1.20–1.30 | 1.40 / 1.40 |
+
+At limit four both builds completed both relays. The equal-work ranges
+overlap and tails varied by launch. Repeat on a quiet host before drawing
+a throughput conclusion. At limit two only the revised runtime completed
+both relays. The baseline retained all 64 pairs and emitted zero exits.
+The corrected transition ended all 64 and delivered every exit. All
+warmed operations allocated 0 B except rejected replacements, which used
+768 B on both builds. The first 64-pair departure on each revised process
+took 5.23–5.47 ms including first-use costs and allocated 4,280 B. Its
+following frame allocated 0 B. Cold relay frames reached 221 ms with JIT
+and up to 59,944 B on the revised build.
 
 <a id="phase-3"></a>
 
@@ -550,6 +659,8 @@ to touching and just beyond. For bounded solver correction measure residual
 overlap, energy and convergence. Compare ray, sweep, collision and CCD
 witnesses where their contracts coincide. Exercise fast moving targets,
 rotation, proxy limits, interrupted handoffs and all runtime modes.
+Verify that a planar CCD receiver ending inside a trigger gets the same
+enter as the exact stationary control and the corresponding spatial relay.
 
 **Measure and document** sparse and dense candidates, mesh traversal,
 curved pairs and CCD caps against benchmark signals 014 and 024. Record

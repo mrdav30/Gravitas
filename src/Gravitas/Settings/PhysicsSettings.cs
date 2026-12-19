@@ -81,7 +81,7 @@ public sealed partial class PhysicsSettings
     /// Gets the fixed-step frame rate in simulation frames per second.
     /// </summary>
     /// <value>Fixed steps per second. The default is 32.</value>
-    public int FrameRate { get; private set; }
+    public int FrameRate { get; internal set; }
 
     private readonly bool[,] _collisionMatrix;
 
@@ -197,6 +197,7 @@ public sealed partial class PhysicsSettings
     /// </summary>
     /// <exception cref="System.ArgumentOutOfRangeException">The assigned value must be positive.</exception>
     /// <value>Positive maximum per fixed frame, initially four.</value>
+    /// <remarks>Both gives each native queue this budget. Mixed shares it across the two queues.</remarks>
     public int ContinuousCollisionMaxToiIterations
     {
         get => _continuousCollisionMaxToiIterations;
@@ -267,6 +268,8 @@ public sealed partial class PhysicsSettings
     /// Gets or sets which dimensional physics service this context should advance.
     /// </summary>
     /// <value>TwoD, ThreeD, Both, or Mixed. Both steps the pure services independently. Mixed also enables cross-dimensional contacts.</value>
+    /// <remarks>Change bound settings between steps. Leaving Mixed commits the new mode before delivering
+    /// ordered exits. Observer exceptions do not roll back the transition.</remarks>
     /// <exception cref="System.ArgumentException">The new value is invalid or the resulting mixed slabs exceed the supported geometry reach.</exception>
     /// <exception cref="System.InvalidOperationException">A bound context is inside a fixed step when a different value is requested.</exception>
     public PhysicsRuntimeMode RuntimeMode
@@ -280,8 +283,10 @@ public sealed partial class PhysicsSettings
                 "Physics runtime mode must be TwoD, ThreeD, Both, or Mixed.");
             if (_runtimeMode == value)
                 return;
-            Owner?.ValidateMixedGeometry(value, _mixed2DHalfThickness);
-            _runtimeMode = value;
+            if (Owner == null)
+                _runtimeMode = value;
+            else
+                Owner.ApplyRuntimeMode(value);
         }
     }
 
@@ -306,12 +311,21 @@ public sealed partial class PhysicsSettings
     /// Sets the fixed-step frame rate after validating its representable range.
     /// </summary>
     /// <param name="frameRate">Fixed simulation steps per second.</param>
+    /// <remarks>When bound, this also updates the context clock before notifying observers.</remarks>
+    /// <exception cref="InvalidOperationException">A bound context is stepping, notifying settings observers or inactive.</exception>
     /// <exception cref="System.ArgumentOutOfRangeException">The specified rate is outside the supported range of 1 through PhysicsSettings.MaxResolvableFrameRate.</exception>
     public void SetFrameRate(int frameRate)
     {
+        if (Owner != null)
+        {
+            Owner.SetFrameRate(frameRate);
+            return;
+        }
         ThrowIfInvalidFrameRate(frameRate);
         FrameRate = frameRate;
     }
+
+    internal void CommitRuntimeMode(PhysicsRuntimeMode mode) => _runtimeMode = mode;
 
     internal static void ThrowIfInvalidFrameRate(int frameRate)
     {

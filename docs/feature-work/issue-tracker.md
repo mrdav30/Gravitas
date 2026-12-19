@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-201`. Check Git history before correcting the counter and leave
+  `GRV-Issue-202`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -70,7 +70,7 @@ See [Phase 1 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.
 
 ### GRV-Issue-176 — Both can starve planar CCD handoffs
 
-**P1 · Reproduced** · [Phase 2](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-2)
+**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 2](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-2)
 
 At 1 Hz in Both, set maximum speed 30, restitution threshold zero and TOI
 budget 2. Register continuous unit-mass radius-½ circles at X = 0, 2, −5
@@ -82,11 +82,18 @@ stayed 8589934592. Give each independent service its full budget in
 ProcessQueuedContinuousCollisionHandoffs. Retain the shared Mixed limit
 from GRV-Issue-007.
 
+**Verification.** The two-iteration controls reproduced the loss on `53561e89`.
+[Relay tests](../../tests/Gravitas.Tests/Runtime/ContinuousCollisionIsolationTests.cs)
+compare each native budget, limit flag, position, velocity, trigger count
+and ray distance with its isolated control at limits one and two. Mixed
+keeps the shared causal limit. Compare the new Both fixture on the
+remaining native lanes.
+
 <a id="grv-issue-177"></a>
 
 ### GRV-Issue-177 — Mixed pairs still act after switching to Both
 
-**P1 · Reproduced** · [Phase 2](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-2)
+**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 2](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-2)
 
 In Mixed place a radius-½ sphere at Y = ¾ on a bodyless 4×4 planar
 box at Y = 0 with half-thickness ½. Step, sleep the sphere, step, switch
@@ -95,6 +102,36 @@ the still sleeping sphere. Inactive Mixed pairs are absent from the
 authoritative hash. Retire them in deterministic order at the mode
 transition. Check both RuntimeMode assignment and ApplySettings, then
 verify fresh entry on reactivation and no subsequent cross-mode effects.
+
+**Verification.** Both paths left one live pair on `53561e89`. The
+[transition tests](../../tests/Gravitas.Tests/MixedDimensions/MixedResponseTests.ModeTransition.cs)
+cover ordered exits, wake effects, observer errors, removal, ID reuse
+and fresh entry across repeated departures. An independent review probe
+also delivered a stale exit to slot zero after a standalone service reset
+and rebind. Both native physics services now reject unilateral resets
+while Mixed pairs are live. Complete the native comparison before closure.
+
+<a id="grv-issue-201"></a>
+
+### GRV-Issue-201 — A planar CCD receiver misses a trigger at its final pose
+
+**P1 · Reproduced 2026-12-19** · [Phase 10](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-10)
+
+On Windows x64 Release at `53561e89` and with the Phase 2 fixes, run the
+planar relay from issue 176 in TwoD or Both with no 3D population. Use
+a rectangular grid from (−16,−16,−16) to (16,16,16). After the three
+circles, add a bodyless radius-½ trigger at X = 4½, Z = ¾. Count the
+receiver's OnTriggerEnter calls. After one complete step the awake
+receiver has raw X 19864223747 and Z zero. It overlaps the trigger but
+receives no enter. No swept trigger behavior is needed to see this miss.
+
+For a discrete control, leave the relay awake, omit the force and call
+ResetPosition on the receiver at that exact raw X before the step. It
+receives one enter. The equivalent sphere relay with manual grounding at
+Y zero also receives one, both moving and stationary. Compare native
+partition refresh, pair admission and notification after a handoff.
+Require a single enter at the overlapping final pose and a matching exit
+after separation in both native modes and Both.
 
 <a id="grv-issue-178"></a>
 
@@ -252,7 +289,7 @@ axis while still reporting support. Verify ray and sphere probes.
 
 ### GRV-Issue-198 — Hashing before dimension suspension changes later replay hashes
 
-**P1 · Reproduced** · [Phase 2](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-2) · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
+**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 2](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-2) · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
 
 In two identical Mixed contexts register a bodyless unit sphere at
 (−1,0,0) and unit circle at zero. Set the circle as the sphere's parent.
@@ -260,13 +297,19 @@ Call ComputeReplayHash in only one context, switch both to ThreeD without
 stepping and hash both twice. Each result repeated, but the contexts
 disagreed. Reversing parentage and switching to TwoD also failed.
 
-GravitasReplayHashService prepares ordinals only for running dimensions.
+At the audit baseline GravitasReplayHashService prepared ordinals only for running dimensions.
 An active child can therefore hash a suspended parent's previously assigned
 ordinal or the missing-reference value. Both constraint services also write
 unconditionally. Define suspended graph inclusion in Phase 2 and prepare
 every referenced identity consistently. Require equal hashes regardless
 of earlier reads, then compare resumed frames. Repeat with suspended joint
 endpoints and recycled slots when Phase 4 changes their representation.
+
+**Verification.** All four Mixed or Both to pure transitions disagreed on
+`53561e89`. [Suspension tests](../../tests/Gravitas.Tests/Determinism/SuspendedDimensionReplayTests.cs)
+now agree across read histories, suspended joints, slot reuse and resumed
+steps. Repeat the new fixtures on the remaining native lanes and rerun
+these controls when Phase 4 changes joint identity.
 
 <a id="grv-issue-199"></a>
 
@@ -336,7 +379,7 @@ if phase or callback ordering changes. See [Phase 1 evidence](2026-12-19-dimensi
 
 ### GRV-Issue-190 — Bound settings can disagree with the simulation clock
 
-**P2 · Reproduced** · [Phase 2](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-2)
+**P2 · Fixed locally 2026-12-19, native verification pending** · [Phase 2](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-2)
 
 Set a context to 4 Hz, then call context.Settings.SetFrameRate(32).
 Settings reports 32 while the context still runs at 4. Both values feed
@@ -347,6 +390,12 @@ The existing [elapsed-wait test](../../tests/Gravitas.Tests/Runtime/GravitasWide
 changes rate between Simulate calls without LateSimulate. Document the
 breaking change, retain its elapsed-time assertions across complete steps
 and verify rejection through both context and bound settings during a step.
+
+**Verification.** On `53561e89` the clock stayed at 4 Hz and both setters
+accepted mid-step edits. [Bound rate tests](../../tests/Gravitas.Tests/Runtime/BoundFrameRateTests.cs)
+cover clock publication, hook ordering, isolated contexts, released
+settings and both rejection paths. The wait now spans complete 4, 2 and
+4 Hz steps. Complete the native comparison before closure.
 
 <a id="grv-issue-191"></a>
 

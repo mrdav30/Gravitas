@@ -1,0 +1,280 @@
+{
+  "Version": 1,
+  "Name": "both-ccd-relays-v1",
+  "RuntimeMode": "Both",
+  "FrameCount": 1,
+  "FrameRate": 1,
+  "SolverIterations": 6,
+  "MaxSpeedRaw": 128849018880,
+  "Actors": [
+    {
+      "Id": 10,
+      "Dimension": "2D",
+      "Shape": "Sphere",
+      "PositionRaw": [
+        0,
+        0,
+        0
+      ],
+      "MassRaw": 4294967296,
+      "MotionType": "Dynamic",
+      "Continuous": true
+    },
+    {
+      "Id": 11,
+      "Dimension": "2D",
+      "Shape": "Sphere",
+      "PositionRaw": [
+        8589934592,
+        0,
+        0
+      ],
+      "MassRaw": 4294967296,
+      "MotionType": "Dynamic",
+      "Continuous": true
+    },
+    {
+      "Id": 12,
+      "Dimension": "2D",
+      "Shape": "Sphere",
+      "PositionRaw": [
+        -21474836480,
+        0,
+        0
+      ],
+      "MassRaw": 4294967296,
+      "MotionType": "Dynamic",
+      "Continuous": true
+    },
+    {
+      "Id": 20,
+      "Dimension": "3D",
+      "Shape": "Sphere",
+      "PositionRaw": [
+        0,
+        0,
+        0
+      ],
+      "MassRaw": 4294967296,
+      "MotionType": "Dynamic",
+      "Continuous": true
+    },
+    {
+      "Id": 21,
+      "Dimension": "3D",
+      "Shape": "Sphere",
+      "PositionRaw": [
+        8589934592,
+        0,
+        0
+      ],
+      "MassRaw": 4294967296,
+      "MotionType": "Dynamic",
+      "Continuous": true
+    },
+    {
+      "Id": 22,
+      "Dimension": "3D",
+      "Shape": "Sphere",
+      "PositionRaw": [
+        -21474836480,
+        0,
+        0
+      ],
+      "MassRaw": 4294967296,
+      "MotionType": "Dynamic",
+      "Continuous": true
+    }
+  ],
+  "Commands": [
+    {
+      "Frame": 0,
+      "Operation": "Sleep",
+      "Actor": 10
+    },
+    {
+      "Frame": 0,
+      "Operation": "Sleep",
+      "Actor": 11
+    },
+    {
+      "Frame": 0,
+      "Operation": "Impulse",
+      "Actor": 12,
+      "ValueRaw": [
+        42949672960,
+        0,
+        0
+      ]
+    },
+    {
+      "Frame": 0,
+      "Operation": "Sleep",
+      "Actor": 20
+    },
+    {
+      "Frame": 0,
+      "Operation": "Sleep",
+      "Actor": 21
+    },
+    {
+      "Frame": 0,
+      "Operation": "Impulse",
+      "Actor": 22,
+      "ValueRaw": [
+        42949672960,
+        0,
+        0
+      ]
+    }
+  ],
+  "Expected": [
+    {
+      "FrameCount": 1,
+      "LateToken": 1,
+      "Authoritative": "f7de08a29513fb3644cea879219c2bc9",
+      "SolverCaches": "3ac6b54505bc2c09e6d7bd7876b9a868",
+      "Bodies": [
+        {
+          "Actor": 10,
+          "PositionRaw": [
+            8053063681,
+            0
+          ],
+          "RotationRaw": [
+            0
+          ],
+          "VelocityRaw": [
+            8053063680,
+            0
+          ],
+          "AngularVelocityRaw": [
+            0
+          ],
+          "Sleeping": false,
+          "ToiIterations": 1
+        },
+        {
+          "Actor": 11,
+          "PositionRaw": [
+            19864223747,
+            0
+          ],
+          "RotationRaw": [
+            0
+          ],
+          "VelocityRaw": [
+            24159191040,
+            0
+          ],
+          "AngularVelocityRaw": [
+            0
+          ],
+          "Sleeping": false,
+          "ToiIterations": 0
+        },
+        {
+          "Actor": 12,
+          "PositionRaw": [
+            2147483649,
+            0
+          ],
+          "RotationRaw": [
+            0
+          ],
+          "VelocityRaw": [
+            10737418240,
+            0
+          ],
+          "AngularVelocityRaw": [
+            0
+          ],
+          "Sleeping": false,
+          "ToiIterations": 1
+        },
+        {
+          "Actor": 20,
+          "PositionRaw": [
+            8053063681,
+            0,
+            0
+          ],
+          "RotationRaw": [
+            0,
+            0,
+            0,
+            4294967296
+          ],
+          "VelocityRaw": [
+            8053063680,
+            0,
+            0
+          ],
+          "AngularVelocityRaw": [
+            0,
+            0,
+            0
+          ],
+          "Sleeping": false,
+          "ToiIterations": 1
+        },
+        {
+          "Actor": 21,
+          "PositionRaw": [
+            19864223747,
+            0,
+            0
+          ],
+          "RotationRaw": [
+            0,
+            0,
+            0,
+            4294967296
+          ],
+          "VelocityRaw": [
+            24159191040,
+            0,
+            0
+          ],
+          "AngularVelocityRaw": [
+            0,
+            0,
+            0
+          ],
+          "Sleeping": false,
+          "ToiIterations": 0
+        },
+        {
+          "Actor": 22,
+          "PositionRaw": [
+            2147483649,
+            0,
+            0
+          ],
+          "RotationRaw": [
+            0,
+            0,
+            0,
+            4294967296
+          ],
+          "VelocityRaw": [
+            10737418240,
+            0,
+            0
+          ],
+          "AngularVelocityRaw": [
+            0,
+            0,
+            0
+          ],
+          "Sleeping": false,
+          "ToiIterations": 1
+        }
+      ],
+      "Events": [],
+      "Queries": []
+    }
+  ],
+  "MaxToiIterations": 2,
+  "RestitutionThresholdRaw": 0
+}

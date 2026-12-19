@@ -125,8 +125,8 @@ public sealed partial class ReplayHashBranchCoverageTests
         (CreateBody2D(context, Vector2d.Zero), CreateBody2D(context, Vector2d.Right * Fixed64.Half));
 
     private static ChronicleHash HashPhysics2D(GravitasWorldContext context, GravitasReplayHashMode mode) =>
-        Hash((ref ChronicleHashWriter writer) => context.Physics2D.ContributeReplayHash(ref writer, mode));
+        Hash((ref ChronicleHashWriter writer) => context.Physics2D.ContributeReplayHash(ref writer, mode, context.Physics2D.PrepareReplayColliders()));
 
     private static ChronicleHash HashPhysics3D(GravitasWorldContext context, GravitasReplayHashMode mode) =>
-        Hash((ref ChronicleHashWriter writer) => context.Physics.ContributeReplayHash(ref writer, mode));
+        Hash((ref ChronicleHashWriter writer) => context.Physics.ContributeReplayHash(ref writer, mode, context.Physics.PrepareReplayColliders()));
 }

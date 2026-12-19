@@ -276,12 +276,22 @@ internal sealed partial class CollisionPairMixed
 
     internal void MarkSeparated(ref SwiftList<Exception>? notificationExceptions)
     {
+        PrepareSeparation();
+        DispatchPreparedSeparation(ref notificationExceptions, useRetainedTriggerRole: false);
+    }
+
+    internal void PrepareSeparation()
+    {
         _hasManifoldCache = false;
         if (_isColliding && !_isTriggerPair)
             WakeBodiesForContactChange();
         Manifold.Reset();
         ClearSolveState();
         Contact = default;
+    }
+
+    internal void DispatchPreparedSeparation(ref SwiftList<Exception>? notificationExceptions, bool useRetainedTriggerRole)
+    {
         // The 2D side is admitted only after the 3D side, so it cannot be the sole notified side.
         if (!_isColliding && !_collider3DNotified)
             return;
@@ -301,7 +311,9 @@ internal sealed partial class CollisionPairMixed
             NotifySeparation(
                 registration3D,
                 registration2D,
-                ColliderTriggerEventPolicy.ShouldRaise(Collider3D, Collider2D),
+                // An earlier mode exit can edit a later trigger. Close the
+                // published lifetime using its role at the last contact.
+                useRetainedTriggerRole ? _isTriggerPair : ColliderTriggerEventPolicy.ShouldRaise(Collider3D, Collider2D),
                 ref notificationExceptions);
         }
         finally

@@ -43,6 +43,26 @@ The context clock, coroutines, diagnostics, replay hash service, and lifecycle
 hooks remain shared. Runtime modes are validated exactly; `None` and arbitrary
 bit combinations are rejected as settings values.
 
+### Changing modes
+
+Change `RuntimeMode` or call `ApplySettings` between complete fixed steps.
+A pure mode suspends the other native service. Its registrations, native
+pairs and pending forces survive. On resume it uses the current step duration
+and continues from retained state. The shared clock keeps advancing and
+there are no catch-up steps. Explicit queries can still see registered
+colliders. To start another session, use `Reset()`.
+
+In `Both`, each service has the full queued CCD iteration budget. In
+`Mixed`, the two services can transfer motion to each other and share a
+single budget. Leaving `Mixed` [ends cross-dimensional pairs](HOST_INTEGRATION.md#settings-and-environment).
+Returning permits fresh enters on the next eligible broad-phase pass.
+
+`SimulatePhysics = false` skips that service's native step. In `Mixed`,
+the other service can still query its CCD targets and cross-dimensional
+contacts can still deliver events, wake bodies and apply response. To
+isolate one simulation, select its pure mode. To pause the entire world,
+stop calling the context's fixed-step methods.
+
 ## Supported Geometry
 
 Collider preparation uses an inclusive maximum effective reach of `4,096` world

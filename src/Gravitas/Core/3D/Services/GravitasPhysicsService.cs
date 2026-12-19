@@ -112,7 +112,7 @@ public sealed partial class GravitasPhysicsService
     /// </summary>
     public void Simulate()
     {
-        _context.ThrowIfDispatchingColliderAttachments();
+        _context.ThrowIfLifecycleChangeBlocked();
         _context.EnterSimulationPhase();
         try
         {
@@ -139,7 +139,7 @@ public sealed partial class GravitasPhysicsService
     /// </summary>
     public void LateSimulate()
     {
-        _context.ThrowIfDispatchingColliderAttachments();
+        _context.ThrowIfLifecycleChangeBlocked();
         _context.EnterSimulationPhase();
         try
         {
@@ -236,9 +236,10 @@ public sealed partial class GravitasPhysicsService
     /// <summary>
     /// Clears all context-local physics registration state.
     /// </summary>
+    /// <exception cref="InvalidOperationException">Mixed pairs still reference registrations or a protected notification is in progress.</exception>
     public void Reset()
     {
-        _context.ThrowIfDispatchingColliderAttachments();
+        _context.ThrowIfPhysicsResetBlocked();
         Attachments.Clear();
         _collisionPositionPublicationPending = false;
         ReleaseStaticSurfaces();

@@ -128,8 +128,15 @@ LateVisualize
   Hooks.InvokeLateVisualize
 ```
 
-This order is a runtime contract, not just an implementation detail. Ordered
-host commands should be applied before `Simulate()`. Transform teleports made
+The context drains native handoff queues independently in `Both`. In
+`Mixed` it spends one shared budget, visiting 3D first and then 2D until
+neither makes progress or the limit is reached. A standalone native
+`LateSimulate()` drains only its own queue. Use the context for coordinated
+steps. See [changing modes](DIMENSIONS.md#changing-modes) for suspension
+and [settings notifications](HOST_INTEGRATION.md#settings-and-environment)
+for the order of Mixed exits and clock publication.
+
+Apply ordered host commands before `Simulate()`. Transform teleports made
 before `Simulate()` are reflected in the same fixed step because dynamic-body
 colliders refresh before collisions are distributed in `LateSimulate()`. Force
 and acceleration commands made before `Simulate()` are integrated during

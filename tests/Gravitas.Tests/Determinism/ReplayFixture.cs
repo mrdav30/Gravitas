@@ -8,7 +8,7 @@ using Xunit.Sdk;
 
 namespace Gravitas.Tests.Determinism;
 
-internal sealed class ReplayFixture
+internal sealed record ReplayFixture
 {
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -23,6 +23,8 @@ internal sealed class ReplayFixture
     public int FrameCount { get; set; }
     public int FrameRate { get; set; }
     public int SolverIterations { get; set; }
+    public int MaxToiIterations { get; set; } = PhysicsSettings.DefaultContinuousCollisionMaxToiIterations;
+    public long RestitutionThresholdRaw { get; set; } = PhysicsSettings.DefaultRestitutionVelocityThreshold.m_rawValue;
     public long MaxSpeedRaw { get; set; }
     public ReplayActor[] Actors { get; set; } = Array.Empty<ReplayActor>();
     public ReplayCommand[] Commands { get; set; } = Array.Empty<ReplayCommand>();
@@ -69,6 +71,8 @@ internal sealed class ReplayFixture
         Require(FrameCount > 0, "FrameCount must be positive.");
         Require(FrameRate > 0, "FrameRate must be positive.");
         Require(SolverIterations > 0, "SolverIterations must be positive.");
+        Require(MaxToiIterations > 0, "MaxToiIterations must be positive.");
+        Require(RestitutionThresholdRaw >= 0, "RestitutionThresholdRaw must be nonnegative.");
         Require(MaxSpeedRaw > 0, "MaxSpeedRaw must be positive.");
         Require(RuntimeMode is PhysicsRuntimeMode.TwoD or PhysicsRuntimeMode.ThreeD or PhysicsRuntimeMode.Both or PhysicsRuntimeMode.Mixed,
             "RuntimeMode must be TwoD, ThreeD, Both, or Mixed.");
@@ -122,7 +126,8 @@ internal sealed class ReplayFixture
             Require(command.Frame >= 0 && command.Frame < FrameCount && command.Frame >= previousFrame,
                 "Commands must be ordered by Frame with indices inside FrameCount.");
             previousFrame = command.Frame;
-            Require(command.Operation is "Impulse" or "Sleep" or "Wake" or "Spawn" or "Despawn" or "Query" or "Restore" or "BallSocket",
+            Require(command.Operation is "Impulse" or "Sleep" or "Wake" or "Spawn" or "Despawn" or "Query" or "Restore" or "BallSocket"
+                or "CrossParent" or "Suspend" or "Resume",
                 $"Command Operation '{command.Operation}' is unsupported.");
             Require(actors.ContainsKey(command.Actor), $"Command Actor {command.Actor} is undefined.");
             Require(command.ValueRaw != null && command.ValueRaw.Length == (command.Operation == "Impulse" ? 3 : 0),
@@ -131,6 +136,13 @@ internal sealed class ReplayFixture
                 Require(command.ValueRaw[1] == 0, "2D Impulse ValueRaw Y must be zero.");
             if (command.Operation == "Restore")
                 Require(!includeSolverCaches, "Restore fixtures must use authoritative-only frames without SolverCaches.");
+            if (command.Operation == "CrossParent")
+                Require(actors.TryGetValue(command.OtherActor, out var parent)
+                    && actors[command.Actor].Definition.Dimension != parent.Definition.Dimension,
+                    "CrossParent requires a parent actor in the opposite dimension.");
+            if (command.Operation is "Suspend" or "Resume")
+                Require(RuntimeMode is PhysicsRuntimeMode.Mixed or PhysicsRuntimeMode.Both,
+                    "Suspend and Resume require both dimensions at startup.");
             if (command.Operation == "BallSocket")
             {
                 Require(actors.ContainsKey(command.OtherActor), $"BallSocket OtherActor {command.OtherActor} is undefined.");

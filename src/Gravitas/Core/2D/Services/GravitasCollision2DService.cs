@@ -73,7 +73,7 @@ public sealed class GravitasCollision2DService
     /// <summary>Clears all context-local 2D partitioning state.</summary>
     public void Reset()
     {
-        _context.ThrowIfDispatchingColliderAttachments();
+        _context.ThrowIfLifecycleChangeBlocked();
         DetachRetainedPartitions();
         _activePartitions.Clear();
         _coveredVoxels.FastClear();

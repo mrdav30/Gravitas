@@ -1368,11 +1368,11 @@ public sealed partial class ReplayHashBranchCoverageTests
 
     private static ChronicleHash HashPhysics2D(GravitasWorldContext context) =>
         Hash((ref ChronicleHashWriter writer) =>
-            context.Physics2D.ContributeReplayHash(ref writer, GravitasReplayHashMode.Authoritative));
+            context.Physics2D.ContributeReplayHash(ref writer, GravitasReplayHashMode.Authoritative, context.Physics2D.PrepareReplayColliders()));
 
     private static ChronicleHash HashPhysics3D(GravitasWorldContext context) =>
         Hash((ref ChronicleHashWriter writer) =>
-            context.Physics.ContributeReplayHash(ref writer, GravitasReplayHashMode.Authoritative));
+            context.Physics.ContributeReplayHash(ref writer, GravitasReplayHashMode.Authoritative, context.Physics.PrepareReplayColliders()));
 
     private static ChronicleHash HashPreparedCollider2D(GravitasWorldContext context, LSCollider2D collider)
     {

@@ -38,7 +38,9 @@ internal sealed class ReplayFixtureRunner : IDisposable
         Context.ApplySettings(new PhysicsSettings(fixture.FrameRate, new[,] { { true } })
         {
             RuntimeMode = fixture.RuntimeMode,
-            DiscreteSolverIterations = fixture.SolverIterations
+            DiscreteSolverIterations = fixture.SolverIterations,
+            ContinuousCollisionMaxToiIterations = fixture.MaxToiIterations,
+            RestitutionVelocityThreshold = Fixed64.FromRaw(fixture.RestitutionThresholdRaw)
         });
         Context.Environment.Gravity = Fixed64.Zero;
         Context.Environment.AirDensity = Fixed64.Zero;
@@ -63,7 +65,7 @@ internal sealed class ReplayFixtureRunner : IDisposable
     public List<Joint3D> Joints { get; } = new();
     public int ReusedSlots { get; private set; }
 
-    public ReplayFrame[] Run()
+    public ReplayFrame[] Run(bool hashBeforeSuspension = false)
     {
         var frames = new ReplayFrame[_fixture.FrameCount];
         int nextCommand = 0;
@@ -73,7 +75,7 @@ internal sealed class ReplayFixtureRunner : IDisposable
             _queries.Clear();
             // Array order is authoritative even for commands sharing a frame.
             while (nextCommand < _fixture.Commands.Length && _fixture.Commands[nextCommand].Frame == frame)
-                Execute(_fixture.Commands[nextCommand++]);
+                Execute(_fixture.Commands[nextCommand++], hashBeforeSuspension);
             Context.Simulate();
             Context.LateSimulate();
             frames[frame] = Snapshot();
@@ -83,7 +85,7 @@ internal sealed class ReplayFixtureRunner : IDisposable
         return frames;
     }
 
-    private void Execute(ReplayCommand command)
+    private void Execute(ReplayCommand command, bool hashBeforeSuspension)
     {
         ReplayActor actor = Array.Find(_fixture.Actors, value => value.Id == command.Actor)!;
         if (command.Operation == "Spawn")
@@ -102,6 +104,18 @@ internal sealed class ReplayFixtureRunner : IDisposable
             $"{_fixture.Name}: {command.Operation} targets inactive actor {actor.Id}.");
         switch (command.Operation)
         {
+            case "CrossParent":
+                if (is3D) _bodies3D[actor.Id].Collider.SetParent(_bodies2D[command.OtherActor].Collider);
+                else _bodies2D[actor.Id].Collider.SetParent(_bodies3D[command.OtherActor].Collider);
+                break;
+            case "Suspend":
+                if (hashBeforeSuspension)
+                    _ = Context.ComputeReplayHash();
+                Context.Settings.RuntimeMode = is3D ? PhysicsRuntimeMode.TwoD : PhysicsRuntimeMode.ThreeD;
+                break;
+            case "Resume":
+                Context.Settings.RuntimeMode = _fixture.RuntimeMode;
+                break;
             case "Impulse":
                 if (is3D) _bodies3D[actor.Id].AddLinearImpulse(Vector(command.ValueRaw));
                 else _bodies2D[actor.Id].AddLinearImpulse(Planar(command.ValueRaw));

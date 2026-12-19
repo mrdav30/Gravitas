@@ -17,10 +17,9 @@ public sealed partial class GravitasPhysicsService
 {
     internal void ContributeReplayHash(
         ref ChronicleHashWriter writer,
-        GravitasReplayHashMode mode)
+        GravitasReplayHashMode mode,
+        SwiftList<LSCollider> replayColliders)
     {
-        SwiftList<LSCollider> replayColliders = PrepareReplayColliders();
-
         writer.WriteSection("physics.3d", 2);
         writer.WriteBool(SimulatePhysics);
         writer.WriteInt32(BodyCount);
