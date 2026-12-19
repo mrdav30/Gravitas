@@ -28,8 +28,7 @@ public partial class SolidBody
     {
         Context.ThrowIfDisposed();
         Context.ThrowIfFixedStepMutationNotAllowed();
-        ChronicleGuard.ThrowIfTrue(!Active || Collider.Id < 0,
-            nameof(SolidBody), "A live registered body is required for a collider attachment.");
+        ThrowIfRuntimeRegistrationMissing();
         ChronicleGuard.ThrowIfTrue(Context.Settings.RuntimeMode != PhysicsRuntimeMode.ThreeD,
             nameof(PhysicsRuntimeMode), "Collider attachments currently require a pure 3D context.");
         ChronicleGuard.ThrowIfArgument(attachmentId <= 0, nameof(attachmentId), "The collider attachment ID must be positive.");

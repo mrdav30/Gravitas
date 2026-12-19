@@ -2,8 +2,10 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using FixedMathSharp;
 using FluentAssertions;
 using Gravitas.Support;
+using GridForge.Grids;
 using SwiftCollections;
 using Xunit;
 using static Gravitas.Tests.Support.Coroutines.CoroutineTestRoutines;
@@ -366,6 +368,49 @@ public sealed class GravitasCoroutineServiceHardeningTests
                 enumeratorDisposed++;
             }
         }
+    }
+
+    [Fact]
+    public void ContextReset_WhenCleanupThrows_ClosesStepClearsDiagnosticsAndSkipsHooks()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        int resets = 0;
+        using var hook = context.RegisterOnReset("recovery", 0, () => resets++);
+        context.Simulate();
+        context.Diagnostics.Enable();
+        context.Diagnostics.EmitRayQuery(Vector3d.Zero, Vector3d.Right, Fixed64.Zero, 1, false, 0, default);
+        Assert.NotEqual(0, context.Diagnostics.EventCount);
+        var failure = new InvalidOperationException("dispose failure");
+        context.Coroutines.StartCoroutine(new CallbackEnumerator(() => throw failure));
+
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(context.Reset));
+        Assert.Equal(0, context.Coroutines.ActiveCoroutineCount);
+        Assert.Equal(0, context.Diagnostics.EventCount);
+        Assert.Equal(0, resets);
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.TwoD;
+        context.Reset();
+        Assert.Equal(1, resets);
+    }
+
+    [Fact]
+    public void ContextDispose_WhenCleanupThrows_ReleasesBorrowedWorldOnlyAfterCleanup()
+    {
+        using var world = new GridWorld();
+        using var context = GravitasWorldContext.Attach(world);
+        var failure = new InvalidOperationException("dispose failure");
+        context.Coroutines.StartCoroutine(new CallbackEnumerator(() =>
+        {
+            Assert.Throws<InvalidOperationException>(() => GravitasWorldContext.Attach(world));
+            throw failure;
+        }));
+
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(context.Dispose));
+        Assert.True(context.IsDisposed);
+        context.Dispose();
+        using var next = GravitasWorldContext.Attach(world);
+        next.Simulate();
+        next.LateSimulate();
+        Assert.Equal(1, next.FrameCount);
     }
 
     [Fact]

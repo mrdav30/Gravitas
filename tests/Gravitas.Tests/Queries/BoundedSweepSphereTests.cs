@@ -313,8 +313,10 @@ public sealed class BoundedSweepSphereTests
         Assert.Equal(0UL, work.Geometry);
     }
 
-    [Fact]
-    public void QueryWaitsForHostReconciliationAndDoesNotRunIt()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void QueryWaitsForHostReconciliationAndDoesNotRunIt(bool resetSession)
     {
         using GravitasWorldContext context = CreateContext();
         AddBoxFloor(context);
@@ -333,8 +335,16 @@ public sealed class BoundedSweepSphereTests
             Assert.Equal(default, work);
         }
 
-        context.Simulate();
-        context.LateSimulate();
+        if (resetSession)
+        {
+            context.Reset();
+            AddBoxFloor(context);
+        }
+        else
+        {
+            context.Simulate();
+            context.LateSimulate();
+        }
         Assert.Equal(PhysicsQueryExecutionStatus.Completed,
             Sweep(context, ample, scratch, out Physics3DHit? recovered, out _));
         Assert.Equal(Vector3d.Zero, recovered!.Value.Point);

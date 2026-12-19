@@ -668,7 +668,8 @@ public sealed class GravitasCollision2DService
 
         UntrackRetainedPartition(partition);
         partition.ResetForPool();
-        _inactivePartitionPool.Push(partition);
+        if (!_context.IsClearingSession)
+            _inactivePartitionPool.Push(partition);
     }
 
     private sealed class PhysicsPartition2DOrderComparer : IComparer<PhysicsPartition2D>

@@ -57,11 +57,6 @@ public abstract partial class LSCollider
             return;
         }
 
-        if (IsPartitioned)
-            UpdatePartition();
-        else
-            InitialPartition();
-        if (_context.Settings.RuntimeMode.RunsMixedContacts())
-            _context.MixedCollisions.Refresh3DColliderPartition(this);
+        RefreshRegisteredPartitions(_context);
     }
 }

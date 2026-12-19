@@ -181,7 +181,8 @@ public partial class SolidBody : IRecordable
             "Body runtime state cannot change before initialization or after deactivation.");
         ChronicleGuard.ThrowIfTrue(
             !Context.Physics.TryGetColliderById(Collider.Id, out LSCollider? registeredCollider)
-                || !ReferenceEquals(registeredCollider, Collider),
+                || !ReferenceEquals(registeredCollider, Collider)
+                || !ReferenceEquals(Collider.Body, this),
             nameof(SolidBody),
             "Body runtime state cannot change after its registration has been reset or replaced.");
     }
@@ -888,7 +889,7 @@ public partial class SolidBody : IRecordable
     public void UpdateRotation(FixedQuaternion targetRotation, Fixed64 bufferInterpolation)
     {
         FixedQuaternion normalizedRotation = AdmitRotation(targetRotation, nameof(targetRotation));
-        PreflightStaticPoseChange();
+        PreflightPoseChange();
         bool preparedPose = PrepareExplicitBodyPose(
             Position3d,
             normalizedRotation,
@@ -987,7 +988,7 @@ public partial class SolidBody : IRecordable
     public void ResetPosition(Vector3d position, FixedQuaternion rotation)
     {
         FixedQuaternion normalizedRotation = AdmitRotation(rotation, nameof(rotation));
-        PreflightResetPoseChange();
+        PreflightPoseChange();
         SetTransformWorldPose(position, normalizedRotation);
         InvalidateContinuousCollisionTrajectory();
         ClearMotionForSleep();

@@ -378,7 +378,8 @@ internal sealed partial class GravitasMixedCollisionService
 
         UntrackRetainedPartition(partition);
         partition.ResetForPool();
-        _inactivePartitionPool.Push(partition);
+        if (!_context.IsClearingSession)
+            _inactivePartitionPool.Push(partition);
     }
 
     internal SwiftHashSet<int> RentPartitionMembership()
@@ -396,7 +397,8 @@ internal sealed partial class GravitasMixedCollisionService
         SwiftHashSet<int> released = membership;
         membership = null;
         released.Clear();
-        _inactivePartitionMembershipPool.Push(released);
+        if (!_context.IsClearingSession)
+            _inactivePartitionMembershipPool.Push(released);
     }
 
     private void Refresh3DColliderPartitions()

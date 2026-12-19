@@ -1,6 +1,6 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · Phase 0 complete · Implementation pending**
+**2026-12-19 · Phase 1 implemented · Six native replay lanes pending**
 
 The audit established that a world can lose collisions after reattachment,
 independent simulations can change each other's motion and matching replay
@@ -141,8 +141,8 @@ Phase 15 verify the expanded inventory and its actual frame observations.
 
 ## Phase 1 — World teardown and recovery
 
-GravitasWorldContext currently releases a borrowed world while retained
-voxel payloads still refer to the old services. Reset also leaves an
+At the audit baseline GravitasWorldContext released a borrowed world while
+voxel payloads still referred to the old services. Reset also left an
 interrupted step open. Have the context coordinate session teardown and
 each collision service detach its own payloads while the grid remains
 usable. Preserve external grids, owned-world disposal, idempotence, clock
@@ -169,6 +169,111 @@ capacity. Update Host Integration and Runtime Architecture with the
 external ownership and interrupted-step rules.
 
 Suggested commit — `fix(runtime): detach borrowed worlds and close interrupted steps`
+
+### Phase 1 evidence — 2026-12-19
+
+**Baseline.** On develop at `d2b608b3`, the first Release run with only
+regression tests added failed 12 cases and passed 57. The second session
+lost physical response in all four modes with pooling on and off. Retired
+planar and spatial handles threw during removal. Both interrupted-step
+tests rejected a mode change after control returned to the host.
+[Borrowed world tests](../../tests/Gravitas.Tests/Runtime/BorrowedWorldRecoveryTests.cs)
+compare contact displacement and frame hashes, then exercise ID reuse,
+queries, wake, removal and Mixed response in both directions. Rerunning
+the final focused suite against the saved baseline DLL with matching
+dependencies gave 22 failures and 59 passes. All 81 passed on the revised
+runtime.
+
+**Correction.** Reset and disposal share session cleanup. The existing
+collision services detach the exact payloads they own. The physics services
+invalidate registrations before the world becomes available. Reset drops
+the abandoned step and pending topology reconciliation while preserving
+callback depth and the observed grid revision. Coroutine cleanup drains
+remaining handles on failure. Reset clears diagnostics and skips hooks on
+that failure. Disposal releases ownership in its existing finally path.
+
+**Review findings.** A bounded sweep returned WorldNotReady after reset
+and fresh registration. Retired spatial simulation, JSON population and
+mobility changes could publish invalid IDs. Rebinding a spatial collider
+as bodyless kept its prior body. Even after clearing that link, a stale
+role edit in either dimension removed the next dynamic occupant of slot
+zero. The regressions cover these paths, pose edits and attachments.
+See [host recovery](../site/guides/HOST_INTEGRATION.md#reset-or-end-a-session)
+and [migration](../MIGRATION.md#retire-handles-at-a-session-boundary).
+
+**Validation environment.** Windows x64, SDK 10.0.405, .NET 10.0.16.
+The local source graph used FixedMathSharp `5bd231eb`, SwiftCollections
+`bf4613b9`, GridForge `9c7c8035` and Chronicler `c3158ce9`. Builds and tests
+used the serialized local-stack properties in [validation gates](#validation-gates).
+Capture provenance names the committed baseline. The runtime includes
+the pending Phase 1 changes. These are source builds. The session recovery
+example compiled and ran against the Release output.
+
+Both profiles built netstandard2.1 and net10.0 without warnings. The full
+net10.0 suites and `.assets/scripts/assert-full-coverage.ps1` passed with
+fresh results from `tests/Gravitas.Tests/coverlet.runsettings`.
+
+| Profile | Passed / total | Lines | Branches | Executable methods |
+| --- | ---: | ---: | ---: | ---: |
+| Release | 9,331 / 9,331 | 56,594 / 56,594 | 23,735 / 23,735 | 6,079 / 6,079 |
+| ReleaseLean | 9,219 / 9,219 | 56,587 / 56,587 | 23,731 / 23,731 | 6,076 / 6,076 |
+
+All eight existing replay fixtures matched reviewed expectations and each
+other under `--lanes windows-x64-Release windows-x64-ReleaseLean`. Keep
+175 and 189 open for the complete native comparison. Windows ARM64 and
+Linux x64 and ARM64 remain outstanding in both profiles. No reviewed
+expectations changed. DocFX passed with warnings as errors. The assembled
+site check covered 550 rendered pages and 27 required files.
+
+#### Session costs
+
+A disposable .NET 10 Release probe compared the saved baseline DLL with
+the pending build, checking loaded hashes and identical local dependencies.
+With tiered compilation off, use a borrowed rectangular grid from (−8,−4,−8)
+to (16,4,16), 4 Hz, pooling on, zero gravity and air density. Register
+unit-mass, unit-radius pairs at X = 0 and 1, Y = 0, Z = 0, 4, 8 and 12.
+Both has four pairs per dimension. Mixed uses a left sphere and right circle.
+Exclude construction and registration. Measure the first full frame, run
+four more, average the next eight, reset, repopulate, step, dispose live,
+reattach, repopulate and step. Check left-body displacement and retained
+counts outside timing. Skip the baseline's invalid reattached frame.
+
+Values are microseconds, median of four process medians per build.
+Run baseline/current/current/baseline with 48 sessions per mode, then
+reverse the build order with 96. Reverse mode order for the last two
+launches of each group. Discard ten initial sessions per case.
+Arrows show baseline to pending. First-frame columns show pending only.
+
+| Mode | Warm step | Reset | Dispose | Fresh | After reset | Reattached |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| TwoD | 39.67 → 39.82 | 15.47 → 14.45 | 1.90 → 12.22 | 75.95 | 65.85 | 68.75 |
+| ThreeD | 256.98 → 258.12 | 98.38 → 101.55 | 3.33 → 89.05 | 296.92 | 285.73 | 286.27 |
+| Both | 315.34 → 317.12 | 107.35 → 109.08 | 3.33 → 97.50 | 379.12 | 372.55 | 372.57 |
+| Mixed | 331.76 → 325.89 | 162.62 → 157.18 | 3.38 → 137.15 | 556.67 | 539.35 | 548.08 |
+
+Disposal now performs the missing detach and registry work. With the
+world kept alive across forced collection, all four baseline contexts
+survived and all four revised contexts became collectible. Retained
+partition counts fell from 48, 510, 558 and 886 to zero on disposal.
+Aggregate list capacities remained 64, 512, 576 and 1,088 through reset
+and reuse. Timings varied across launches. For example the Both warm
+block medians ranged from 312.95–324.40 µs on baseline and 307.86–338.02 µs
+on the pending build. The largest observed process p90 for those blocks
+rose from 435.84 to 458.75 µs. A separate ThreeD check with 240 sessions
+per launch in current/baseline/baseline/current order yielded reset medians
+of 98.70, 97.70, 98.40 and 97.05 µs. The small ThreeD reset increase in
+the table did not repeat consistently.
+
+Calling-thread allocation was 0 B per warmed step and 64 B per disposal
+in the table workloads. Mixed reset fell from 16,432 to 24 B, matching
+the other resets. First frames still allocate. A fresh Mixed frame used
+427,072 B and reattachment used 420,160 B. In a separate large Mixed
+control, a radius-7 sphere and radius-17 circle at zero in a grid spanning
+±20 X/Z and ±4 Y retained 9,235 payloads after one step. The first
+implementation allocated 295,192 B on disposal and 295,152 B on reset.
+Skipping pushes into pools about to be cleared reduced those to 64 and
+24 B across five sessions. A separate large 3D disposal reached 4,496 B
+once, with 64 B in the other four sessions.
 
 <a id="phase-2"></a>
 

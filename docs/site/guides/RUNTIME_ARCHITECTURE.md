@@ -47,6 +47,22 @@ finishes; a host-owned world's entry is released without disposing the world.
 Hosts must explicitly dispose every context to release its registry entry. This
 registry is process-wide metadata, not simulation state.
 
+Reset and disposal share the session cleanup path. The native and Mixed
+collision services detach their retained voxel payloads, including empty
+ones, by owner, grid identity and attached instance. The physics services
+invalidate collider IDs and partition coordinates. A stale handle cannot
+remove a new registration that reuses its slot. Registration and simulation
+buffers release retired references while retaining reusable capacity.
+The context drops pending partition reconciliation for the retired
+registrations and keeps the observed GridForge change sequence.
+
+Reset closes a split fixed step without changing the depth of callbacks
+still on the stack. It renews the clock lifetime, drains coroutines and
+clears diagnostics before reset hooks run. Disposal skips reset hooks and
+deactivates coroutines while the ownership entry still excludes a second
+context. See [session recovery](HOST_INTEGRATION.md#reset-or-end-a-session)
+for callback failure and reattachment behavior.
+
 ## Service Map
 
 Most host code should interact with the context and domain objects. Mutable

@@ -201,7 +201,7 @@ public sealed partial class SolidBody2D
     /// <exception cref="System.InvalidOperationException">The requested 2D body position produces collider geometry outside the representable coordinate domain.</exception>
     public void SetPosition(Vector2d position)
     {
-        PreflightStaticPoseChange();
+        PreflightPoseChange();
         ChronicleGuard.ThrowIfTrue(
             !Collider.TryPrepareBodyPose(position, _rotation),
             nameof(position),
@@ -220,7 +220,7 @@ public sealed partial class SolidBody2D
     /// <exception cref="System.InvalidOperationException">The requested 2D body rotation produces collider geometry outside the representable coordinate domain.</exception>
     public void SetRotation(Fixed64 rotation)
     {
-        PreflightStaticPoseChange();
+        PreflightPoseChange();
         Fixed64 canonicalRotation = CanonicalizeRotation(rotation);
         ChronicleGuard.ThrowIfTrue(
             !Collider.TryPrepareBodyPose(_position, canonicalRotation),
@@ -243,19 +243,23 @@ public sealed partial class SolidBody2D
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void PreflightStaticPoseChange()
+    private void PreflightPoseChange()
     {
-        if (Active && IsStatic)
-        {
-            ThrowIfRuntimeRegistrationMissing();
-            Context.ThrowIfFixedStepMutationNotAllowed();
-            Collider.ValidateCurrentRuntimeTransform();
-        }
+        // Detached pose authoring must not write through a collider rebound to another owner.
+        if (!Active && Collider.Id < 0)
+            return;
+
+        ThrowIfRuntimeRegistrationMissing();
+        if (!IsStatic)
+            return;
+
+        Context.ThrowIfFixedStepMutationNotAllowed();
+        Collider.ValidateCurrentRuntimeTransform();
     }
 
     private void RefreshPartitionMobility()
     {
-        if (!Active)
+        if (!Active || Collider.Id < 0 || !ReferenceEquals(Collider.Body, this))
             return;
 
         if (Collider.IsPartitioned)

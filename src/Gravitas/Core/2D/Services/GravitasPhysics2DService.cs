@@ -219,7 +219,7 @@ public sealed partial class GravitasPhysics2DService
 
     internal void RemoveStaticSurface(StaticSurface2D surface) => _staticSurfaces.Remove(surface);
 
-    internal void ReleaseStaticSurfaces()
+    private void ReleaseStaticSurfaces()
     {
         foreach (StaticSurface2D surface in _staticSurfaces) surface.Release();
         _staticSurfaces.Clear();

@@ -551,6 +551,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     /// <param name="agent">Host supplying the world context and transform for the registration.</param>
     /// <exception cref="System.ArgumentNullException"><paramref name="agent"/> is null.</exception>
     /// <exception cref="System.ArgumentException">Collider is already registered or bound to another host agent.</exception>
+    /// <exception cref="ObjectDisposedException">The agent's context has been disposed.</exception>
     public void InitializeWithNoBody(IMatterAgent agent)
     {
         ThrowIfCompoundPartLifecycle(nameof(InitializeWithNoBody));
@@ -561,6 +562,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
             nameof(agent),
             "Collider is already registered or bound to another host agent.");
         PreflightInitialization(agent);
+        _body = null;
         InitCore(agent);
     }
 
@@ -586,6 +588,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
         FixedQuaternion requestedRotation = default)
     {
         ChronicleGuard.ThrowIfNull(agent, nameof(agent));
+        agent.Context.ThrowIfDisposed();
         OnBeforeInitialize(agent);
         PrepareStandaloneInitialization(
             agent,
@@ -665,7 +668,9 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
 
         if (!IsPartitioned)
         {
-            InitialPartition();
+            // Session teardown invalidates registration even if the host retains the collider.
+            if (_id >= 0)
+                InitialPartition();
             return;
         }
 
@@ -701,6 +706,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
         string operation)
     {
         GravitasWorldContext context = _context!;
+        context.ThrowIfDisposed();
         context.ThrowIfFixedStepMutationNotAllowed();
         FixedTransform transform = _agent!.Transform;
         Vector3d localPosition = transform.LocalPosition;
@@ -726,13 +732,19 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
             throw;
         }
 
-        if (!IsActive)
+        if (IsActive)
+            RefreshRegisteredPartitions(context);
+    }
+
+    private void RefreshRegisteredPartitions(GravitasWorldContext context)
+    {
+        if (_id < 0)
             return;
 
         if (IsPartitioned)
             UpdatePartition();
         else
-            InitialPartition();
+            RepartitionCommittedShape();
 
         if (context.Settings.RuntimeMode.RunsMixedContacts())
             context.MixedCollisions.Refresh3DColliderPartition(this);

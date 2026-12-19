@@ -4,6 +4,8 @@ using Chronicler.Timing;
 using FixedMathSharp;
 using FixedMathSharp.Chronicler;
 using FluentAssertions;
+using Gravitas.Colliders;
+using Gravitas.Tests.Support;
 using GridForge.Configuration;
 using GridForge.Grids;
 using GridForge.Grids.Topology;
@@ -130,6 +132,38 @@ public sealed class GravitasWorldContextTests
         context.World.TryAddGrid(configuration, out _).Should().BeTrue();
 
         context.VoxelSize.Should().Be((Fixed64)4);
+    }
+
+    [Fact]
+    public void Reset_AfterSimulate_AdmitsANewSessionImmediately()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(new Vector3d(-8, -4, -8), new Vector3d(8, 4, 8)), out _));
+        context.Simulate();
+        context.Reset();
+
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.TwoD;
+        context.ApplySettings(new PhysicsSettings(4, null) { RuntimeMode = PhysicsRuntimeMode.TwoD });
+        var circle = new LSCircleCollider2D(Fixed64.One);
+        circle.InitializeWithNoBody(new TestMatterAgent(context));
+        Assert.Equal(0, circle.Id);
+        context.Simulate();
+        context.LateSimulate();
+        Assert.Equal(1, context.FrameCount);
+    }
+
+    [Fact]
+    public void Reset_InsideSimulate_PreservesTheActiveCallbackGuard()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        using var hook = context.RegisterOnSimulate("reset", 0, () =>
+        {
+            context.Reset();
+            Assert.Throws<InvalidOperationException>(() => context.Settings.RuntimeMode = PhysicsRuntimeMode.TwoD);
+        });
+        context.Simulate();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.TwoD;
+        Assert.Equal(0, context.FrameCount);
     }
 
     [Fact]

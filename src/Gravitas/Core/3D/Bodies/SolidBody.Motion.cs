@@ -151,13 +151,13 @@ public partial class SolidBody
 
     private void RefreshPartitionMobility()
     {
-        if (!Active || !Collider.TryGetBoundContext(out GravitasWorldContext? context))
+        if (!Active || Collider.Id < 0 || !ReferenceEquals(Collider.Body, this))
             return;
 
         Collider.Simulate();
 
-        if (context!.Settings.RuntimeMode.RunsMixedContacts())
-            context.MixedCollisions.Refresh3DColliderPartition(Collider);
+        if (Context.Settings.RuntimeMode.RunsMixedContacts())
+            Context.MixedCollisions.Refresh3DColliderPartition(Collider);
     }
 
     /// <summary>
@@ -357,7 +357,7 @@ public partial class SolidBody
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetPosition(Vector3d position)
     {
-        PreflightStaticPoseChange();
+        PreflightPoseChange();
         bool preparedPose = PrepareExplicitBodyPose(
             position,
             Rotation,
@@ -376,7 +376,7 @@ public partial class SolidBody
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetHeight(Fixed64 height)
     {
-        PreflightStaticPoseChange();
+        PreflightPoseChange();
         Vector3d position = Position3d;
         position.Y = height;
         bool preparedPose = PrepareExplicitBodyPose(
@@ -399,7 +399,7 @@ public partial class SolidBody
     public void SetRotation(FixedQuaternion quaternion)
     {
         FixedQuaternion normalizedRotation = AdmitRotation(quaternion, nameof(quaternion));
-        PreflightStaticPoseChange();
+        PreflightPoseChange();
         bool preparedPose = PrepareExplicitBodyPose(
             Position3d,
             normalizedRotation,
@@ -441,20 +441,10 @@ public partial class SolidBody
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void PreflightStaticPoseChange()
+    private void PreflightPoseChange()
     {
-        if (Active && IsStatic)
-        {
-            ThrowIfRuntimeRegistrationMissing();
-            Context.ThrowIfFixedStepMutationNotAllowed();
-            Collider.ValidateCurrentRuntimeTransform();
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void PreflightResetPoseChange()
-    {
-        if (!Active)
+        // Detached pose authoring must not write through a collider rebound to another owner.
+        if (!Active && Collider.Id < 0)
             return;
 
         ThrowIfRuntimeRegistrationMissing();

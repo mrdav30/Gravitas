@@ -1206,13 +1206,41 @@ partition membership, removes collision-pair references, clears explicit parent
 binding, returns active pairs to the pool when enabled, and releases the
 collider ID.
 
-Use `context.Reset()` for a reusable session context. Reset detaches Gravitas
-partition payloads from GridForge voxels and clears context-local runtime state
-while preserving the world and its grids. Registration and simulation buffers
-release references from the ended session, including stale scratch slots beyond
-their current counts, while retaining reusable capacity. Caller-owned results
-and host references retain their own lifetimes. Use `context.Dispose()` when the
-context is finished.
+### Reset or end a session
+
+Use `context.Reset()` to keep the context, configured rate, world and grids.
+If the host stops after `Simulate()` returns, reset abandons the unfinished
+step. Skip its `LateSimulate()`. You can replace settings and register the new
+session immediately, then start with `Simulate()` at frame zero. Discard old
+waits and query results. Reset during an active simulation callback does
+not lift the callback's mutation restrictions. Attachment callbacks reject
+reset and disposal.
+
+Use `context.Dispose()` when the context is finished. Both operations retire
+registrations and detach active and empty Gravitas partitions. Use ordinary
+deactivation first if you need individual exit notifications. A context
+created with `CreateOwned()` or `takeOwnership: true` also disposes its world.
+For a borrowed world, let disposal finish before attaching the next context.
+
+```csharp
+using GridWorld world = new();
+// Add the host's grids once. Each session supplies its own agents and bodies.
+using (var first = GravitasWorldContext.Attach(world))
+{
+    first.Simulate();
+    first.Reset(); // The host abandoned this step.
+    first.Settings.RuntimeMode = PhysicsRuntimeMode.TwoD;
+}
+using var next = GravitasWorldContext.Attach(world);
+next.Simulate();
+next.LateSimulate();
+```
+
+If a coroutine throws during cleanup, the service drains the remaining
+handles and propagates the failure. Reset still clears diagnostics and skips
+reset hooks. After handling the failure, retry reset to run those hooks in
+a new clock lifetime. A failed coroutine cleanup during disposal leaves the
+context disposed and releases the world for reuse if borrowed.
 
 ## Rules That Matter
 

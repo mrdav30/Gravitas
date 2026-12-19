@@ -39,7 +39,7 @@ Use raw inputs and physics-derived bounds for regressions.
 
 ### GRV-Issue-175 — Reattaching an external GridWorld loses collisions
 
-**P1 · Reproduced** · [Phase 1](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-1)
+**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 1](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-1)
 
 Attach without ownership to a grid from (-8,-4,-8) to (8,4,8). Step two
 unit-radius, unit-mass dynamic shapes at X = 0 and 1 with gravity off.
@@ -47,9 +47,7 @@ Deactivate both, dispose, reattach to the same world and repeat. The first
 body moved to X ≈ −0.495 for two circles and −0.396 for two spheres or a
 sphere and a planar circle. On reuse all three stayed at zero and cleanup
 threw ObjectDisposedException. Reset before disposal prevented the failure
-in the spatial control. Detach retained native and Mixed payloads before
-releasing the world in GravitasWorldContext.Dispose. Require fresh-world
-behavior including removal on the second registration.
+in the spatial control.
 
 **Live registration variant.** Use the grid bounds above and default
 settings except for TwoD or ThreeD. Register a bodyless unit circle or
@@ -57,9 +55,16 @@ sphere at zero. Step and dispose while it is live. Reattach and register its
 replacement before stepping. Both handles report ID 0. Deactivating the
 old handle threw ObjectDisposedException in both dimensions, but the
 replacement still reported active while its voxel's static count fell
-from one to zero. Invalidate old registrations before releasing ownership.
-Stale calls must leave replacement membership, queries, contacts, wake and
-removal unchanged, even when the voxel, role and ID all match.
+from one to zero.
+
+**Verification.** Reproduced on committed runtime `d2b608b3`. Disposal now
+uses the same service cleanup as reset before releasing world ownership.
+The [regressions](../../tests/Gravitas.Tests/Runtime/BorrowedWorldRecoveryTests.cs)
+compare fresh and reattached contacts, then check stale removal, queries,
+wake and slot reuse. Retained bodies cannot edit or evict a replacement
+after their collider is rebound as bodyless. Recheck both dimensions and
+Mixed if registration, voxel removal or pool ownership changes.
+See [Phase 1 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-1-evidence--2026-12-19).
 
 <a id="grv-issue-176"></a>
 
@@ -312,12 +317,20 @@ before generalizing the direct result.
 
 ### GRV-Issue-189 — Reset retains an interrupted fixed step
 
-**P2 · Reproduced** · [Phase 1](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-1)
+**P2 · Fixed locally 2026-12-19, native verification pending** · [Phase 1](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-1)
 
 On a fresh context call Simulate, Reset, then set RuntimeMode to TwoD.
 The clock resets to zero but the change rejects because _fixedStepOpen
-remains true. End the interrupted transaction in Reset. Verify immediate
-configuration and registration and define callback reentry separately.
+remains true. Reproduced on committed runtime `d2b608b3`.
+
+**Verification.** Reset closes the interrupted step and discards pending
+topology work for retired registrations. The
+[context tests](../../tests/Gravitas.Tests/Runtime/GravitasWorldContextTests.cs)
+replace settings and register immediately while preserving the nested
+callback guard. A [bounded sweep](../../tests/Gravitas.Tests/Queries/BoundedSweepSphereTests.cs)
+now sees a newly registered floor without a preliminary frame. Recheck
+these boundaries and [cleanup failures](../../tests/Gravitas.Tests/Support/Coroutines/GravitasCoroutineServiceHardeningTests.cs)
+if phase or callback ordering changes. See [Phase 1 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-1-evidence--2026-12-19).
 
 <a id="grv-issue-190"></a>
 

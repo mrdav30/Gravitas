@@ -513,6 +513,7 @@ public sealed class GravitasCollisionService
         partition.RemoveRetainedPlanarMemberships();
         UntrackRetainedPartition(partition);
         partition.ResetForPool();
-        _inactivePartitionPool.Push(partition);
+        if (!_context.IsClearingSession)
+            _inactivePartitionPool.Push(partition);
     }
 }

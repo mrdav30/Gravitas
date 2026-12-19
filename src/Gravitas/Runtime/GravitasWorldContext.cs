@@ -52,6 +52,8 @@ public sealed partial class GravitasWorldContext : IDisposable
 
     internal bool IsBetweenFixedSteps => !_disposed && !_fixedStepOpen && _simulationPhaseDepth == 0;
 
+    internal bool IsClearingSession { get; private set; }
+
     internal void EnterSimulationPhase() => _simulationPhaseDepth++;
 
     internal void ExitSimulationPhase() => _simulationPhaseDepth--;
@@ -615,28 +617,54 @@ public sealed partial class GravitasWorldContext : IDisposable
 
     /// <summary>Starts a new clock lifetime and resets the context-owned simulation services.</summary>
     /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
-    /// <remarks>Clears runtime registrations, query state, coroutines and captured diagnostics, then invokes the registered reset hooks. Existing wait instructions belong to the previous lifetime.</remarks>
+    /// <remarks>Abandons an unfinished step and starts a new clock lifetime. Clears runtime registrations,
+    /// queries, coroutines and diagnostics before invoking reset hooks. If coroutine cleanup throws,
+    /// diagnostics are still cleared and reset hooks are skipped.</remarks>
     /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
     public void Reset()
     {
         ThrowIfDisposed();
         ThrowIfDispatchingColliderAttachments();
+        // A nested simulation callback still owns its phase depth until it returns.
+        _fixedStepOpen = false;
         _lateSimulateToken = 0;
         _clock.Reset();
+        ClearSession();
+        try
+        {
+            Coroutines.Reset();
+        }
+        finally
+        {
+            Diagnostics.Reset();
+        }
+        _hooks.InvokeReset();
+    }
+
+    private void ClearSession()
+    {
         _pendingGroundingSkips.Clear();
         Constraints3D.Reset();
         Constraints2D.Reset();
-        Collisions.Reset();
-        Collisions2D.Reset();
-        Physics.Reset();
-        Physics2D.Reset();
-        MixedCollisions.Reset();
+        // Voxel removal calls back into each service. Do not grow pools we are about to discard.
+        IsClearingSession = true;
+        try
+        {
+            Collisions.Reset();
+            Collisions2D.Reset();
+            Physics.Reset();
+            Physics2D.Reset();
+            MixedCollisions.Reset();
+        }
+        finally
+        {
+            IsClearingSession = false;
+        }
         Query2D.Reset();
         Query3D.Reset();
         QueryMixed.Reset();
-        Coroutines.Reset();
-        Diagnostics.Reset();
-        _hooks.InvokeReset();
+        // No registrations from the previous topology remain to reconcile.
+        _queryPartitionTopologyChanged = false;
     }
 
     /// <summary>
@@ -740,7 +768,7 @@ public sealed partial class GravitasWorldContext : IDisposable
         return _hooks.RegisterOnFrameRateChanged(owner, order, callback);
     }
 
-    /// <summary>Releases the resources owned by this instance.</summary>
+    /// <summary>Ends this session and detaches its physics partitions. A borrowed world remains available for reattachment.</summary>
     public void Dispose()
     {
         ThrowIfDispatchingColliderAttachments();
@@ -749,16 +777,11 @@ public sealed partial class GravitasWorldContext : IDisposable
             if (_disposed)
                 return;
 
-            Constraints3D.Reset();
-            Constraints2D.Reset();
-            Physics.ReleaseStaticSurfaces();
-            Physics2D.ReleaseStaticSurfaces();
-            Physics.Attachments.Clear();
-            Physics2D.Attachments.Clear();
+            // Detach voxel payloads and invalidate registrations before another context can reuse their IDs.
+            ClearSession();
             World.OnChangeCommitted -= OnQueryPartitionWorldChange;
             Settings.Owner = null;
             _disposed = true;
-            _pendingGroundingSkips.Clear();
             try
             {
                 Coroutines.Deactivate();

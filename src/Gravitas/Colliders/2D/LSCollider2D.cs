@@ -436,6 +436,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     /// <param name="agent">Host supplying the world context and transform for the registration.</param>
     /// <exception cref="System.ArgumentNullException"><paramref name="agent"/> is null.</exception>
     /// <exception cref="System.ArgumentException">2D collider is already registered or bound to another host agent.</exception>
+    /// <exception cref="System.ObjectDisposedException">The agent's context has been disposed.</exception>
     public void InitializeWithNoBody(IMatterAgent agent)
     {
         ThrowIfCompoundPartLifecycle(nameof(InitializeWithNoBody));
@@ -472,6 +473,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
         Fixed64 requestedRotation = default)
     {
         ChronicleGuard.ThrowIfNull(agent, nameof(agent));
+        agent.Context.ThrowIfDisposed();
         OnBeforeInitialize(agent);
         PrepareStandaloneInitialization(
             agent,

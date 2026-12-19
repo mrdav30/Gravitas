@@ -234,7 +234,8 @@ public sealed partial class SolidBody2D : IRecordable
             "2D body runtime state cannot change before initialization or after deactivation.");
         ChronicleGuard.ThrowIfTrue(
             !Context.Physics2D.TryGetColliderById(Collider.Id, out LSCollider2D? registeredCollider)
-                || !ReferenceEquals(registeredCollider, Collider),
+                || !ReferenceEquals(registeredCollider, Collider)
+                || !ReferenceEquals(Collider.Body, this),
             nameof(SolidBody2D),
             "2D body runtime state cannot change after its registration has been reset or replaced.");
     }
@@ -682,7 +683,7 @@ public sealed partial class SolidBody2D : IRecordable
     /// <exception cref="System.InvalidOperationException">The requested 2D body pose produces collider geometry outside the representable coordinate domain.</exception>
     public void ResetPosition(Vector2d position = default, Fixed64 rotation = default)
     {
-        PreflightStaticPoseChange();
+        PreflightPoseChange();
         Fixed64 canonicalRotation = CanonicalizeRotation(rotation);
         ChronicleGuard.ThrowIfTrue(
             !Collider.TryPrepareBodyPose(position, canonicalRotation),

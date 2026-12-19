@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Retire handles at a session boundary
+
+After `Reset()`, discard the interrupted step and initialize the next
+session before stepping again. After `Dispose()`, attach the borrowed
+world to a new context. The old context cannot register new colliders.
+Both operations invalidate prior registrations even when the same
+numeric IDs are issued again. If you rebind a collider as bodyless after
+reset, use the new registration for edits. Role changes, pose changes
+and new attachments through the retired body now reject. No checkpoint
+conversion is required. See [session recovery](site/guides/HOST_INTEGRATION.md#reset-or-end-a-session).
+
 ### Prefer a surface in a planar support query
 
 Existing `Physics2DSupportQuery` calls keep nearest-hit selection. To replace
