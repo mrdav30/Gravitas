@@ -19,16 +19,16 @@ evidence is available. Capture controls before changing the relevant owners.
 | Phase | Outcome | Tracked evidence |
 | --- | --- | --- |
 | [1](#phase-1) | World teardown and recovery | [175](issue-tracker.md#grv-issue-175), [189](issue-tracker.md#grv-issue-189) |
-| [2](#phase-2) | Runtime isolation and settings | [176](issue-tracker.md#grv-issue-176), [177](issue-tracker.md#grv-issue-177), [190](issue-tracker.md#grv-issue-190) |
+| [2](#phase-2) | Runtime isolation and settings | [176](issue-tracker.md#grv-issue-176), [177](issue-tracker.md#grv-issue-177), [190](issue-tracker.md#grv-issue-190), [198](issue-tracker.md#grv-issue-198) |
 | [3](#phase-3) | Atomic articulation registration | [178](issue-tracker.md#grv-issue-178) |
-| [4](#phase-4) | Checkpoint and replay continuity | [179](issue-tracker.md#grv-issue-179), [180](issue-tracker.md#grv-issue-180), [181](issue-tracker.md#grv-issue-181), [187](issue-tracker.md#grv-issue-187), [194](issue-tracker.md#grv-issue-194), [195](issue-tracker.md#grv-issue-195), [197](issue-tracker.md#grv-issue-197) |
+| [4](#phase-4) | Checkpoint and replay continuity | [179](issue-tracker.md#grv-issue-179), [180](issue-tracker.md#grv-issue-180), [181](issue-tracker.md#grv-issue-181), [187](issue-tracker.md#grv-issue-187), [194](issue-tracker.md#grv-issue-194), [195](issue-tracker.md#grv-issue-195), [197](issue-tracker.md#grv-issue-197), [198](issue-tracker.md#grv-issue-198), [199](issue-tracker.md#grv-issue-199) |
 | [5](#phase-5) | Center-of-mass motion and edits | [182](issue-tracker.md#grv-issue-182), [192](issue-tracker.md#grv-issue-192) |
 | [6](#phase-6) | Planar contact response | [183](issue-tracker.md#grv-issue-183), [184](issue-tracker.md#grv-issue-184) |
-| [7](#phase-7) | Joint enforcement and payloads | [185](issue-tracker.md#grv-issue-185), [186](issue-tracker.md#grv-issue-186), [193](issue-tracker.md#grv-issue-193) |
-| [8](#phase-8) | Grounding and constrained motion | [188](issue-tracker.md#grv-issue-188), [191](issue-tracker.md#grv-issue-191), [196](issue-tracker.md#grv-issue-196) |
+| [7](#phase-7) | Joint enforcement and payloads | [185](issue-tracker.md#grv-issue-185), [186](issue-tracker.md#grv-issue-186), [193](issue-tracker.md#grv-issue-193), [200](issue-tracker.md#grv-issue-200) |
+| [8](#phase-8) | Grounding and constrained motion | [188](issue-tracker.md#grv-issue-188), [191](issue-tracker.md#grv-issue-191), [196](issue-tracker.md#grv-issue-196), [199](issue-tracker.md#grv-issue-199) |
 | [9](#phase-9) | Mixed friction and constrained response | Intentional behavior change |
 | [10](#phase-10) | Geometry and continuous collision verification | Physical verification |
-| [11](#phase-11) | Spatial physical support queries | New capability |
+| [11](#phase-11) | Spatial physical support queries | New capability, [199](issue-tracker.md#grv-issue-199) |
 | [12](#phase-12) | Trailblazer integration | Downstream migration |
 | [13](#phase-13) | Diagnostics and host integration | Observability |
 | [14](#phase-14) | Measured scaling and simplification | [Benchmark 049](benchmark-signal-hardening-backlog.md#grv-benchmark-049), [Benchmark 050](benchmark-signal-hardening-backlog.md#grv-benchmark-050), [Benchmark 051](benchmark-signal-hardening-backlog.md#grv-benchmark-051) |
@@ -57,6 +57,14 @@ independent controls and MemoryPack observations. The intervening change
 covers planar preferred-normal support. These disposable experiments
 establish cases to reproduce. No full build, coverage, native matrix or
 canonical benchmark comparison ran in Phase 0.
+
+**2026-12-19 review.** Three independent reviewers challenged lifecycle,
+physics and validation assumptions. Follow-up in-memory Lean probes at
+`1d545e34` reproduced the live-registration variant of 175, hash history
+dependence (198), support divergence (199) and direct motor amplification
+(200). The remaining review cases are proposed checks. Where an issue spans
+phases, the first phase owns the correction and later phases must preserve
+it as their callers change.
 
 ## Rules for every phase
 
@@ -108,6 +116,27 @@ before revising reviewed fixtures. Compare warm-cache continuation with
 equivalent live state and measure cold recovery separately. Build DocFX
 with warnings as errors and verify local links and examples.
 
+### Native replay scenarios
+
+The [runner](../../tests/Gravitas.Tests/Determinism/ReplayFixtureRunner.cs)
+currently restores a free body through JSON. The
+[comparator](../../.github/scripts/compare_replay_captures.py) requires an
+exact fixture inventory. Extend the reviewed fixtures, runner, expectations
+and comparator together in the owning phase. Require these scenarios in
+all eight lanes alongside the existing eight fixtures.
+
+| Phase | Scenario | Check independently of cross-lane hash agreement |
+| --- | --- | --- |
+| 2 | Competing CCD relays in Both | Each native relay retains its isolated iterations, limit flag and final motion. |
+| 2 | Mixed hierarchy suspended into each pure mode and resumed | An extra hash before switching changes neither later hashes nor resumed observations. |
+| 4 | Pending manual grounding transition across JSON restore | WasGrounded matches the uninterrupted control on the first and subsequent frames. |
+| 4 | Equal-distance support after collider slot reuse in both dimensions | The same logical support wins with the same normal and subsequent motion. |
+| 4 | Coupled joint chain continued from equivalent warm state | Compare ordered impulses, velocities and subsequent hashes. |
+
+Keep malformed records, opposite enablement on reused shells, forced cold
+cache controls and Standard-only MemoryPack cases in focused tests. At
+Phase 15 verify the expanded inventory and its actual frame observations.
+
 <a id="phase-1"></a>
 
 ## Phase 1 — World teardown and recovery
@@ -125,6 +154,14 @@ removal and second-session traces in TwoD, ThreeD, Both and Mixed. Cover
 active and emptied partitions, pooled and unpooled sessions, interrupted
 steps, stale handles, failing cleanup callbacks and independent worlds.
 Reset must permit immediate settings replacement and registration.
+
+Dispose with live registrations, reuse the same voxel, role and ID, then
+deactivate the old handle. Check the new membership before the next step
+and repeat the fresh-world comparison. An exception alone cannot establish
+safety. Distinguish reset after Simulate returns from nested callback
+reentry. If coroutine disposal throws, verify which resources were released,
+whether diagnostics were cleared and which reset hooks ran. Define how the
+error reaches the host and whether retry is safe.
 
 **Measure and document** disposal, reset and the first reused frame
 separately from warmed frames. Check retired references and retained
@@ -147,12 +184,22 @@ Define native suspension and resume, per-service pause and callback failure
 semantics. Preserve standalone settings construction and standalone service
 execution. Review ambient layer names as inputs to default matrix size.
 
+Define which suspended state contributes to replay before changing joint
+identities. Prepare all referenced ordinals on every read, including parents
+outside the running dimension. If a graph is excluded, specify how references
+to it and future resume are represented. Compare Mixed and Both through
+each pure mode and back, with only one control hashed before suspension.
+Repeat with suspended joints and recycled endpoints.
+
 **Accept** when adding any opposite population to Both leaves each native
 trace equal to its isolated control. Compare per-service motion, budgets,
 events and queries, since whole-context hashes encode mode. Cover all mode
 transitions by setter and replacement, live triggers, sleeping pairs, slab
 override rejection, fresh reentry, recycled IDs and two contexts at different
 rates. Rejected changes leave settings, clock and membership unchanged.
+Reject frame-rate edits through context and bound settings during an open
+step. Document the move to between-step changes and preserve elapsed waits
+across complete 4 Hz, 2 Hz and 4 Hz steps at a large clock origin.
 
 **Measure and document** competing CCD chains, transitions with zero and
 many retained pairs, rejected changes and the next frame. Update Dimensions,
@@ -197,13 +244,30 @@ meaningful history at rest, valid speed-cap rounding and pending transitions.
 Keep individual joint enablement and sleep through hydration. Define the
 pooling policy and validate stale or contradictory links before use.
 
+Separate temporary bodyless collider churn from dynamic, joint and ragdoll
+ID histories. Hold live registration order and public command targets fixed
+in the first control. For other histories check the next registration and
+the same logical command after restore before declaring them equivalent.
+Resolve equal-ranked authoritative support by canonical live order in both
+dimensions. Review documented public collider-ID ties and migration before
+changing exposed results. Recheck Phase 2 with canonical joint endpoints.
+
 **Accept** when different physical graphs are distinguished before stepping
-and equivalent graphs after allocator churn agree. Compare immediate state
-and subsequent frames after manual grounding, motion, lowered limits, sleep,
-disabled joints and settings replacement. Exercise fresh and reused shells,
+and equivalent histories agree on hashes, support and next frames.
+Compare immediate state and subsequent frames after manual grounding,
+motion, lowered limits, sleep, disabled joints and settings replacement.
+Exercise fresh and reused shells,
 missing keys, inconsistent directions and speeds, malformed roles and stale
 typed links. Test JSON in both profiles and MemoryPack in Standard. Keep
 host bindings intact and document the recovery boundary for rejected loads.
+
+At one solver iteration compare identical coupled chains in 2D and 3D.
+Repopulate unchanged joint records on one side to clear its warm impulses.
+Compare both hash modes, velocities and next-step impulses against matched
+warm and matched cold controls. Distinguish state that drives continuation
+from diagnostic counters and define what each hash mode guarantees.
+Load disabled joints into enabled sleeping shells and the reverse, both
+standalone and in ragdolls. Check enabled counts, suppression and sleep.
 
 **Measure and document** recording, population, first resumed step and
 steady hashes separately. Capture sparse Mixed hashing before schema edits.
@@ -236,6 +300,13 @@ and explicit overrides. Test repeated turns, partial-axis locks, kinematic
 sweeps, CCD contacts, failure at representability boundaries, sleeping edits
 and restored mid-spin trajectories. Bound rounding from the actual rotation
 and final materialization operations.
+
+Before closing this phase, spin a centered circle or sphere about an
+overridden COM. Place a small obstacle on the intermediate arc clear of
+both endpoints and their chord. Require the hit as mover and moving target,
+including Mixed and a clipped CCD handoff. Conversely, an offset round
+collider centered on its COM must produce no orbital hit under pure spin.
+Check angular sweep admission and intermediate poses against the same pivot.
 
 **Measure and document** centered and offset free motion, rotational CCD,
 edit plus first-step cost and cache rebuilds. Update Host Integration,
@@ -279,6 +350,9 @@ once. Verify the derivative of a rotating planar slider frame. Evaluate
 stable spatial cache slots using planar semantic slots as the reference.
 Reject incompatible limits on registration and load. Keep native motors
 and document their per-row, per-iteration cap.
+Decide whether to reject or project drives that conflict with structural
+locks. Apply the policy consistently at registration, mutation, ragdoll
+assembly and load.
 
 **Accept** the diagonal distance impulse relation, all three locked fixed
 axes and both hinge transverse axes under impact, with free hinge motion
@@ -286,6 +360,14 @@ preserved. Include co-rotating extended sliders, angle limits, disappearing
 rows, changed motors, high mass ratios, wake, disabled joints and restored
 chains. Test joint components independently and in ragdolls. Compare
 constraint velocities and work alongside emitted row counts.
+
+At target with nonzero relative velocity, compare damping gains ½, 1 and
+2 at one, two and six iterations, both directly and through complete steps.
+Verify the admitted range dissipates energy without injecting spin, including
+at zero bias in 3D. A weld drive or transverse hinge drive must never undo
+a locked row. For a spatial hinge with a 0.5 rad limit, register equivalent
+quaternions q and −q at 0.25 rad twist. Require identical free motion and
+zero limit impulse. Also exercise exactly antiparallel hinge axes.
 
 **Measure and document** chain and ragdoll steps, first activation, variable
 row sets and equal-live joint churn before changing traversal. Update
@@ -311,6 +393,8 @@ trigger and carrier exclusions, including changes while sleeping. Verify
 ray and swept probes, frozen Y, slope boundaries, manual transitions,
 translated descents and independent probe and snap results. Test stale
 support after removal, layer changes and restore.
+Repeat Phase 4's support ties after eligibility changes and ID recycling.
+Compare logical winner, normal and subsequent motion in both dimensions.
 
 **Measure and document** sleeping support, first invalidation, dense raw
 hits and ordinary falling frames. Explain policy changes and any replacement
@@ -387,6 +471,9 @@ tiny travel, invalid sources and recycled targets. Compare bounded and
 unbounded results. Exhaust each budget and scratch resource and verify
 incomplete work cannot produce usable support. Distinguish stale views,
 unrepresentable results and completed misses. Specify mode admission.
+Repeat the Phase 4 churn case with both support services. Check canonical
+physical choices against automatic grounding where policies coincide and
+verify any documented differences from general hit ordering.
 
 **Measure and document** single floor, steep fallback, dense hits and mesh
 controls, including failed queries and output equivalence. Use signals 040
@@ -408,11 +495,20 @@ walkability, slide, launch, water, carrier identity and departure policy.
 Keep top-down support inapplicable. Specify allowed modes and failure
 semantics without adding a second collision solve.
 
+Before migrating either adapter, record both sibling revisions and compare
+the baseline with phases 2 and 6 of Trailblazer's
+`docs/feature-work/2026-12-19-deterministic-turning-and-dimensional-parity-plan.md`
+(reviewed at `d7301df9`). Reconcile who publishes accepted facing and
+handles retries in GravitasNavigator3D and GravitasNavigator2D.
+
 **Accept** coordinated prepare, physics and commit traces for platforms,
 nearer triggers or walls, slopes, clipped travel, rejected and stale commits,
 missing support evidence and checkpoint recovery. Include multiple actors
 and independently configured worlds. Compare legacy scene outcomes before
 changing adapter defaults and preserve generic sweeps for existing callers.
+Prepare both actors, resolve physics once, then commit both. Exercise a
+rotating carrier, blocked and partial turns, stale support and a successful
+retry. Publish only accepted motion and facing, once per accepted result.
 
 **Measure and document** full host frames for ordinary movement, support,
 slope fallback, budgets and carrier transitions. Validate sibling sources,
@@ -467,6 +563,10 @@ same-schema hashes for steady, churned and dense controls. Measure edits
 and subsequent frames together, empty-to-populated transitions, disabled
 paths, allocations and retained memory. Preserve conflicting results and
 close unproductive experiments with explicit reopening conditions.
+For signal 050, compare fixed-state hashing and complete steps in matched
+Both and Mixed worlds. Verify native and cross-dimensional live pair
+counts after LateSimulate, including a positive control. Attribute native
+pair scans separately before selecting a Mixed optimization.
 
 **Measure and document** using the linked workload recipes, independent
 alternating launches and full host-step baselines. Reconcile older signals
@@ -487,7 +587,8 @@ obsolete paths and resolve introduced regressions before closeout.
 
 **Accept** the [validation gates](#validation-gates), reviewed migration deltas,
 independent cumulative review and explicit disposition of every scope
-decision. Missing native evidence remains outstanding. Report changed
+decision. Verify the [new replay scenarios](#native-replay-scenarios)
+in every lane. Missing native evidence remains outstanding. Report changed
 physics separately from equivalent-work performance comparisons.
 
 **Measure and document** cumulative warmed controls, tails, retained

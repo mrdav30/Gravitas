@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-198`. Check Git history before correcting the counter and leave
+  `GRV-Issue-201`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -23,7 +23,9 @@ plans. Send measured timing and allocation signals to the
 
 ### Dimensional physics audit — 2026-12-19
 
-All entries below concern `60712f33` on develop and are open.
+All entries below are open. The audit used `60712f33` on develop. The
+follow-up probes for 175 and 198–200 used `1d545e34` with identical runtime
+source and the same in-memory Lean compilation method.
 The [hardening plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md) owns sequencing.
 The [audit evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#audit-evidence) distinguishes
 in-memory source probes and existing Release binaries. The source probes
@@ -48,6 +50,16 @@ threw ObjectDisposedException. Reset before disposal prevented the failure
 in the spatial control. Detach retained native and Mixed payloads before
 releasing the world in GravitasWorldContext.Dispose. Require fresh-world
 behavior including removal on the second registration.
+
+**Live registration variant.** Use the grid bounds above and default
+settings except for TwoD or ThreeD. Register a bodyless unit circle or
+sphere at zero. Step and dispose while it is live. Reattach and register its
+replacement before stepping. Both handles report ID 0. Deactivating the
+old handle threw ObjectDisposedException in both dimensions, but the
+replacement still reported active while its voxel's static count fell
+from one to zero. Invalidate old registrations before releasing ownership.
+Stale calls must leave replacement membership, queries, contacts, wake and
+removal unchanged, even when the voxel, role and ID all match.
 
 <a id="grv-issue-176"></a>
 
@@ -231,6 +243,71 @@ frozen, Ray mode and both distances one. The grounded origin moves to
 zero after one frame. ApplyGroundedHeightOrReset must respect the frozen
 axis while still reporting support. Verify ray and sphere probes.
 
+<a id="grv-issue-198"></a>
+
+### GRV-Issue-198 — Hashing before dimension suspension changes later replay hashes
+
+**P1 · Reproduced** · [Phase 2](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-2) · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
+
+In two identical Mixed contexts register a bodyless unit sphere at
+(−1,0,0) and unit circle at zero. Set the circle as the sphere's parent.
+Call ComputeReplayHash in only one context, switch both to ThreeD without
+stepping and hash both twice. Each result repeated, but the contexts
+disagreed. Reversing parentage and switching to TwoD also failed.
+
+GravitasReplayHashService prepares ordinals only for running dimensions.
+An active child can therefore hash a suspended parent's previously assigned
+ordinal or the missing-reference value. Both constraint services also write
+unconditionally. Define suspended graph inclusion in Phase 2 and prepare
+every referenced identity consistently. Require equal hashes regardless
+of earlier reads, then compare resumed frames. Repeat with suspended joint
+endpoints and recycled slots when Phase 4 changes their representation.
+
+<a id="grv-issue-199"></a>
+
+### GRV-Issue-199 — Equal replay hashes conceal different support winners
+
+**P1 · Reproduced** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4) · [Phase 8](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8) · [Phase 11](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-11)
+
+Initialize a unit-mass radius-½ circle at planar (0,2) with GroundedDistanceRay
+and GroundDownDistanceOnAir both 3. Register bodyless unit circles at X = −½
+then +½, height zero. In one run add a temporary support at X = 8 before
+the left one and deactivate it before adding the right. Live order matches
+but the left/right IDs change from 1/2 to 2/1. Starting hashes matched.
+One step produced ground normal X ≈ +⅓ versus −⅓ and different hashes.
+QuerySupport with up +Y, reach 3 and minimum dot ½ also reversed the winner.
+
+Repeat in ThreeD with spheres, body origin (0,2,0), local offset +½ Y,
+identity rotation, Ray mode and supports on the X axis. Hash before calling
+CheckGround, then step. Starting hashes matched again, but normal X was
++½ versus −½ and subsequent hashes differed.
+
+Use canonical live order for authoritative ties after physical ranking.
+Compare selected support, normal, ordered events and subsequent frames after
+churn and restore. Review documented collider-ID ties separately for public
+queries and record any migration. Keep this distinct from joint endpoint
+encoding in [194](#grv-issue-194) and pair eligibility in [196](#grv-issue-196).
+
+<a id="grv-issue-200"></a>
+
+### GRV-Issue-200 — Planar motor damping amplifies spin at the target
+
+**P1 · Reproduced in direct solves** · [Phase 7](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7)
+
+Pin a dynamic unit-mass radius-½ circle to an identical static anchor at
+zero with coincident identity frames and linked collisions suppressed.
+Set angular target zero, drive strength 1, maximum impulse 100 and initial
+dynamic angular velocity +1 rad/s. Call JointSolver2D.Solve repeatedly
+without applying cached impulses or advancing pose. At damping 2 the first
+two solves gave −2 then +4 rad/s. At 1 the sign alternated at unit speed
+through six solves. At ½ the first two results were −½ and +¼.
+
+The unclamped isolated row reverses relative angular velocity and multiplies
+its magnitude by the damping gain. Require dissipative behavior
+at zero error, with a defined gain range and impulse cap. Verify full
+frames, iteration counts, warm starts and the corresponding spatial motor
+before generalizing the direct result.
+
 <a id="grv-issue-189"></a>
 
 ### GRV-Issue-189 — Reset retains an interrupted fixed step
@@ -253,6 +330,10 @@ Settings reports 32 while the context still runs at 4. Both values feed
 replay. Route bound changes through one context operation and preserve
 standalone settings setup. Check step-boundary rejection and one change
 notification with synchronized rate and delta.
+The existing [elapsed-wait test](../../tests/Gravitas.Tests/Runtime/GravitasWideClockTests.cs)
+changes rate between Simulate calls without LateSimulate. Document the
+breaking change, retain its elapsed-time assertions across complete steps
+and verify rejection through both context and bound settings during a step.
 
 <a id="grv-issue-191"></a>
 

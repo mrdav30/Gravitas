@@ -34,8 +34,9 @@ No executable driver or raw capture was retained. Use the recipes below
 for fresh .NET 10 controls before choosing an optimization.
 
 Per case warm 160 calls, then time three blocks of 256 calls with Stopwatch
-and GC.GetAllocatedBytesForCurrentThread. Run the cases again in reverse
-order in the same process. Each call includes Simulate and LateSimulate.
+and GC.GetAllocatedBytesForCurrentThread. Repeat in reverse case order
+in the same process. For 050 only the population order reversed. Each
+timed call in these measurements includes Simulate and LateSimulate.
 Exclude scene creation, churn and disposal. All reported blocks measured
 0 B on the calling thread. Times are µs per call, summarized across six
 block means. Earlier tiered runs changed substantially within a process.
@@ -88,13 +89,31 @@ ComputeReplayHash and consuming its hash code.
 | 256 | 291.06 | 1,161.87 | 1,108.03–1,244.73 |
 | 512 | 623.83 | 3,033.48 | 3,009.58–3,128.91 |
 
-The Mixed writer probes every spatial/planar registration combination,
-even for zero live pairs. The measurement also includes both native writers.
-An earlier tiered 512 run crossed compilation tiers during timing
-(7,267 to 2,757 µs with hash). Isolate hash-only cost at fixed pair count,
-then vary occupied pairs independently. Compare a zero-pair fast path and
-canonical live traversal only after attribution. Require identical ordered
-sections against the same schema, including the cache mode.
+**Attribution limits.** At each N the step-only blocks always ran first,
+followed by step plus hash on the same advanced world. The difference
+between medians does not isolate hashing. An earlier tiered run at 512
+(96 warmups, three blocks of 96) dropped from 7,267 to 2,757 µs with
+hash. No JIT trace establishes the cause.
+
+The Mixed writer probes N² cross-dimensional combinations even with zero
+live pairs. Each native writer also scans N(N−1)/2 combinations. At 512
+per dimension that is 262,144 Mixed and 261,632 combined native checks.
+The timings include all three writers.
+
+**Next comparison.** Use fresh matched Both and Mixed worlds with N per
+dimension. Alternate workload order across independent launches. Measure
+hash alone on a fixed post-step state, step alone and step plus hash.
+Verify native and Mixed live pair counts after LateSimulate before timing.
+Hold registrations fixed and vary occupancy from zero to sparse and dense,
+including a Mixed control with verified cross contacts. The existing
+[ReplayHashBenchmarks](../../tests/Gravitas.Benchmarks/Core/ReplayHashBenchmarks.cs)
+Mixed setup calls only Simulate and checks total collider count. Its
+ColliderCount is the total across dimensions. Complete the frame and
+verify actual pairs before using it as a populated control.
+
+Profile each writer before comparing a zero-pair fast path or canonical
+live traversal. Require identical ordered sections within each runtime
+mode and schema against its own baseline, including the solver-cache mode.
 
 <a id="grv-benchmark-051"></a>
 
@@ -113,9 +132,10 @@ Include the workload checksum.
 | Population | Native range µs | Mixed range µs | Native / Mixed medians µs |
 | --- | ---: | ---: | ---: |
 | Planar | 302.39–313.61 | 437.14–845.39 | 309 / 456 |
-| Spatial | 462.19–643.86 | 609.57–716.86 | 513 / 674 |
+| Spatial | 462.19–643.86 | 609.57–716.86 | 512 / 674 |
 
-The broad spread includes a planar Mixed outlier and overlapping spatial
+The spatial native median of 512.455 µs rounds to 512 µs. The broad
+spread includes a planar Mixed outlier and overlapping spatial
 ranges. Tiered planar native blocks ran from 708 down to 260 µs.
 [GRV-Benchmark-028](#grv-benchmark-028--mixed-broad-phase-work-with-an-empty-opposite-dimension)
 remains closed. It removed impossible distribution. If representative
