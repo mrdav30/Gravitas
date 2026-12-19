@@ -16,6 +16,14 @@ internal static class ConstraintJointCapacity
     // Largest power of two representable as a positive int array length.
     private const int Maximum = 1 << 30;
 
+    internal static int LastId(int peak, int count)
+    {
+        if ((long)peak + count >= Maximum)
+            throw new OverflowException("Joint storage exceeds its maximum capacity.");
+
+        return peak + count;
+    }
+
     internal static void EnsureCanStore<T>(ref T[] storage, int jointId)
     {
         if ((uint)jointId < (uint)storage.Length)

@@ -34,7 +34,7 @@ public sealed class RagdollRuntime3D : IRecordable
         _joints = joints;
         SelfCollisionPolicy = selfCollisionPolicy;
         IsRegistered = true;
-        ApplyActivationState(startsActive, emitDiagnostics: false);
+        CommitActivation(startsActive);
     }
 
     internal GravitasConstraint3DService Service => _service;
@@ -91,13 +91,13 @@ public sealed class RagdollRuntime3D : IRecordable
     /// Switches all links to dynamic simulation and enables ragdoll joints.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void ActivateDynamic() => ApplyActivationState(isActive: true, emitDiagnostics: true);
+    public void ActivateDynamic() => ApplyActivationState(isActive: true);
 
     /// <summary>
     /// Switches all links to kinematic host control and disables ragdoll joints.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void DeactivateToKinematic() => ApplyActivationState(isActive: false, emitDiagnostics: true);
+    public void DeactivateToKinematic() => ApplyActivationState(isActive: false);
 
     /// <summary>
     /// Records runtime activation state for deterministic continuation.
@@ -115,26 +115,46 @@ public sealed class RagdollRuntime3D : IRecordable
         if (chronicler.Mode != SerializationMode.Loading)
             return;
 
-        ApplyActivationState(isActive, emitDiagnostics: true);
+        ApplyActivationState(isActive);
     }
 
-    private void ApplyActivationState(bool isActive, bool emitDiagnostics)
+    internal static void PrepareActivation(SolidBody[] links, bool isActive)
+    {
+        var target = isActive ? PhysicsMobilityType.Dynamic : PhysicsMobilityType.Kinematic;
+        foreach (var link in links)
+            link.PrepareMotionTypeTransition(target);
+
+        if (isActive)
+            return;
+
+        using var poses = links[0].Context.RagdollPoses;
+        for (int i = 0; i < links.Length; i++)
+        {
+            var link = links[i];
+            poses.Add(i, link.PositionTransform, link.Position3d, link.Rotation, !link.IsKinematic);
+        }
+        foreach (var pose in poses.Prepare())
+            if (pose.NeedsProjectedValidation)
+                links[pose.Index].Collider.ValidateProjectedPose(pose.Preview);
+        // First live write. All fallible admission must finish before this point.
+        poses.Publish();
+    }
+
+    private void ApplyActivationState(bool isActive)
     {
         ChronicleGuard.ThrowIfTrue(
             !IsRegistered,
             nameof(RagdollRuntime3D),
             "Removed ragdolls cannot mutate simulation state.");
 
-        PhysicsMobilityType targetMotionType = isActive
-            ? PhysicsMobilityType.Dynamic
-            : PhysicsMobilityType.Kinematic;
+        PrepareActivation(_links, isActive);
+        CommitActivation(isActive);
+        _links[0].Context.Diagnostics.EmitRagdollActivated(Id, LinkCount, JointCount, isActive);
+    }
 
-        // Validate every link and publish every required host pose before any
-        // runtime role or joint state changes. This keeps the ragdoll atomic if
-        // a host transform cannot represent one of the authoritative poses.
-        for (int i = 0; i < _links.Length; i++)
-            _links[i].PrepareMotionTypeTransition(targetMotionType);
-
+    private void CommitActivation(bool isActive)
+    {
+        var targetMotionType = isActive ? PhysicsMobilityType.Dynamic : PhysicsMobilityType.Kinematic;
         for (int i = 0; i < _links.Length; i++)
         {
             if (_links[i].MotionType != targetMotionType)
@@ -144,20 +164,10 @@ public sealed class RagdollRuntime3D : IRecordable
                 _links[i].Wake();
         }
 
-        if (isActive)
-        {
-            for (int i = 0; i < _joints.Length; i++)
-                _joints[i].IsEnabled = true;
-        }
-        else
-        {
-            for (int i = 0; i < _joints.Length; i++)
-                _joints[i].IsEnabled = false;
-        }
+        for (int i = 0; i < _joints.Length; i++)
+            _joints[i].IsEnabled = isActive;
 
         _isActive = isActive;
-        if (emitDiagnostics)
-            _links[0].Context.Diagnostics.EmitRagdollActivated(Id, LinkCount, JointCount, isActive);
     }
 
     internal void Invalidate()

@@ -33,7 +33,7 @@ public sealed class RagdollRuntime2D : IRecordable
         _joints = joints;
         SelfCollisionPolicy = selfCollisionPolicy;
         IsRegistered = true;
-        ApplyActivationState(startsActive, emitDiagnostics: false);
+        CommitActivation(startsActive);
     }
 
     internal GravitasConstraint2DService Service => _service;
@@ -91,7 +91,7 @@ public sealed class RagdollRuntime2D : IRecordable
     /// </summary>
     public void ActivateDynamic()
     {
-        ApplyActivationState(isActive: true, emitDiagnostics: true);
+        ApplyActivationState(isActive: true);
     }
 
     /// <summary>
@@ -99,7 +99,7 @@ public sealed class RagdollRuntime2D : IRecordable
     /// </summary>
     public void DeactivateToKinematic()
     {
-        ApplyActivationState(isActive: false, emitDiagnostics: true);
+        ApplyActivationState(isActive: false);
     }
 
     /// <summary>
@@ -118,26 +118,46 @@ public sealed class RagdollRuntime2D : IRecordable
         if (chronicler.Mode != SerializationMode.Loading)
             return;
 
-        ApplyActivationState(isActive, emitDiagnostics: true);
+        ApplyActivationState(isActive);
     }
 
-    private void ApplyActivationState(bool isActive, bool emitDiagnostics)
+    internal static void PrepareActivation(SolidBody2D[] links, bool isActive)
+    {
+        var target = isActive ? PhysicsMobilityType.Dynamic : PhysicsMobilityType.Kinematic;
+        foreach (var link in links)
+            link.PrepareMotionTypeTransition(target);
+
+        if (isActive)
+            return;
+
+        using var poses = links[0].Context.RagdollPoses;
+        for (int i = 0; i < links.Length; i++)
+        {
+            var link = links[i];
+            link.StageKinematicPose(poses, i);
+        }
+        foreach (var pose in poses.Prepare())
+            if (pose.NeedsProjectedValidation)
+                links[pose.Index].Collider.ValidateProjectedPose(pose.Preview);
+        // First live write. All fallible admission must finish before this point.
+        poses.Publish();
+    }
+
+    private void ApplyActivationState(bool isActive)
     {
         ChronicleGuard.ThrowIfTrue(
             !IsRegistered,
             nameof(RagdollRuntime2D),
             "Removed ragdolls cannot mutate simulation state.");
 
-        PhysicsMobilityType targetMotionType = isActive
-            ? PhysicsMobilityType.Dynamic
-            : PhysicsMobilityType.Kinematic;
+        PrepareActivation(_links, isActive);
+        CommitActivation(isActive);
+        _links[0].Context.Diagnostics.EmitRagdollActivated(Id, LinkCount, JointCount, isActive);
+    }
 
-        // Validate every link and publish every required host pose before any
-        // runtime role or joint state changes. This keeps the ragdoll atomic if
-        // a host transform cannot represent one of the authoritative poses.
-        for (int i = 0; i < _links.Length; i++)
-            _links[i].PrepareMotionTypeTransition(targetMotionType);
-
+    private void CommitActivation(bool isActive)
+    {
+        var targetMotionType = isActive ? PhysicsMobilityType.Dynamic : PhysicsMobilityType.Kinematic;
         for (int i = 0; i < _links.Length; i++)
         {
             if (_links[i].MotionType != targetMotionType)
@@ -147,20 +167,10 @@ public sealed class RagdollRuntime2D : IRecordable
                 _links[i].Wake();
         }
 
-        if (isActive)
-        {
-            for (int i = 0; i < _joints.Length; i++)
-                _joints[i].IsEnabled = true;
-        }
-        else
-        {
-            for (int i = 0; i < _joints.Length; i++)
-                _joints[i].IsEnabled = false;
-        }
+        for (int i = 0; i < _joints.Length; i++)
+            _joints[i].IsEnabled = isActive;
 
         _isActive = isActive;
-        if (emitDiagnostics)
-            _links[0].Context.Diagnostics.EmitRagdollActivated(Id, LinkCount, JointCount, isActive);
     }
 
     internal void Invalidate()

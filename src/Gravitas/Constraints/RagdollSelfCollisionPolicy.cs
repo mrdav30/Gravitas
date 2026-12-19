@@ -13,12 +13,12 @@ namespace Gravitas.Constraints;
 public enum RagdollSelfCollisionPolicy : byte
 {
     /// <summary>
-    /// Suppresses collision only between directly jointed links.
+    /// Uses each authored joint policy. The default suppresses directly jointed links.
     /// </summary>
     SuppressAdjacentLinks = 0,
 
     /// <summary>
-    /// Allows all ragdoll links to collide unless a joint overrides its own policy.
+    /// Initially sets every owned joint to Collide. Other owners can still suppress a pair.
     /// </summary>
     CollideAllLinks = 1,
 

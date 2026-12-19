@@ -37,9 +37,12 @@ public sealed class Constraint3DServiceTests
         }
 
         scenario.Context.Physics.Reset();
+        Assert.False(joint.IsActive);
+        Assert.Equal(-1, scenario.Context.Physics.GetSleepSlot(oldFirst.Body));
 
         var quiet = scenario.CreateSphere(Vector3d.Left * (Fixed64)4);
         Assert.Equal(oldFirst.Body.DynamicId, quiet.Body.DynamicId);
+        Assert.Equal(-1, scenario.Context.Physics.GetSleepSlot(oldFirst.Body));
         quiet.Body.SleepFrameThreshold = 1;
         if (replacements == 2)
         {
@@ -51,6 +54,25 @@ public sealed class Constraint3DServiceTests
         Step(scenario.Context, 1);
 
         Assert.True(quiet.Body.IsSleeping);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StaticJointEndpoint_DoesNotBlockAutomaticSleep(bool staticFirst)
+    {
+        using PhysicsScenarioBuilder scenario = CreateConstraintScenario();
+        var quiet = scenario.CreateSphere(Vector3d.Zero).Body;
+        var anchor = scenario.CreateSphere(Vector3d.Zero).Body;
+        anchor.SetMotionType(PhysicsMobilityType.Static);
+        quiet.SleepFrameThreshold = 1;
+        scenario.Context.Constraints3D.RegisterJoint(staticFirst
+            ? CreateBallSocket(anchor, quiet)
+            : CreateBallSocket(quiet, anchor));
+
+        Step(scenario.Context, 1);
+
+        Assert.True(quiet.IsSleeping);
     }
 
     public static TheoryData<GravitasSerializationTransport> Transports => GravitasSerializationTransportCases.All();

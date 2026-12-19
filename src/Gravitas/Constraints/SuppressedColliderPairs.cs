@@ -19,6 +19,22 @@ internal sealed class SuppressedColliderPairs
     // Each binary search halves the live range. The bit length is its comparison bound.
     internal ulong LookupProbeLimit => (ulong)(64 - Fixed64.CountLeadingZeroes((ulong)_pairs.Count));
 
+    internal void ValidateRagdoll(RagdollSelfCollisionPolicy policy, int linkCount)
+    {
+        ChronicleGuard.ThrowIfArgument(
+            policy != RagdollSelfCollisionPolicy.SuppressAdjacentLinks
+                && policy != RagdollSelfCollisionPolicy.CollideAllLinks
+                && policy != RagdollSelfCollisionPolicy.SuppressAllLinks,
+            "SelfCollisionPolicy",
+            "Unsupported ragdoll self-collision policy.");
+
+        // Insert doubles the sorted table. Reject an impossible batch before
+        // scanning links or publishing any reference counts.
+        if (policy == RagdollSelfCollisionPolicy.SuppressAllLinks
+            && (long)linkCount * (linkCount - 1) / 2 + _pairs.Count > 1L << 30)
+            throw new OverflowException("Ragdoll collision suppression exceeds the pair table capacity.");
+    }
+
     internal bool Contains(int colliderA, int colliderB) =>
         _pairs.Count != 0 && colliderA >= 0 && colliderB >= 0 && colliderA != colliderB
         && Find(CreateKey(colliderA, colliderB)) >= 0;

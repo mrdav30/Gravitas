@@ -137,7 +137,7 @@ after separation in both native modes and Both.
 
 ### GRV-Issue-178 — Rejected ragdoll registration leaves collision suppression
 
-**P1 · Reproduced** · [Phase 3](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-3)
+**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 3](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-3)
 
 In TwoD register dynamic and static unit circles at X = 0 and 1.
 Between Simulate and LateSimulate register those links, no joints and
@@ -147,6 +147,15 @@ services publish suppression and owned joints before activation can fail.
 Preflight the entire operation, including aggregate ID capacity and pose
 admission. Verify failed registration leaves filters, links, joints, IDs and
 hash unchanged. GRV-Issue-167 covered individual joint capacity.
+
+On `a6a90d00` both dimensions leaked the filter without joints and
+retained one joint with a valid first edge. The
+[registration tests](../../tests/Gravitas.Tests/Constraints/AtomicRagdollRegistrationTests.cs)
+cover rejection, retry, overlapping suppression owners, retiring endpoints,
+capacity and slot reuse. The
+[activation tests](../../tests/Gravitas.Tests/Constraints/RagdollActivationAdmissionTests.cs)
+cover failed parent conversions and projected geometry. The runtime
+checks the entire batch before publishing host poses or constraints.
 
 <a id="grv-issue-179"></a>
 

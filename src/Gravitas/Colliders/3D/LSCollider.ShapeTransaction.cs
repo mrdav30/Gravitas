@@ -142,19 +142,27 @@ public abstract partial class LSCollider
                     partScale.Z)));
     }
 
+    internal void ValidateProjectedPose(FixedTransform projected)
+    {
+        var snapshot = CreateStandaloneSnapshot(_agent!, true, _body!.Position3d, _body.Rotation, projected);
+        PrepareRuntimeShape(snapshot, includeBodyAttachment: true);
+    }
+
     private ColliderShapeSnapshot CreateStandaloneSnapshot(
         IMatterAgent agent,
         bool useRequestedPose,
         Vector3d requestedPosition,
-        FixedQuaternion requestedRotation)
+        FixedQuaternion requestedRotation,
+        FixedTransform? projected = null)
     {
+        FixedTransform transform = projected ?? agent.Transform;
         Vector3d ownerScale;
         Vector3d center;
         Vector3d poseOrigin;
         FixedQuaternion rotation;
         if (useRequestedPose)
         {
-            ownerScale = ColliderScalePolicy.CaptureScale(agent.Transform);
+            ownerScale = ColliderScalePolicy.CaptureScale(transform);
             poseOrigin = requestedPosition;
             rotation = requestedRotation;
             ChronicleGuard.ThrowIfArgument(
@@ -169,7 +177,7 @@ public abstract partial class LSCollider
         else
         {
             ownerScale = ColliderScalePolicy.Capture(
-                agent.Transform,
+                transform,
                 out Fixed4x4 worldMatrix,
                 out FixedQuaternion matrixRotation);
             poseOrigin = worldMatrix.Translation;

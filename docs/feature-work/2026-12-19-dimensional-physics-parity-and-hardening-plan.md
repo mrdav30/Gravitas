@@ -1,6 +1,6 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · Phases 1 and 2 implemented · Six native replay lanes pending**
+**2026-12-19 · Phases 1–3 implemented · Six native replay lanes pending**
 
 The audit established that a world can lose collisions after reattachment,
 independent simulations can change each other's motion and matching replay
@@ -425,10 +425,11 @@ and up to 59,944 B on the revised build.
 
 ## Phase 3 — Atomic articulation registration
 
-Both constraint services can publish joints and linked suppression
-before activation fails. Preflight the complete ragdoll including link
-ownership, distinct endpoints, aggregate ID capacity, host pose conversion,
-role transitions and suppression. Keep dimensional frame validation native.
+At the audit baseline both constraint services could publish joints and
+linked suppression before activation failed. Preflight the complete
+ragdoll including link ownership, distinct endpoints, aggregate ID
+capacity, host pose conversion, role transitions and suppression. Keep
+dimensional frame validation native.
 Share admission and publication rules where both services use them.
 Review public exclusion checks with equal collider IDs in different worlds.
 
@@ -444,6 +445,136 @@ ownership, error and retry semantics in Host Integration and Runtime
 Architecture.
 
 Suggested commit — `fix(constraints): preflight complete ragdoll registration`
+
+### Phase 3 evidence — 2026-12-19
+
+**Reproduction.** On `a6a90d00` four new Release cases failed before
+runtime edits and 225 focused cases passed. Between Simulate and
+LateSimulate, register a dynamic and a static link with SuppressAllLinks.
+Both dimensions reported zero ragdolls after the exception but still
+excluded the pair. Adding one valid joint left that joint registered.
+The final regression assembly against the saved baseline DLL failed 35
+of 40 compatible cases, including the Mixed projected-shear case. A later
+invalid parent could also leave an earlier host pose changed. Processing
+a child before its parent could move it to X = −4 instead of 2.
+
+**Correction.** Validate live endpoints, authored joint payloads, suppression
+policy and aggregate capacity. Build the owned joints privately. For a
+kinematic transition, preview the hierarchy parent first and validate the
+projected shapes before publishing any local poses. Each native service
+keeps its own frame conversion and uses the same publication path for
+standalone and owned joints. Rejection leaves no diagnostic, registration or filter
+to unwind. Tests cover full frames, replay, corrected retries, independent
+suppression owners, failed conversions, parent ordering, Mixed admission,
+foreign collider IDs and recycled slots in Both.
+
+Register between complete steps, even for an unchanged role. A retiring
+endpoint can no longer acquire a constraint during exit. A native service
+reset invalidates its graph before slot reuse and keeps the session ID
+sequence. Accepted registrations preserve authored order. No API signature,
+record layout or replay fixture changed. The separate checkpoint activation
+and topology defects remain in Phase 4. See the
+[host contract](../site/guides/HOST_INTEGRATION.md#registering-a-ragdoll)
+and [migration guide](../MIGRATION.md#register-complete-articulations-between-steps).
+
+**Validation.** Windows x64 source builds used the validation flags above,
+SDK 10.0.405, .NET 10.0.16, FixedMathSharp `5bd231eb`, SwiftCollections
+`bf4613b9`, GridForge `9c7c8035` and Chronicler `c3158ce9`. The local replay
+metadata names the baseline revision and those dependencies. The binaries
+include the unstaged changes. The guide example ran in both dimensions
+on Release.
+
+Both profiles built netstandard2.1 and net10.0 without warnings.
+The focused constraint and ragdoll tests and the full net10.0 suites
+passed. Fresh raw coverage reached 100% in all three columns.
+
+| Profile | Focused | Full | Lines | Branches | Executable methods |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Release | 271 | 9,413 | 56,720 | 23,835 | 6,112 |
+| ReleaseLean | 264 | 9,301 | 56,713 | 23,831 | 6,109 |
+
+The native comparator matched all 70 frames across 11 fixtures in both
+local profiles and against reviewed expectations. Keep 178 open pending
+Windows ARM64 and Linux x64 and ARM64 in both profiles. DocFX passed
+with warnings as errors. The assembled site check covered 551 pages
+and 27 required files.
+
+Independent reviewers checked the registration boundary, pose preview,
+retirement and slot reuse, complexity and final changes. The implementation
+adds 190 net runtime lines, primarily reusable pose staging, and 755 net
+test lines. The [complexity register](../complexity-exceptions.md) explains
+the registration, activation and parent-ordering decisions.
+
+#### Articulation costs
+
+A disposable Release probe compared baseline and candidate DLLs with
+matching dependencies. Timings preceded the file-only split of the pose
+node and test enum. The duration controls also ran after the split.
+
+Run four processes in baseline, candidate, candidate, baseline order
+with tiering off. Reverse workload order for the last two. Use 80 warmups and 1,536 samples per process. Set gravity,
+air density and damping to zero at 32 Hz. Place six unit masses at
+X = 0 through 5 with radius ¼ circles or spheres. Join adjacent local
+anchors at ±½ X with pins or ball sockets and suppress all links.
+Use four such chains three units apart for each burst. Make each last
+link static outside timing, reject missing endpoint 7 including the catch,
+accept the corrected definitions, then remove all four. Check counts,
+peak IDs, roles and adjacent and distant filters after each operation.
+
+Use one separate chain for wake and steady frames. Reset and sleep all
+links outside timing. Apply a unit X impulse at the tip and step through
+LateSimulate. Continue steady frames after the final wake. Every link
+woke. Wake and terminal tip X (5.03125 and about 13.422) and both hashes
+matched within each dimension across all four runs.
+
+Values are the range of process medians and the higher process p90 in
+microseconds. The last column gives median calling-thread bytes on both
+builds.
+
+| Operation | Baseline | Candidate | p90 baseline / candidate | B |
+| --- | ---: | ---: | ---: | ---: |
+| 2D reject four | 13.5 | 13.4–13.7 | 17.9 / 24.1 | 1,888 |
+| 3D reject four | 14.6–14.7 | 14.3–14.9 | 25.8 / 25.3 | 1,888 |
+| 2D accept four | 20.6–20.9 | 20.3–23.0 | 27.9 / 39.4 | 8,480 |
+| 3D accept four | 62.15–63.3 | 63.9 | 103.5 / 93.3 | 10,240 |
+| 2D remove four | 4.5–4.6 | 4.6–4.7 | 6.2 / 6.7 | 0 |
+| 3D remove four | 5.0–5.6 | 5.0–5.7 | 7.8 / 7.6 | 0 |
+| 2D wake | 72.9–73.7 | 74.05–74.1 | 92.9 / 103.8 | 0 |
+| 3D wake | 165.3–165.45 | 160.5–165.5 | 327.6 / 244.6 | 0 |
+| 2D steady | 68.6 | 67.9–69.1 | 90.4 / 93.9 | 0 |
+| 3D steady | 161.55–163.7 | 159.9–164.1 | 273.4 / 260.7 | 0 |
+
+An intermediate validation helper raised rejection to 3,072 B per burst.
+Keeping the validation loop in registration restored 1,888 B. First accepts
+used 12,336 B planar and 14,096 B spatial on both builds. Cold wakes with
+JIT reached 198.35 ms and 28,112 B across runs. Both builds reached peak
+joint ID 32,320. Accepted bursts peaked at 1,581,392 B planar and 1,583,152 B
+spatial. See [the capacity signal](benchmark-signal-hardening-backlog.md#grv-benchmark-052).
+
+**Following frames.** Repeat with one chain and 512 samples. Step after
+each rejection, acceptance, switch to kinematic, reactivation and removal.
+Terminal hashes matched. All warm switches and following frames allocated
+zero bytes. The five candidate frame medians ranged from 5.6 to 62.9 µs
+planar and 17.8 to 125.8 µs spatial, against 5.5 to 64.1 and 18.0 to
+124.95 µs respectively. A first switch to kinematic now reserves reusable
+pose scratch. Cold costs increased from 672 to 2,032–2,200 B planar and
+8,064 to 9,424–9,592 B spatial.
+
+Checking the same root geometry twice raised spatial switch medians from
+62.1–63.4 to 72.2–77.15 µs in a busy 256-sample run. Reuse the checked
+body pose only for a changing root with identical rotation, scale and
+planar Y. The 512-sample medians were 15.6–15.7 versus 15.9–16.2 µs
+planar and 52.8–53.3 versus 53.2–53.9 µs spatial. Peak process p90 was
+20.7 versus 22.3 and 73.1 versus 82.9 µs respectively. The host also ran
+validation jobs. Tails varied by launch and an earlier acceptance run
+favored the candidate in 3D. Repeat on a quiet host before interpreting
+small timing differences.
+
+The strict ragdoll and non-gating heavy-chain duration reports matched
+byte for byte, including the first-use allocations in controls 036 and
+039. The 100:1 chains remained outside geometry bounds in both dimensions
+at 32 and 60 Hz. This comparison establishes unchanged behavior. It does
+not resolve the chain quality limits.
 
 <a id="phase-4"></a>
 

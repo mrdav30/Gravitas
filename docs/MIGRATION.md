@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Register complete articulations between steps
+
+Move `RegisterRagdoll` calls outside the `Simulate()` to `LateSimulate()`
+interval, even when every link already has the requested role. Use distinct
+host transforms and valid joint policies under every self-collision policy.
+A rejection leaves the articulation unpublished. Correct the input and
+retry without removing joints or undoing filters.
+
+A standalone native physics reset now retires its joints and ragdolls.
+Discard those handles and register against the replacement bodies. IDs
+continue within the same context session. No checkpoint conversion is
+required. See [registration and activation](site/guides/HOST_INTEGRATION.md#registering-a-ragdoll).
+
 ### Change settings between complete steps
 
 Finish `LateSimulate()` before calling either `context.SetFrameRate(rate)` or

@@ -269,17 +269,30 @@ the endpoint list, the context's peak joint range, or the suppression table. The
 links retain reverse-registration teardown order after unrelated endpoint
 removals.
 
-Ragdolls are atomic articulation registrations. A body can belong to at most one
-registered ragdoll, `RemoveRagdoll(...)` removes the runtime and all owned
+Ragdoll registration checks the entire definition and available ID range,
+then constructs the owned joints privately. Each dimension uses the same
+frame and payload checks as its standalone joints. Before publication, the
+body owners validate every required role transition. For kinematic control,
+context-local scratch mirrors the affected host hierarchy. It resolves the
+proposed poses parent first and validates the resulting collider geometry,
+including scale and Mixed slab admission. Only admitted local poses reach
+the live transforms. Authored link order determines link indices. Authored
+joint order determines joint IDs, publication and registration diagnostics.
+
+A body can belong to at most one registered ragdoll.
+`RemoveRagdoll(...)` removes the runtime and all owned
 joints and suppression references, and deactivating any link performs the same
 removal automatically. A ragdoll-owned joint cannot be removed independently.
 Removed joint and ragdoll handles remain inspectable, but mutation and
 serialization through those stale handles fail explicitly. Registered ragdolls
 also retain an intrusive registration-order chain: removal is O(1), while replay
 hashing remains ordered by stable ragdoll ID regardless of removal history.
-Context reset and disposal invalidate every registered joint and ragdoll; a
-retained constraint-service reference rejects later mutation once its context is
-disposed.
+A standalone native physics reset retires its dimensional constraint graph
+before collider IDs become available again. The joint and ragdoll ID sequences
+continue until a context reset. An identical numeric collider ID in another
+context cannot match a local suppression. Context reset and disposal invalidate
+every registered joint and ragdoll. Retained services reject mutation after
+disposal. See [registering a ragdoll](HOST_INTEGRATION.md#registering-a-ragdoll).
 
 `SolidBody(agent, collider)` requires the agent and collider to belong to the
 same context. `CollisionPair.Initialize(...)` rejects colliders from different

@@ -1039,7 +1039,19 @@ Each dimensional service assigns increasing joint IDs. If the next ID exceeds
 the joint storage limit of `1,073,741,823`, `RegisterJoint` throws
 `OverflowException` before it advances the ID or adds a joint.
 
-Ragdolls are authoring conveniences over the same joint model:
+### Registering a ragdoll
+
+Call `RegisterRagdoll` between complete steps. Use distinct registered
+bodies in one context, unique link IDs and a separate host transform for
+each link. Each joint names two different links. A body can participate in
+standalone joints and belong to one ragdoll at a time. A retiring endpoint
+cannot acquire a new joint or ragdoll from an exit callback.
+
+If any link is kinematic, the articulation starts under host control.
+Gravitas changes the other links to kinematic and disables the owned joints.
+Otherwise it makes every link dynamic, including static links, wakes them
+and enables the owned joints. To select either state later, call the
+runtime methods between steps.
 
 ```csharp
 RagdollRuntime3D ragdoll = context.Constraints3D.RegisterRagdoll(
@@ -1051,6 +1063,28 @@ RagdollRuntime3D ragdoll = context.Constraints3D.RegisterRagdoll(
 ragdoll.ActivateDynamic();
 ragdoll.DeactivateToKinematic();
 ```
+
+The same rules apply to `context.Constraints2D.RegisterRagdoll` with
+`RagdollDefinition2D`. The runtime keeps authored link order. When switching
+to host control, Gravitas converts the simulated poses of changing links
+into the host hierarchy in parent-first order. A 2D link keeps its host Y.
+Already kinematic links retain their local host poses.
+
+| Self-collision policy | Initial effect |
+| --- | --- |
+| `SuppressAdjacentLinks` | Each joint uses its authored policy, which defaults to suppression. |
+| `CollideAllLinks` | Each owned joint starts with `Collide`. Other owners can still suppress contact. |
+| `SuppressAllLinks` | The ragdoll holds a separate suppression reference for every pair of links. |
+
+Invalid links, payloads and collider geometry raise `ArgumentException`.
+An open step, stale registration or unrepresentable parent conversion can
+raise `InvalidOperationException`. Exhausted ID or pair capacity raises
+`OverflowException`. A rejected registration consumes no IDs and publishes
+no roles, poses, joint events or collision filters. Correct the definition
+or hierarchy and retry. A completed registration owns its joint handles.
+Call `RemoveRagdoll(ragdoll.Id)` on the owning service to release them
+before registering the bodies again. Removing a ragdoll leaves independent
+joints and their suppression references intact.
 
 Animation, IK, pose selection, engine animator hooks, and blending remain host
 or animation-package responsibilities. A deterministic animation package can

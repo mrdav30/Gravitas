@@ -81,21 +81,34 @@ public sealed class GravitasConstraint3DService
     /// <param name="definition">Authored joint binding two registered bodies in this context.</param>
     /// <returns>New active joint owned by this service.</returns>
     /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
-    /// <exception cref="System.ArgumentException">The bodies are identical, inactive or attached to another context, or the joint type, limits, motor or collision policy is incompatible.</exception>
+    /// <exception cref="System.ArgumentException">The bodies are identical, inactive, retiring or attached to another context, or the joint type, limits, motor or collision policy is incompatible.</exception>
     /// <exception cref="System.ArgumentNullException">A required body or local frame is missing.</exception>
-    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
+    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive or a body registration is stale.</exception>
     /// <exception cref="System.OverflowException">The context has exhausted its joint IDs.</exception>
     public Joint3D RegisterJoint(in JointDefinition3D definition)
     {
         _context.ThrowIfDisposed();
         ValidateDefinition(definition);
-        JointFrame3D frameA = JointFrame3D.FromTransform(definition.LocalFrameA, nameof(definition.LocalFrameA));
-        JointFrame3D frameB = JointFrame3D.FromTransform(definition.LocalFrameB, nameof(definition.LocalFrameB));
-
+        definition.BodyA.ThrowIfRuntimeRegistrationMissing();
+        definition.BodyB.ThrowIfRuntimeRegistrationMissing();
         int id = PeakJointCount + 1;
         ConstraintJointCapacity.EnsureCanStore(ref _joints, id);
+        var joint = CreateJoint(id, definition);
+        PublishJoint(joint);
+        return joint;
+    }
+
+    private Joint3D CreateJoint(int id, in JointDefinition3D definition)
+    {
+        JointFrame3D frameA = JointFrame3D.FromTransform(definition.LocalFrameA, nameof(definition.LocalFrameA));
+        JointFrame3D frameB = JointFrame3D.FromTransform(definition.LocalFrameB, nameof(definition.LocalFrameB));
+        return new Joint3D(this, id, definition, frameA, frameB);
+    }
+
+    private void PublishJoint(Joint3D joint)
+    {
+        int id = joint.Id;
         PeakJointCount = id;
-        var joint = new Joint3D(this, id, definition, frameA, frameB);
         _joints[id] = joint;
         _jointIdsByBody.Add(joint.BodyA, joint.BodyB, id);
         RegisteredJointCount++;
@@ -105,7 +118,6 @@ public sealed class GravitasConstraint3DService
             _suppressedColliderPairs.Add(joint.BodyA.Collider.Id, joint.BodyB.Collider.Id);
 
         _context.Diagnostics.EmitJointRegistered(joint);
-        return joint;
     }
 
     /// <summary>
@@ -182,49 +194,43 @@ public sealed class GravitasConstraint3DService
     /// <param name="definition">Authored link and joint definitions identifying the bodies in this context.</param>
     /// <returns>Registered articulation with its context-owned joints.</returns>
     /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
-    /// <exception cref="System.InvalidOperationException">The bound grid world is inactive.</exception>
+    /// <remarks>Register between fixed steps. The entire definition and initial activation are admitted before publication.</remarks>
+    /// <exception cref="ArgumentException">A link, joint, collision policy or runtime shape is invalid.</exception>
+    /// <exception cref="OverflowException">The required joint IDs, ragdoll ID or pair count exceed storage capacity.</exception>
+    /// <exception cref="InvalidOperationException">The world is inactive, a step is open, a registration is stale or a host pose cannot be represented.</exception>
     public RagdollRuntime3D RegisterRagdoll(RagdollDefinition3D definition)
     {
         _context.ThrowIfDisposed();
-        ValidateRagdollDefinition(definition);
+        _context.ThrowIfFixedStepMutationNotAllowed();
+        ValidateLinks(definition);
+        for (int i = 0; i < definition.Joints.Length; i++)
+            ValidateDefinition(ResolveJoint(definition, definition.Joints[i]));
 
-        int linkCount = definition.Links.Length;
-        var links = new SolidBody[linkCount];
-        for (int i = 0; i < linkCount; i++)
-            links[i] = definition.Links[i].Body;
+        int id = checked(_nextRagdollId + 1);
+        int lastJointId = ConstraintJointCapacity.LastId(PeakJointCount, definition.Joints.Length);
+        ConstraintJointCapacity.EnsureCanStore(ref _joints, lastJointId);
 
-        int jointCount = definition.Joints.Length;
-        var joints = new Joint3D[jointCount];
-        for (int i = 0; i < jointCount; i++)
+        var links = new SolidBody[definition.Links.Length];
+        bool startsActive = true;
+        for (int i = 0; i < links.Length; i++)
         {
-            RagdollJointDefinition3D authoredJoint = definition.Joints[i];
-            SolidBody bodyA = ResolveRagdollLink(definition.Links, authoredJoint.LinkAId);
-            SolidBody bodyB = ResolveRagdollLink(definition.Links, authoredJoint.LinkBId);
-            JointCollisionPolicy collisionPolicy = definition.SelfCollisionPolicy == RagdollSelfCollisionPolicy.CollideAllLinks
-                ? JointCollisionPolicy.Collide
-                : authoredJoint.CollisionPolicy;
-
-            joints[i] = RegisterJoint(new JointDefinition3D(
-                bodyA,
-                bodyB,
-                authoredJoint.LocalFrameA,
-                authoredJoint.LocalFrameB,
-                authoredJoint.Type,
-                authoredJoint.Limits,
-                authoredJoint.Motor,
-                collisionPolicy));
+            links[i] = definition.Links[i].Body;
+            startsActive &= !links[i].IsKinematic;
         }
 
+        var joints = new Joint3D[definition.Joints.Length];
+        bool collideAll = definition.SelfCollisionPolicy == RagdollSelfCollisionPolicy.CollideAllLinks;
+        for (int i = 0; i < joints.Length; i++)
+            joints[i] = CreateJoint(PeakJointCount + i + 1, ResolveJoint(definition, definition.Joints[i], collideAll));
+
+        RagdollRuntime3D.PrepareActivation(links, startsActive);
+        for (int i = 0; i < joints.Length; i++)
+            PublishJoint(joints[i]);
         if (definition.SelfCollisionPolicy == RagdollSelfCollisionPolicy.SuppressAllLinks)
             AddAllRagdollPairSuppressions(links);
 
-        var runtime = new RagdollRuntime3D(
-            this,
-            ++_nextRagdollId,
-            links,
-            joints,
-            definition.SelfCollisionPolicy,
-            startsActive: !HasKinematicLink(links));
+        var runtime = new RagdollRuntime3D(this, id, links, joints, definition.SelfCollisionPolicy, startsActive);
+        _nextRagdollId = id;
         AppendRagdoll(runtime);
         _ragdollsById.Add(runtime.Id, runtime);
         for (int i = 0; i < links.Length; i++)
@@ -333,11 +339,13 @@ public sealed class GravitasConstraint3DService
     /// </summary>
     /// <param name="colliderA">Collider at the corresponding endpoint of the potential link.</param>
     /// <param name="colliderB">Collider at the corresponding endpoint of the potential link.</param>
-    /// <returns>True if an active articulation suppresses contact between these colliders.</returns>
+    /// <returns>True if both colliders belong to this context and a joint or ragdoll suppresses their contact.</returns>
     public bool ShouldExcludeLinkedCollision(LSCollider colliderA, LSCollider colliderB)
     {
         return colliderA != null && colliderB != null
-            && _suppressedColliderPairs.Contains(colliderA.Id, colliderB.Id);
+            && _suppressedColliderPairs.Contains(colliderA.Id, colliderB.Id)
+            && ReferenceEquals(colliderA.Context, _context)
+            && ReferenceEquals(colliderB.Context, _context);
     }
 
     internal ulong LinkedCollisionProbeLimit => _suppressedColliderPairs.LookupProbeLimit;
@@ -390,7 +398,7 @@ public sealed class GravitasConstraint3DService
         _enabledJointCount += newEnabled ? 1 : -1;
     }
 
-    internal void Reset()
+    internal void Reset(bool endSession)
     {
         RagdollRuntime3D? ragdoll = _firstRagdoll;
         while (ragdoll != null)
@@ -418,11 +426,14 @@ public sealed class GravitasConstraint3DService
         _ragdollsById.Clear();
         _firstRagdoll = null;
         _lastRagdoll = null;
-        PeakJointCount = 0;
+        if (endSession)
+        {
+            PeakJointCount = 0;
+            _nextRagdollId = 0;
+        }
         RegisteredJointCount = 0;
         _registeredRagdollCount = 0;
         _enabledJointCount = 0;
-        _nextRagdollId = 0;
     }
 
     internal void ContributeReplayHash(
@@ -468,7 +479,8 @@ public sealed class GravitasConstraint3DService
             nameof(definition),
             "Both joint bodies must belong to this constraint service context.");
         ChronicleGuard.ThrowIfArgument(
-            !definition.BodyA.Active || !definition.BodyB.Active,
+            !definition.BodyA.Active || !definition.BodyB.Active
+                || definition.BodyA.Collider.IsDeactivationInProgress || definition.BodyB.Collider.IsDeactivationInProgress,
             nameof(definition),
             "Joint bodies must be active before registration.");
         ChronicleGuard.ThrowIfArgument(
@@ -485,18 +497,13 @@ public sealed class GravitasConstraint3DService
         Joint3D.ValidatePayload(definition.Type, definition.Limits);
     }
 
-    private void ValidateRagdollDefinition(RagdollDefinition3D definition)
+    private void ValidateLinks(RagdollDefinition3D definition)
     {
         ChronicleGuard.ThrowIfNull(definition, nameof(definition));
         ChronicleGuard.ThrowIfNull(definition.Links, nameof(definition.Links));
         ChronicleGuard.ThrowIfNull(definition.Joints, nameof(definition.Joints));
         ChronicleGuard.ThrowIfArgument(definition.Links.Length == 0, nameof(definition.Links), "A ragdoll must contain at least one link.");
-        ChronicleGuard.ThrowIfArgument(
-            definition.SelfCollisionPolicy != RagdollSelfCollisionPolicy.SuppressAdjacentLinks
-                && definition.SelfCollisionPolicy != RagdollSelfCollisionPolicy.CollideAllLinks
-                && definition.SelfCollisionPolicy != RagdollSelfCollisionPolicy.SuppressAllLinks,
-            nameof(definition.SelfCollisionPolicy),
-            "Unsupported ragdoll self-collision policy.");
+        _suppressedColliderPairs.ValidateRagdoll(definition.SelfCollisionPolicy, definition.Links.Length);
 
         for (int i = 0; i < definition.Links.Length; i++)
         {
@@ -508,7 +515,7 @@ public sealed class GravitasConstraint3DService
                 nameof(definition.Links),
                 "All ragdoll links must belong to this context.");
             ChronicleGuard.ThrowIfArgument(
-                !link.Body.Active,
+                !link.Body.Active || link.Body.Collider.IsDeactivationInProgress,
                 nameof(definition.Links),
                 "Ragdoll links must have active 3D colliders.");
             ChronicleGuard.ThrowIfArgument(
@@ -532,29 +539,26 @@ public sealed class GravitasConstraint3DService
                     "Ragdoll bodies must be unique.");
             }
         }
+    }
 
-        for (int i = 0; i < definition.Joints.Length; i++)
-        {
-            RagdollJointDefinition3D joint = definition.Joints[i];
-            SolidBody bodyA = ResolveRagdollLink(definition.Links, joint.LinkAId);
-            SolidBody bodyB = ResolveRagdollLink(definition.Links, joint.LinkBId);
-            ChronicleGuard.ThrowIfArgument(
-                joint.LinkAId == joint.LinkBId,
-                nameof(definition.Joints),
-                "A ragdoll joint cannot link a body to itself.");
-            JointCollisionPolicy collisionPolicy = definition.SelfCollisionPolicy == RagdollSelfCollisionPolicy.CollideAllLinks
-                ? JointCollisionPolicy.Collide
-                : joint.CollisionPolicy;
-            ValidateDefinition(new JointDefinition3D(
-                bodyA,
-                bodyB,
-                joint.LocalFrameA,
-                joint.LocalFrameB,
-                joint.Type,
-                joint.Limits,
-                joint.Motor,
-                collisionPolicy));
-        }
+    private static JointDefinition3D ResolveJoint(
+        RagdollDefinition3D definition, in RagdollJointDefinition3D joint, bool collideAll = false)
+    {
+        SolidBody bodyA = ResolveRagdollLink(definition.Links, joint.LinkAId);
+        SolidBody bodyB = ResolveRagdollLink(definition.Links, joint.LinkBId);
+        ChronicleGuard.ThrowIfArgument(
+            joint.LinkAId == joint.LinkBId,
+            nameof(definition.Joints),
+            "A ragdoll joint cannot link a body to itself.");
+        return new JointDefinition3D(
+            bodyA,
+            bodyB,
+            joint.LocalFrameA,
+            joint.LocalFrameB,
+            joint.Type,
+            joint.Limits,
+            joint.Motor,
+            collideAll ? JointCollisionPolicy.Collide : joint.CollisionPolicy);
     }
 
     private static SolidBody ResolveRagdollLink(RagdollLinkDefinition3D[] links, int linkId)
@@ -566,17 +570,6 @@ public sealed class GravitasConstraint3DService
         }
 
         throw new ArgumentException("Ragdoll joint references an unknown link ID.", nameof(linkId));
-    }
-
-    private static bool HasKinematicLink(SolidBody[] links)
-    {
-        for (int i = 0; i < links.Length; i++)
-        {
-            if (links[i].IsKinematic)
-                return true;
-        }
-
-        return false;
     }
 
     private void AddAllRagdollPairSuppressions(SolidBody[] links)

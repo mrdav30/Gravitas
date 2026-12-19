@@ -203,6 +203,9 @@ public sealed partial class GravitasWorldContext : IDisposable
 
     internal CollisionSatScratch CollisionScratch { get; }
 
+    private Constraints.RagdollPoseBatch? _ragdollPoses;
+    internal Constraints.RagdollPoseBatch RagdollPoses => _ragdollPoses ??= new();
+
     /// <summary>
     /// Gets whether this context has been disposed.
     /// </summary>
@@ -668,8 +671,6 @@ public sealed partial class GravitasWorldContext : IDisposable
     private void ClearSession()
     {
         _pendingGroundingSkips.Clear();
-        Constraints3D.Reset();
-        Constraints2D.Reset();
         // Voxel removal calls back into each service. Do not grow pools we are about to discard.
         IsClearingSession = true;
         try

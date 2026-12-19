@@ -152,14 +152,21 @@ public abstract partial class LSCollider2D
         return center;
     }
 
+    internal void ValidateProjectedPose(FixedTransform projected)
+    {
+        var snapshot = CreateStandaloneSnapshot(_agent!, true, _body!.Position, _body.Rotation, projected);
+        PrepareRuntimeShape(snapshot, includeBodyAttachment: true);
+    }
+
     private ColliderShapeSnapshot2D CreateStandaloneSnapshot(
         IMatterAgent agent,
         bool useRequestedPose,
         Vector2d requestedPosition,
-        Fixed64 requestedRotation)
+        Fixed64 requestedRotation,
+        FixedTransform? projected = null)
     {
         Vector2d ownerScale = ColliderScalePolicy.CapturePlanar(
-            agent.Transform,
+            projected ?? agent.Transform,
             out Fixed4x4 worldMatrix,
             out Fixed64 matrixRotation,
             captureRotation: !useRequestedPose);

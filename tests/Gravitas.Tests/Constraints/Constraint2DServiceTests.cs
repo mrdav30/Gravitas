@@ -36,8 +36,11 @@ public sealed class Constraint2DServiceTests
         }
 
         context.Physics2D.Reset();
+        Assert.False(joint.IsActive);
+        Assert.Equal(-1, context.Physics2D.GetSleepSlot(oldFirst, 0));
         SolidBody2D quiet = CreateBody(context, -Vector2d.Right * (Fixed64)4);
         Assert.Equal(oldFirst.DynamicId, quiet.DynamicId);
+        Assert.Equal(-1, context.Physics2D.GetSleepSlot(oldFirst, 0));
         quiet.SleepFrameThreshold = 1;
         if (replacements == 2)
         {
@@ -45,6 +48,25 @@ public sealed class Constraint2DServiceTests
             Assert.Equal(oldSecond.DynamicId, awake.DynamicId);
             awake.SleepEnabled = false;
         }
+
+        Step(context);
+
+        Assert.True(quiet.IsSleeping);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StaticJointEndpoint_DoesNotBlockAutomaticSleep(bool staticFirst)
+    {
+        using GravitasWorldContext context = CreateConstraintContext();
+        var quiet = CreateBody(context, Vector2d.Zero);
+        var anchor = CreateBody(context, Vector2d.Zero);
+        anchor.SetMotionType(PhysicsMobilityType.Static);
+        quiet.SleepFrameThreshold = 1;
+        context.Constraints2D.RegisterJoint(staticFirst
+            ? CreatePin(anchor, quiet)
+            : CreatePin(quiet, anchor));
 
         Step(context);
 

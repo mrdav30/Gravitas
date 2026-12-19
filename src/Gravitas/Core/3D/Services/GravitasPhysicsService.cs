@@ -237,9 +237,11 @@ public sealed partial class GravitasPhysicsService
     /// Clears all context-local physics registration state.
     /// </summary>
     /// <exception cref="InvalidOperationException">Mixed pairs still reference registrations or a protected notification is in progress.</exception>
+    /// <remarks>Retires joints and ragdolls in this dimension. Their IDs remain reserved until the context resets.</remarks>
     public void Reset()
     {
         _context.ThrowIfPhysicsResetBlocked();
+        _context.Constraints3D.Reset(endSession: _context.IsClearingSession);
         Attachments.Clear();
         _collisionPositionPublicationPending = false;
         ReleaseStaticSurfaces();

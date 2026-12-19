@@ -29,10 +29,11 @@ instead of burying it in notes.
 ## Active Coordination
 
 - [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
-  — Phases 1 and 2 cover teardown, recovery, isolation and settings. Verify
-  checkpoint continuation and physical correctness before expanding support
-  queries and diagnostics. The plan links the defect reproductions and
-  measured performance signals to their verification phases.
+  — The first three phases cover teardown, recovery, runtime isolation,
+  settings and atomic articulation registration. Verify checkpoint continuation
+  and physical correctness before expanding support queries and diagnostics.
+  The plan links each defect reproduction and measured performance signal
+  to its verification phase.
 
 ## Deferred Design
 

@@ -115,6 +115,8 @@ public partial class SolidBody : IRecordable
         if (!PrepareMotionTypeTransition(motionType))
             return;
 
+        if (motionType != PhysicsMobilityType.Dynamic)
+            PublishAuthoritativePose();
         CommitMotionTypeTransition(motionType);
     }
 
@@ -127,9 +129,6 @@ public partial class SolidBody : IRecordable
 
         Context.ThrowIfFixedStepMutationNotAllowed();
         Collider.ValidateCurrentRuntimeTransform();
-        if (motionType != PhysicsMobilityType.Dynamic)
-            PublishAuthoritativePose();
-
         return true;
     }
 
@@ -173,7 +172,7 @@ public partial class SolidBody : IRecordable
         Collider.ValidateCurrentRuntimeTransform();
     }
 
-    private void ThrowIfRuntimeRegistrationMissing()
+    internal void ThrowIfRuntimeRegistrationMissing()
     {
         ChronicleGuard.ThrowIfTrue(
             !Active,

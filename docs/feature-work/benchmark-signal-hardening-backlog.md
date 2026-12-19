@@ -7,7 +7,7 @@ outside active feature plans. Report correctness defects in the
 ## Intake Rules
 
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
-  `GRV-Benchmark-052`. Keep IDs and anchors through promotion and closure.
+  `GRV-Benchmark-053`. Keep IDs and anchors through promotion and closure.
 - Require a benchmark, profiler trace, allocation guard, or repeated validation
   run. Record the revision, profile, command, affected workload, measurements,
   impact, and smallest experiment that could change the decision.
@@ -145,6 +145,22 @@ registration and retirement as well as steady sleep.
 
 ### Experimental Signals
 
+<a id="grv-benchmark-052"></a>
+
+#### GRV-Benchmark-052 — Joint registration allocation spikes during churn
+
+On 2026-12-19 a disposable .NET 10 Release probe on Windows x64 ran
+`dotnet Probe.dll 1536` with tiering disabled. Use the
+[Phase 3 burst recipe](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#articulation-costs)
+to rebuild the workload. Four six-link registrations per sample, each
+followed by removal, reached 32,320 issued joint IDs with at most 20 live.
+On `a6a90d00` and the candidate the median and maximum calling-thread
+allocations were 8,480 and 1,581,392 B planar and 10,240 and 1,583,152 B
+spatial. Removals allocated zero. These bursts can matter for hosts that
+continually replace actors. Capture allocation stacks and peak IDs at
+each growth boundary and compare pre-sized storage before changing the
+registration index. Signal 049 measures subsequent fixed steps separately.
+
 <a id="grv-benchmark-045"></a>
 
 #### GRV-Benchmark-045 — Repeated Mixed posture pair retirement
@@ -192,6 +208,10 @@ exceed the host budget, compare first and repeated entry before choosing a
 reservation policy.
 [Reproduction and attribution](done/benchmark-signal-evidence.md#grv-benchmark-036--first-dynamic-membership-in-a-planar-floor-partition)
 
+On 2026-12-19 the Windows x64 Release control measured 304 B once per
+planar drop, on frame 40 at 32 Hz and 238 at 60 Hz. The complete strict
+reports matched on `a6a90d00` and the Phase 3 candidate.
+
 <a id="grv-benchmark-039"></a>
 
 #### GRV-Benchmark-039 — First-Use Allocation In Spatial Heavy-Tip Chains
@@ -201,6 +221,11 @@ The six-pass 100:1 spatial chain allocates 3,024 B once after warmup. Run
 exceed the host budget, capture allocation stacks on frame 156 at 32 Hz and
 frame 289 at 60 Hz and compare with repeat visits.
 [Duration record](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#duration-quality-at-2612-passes)
+
+On 2026-12-19 the same spatial workload allocated 2,592 B once at each
+of those frames on Windows x64 Release. Planar chains allocated zero.
+The duration reports matched exactly across `a6a90d00` and the
+[Phase 3 candidate](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-3).
 
 #### GRV-Benchmark-024 — Curved-Contact Workload Frequency And Step Cost
 

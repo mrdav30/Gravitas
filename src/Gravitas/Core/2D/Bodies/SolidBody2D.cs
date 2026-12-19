@@ -168,6 +168,8 @@ public sealed partial class SolidBody2D : IRecordable
         if (!PrepareMotionTypeTransition(motionType))
             return;
 
+        if (motionType != PhysicsMobilityType.Dynamic)
+            PublishAuthoritativePose();
         CommitMotionTypeTransition(motionType);
     }
 
@@ -180,9 +182,6 @@ public sealed partial class SolidBody2D : IRecordable
 
         Context.ThrowIfFixedStepMutationNotAllowed();
         Collider.ValidateCurrentRuntimeTransform();
-        if (motionType != PhysicsMobilityType.Dynamic)
-            PublishAuthoritativePose();
-
         return true;
     }
 
@@ -226,7 +225,7 @@ public sealed partial class SolidBody2D : IRecordable
         Collider.ValidateCurrentRuntimeTransform();
     }
 
-    private void ThrowIfRuntimeRegistrationMissing()
+    internal void ThrowIfRuntimeRegistrationMissing()
     {
         ChronicleGuard.ThrowIfTrue(
             !Active,
@@ -924,6 +923,12 @@ public sealed partial class SolidBody2D : IRecordable
             !transform.TrySetWorldPose(worldPosition, GetHostYaw(rotation)),
             nameof(FixedTransform),
             "Host transform cannot represent the requested world-space 2D pose.");
+    }
+
+    internal void StageKinematicPose(Constraints.RagdollPoseBatch poses, int index)
+    {
+        var transform = Agent.Transform;
+        poses.Add(index, transform, new Vector3d(_position.X, transform.WorldPosition.Y, _position.Y), GetHostYaw(_rotation), !IsKinematic);
     }
 
     private void PublishAuthoritativePose() =>
