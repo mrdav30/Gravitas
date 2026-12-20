@@ -127,6 +127,7 @@ internal sealed partial class GravitasMixedCollisionService
         for (int i = 0; i < _candidatePairs.Count; i++)
             ProcessCandidate(_candidatePairs[i], frame);
 
+        QueueSleepingLinks(frame);
         SolveMixedResponsePairs();
         CleanupUntouchedPairs(frame);
         RetireExpiredRetainedPartitions();

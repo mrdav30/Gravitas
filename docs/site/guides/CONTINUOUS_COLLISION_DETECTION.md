@@ -212,6 +212,20 @@ the public mixed query contract. Rotated finite cones use the same
 support-mapped convex advancement kernel as 3D swept source queries with a
 query-owned circle-slab source.
 
+For moving participants, a confirmed cap or rim contact has a nonzero
+world Y normal component. The mixed handoff retains both contact anchors
+and the world normal. It solves the vertical load and permitted tangential
+response together before publishing motion. Either participant can
+initiate the sweep. A driven slab can intercept a falling body even
+when the normal projects to zero in X/Z. A driven spatial body can
+push a mobile slab at a rim. On a flat cap those two participants have
+no free normal direction, so there is no impulse to support friction.
+Kinematic participants keep their authored motion.
+
+Purely horizontal primitive translation retains its normal-only handoff.
+Static blocker clamps and unresolved frontiers do not authorize friction
+at an unconfirmed point.
+
 `PhysicsMixedHit.ReducerKind` labels exact hits separately from conservative
 proxy candidates used by dynamic CCD paths.
 

@@ -176,6 +176,19 @@ public partial class SolidBody
             if (take2D)
             {
                 PhysicsMixedHit hit = _continuousMixedCollisionHits[hit2DIndex++];
+                // A driven rim can load the slab via the planar component
+                // of its normal. A purely vertical cap has no such mobility.
+                if (hit.Normal3DTo2D.Y != Fixed64.Zero)
+                {
+                    Fixed64 fraction = FixedMath.Clamp01(hit.Distance / sourceLength);
+                    Fixed64 elapsed = Context.DeltaTime * fraction;
+                    SolidBody2D target = hit.Body2D!;
+                    pushed |= TryApplyContinuousCollisionMixed2DResponse(target, hit.NormalFor3DSource,
+                        SampleContinuousCollisionPosition(fraction), target.SampleContinuousCollisionPosition(fraction),
+                        elapsed, Context.DeltaTime - elapsed, hit);
+                    continue;
+                }
+
                 pushed |= ApplyKinematicContinuousCollisionHandoff(
                     hit.Body2D!,
                     sourceDisplacement,

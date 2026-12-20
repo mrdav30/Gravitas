@@ -184,6 +184,19 @@ public sealed partial class SolidBody2D
             }
 
             PhysicsMixedHit hit3D = _continuousMixedCollisionHits[hit3DIndex++];
+            // An approaching sphere can strike a driven cap even if the
+            // horizontal velocities are separating. Keep the full witness.
+            if (hit3D.Normal3DTo2D.Y != Fixed64.Zero)
+            {
+                Fixed64 fraction = FixedMath.Clamp01(hit3D.Distance / sourceLength);
+                Fixed64 elapsed = Context.DeltaTime * fraction;
+                SolidBody target = hit3D.Body3D!;
+                pushed |= TryApplyContinuousCollisionMixed3DResponse(target, hit3D.NormalFor2DSource,
+                    SampleContinuousCollisionPosition(fraction), target.SampleContinuousCollisionPosition(fraction),
+                    elapsed, Context.DeltaTime - elapsed, hit3D);
+                continue;
+            }
+
             pushed |= ApplyKinematicContinuousCollisionHandoff(
                 hit3D.Body3D!,
                 sourceDisplacement,

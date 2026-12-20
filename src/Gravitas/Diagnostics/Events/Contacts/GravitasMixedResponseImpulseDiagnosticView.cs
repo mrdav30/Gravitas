@@ -57,10 +57,10 @@ public readonly struct GravitasMixedResponseImpulseDiagnosticView
     /// <summary>Gets whether <see cref="Point2D"/> contains a materialized point.</summary>
     public bool HasPoint2D => Event.HasPointB;
 
-    /// <summary>Gets the applied impulse.</summary>
+    /// <summary>Gets the applied normal impulse. Tangential friction is excluded.</summary>
     public Vector3d Impulse => Event.Vector;
 
-    /// <summary>Gets the magnitude of the applied impulse.</summary>
+    /// <summary>Gets the magnitude of the applied normal impulse.</summary>
     public Fixed64 ImpulseMagnitude => Event.ScalarA;
 
     /// <summary>Gets the relative normal velocity used by the response.</summary>

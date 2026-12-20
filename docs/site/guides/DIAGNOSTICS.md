@@ -173,6 +173,13 @@ query's candidate filters. A nearer hit can fail physical pair, carrier
 or slope checks. Only the accepted witness supplies automatic support.
 Check the body's Y lock separately when a spatial hit produces no snap.
 
+`GravitasMixedResponseImpulseDiagnosticView.Impulse` reports the normal
+impulse. A vertical vector can accompany horizontal friction and slab
+yaw. Compare body velocities and the contact arms to inspect that
+exchange. A driven slab keeps its host motion. Mixed island counts
+describe constraints grouped for solving. A quiet member can receive
+zero impulse.
+
 Contact and mixed-query views expose `HasPoint*` flags because canonical surface
 anchors can describe a valid hit whose absolute world coordinate is outside the
 `Fixed64` scalar domain. Point fields are zero when their matching flag is

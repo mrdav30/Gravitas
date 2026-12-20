@@ -35,8 +35,6 @@ unless specified. A step runs Simulate then LateSimulate. Decimal results
 summarize Q32.32 observations.
 Use raw inputs and physics-derived bounds for regressions.
 
-Keep 188, 191 and 196 active until the Phase 8 push passes the
-Windows and Linux ARM64 jobs and the eight-lane replay comparison.
 [Earlier closures](#dimensional-physics-closures--2026-12-20) retain
 their original reproducers.
 
@@ -62,19 +60,6 @@ partition refresh, pair admission and notification after a handoff.
 Require a single enter at the overlapping final pose and a matching exit
 after separation in both native modes and Both.
 
-<a id="grv-issue-188"></a>
-
-### GRV-Issue-188 — Spatial grounding moves a frozen vertical axis
-
-**P1 · Verified on Windows and Linux x64, 2026-12-20** · [Phase 8 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8-evidence)
-
-At 4 Hz put a 12×2×12 static floor at (0,−1,0), with gravity zero.
-Use a sphere of radius ⅛, offset +⅛ Y, origin height ¼, PositionY
-frozen, Ray mode and both distances one. The grounded origin moves to
-zero after one frame. On `6cf88498` both the ray and swept sphere moved
-the locked origin. The height write now respects PositionY for automatic
-and manual support. The witness survives and the unlocked control snaps.
-
 <a id="grv-issue-202"></a>
 
 ### GRV-Issue-202 — Exhausted replay order leaves a failed collider in lookup
@@ -95,35 +80,6 @@ Check both dimensions, lookup and count consistency on failure, retained
 live order, attachment and surface identity and deterministic retry.
 This is independent of the physical support tie fix.
 
-<a id="grv-issue-191"></a>
-
-### GRV-Issue-191 — StepOffset persists without affecting motion
-
-**P2 · Verified on Windows and Linux x64, 2026-12-20** · [Phase 8 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8-evidence)
-
-The audit found a discarded endpoint calculation. By `6cf88498` that
-arithmetic was gone, but the public field still changed checkpoints and
-hashes. At X/Y translations zero and six, values zero and one gave identical
-quarter-unit descents and different replay hashes. The field is removed.
-Legacy keyed records load without it and new saves omit it. Migrate
-[spatial hashes and probe settings](../MIGRATION.md#remove-stepoffset-and-check-grounding-filters).
-
-<a id="grv-issue-196"></a>
-
-### GRV-Issue-196 — Automatic grounding and explicit support disagree on eligibility
-
-**P2 · Verified on Windows and Linux x64, 2026-12-20** · [Phase 8 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8-evidence)
-
-In TwoD disable layer 0 against itself with a 1×1 false matrix.
-Place an 8×1 static box at (0,−½) and a radius-½ circle at (0,1).
-Use probe distances two, up +Y in planar coordinates and minimum dot ½.
-Automatic grounding succeeds while QuerySupport returns NoSupport.
-On `6cf88498` automatic probes in both dimensions bypassed the matrix,
-hierarchy and linked suppression. They now require physical pair admission.
-Sleep and restore regressions cover both losing the current support and
-admitting an earlier one. Automatic probes still reduce one witness per
-owner. Explicit planar support can select another eligible part.
-
 ## Resolved Issues
 
 Dates retain the recorded resolution/closure, which may precede the commit date.
@@ -142,6 +98,48 @@ links each fix to its develop push. The eight native test jobs and replay
 comparison passed for each commit. Reopen an issue if its reproducer
 fails on any supported lane. Later phase checks for support selection
 still apply.
+
+<a id="grv-issue-188"></a>
+
+### GRV-Issue-188 — Spatial grounding moves a frozen vertical axis
+
+**P1 · Fixed and CI verified 2026-12-20** · [Phase 8 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8-evidence)
+
+At 4 Hz put a 12×2×12 static floor at (0,−1,0), with gravity zero.
+Use a sphere of radius ⅛, offset +⅛ Y, origin height ¼, PositionY
+frozen, Ray mode and both distances one. The grounded origin moves to
+zero after one frame. On `6cf88498` both the ray and swept sphere moved
+the locked origin. The height write now respects PositionY for automatic
+and manual support. The witness survives and the unlocked control snaps.
+
+<a id="grv-issue-191"></a>
+
+### GRV-Issue-191 — StepOffset persists without affecting motion
+
+**P2 · Fixed and CI verified 2026-12-20** · [Phase 8 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8-evidence)
+
+The audit found a discarded endpoint calculation. By `6cf88498` that
+arithmetic was gone, but the public field still changed checkpoints and
+hashes. At X/Y translations zero and six, values zero and one gave identical
+quarter-unit descents and different replay hashes. The field is removed.
+Legacy keyed records load without it and new saves omit it. Migrate
+[spatial hashes and probe settings](../MIGRATION.md#remove-stepoffset-and-check-grounding-filters).
+
+<a id="grv-issue-196"></a>
+
+### GRV-Issue-196 — Automatic grounding and explicit support disagree on eligibility
+
+**P2 · Fixed and CI verified 2026-12-20** · [Phase 8 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8-evidence)
+
+In TwoD disable layer 0 against itself with a 1×1 false matrix.
+Place an 8×1 static box at (0,−½) and a radius-½ circle at (0,1).
+Use probe distances two, up +Y in planar coordinates and minimum dot ½.
+Automatic grounding succeeds while QuerySupport returns NoSupport.
+On `6cf88498` automatic probes in both dimensions bypassed the matrix,
+hierarchy and linked suppression. They now require physical pair admission.
+Sleep and restore regressions cover both losing the current support and
+admitting an earlier one. Automatic probes still reduce one witness per
+owner. Explicit planar support can select another eligible part.
 
 <a id="grv-issue-185"></a>
 

@@ -1,6 +1,6 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · Phases 1–7 verified in CI · Phase 8 verified on x64**
+**2026-12-19 · Phases 1–8 verified in CI · Phase 9 verified on x64**
 
 The audit established that a world can lose collisions after reattachment,
 independent simulations can change each other's motion and matching replay
@@ -26,7 +26,7 @@ evidence is available. Capture controls before changing the relevant owners.
 | [6](#phase-6) | Planar contact response | [183](issue-tracker.md#grv-issue-183), [184](issue-tracker.md#grv-issue-184) |
 | [7](#phase-7) | Joint enforcement and payloads | [185](issue-tracker.md#grv-issue-185), [186](issue-tracker.md#grv-issue-186), [193](issue-tracker.md#grv-issue-193), [200](issue-tracker.md#grv-issue-200) |
 | [8](#phase-8) | Grounding and constrained motion | [188](issue-tracker.md#grv-issue-188), [191](issue-tracker.md#grv-issue-191), [196](issue-tracker.md#grv-issue-196), [199](issue-tracker.md#grv-issue-199) |
-| [9](#phase-9) | Mixed friction and constrained response | Intentional behavior change |
+| [9](#phase-9) | Mixed friction and constrained response | [Intentional behavior change](#phase-9-evidence) |
 | [10](#phase-10) | Geometry and continuous collision verification | [201](issue-tracker.md#grv-issue-201) and physical verification |
 | [11](#phase-11) | Spatial physical support queries | New capability, [199](issue-tracker.md#grv-issue-199) |
 | [12](#phase-12) | Trailblazer integration | Downstream migration |
@@ -56,6 +56,7 @@ retain their original checkout and dependency provenance.
 | 5 | `8f59937b` | 182, 192 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50585153624) |
 | 6 | `2874ea60` | 183, 184 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50589845649) |
 | 7 | `6cf88498` | 185, 186, 193, 200 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50665174607) |
+| 8 | `6f8e5180` | 188, 191, 196, 199 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50671946795) |
 
 ## Audit evidence
 
@@ -1526,8 +1527,8 @@ for byte. The repository comparator passed all four local x64 lanes,
 authoritative and 31 solver-cache hashes changed, all for frames with
 spatial bodies. The `body.3d` field sequence changed. All non-hash
 observations matched and the pure planar fixture remained unchanged.
-The next develop push supplies the four native ARM64 runs and the
-eight-lane comparison needed to close 188, 191 and 196.
+The [hosted comparison](#native-verification) also passed on all eight
+native lanes, closing 188, 191 and 196.
 
 Both full Windows suites passed with no skips. Fresh raw coverage
 passed the 100% line, branch and executable-method gates.
@@ -1544,7 +1545,7 @@ DocFX passed with warnings as errors. The assembled site check covered
 
 ## Phase 9 — Mixed friction and constrained response
 
-Exactly vertical normals currently suppress planar friction reaction.
+At `6f8e5180`, exactly vertical normals suppressed planar friction reaction.
 Change the dynamic slab contract deliberately. Retain infinite constrained
 mass along world Y while exchanging allowed X/Z tangent impulse and yaw.
 Preserve externally driven kinematic surfaces and immovable static bodies.
@@ -1563,6 +1564,128 @@ and wake bursts. Update Collision Response, Dimensions, Diagnostics and
 Migration with the new dynamic and driven-platform distinction.
 
 Suggested commit — `fix(mixed)!: exchange permitted tangent impulses on dynamic slabs`
+
+<a id="phase-9-evidence"></a>
+
+### Phase 9 evidence — 2026-12-20
+
+On clean `develop` at `6f8e5180`, 2,191 focused tests passed,
+including all 14 shared replay fixtures. Before runtime edits, 14 of
+174 selected cases failed against the same Release assembly. Six single
+and repeated rows lost the slab reaction across three mass ratios. One
+sliding case lost horizontal momentum and one exact fallback dropped
+the driven velocity. Three wake cases left a loaded slab asleep. Three
+fast impacts missed the reaction or, for the smooth planar sweep,
+the vertical stop. We replaced the unilateral expectations after this run.
+
+#### Response and review
+
+The slab accepts X/Z and yaw according to its locks. World Y remains
+constrained. Static bodies stay fixed and kinematic bodies supply point
+velocity. Normal and tangent rows retain the original impact arms through
+position correction. Diagonal cap slip uses the existing two-axis disk.
+A mobile cap uses the same linear deadzone in compact and exact response.
+Mixed diagnostics still report normal impulse only.
+
+Riders iterate together when friction can couple them. Only actual
+planar motion from friction joins sleep across a vertical contact.
+A wake can reach a sleeping side contact outside the current awake
+voxels. The service reuses the context sleep graph to find those
+retained links. Unrelated sleepers and trigger pairs remain undisturbed.
+
+Certified cap and rim sweeps keep both anchors and the world normal
+from either source. The solver checks both velocity changes before
+publishing them. Horizontal primitive sweeps retain their normal-only
+response. Tests cover half-step travel, smooth and rough impacts,
+driven rims, overflow, near-vertical normals, work and momentum bounds.
+Independent review prompted checks for locked diagonal slip, yaw,
+rolling contacts, tiny velocities and remote sleepers. The final
+review found no blockers. See the [migration notes](../MIGRATION.md)
+and [complexity register](../complexity-exceptions.md).
+
+#### Mixed frame measurements
+
+Disposable Windows x64 Release probes used 60 Hz, the default solver
+iterations, manual grounding, zero gravity, damping, air density and
+minimum speed. Each reset put a unit-mass sphere of radius ½ at
+`(0, 1, 0)` with locked rotation and velocity `(2, −3, 0)` over a
+stationary unit-mass 2×2 slab of half-thickness ½. Restitution was zero
+and both friction coefficients were 1 unless specified. The stack added
+three spheres at pitch 1 or 15/16 and checked all three native contacts.
+Bursts used 16 pairs spaced four units apart.
+
+With tiering off, the four processes ran baseline, candidate, candidate,
+baseline, reversing case order halfway. Timing covered only `Simulate`
+and `LateSimulate` after 32 warmups. Each run sampled 512 frames per
+case or 80 per burst. The table shows ranges across the two runs of
+each build in µs per frame.
+
+| Workload | Baseline median | Candidate median | Baseline p90 | Candidate p90 |
+| --- | ---: | ---: | ---: | ---: |
+| Dynamic slide | 176.9–177.3 | 177.0–177.4 | 188.4–198.6 | 190.4–198.3 |
+| Slip, μ = ¼ | 176.8–177.2 | 176.2–177.0 | 187.2–197.1 | 190.4–196.0 |
+| Exact fallback, μ = Fixed64.MaxValue | 209.5–211.2 | 215.8–219.4 | 228.1–230.1 | 238.7–254.7 |
+| Stack | 263.7–265.0 | 263.6–276.0 | 279.6–280.2 | 285.8–345.6 |
+| Compressed stack | 281.6–282.0 | 280.0–281.3 | 302.0–308.6 | 293.4–309.7 |
+| Sleeping slabs | 2,611–2,968 | 2,660–2,691 | 2,771–4,860 | 2,944–3,020 |
+| Awake slabs | 2,658–3,042 | 2,617–2,626 | 2,891–3,756 | 2,853–2,932 |
+| Following wake frame | 2,449–2,557 | 2,783–2,872 | 2,616–2,988 | 3,053–3,137 |
+| Following awake frame | 2,479–2,520 | 2,727–2,770 | 2,655–2,697 | 2,951–3,081 |
+| Following wake, matched motion | 2,742–2,775 | 2,737–2,819 | 2,992–3,064 | 3,042–3,401 |
+
+Slide and exact X speeds changed from 0/0 to 1/1 and slip from
+1¼/0 to 1¼/¾. The exact fallback now solves a second participant
+and took 6–8 µs longer by median. Static, driven (+1 X),
+frictionless and Both controls retained hashes.
+
+One stack run had a long tail. An earlier candidate measured 258 µs
+against 264–269 µs. Repeating with 2,048 frames per case after the
+test suites finished gave stack medians of 263.3–263.7 µs before and
+262.8–265.3 µs after. Stack p90 was 284.2–284.7 and 287.5–288.3 µs.
+The extreme friction case still cost more at 214.7–216.2 µs versus
+210.0–210.6 µs. Ordinary sliding stayed within 176.0–177.2 µs.
+
+All 1,280 sleeping slabs per burst series now woke and moved. The
+following frame therefore does more work. Giving both builds the same
+post-impact pose and speeds produced matching hashes and overlapping
+median ranges. A separate 128-sample check with one wake and 128 or
+512 disconnected sleeping pairs retained every pair and kept the
+disconnected bodies asleep. At 512, median time was 14.26–14.44 ms
+before and 14.11–14.54 ms after.
+
+Peak warm calling-thread allocation was zero throughout. First wake
+used 266,672 bytes before and 349,616 after, comparable to the
+349,672–350,024 bytes for initially awake slabs. First following
+frames used 0 and 56 bytes respectively, or 56 in both builds with
+matched motion.
+
+#### Phase 9 validation
+
+Windows x64 built netstandard2.1 and net10.0 in both profiles using
+the local source stack with FixedMathSharp `5bd231eb`, SwiftCollections
+`bf4613b9`, Chronicler `c3158ce9` and GridForge `9c7c8035`. The
+runtime grew by 98 net lines and tests by 629. Captures identify
+`6f8e5180` plus the separately archived working changes.
+
+Windows x64 (SDK 10.0.405, runtime 10.0.16) and Ubuntu x64 under WSL2
+(SDK 10.0.203, runtime 10.0.7) each passed 2,242 focused Release and
+2,235 ReleaseLean cases. The archived source, Linux inputs and Windows
+sources matched byte for byte. All four x64 captures agreed across
+14 fixtures and 79 frames. Every recorded field also matched the
+baseline. The focused cases exercise changed trajectories outside
+that inventory. The next develop push supplies the four ARM64 jobs
+and the eight-lane comparison.
+
+Both full Windows suites passed without skips. Raw line, branch and
+executable-method coverage passed the 100% gates.
+
+| Profile | Tests | Lines | Branches | Methods |
+| --- | ---: | ---: | ---: | ---: |
+| Release | 9,852 | 56,952 | 24,148 | 6,165 |
+| ReleaseLean | 9,713 | 56,945 | 24,144 | 6,162 |
+
+DocFX passed with warnings as errors. The assembled site check covered
+553 rendered pages and 27 required files.
 
 <a id="phase-10"></a>
 

@@ -735,34 +735,40 @@ public sealed partial class SolidBody2D
     }
 
     private bool TryApplyMixedTranslationalManifoldResponse(SolidBody target,
-        Vector2d sourcePosition, Vector3d targetPosition, Fixed64 elapsedTime, Fixed64 remainingTime)
+        Vector2d sourcePosition, Vector3d targetPosition, Fixed64 elapsedTime, Fixed64 remainingTime,
+        MixedContact contact = default)
     {
         Fixed64 fraction = ResolveContinuousCollisionFrameFraction(elapsedTime);
         Fixed64 sourceRotation = SampleContinuousCollisionRotation(fraction);
-        FixedQuaternion targetRotation = target.SampleContinuousCollisionRotation(fraction);
-        Vector2d originalSourcePosition = Position;
-        Fixed64 originalSourceRotation = Rotation;
         // The linear sweep holds orientation fixed. Sample the actual origin at impact.
-        Vector2d sampledPosition = ResolveMotionPosition(sourcePosition, Vector2d.Zero,
-            originalSourceRotation, sourceRotation);
-        Vector3d originalTargetPosition = target.Position3d;
-        FixedQuaternion originalTargetRotation = target.Rotation;
-        try
+        Vector2d sampledPosition = ResolveMotionPosition(sourcePosition, Vector2d.Zero, Rotation, sourceRotation);
+        ContactManifold? manifold = null;
+        if (!contact.HasContact)
         {
-            SetMixedContinuousCollisionSamplePose(sampledPosition, sourceRotation);
-            target.SetMixedContinuousCollisionSamplePose(targetPosition, targetRotation);
-            if (!CollisionDetectionMixed.TryBuildManifold(target.Collider, Collider, _rotationalMixedKnownManifold))
-                return false;
+            // A compound or mesh must rebuild all rows, including supplier materials.
+            FixedQuaternion targetRotation = target.SampleContinuousCollisionRotation(fraction);
+            Vector2d originalSourcePosition = Position;
+            Fixed64 originalSourceRotation = Rotation;
+            Vector3d originalTargetPosition = target.Position3d;
+            FixedQuaternion originalTargetRotation = target.Rotation;
+            manifold = _rotationalMixedKnownManifold;
+            try
+            {
+                SetMixedContinuousCollisionSamplePose(sampledPosition, sourceRotation);
+                target.SetMixedContinuousCollisionSamplePose(targetPosition, targetRotation);
+                if (!CollisionDetectionMixed.TryBuildManifold(target.Collider, Collider, manifold))
+                    return false;
+                contact = MixedContact.FromManifoldContact(manifold.PrimaryContact);
+            }
+            finally
+            {
+                SetMixedContinuousCollisionSamplePose(originalSourcePosition, originalSourceRotation);
+                target.SetMixedContinuousCollisionSamplePose(originalTargetPosition, originalTargetRotation);
+            }
         }
-        finally
-        {
-            SetMixedContinuousCollisionSamplePose(originalSourcePosition, originalSourceRotation);
-            target.SetMixedContinuousCollisionSamplePose(originalTargetPosition, originalTargetRotation);
-        }
-        if (!TryApplyMixedRotationalContinuousCollisionResponse(target.Collider,
-                MixedContact.FromManifoldContact(_rotationalMixedKnownManifold.PrimaryContact), Fixed64.Zero,
-                sampledPosition, Vector2d.Zero, sourceRotation, Fixed64.Zero, elapsedTime, remainingTime,
-                _rotationalMixedKnownManifold)) return false;
+        if (!TryApplyMixedRotationalContinuousCollisionResponse(target.Collider, contact, Fixed64.Zero,
+                sampledPosition, Vector2d.Zero, sourceRotation, Fixed64.Zero, elapsedTime, remainingTime, manifold))
+            return false;
         // The rotational outer loop appends this segment itself; the translational owner needs it here.
         if (HasSolverMobility)
         {

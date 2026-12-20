@@ -81,7 +81,7 @@ public sealed partial class MixedResponseTests
     }
 
     [Fact]
-    public void Resolve_WithExactVerticalContact_ShouldApplyFrictionOnlyTo3DParticipant()
+    public void Resolve_WithExactVerticalContact_ShouldTransferTheCappedImpulse()
     {
         using GravitasWorldContext context = CreateMixedContext();
         ScenarioBody<LSSphereCollider> body3D =
@@ -144,9 +144,10 @@ public sealed partial class MixedResponseTests
         errorCount.Should().Be(0);
         body3D.Body.LinearVelocity.Z.Abs().Should().BeLessThan(
             tangentialSpeed);
-        body2D.IsSleeping.Should().BeTrue();
-        body2D.LinearVelocity.Should().Be(Vector2d.Zero);
+        body2D.IsSleeping.Should().BeFalse();
+        body2D.LinearVelocity.Should().Be(Vector2d.Forward);
         body2D.AngularVelocity.Should().Be(Fixed64.Zero);
+        body3D.Body.LinearVelocity.Z.Should().Be(tangentialSpeed - Fixed64.One);
     }
 
     [Fact]
@@ -640,8 +641,10 @@ public sealed partial class MixedResponseTests
             Fixed64.FromFraction(3, 5));
     }
 
-    [Fact]
-    public void Resolve_WithSubprecisionCompactImpulseComponent_ShouldUseExactDisk()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Resolve_WithSubprecisionCompactImpulseComponent_ShouldUseExactDisk(bool cap)
     {
         using GravitasWorldContext context = CreateMixedContext();
         context.Environment.MinSpeed = Fixed64.Zero;
@@ -667,7 +670,7 @@ public sealed partial class MixedResponseTests
         var contact = new MixedContact(
             ContactAnchor.FromWorldPoint(Vector3d.Zero),
             ContactAnchor.FromWorldPoint(Vector3d.Zero),
-            Vector3d.Up,
+            cap ? Vector3d.Up : Vector3d.Forward,
             Fixed64.Zero);
 
         CollisionResponseMixed.Resolve(
@@ -1289,7 +1292,7 @@ public sealed partial class MixedResponseTests
     }
 
     [Fact]
-    public void Simulate_WithOffCenterVerticalContact_ShouldApplyFrictionOnlyTo3DParticipant()
+    public void Simulate_WithOffCenterVerticalContact_ShouldTransferMomentumAndYaw()
     {
         PhysicsMaterial frictional = new((Fixed64)2, (Fixed64)2, Fixed64.Zero);
         var frictionlessResult = RunOffCenterVerticalFrictionScenario(PhysicsMaterial.Frictionless);
@@ -1297,9 +1300,11 @@ public sealed partial class MixedResponseTests
 
         frictionalResult.NormalImpulsePlanar.Should().Be(Vector2d.Zero);
         frictionalResult.ContactPoint2D.X.Should().NotBe(Fixed64.Zero);
-        frictionalResult.Sleeping2D.Should().BeTrue();
-        frictionalResult.LinearVelocity2D.Should().Be(Vector2d.Zero);
-        frictionalResult.AngularVelocity2D.Should().Be(Fixed64.Zero);
+        frictionalResult.Sleeping2D.Should().BeFalse();
+        frictionalResult.LinearVelocity2D.Y.Should().BeGreaterThan(Fixed64.Zero);
+        frictionalResult.AngularVelocity2D.Should().BeGreaterThan(Fixed64.Zero);
+        (frictionalResult.LinearVelocity2D.Y + frictionalResult.PlanarSpeed3D)
+            .Should().Be(frictionlessResult.PlanarSpeed3D);
         frictionalResult.VerticalVelocity3D.Should().BeGreaterThan(-Fixed64.One);
         frictionalResult.PlanarSpeed3D.Should().BeLessThan(frictionlessResult.PlanarSpeed3D);
     }
@@ -1314,11 +1319,12 @@ public sealed partial class MixedResponseTests
 
         withUnrelatedPair.Should().Be(isolated);
         isolated.Sleeping3D.Should().Be(sleep3D);
-        isolated.Sleeping2D.Should().Be(!sleep3D);
+        // Only an awake rider supplies normal load and sends friction to the slab.
+        isolated.Sleeping2D.Should().BeFalse();
     }
 
     [Fact]
-    public void Simulate_WithMultipleVerticalOnlyMixedContacts_ShouldNotWakeOrConnectSleeping2DParticipants()
+    public void Simulate_WithSeparateVerticalImpacts_ShouldWakeEachSlabInItsOwnDirection()
     {
         using GravitasWorldContext context = CreateMixedContext();
         ScenarioBody<LSSphereCollider> left3D = CreateSphere3D(
@@ -1347,10 +1353,12 @@ public sealed partial class MixedResponseTests
 
         Step(context);
 
-        left2D.IsSleeping.Should().BeTrue();
-        right2D.IsSleeping.Should().BeTrue();
-        left2D.LinearVelocity.Should().Be(Vector2d.Zero);
-        right2D.LinearVelocity.Should().Be(Vector2d.Zero);
+        left2D.IsSleeping.Should().BeFalse();
+        right2D.IsSleeping.Should().BeFalse();
+        left2D.LinearVelocity.X.Should().BeGreaterThan(Fixed64.Zero);
+        right2D.LinearVelocity.X.Should().Be(-left2D.LinearVelocity.X);
+        left2D.LinearVelocity.Y.Should().Be(Fixed64.Zero);
+        right2D.LinearVelocity.Y.Should().Be(Fixed64.Zero);
         left2D.AngularVelocity.Should().Be(Fixed64.Zero);
         right2D.AngularVelocity.Should().Be(Fixed64.Zero);
         left3D.Body.LinearVelocity.Y.Should().BeGreaterThan(-Fixed64.One);

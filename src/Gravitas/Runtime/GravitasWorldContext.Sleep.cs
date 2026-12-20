@@ -15,6 +15,14 @@ public sealed partial class GravitasWorldContext
     internal void ReserveSleepIslands() =>
         _sleepIslands.Reserve(checked(Physics.BodySlotCount + Physics2D.BodySlotCount));
 
+    // Mixed response can borrow the reserved slots before automatic sleep
+    // starts its own pass with the final contact set.
+    internal SleepIslands BeginMixedWakeIslands()
+    {
+        _sleepIslands.Begin(checked(Physics.BodySlotCount + Physics2D.BodySlotCount));
+        return _sleepIslands;
+    }
+
     internal void UpdateAutomaticSleep(bool ran3D, bool ran2D, bool mixed = false)
     {
         bool ready3D = ran3D && Physics.AdvanceSleepCounters();

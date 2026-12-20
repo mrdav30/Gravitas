@@ -11,6 +11,7 @@ using FixedMathSharp.Geometry;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
 using Gravitas.Materials;
+using Gravitas.Queries;
 
 namespace Gravitas;
 
@@ -358,7 +359,7 @@ public sealed partial class SolidBody2D
                         out Fixed64 hitDistance,
                         out ContinuousCollisionTargetKind targetKind,
                         out LSCollider2D? target2D,
-                        out LSCollider? target3D))
+                        out PhysicsMixedHit mixedHit))
                 {
                     currentPosition = segmentEnd;
                     break;
@@ -430,7 +431,7 @@ public sealed partial class SolidBody2D
                         hitNormal,
                         targetKind,
                         target2D,
-                        target3D,
+                        mixedHit,
                         currentPosition,
                         hitElapsedTime,
                         remainingAfterHit);
@@ -447,7 +448,7 @@ public sealed partial class SolidBody2D
                 else if (targetKind == ContinuousCollisionTargetKind.Dynamic3D)
                 {
                     _continuousCollisionHandoffIgnoredCollider2D = null;
-                    _continuousCollisionHandoffIgnoredCollider3D = target3D;
+                    _continuousCollisionHandoffIgnoredCollider3D = mixedHit.Collider3D;
                 }
 
                 LastContinuousCollisionToiIterationCount++;
@@ -462,7 +463,7 @@ public sealed partial class SolidBody2D
                 {
                     // Mixed manifolds can make a previously straight sweep
                     // turn. Share the remaining time and iteration budget.
-                    _continuousCollisionHandoffIgnoredCollider3D = target3D;
+                    _continuousCollisionHandoffIgnoredCollider3D = mixedHit.Collider3D;
                     ResolveTurningTail(ref proposedPosition, ref proposedRotation, elapsedTime, remainingTime);
                     return true;
                 }
@@ -525,13 +526,13 @@ public sealed partial class SolidBody2D
         Vector2d normalForSource,
         ContinuousCollisionTargetKind targetKind,
         LSCollider2D? target2D,
-        LSCollider? target3D,
+        in PhysicsMixedHit mixedHit,
         Vector2d sourcePositionAtImpact,
         Fixed64 hitElapsedTime,
         Fixed64 remainingTime)
     {
         if (targetKind == ContinuousCollisionTargetKind.Static3D)
-            return TryApplyStaticMixedContinuousCollisionResponse(target3D!, sourcePositionAtImpact,
+            return TryApplyStaticMixedContinuousCollisionResponse(mixedHit.Collider3D!, sourcePositionAtImpact,
                 hitElapsedTime, remainingTime);
 
         if (targetKind == ContinuousCollisionTargetKind.Dynamic2D)
@@ -551,7 +552,7 @@ public sealed partial class SolidBody2D
 
         if (targetKind == ContinuousCollisionTargetKind.Dynamic3D)
         {
-            SolidBody targetBody = target3D!.Body!;
+            SolidBody targetBody = mixedHit.Body3D!;
             Fixed64 frameFraction = ResolveContinuousCollisionFrameFraction(hitElapsedTime);
             Vector3d targetPositionAtImpact = targetBody.SampleContinuousCollisionPosition(
                 frameFraction);
@@ -561,7 +562,7 @@ public sealed partial class SolidBody2D
                 sourcePositionAtImpact,
                 targetPositionAtImpact,
                 hitElapsedTime,
-                remainingTime);
+                remainingTime, mixedHit);
         }
 
         return false;
@@ -703,11 +704,20 @@ public sealed partial class SolidBody2D
         Vector2d sourcePositionAtImpact,
         Vector3d targetPositionAtImpact,
         Fixed64 hitElapsedTime,
-        Fixed64 remainingTime)
+        Fixed64 remainingTime,
+        in PhysicsMixedHit mixedHit = default)
     {
         if (Collider is LSCompoundCollider2D || target.Collider is LSCompoundCollider or LSMeshCollider)
             return TryApplyMixedTranslationalManifoldResponse(target, sourcePositionAtImpact,
                 targetPositionAtImpact, hitElapsedTime, remainingTime);
+        // The moving-pair search certified a single primitive contact at this TOI.
+        // Preserve its two anchors and world normal before planar projection.
+        if (mixedHit.Normal3DTo2D.Y != Fixed64.Zero)
+        {
+            var contact = new MixedContact(mixedHit.Anchor3D, mixedHit.Anchor2D, mixedHit.Normal3DTo2D, Fixed64.Zero);
+            return TryApplyMixedTranslationalManifoldResponse(target, sourcePositionAtImpact,
+                targetPositionAtImpact, hitElapsedTime, remainingTime, contact);
+        }
         bool normalResolved = ContinuousCollisionImpulsePolicy.TryResolveImpactNormal(
             normalForSource,
             out Vector2d normal);

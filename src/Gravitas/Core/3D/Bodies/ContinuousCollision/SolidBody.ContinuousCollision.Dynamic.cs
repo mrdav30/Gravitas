@@ -10,6 +10,7 @@ using FixedMathSharp.Geometry;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
 using Gravitas.Materials;
+using Gravitas.Queries;
 
 namespace Gravitas;
 
@@ -325,7 +326,7 @@ public partial class SolidBody
                         out Fixed64 hitDistance,
                         out ContinuousCollisionTargetKind targetKind,
                         out LSCollider? target3D,
-                        out LSCollider2D? target2D))
+                        out PhysicsMixedHit mixedHit))
                 {
                     currentPosition = segmentEnd;
                     break;
@@ -397,7 +398,7 @@ public partial class SolidBody
                         hitNormal,
                         targetKind,
                         target3D,
-                        target2D,
+                        mixedHit,
                         currentPosition,
                         hitElapsedTime,
                         remainingAfterHit);
@@ -414,7 +415,7 @@ public partial class SolidBody
                 else if (targetKind == ContinuousCollisionTargetKind.Dynamic2D)
                 {
                     _continuousCollisionHandoffIgnoredCollider3D = null;
-                    _continuousCollisionHandoffIgnoredCollider2D = target2D;
+                    _continuousCollisionHandoffIgnoredCollider2D = mixedHit.Collider2D;
                 }
 
                 LastContinuousCollisionToiIterationCount++;
@@ -427,7 +428,7 @@ public partial class SolidBody
                 {
                     // A mixed manifold can impart spin during a straight cast.
                     // Sweep the remaining arc under the original frame budget.
-                    _continuousCollisionHandoffIgnoredCollider2D = target2D;
+                    _continuousCollisionHandoffIgnoredCollider2D = mixedHit.Collider2D;
                     ContinueRotatingAfterImpact(ref proposedPosition, ref proposedRotation,
                         elapsedTime, remainingTime);
                     return;
@@ -484,13 +485,13 @@ public partial class SolidBody
         Vector3d normalForSource,
         ContinuousCollisionTargetKind targetKind,
         LSCollider? target3D,
-        LSCollider2D? target2D,
+        in PhysicsMixedHit mixedHit,
         Vector3d sourcePositionAtImpact,
         Fixed64 hitElapsedTime,
         Fixed64 remainingTime)
     {
         if (targetKind == ContinuousCollisionTargetKind.Static2D)
-            return TryApplyStaticMixedContinuousCollisionResponse(target2D!, sourcePositionAtImpact,
+            return TryApplyStaticMixedContinuousCollisionResponse(mixedHit.Collider2D!, sourcePositionAtImpact,
                 hitElapsedTime, remainingTime);
 
         if (targetKind == ContinuousCollisionTargetKind.Dynamic3D)
@@ -510,7 +511,7 @@ public partial class SolidBody
 
         if (targetKind == ContinuousCollisionTargetKind.Dynamic2D)
         {
-            SolidBody2D targetBody = target2D!.Body!;
+            SolidBody2D targetBody = mixedHit.Body2D!;
             Fixed64 frameFraction = ResolveContinuousCollisionFrameFraction(hitElapsedTime);
             Vector2d targetPositionAtImpact = targetBody.SampleContinuousCollisionPosition(
                 frameFraction);
@@ -520,7 +521,7 @@ public partial class SolidBody
                 sourcePositionAtImpact,
                 targetPositionAtImpact,
                 hitElapsedTime,
-                remainingTime);
+                remainingTime, mixedHit);
         }
 
         return false;
@@ -661,11 +662,22 @@ public partial class SolidBody
         Vector3d sourcePositionAtImpact,
         Vector2d targetPositionAtImpact,
         Fixed64 hitElapsedTime,
-        Fixed64 remainingTime)
+        Fixed64 remainingTime,
+        in PhysicsMixedHit mixedHit = default)
     {
         if (Collider is LSCompoundCollider or LSMeshCollider || target.Collider is LSCompoundCollider2D)
             return TryApplyMixedTranslationalManifoldResponse(target, sourcePositionAtImpact,
                 targetPositionAtImpact, hitElapsedTime, remainingTime);
+        // The moving-pair search certified a single primitive contact at this TOI.
+        // Preserve its two anchors and world normal before planar projection.
+        if (mixedHit.Normal3DTo2D.Y != Fixed64.Zero)
+        {
+            var contact = new MixedContact(mixedHit.Anchor3D, mixedHit.Anchor2D, mixedHit.Normal3DTo2D, Fixed64.Zero);
+            var rotation = SampleContinuousCollisionRotation(ResolveContinuousCollisionFrameFraction(hitElapsedTime));
+            var origin = ResolveMotionPosition(sourcePositionAtImpact, Vector3d.Zero, Rotation, rotation);
+            return TryApplyMixedRotationalContinuousCollisionResponse(target.Collider, contact, Fixed64.Zero,
+                origin, Vector3d.Zero, rotation, rotation, hitElapsedTime, remainingTime, IsKinematic);
+        }
         bool normalResolved = ContinuousCollisionImpulsePolicy.TryResolveImpactNormal(
             normalForSource,
             out Vector3d normal);

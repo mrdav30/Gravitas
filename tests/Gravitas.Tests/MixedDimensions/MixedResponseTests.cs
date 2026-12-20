@@ -306,8 +306,10 @@ public sealed partial class MixedResponseTests
         body2D.LinearVelocity.X.Should().Be((Fixed64)4);
     }
 
-    [Fact]
-    public void Resolve_WithVerticalNormalComponent_ShouldKeep2DOnPlaneAndResolvePlanarFriction()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Resolve_WithVerticalNormalComponent_ShouldKeep2DOnPlaneAndResolvePlanarFriction(bool penetrating)
     {
         using GravitasWorldContext context = CreateMixedContext();
         ScenarioBody<LSSphereCollider> body3D = CreateSphere3D(
@@ -319,15 +321,17 @@ public sealed partial class MixedResponseTests
             new Vector3d(-Fixed64.Half, -Fixed64.FromFraction(1, 4), Fixed64.Half),
             new Vector3d(Fixed64.Zero, Fixed64.Zero, Fixed64.Half),
             new Vector3d(Fixed64.One, Fixed64.One, Fixed64.Zero).Normalized,
-            Fixed64.FromFraction(1, 5));
+            penetrating ? Fixed64.FromFraction(1, 5) : Fixed64.Zero);
         body3D.Body.ApplyCollisionLinearVelocityDelta(new Vector3d(Fixed64.One, Fixed64.One, Fixed64.Zero));
 
         CollisionResponseMixed.Resolve(pair, contact);
 
-        body3D.Body.Position3d.Y.Should().BeLessThan(-Fixed64.FromFraction(1, 4));
+        (body3D.Body.Position3d.Y < -Fixed64.FromFraction(1, 4)).Should().Be(penetrating);
         body2D.Agent.Transform.LocalPosition.Y.Should().Be(Fixed64.Zero);
         body2D.LinearVelocity.X.Should().BeGreaterThan(Fixed64.Zero);
-        body2D.LinearVelocity.Y.Should().BeLessThan(Fixed64.Zero);
+        // The planar witness is directly along +Z at impact. An X correction
+        // must not move that lever before friction and manufacture Z velocity.
+        body2D.LinearVelocity.Y.Should().Be(Fixed64.Zero);
         body2D.AngularVelocity.Should().BeLessThan(Fixed64.Zero);
     }
 

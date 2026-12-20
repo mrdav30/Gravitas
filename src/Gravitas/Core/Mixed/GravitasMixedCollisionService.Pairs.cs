@@ -240,6 +240,48 @@ internal sealed partial class GravitasMixedCollisionService
             _mixedResponsePairs.Add(pair);
     }
 
+    private void QueueSleepingLinks(long frame)
+    {
+        if (_mixedResponsePairs.Count == 0 || _mixedResponsePairs.Count == _pairs.Count)
+            return;
+
+        // A sleeping contact in a distant voxel can be absent from distribution.
+        // Mark only components reachable from a possible wake before solving.
+        int planarOffset = _context.Physics.BodySlotCount;
+        SleepIslands? islands = null;
+        foreach (CollisionPairMixed pair in _mixedResponsePairs)
+        {
+            int slot = GetSleepingSlot(pair, planarOffset);
+            if (slot < 0 || !HasAwakeMovableParticipant(pair.Collider3D, pair.Collider2D))
+                continue;
+            if (islands == null)
+            {
+                islands = _context.BeginMixedWakeIslands();
+                JoinSleepIslands(islands, planarOffset, includePotentialFriction: true);
+            }
+            islands.Block(slot);
+        }
+        if (islands == null) return;
+
+        foreach (var entry in _pairs)
+        {
+            CollisionPairMixed pair = entry.Value;
+            if (pair.LastVisitToken == _context.LateSimulateToken || pair.Collider3D.IsTrigger || pair.Collider2D.IsTrigger)
+                continue;
+            int slot = GetSleepingSlot(pair, planarOffset);
+            if (slot >= 0 && !islands.CanSleep(slot) && TryKeepUntouchedPair(pair, frame))
+                _mixedResponsePairs.Add(pair);
+        }
+    }
+
+    private int GetSleepingSlot(CollisionPairMixed pair, int planarOffset)
+    {
+        if (pair.Collider3D.Body is { IsSleeping: true } spatial)
+            return _context.Physics.GetSleepSlot(spatial);
+        return pair.Collider2D.Body is { IsSleeping: true } planar
+            ? _context.Physics2D.GetSleepSlot(planar, planarOffset) : -1;
+    }
+
     private void CleanupUntouchedPairs(long frame)
     {
         int removalStart = _pairsToRemove.Count;

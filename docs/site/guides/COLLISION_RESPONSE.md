@@ -339,13 +339,33 @@ Mixed response applies:
 The 2D body is treated as having infinite constrained mass along world Y.
 `PhysicsRuntimeMode.Both` never creates mixed contacts.
 
-Mixed friction maps 2D linear velocity and contact arms explicitly into world
-X/Z before constructing point velocity. The compact path proves tangent
-projection and normalization, every linear/angular effective-mass term,
-friction-limit multiplication, and final impulse materialization. Any failed
-proof routes once to the existing uncached exact Coulomb disk; no parallel mixed
-wide solver or warm-start cache is introduced. Exact fallback preserves the same
-planar constraint: world Y response remains exclusive to the 3D participant.
+A vertical normal supplies load for friction. A dynamic slab can
+receive an X/Z impulse and an off-center yaw impulse even though
+the normal itself has no planar component. Translation and rotation
+locks project the response onto the remaining free axes. Static
+surfaces stay fixed. Kinematic surfaces supply their authored point
+velocity, including spin, and the host maintains their motion.
+
+For example, lock both rotations and give a unit-mass rider horizontal
+speed 2 over a stationary unit-mass slab. With enough normal load and
+static friction to prevent slip, both leave at speed 1. With a sliding
+limit of ¾ impulse units, the rider leaves at 1¼ and the slab at ¾.
+A fixed support can absorb momentum through its constraint.
+
+The solver uses the original impact arms for both normal and friction
+response, including when penetration correction moves the bodies.
+A single contact can use compact arithmetic for a representable
+one-axis cap impulse. Diagonal cap slip uses the two-axis Coulomb disk
+because a lock or yaw lever can give X and Z different effective masses.
+The disk also handles compact arithmetic failures and accumulated rows.
+Contact friction is bounded by the combined coefficients and normal
+load. A purely vertical normal never creates vertical planar motion.
+
+Multiple riders sharing a mobile, frictional slab can solve together.
+A quiet vertical contact alone leaves sleep independent. Transferring
+planar velocity or yaw wakes the slab, connects sleep for this step
+and can activate retained side contacts during subsequent sweeps.
+Mixed impulse accumulation ends with the step.
 
 ## Materials
 

@@ -318,7 +318,8 @@ internal static partial class ExactContactResponseKernel
         Fixed64 accumulatedSecondaryTangentImpulse,
         Fixed64 staticFriction,
         Fixed64 dynamicFriction,
-        out ExactCoulombResponse3D response)
+        out ExactCoulombResponse3D response,
+        Fixed64 velocityDeadzone = default)
     {
         response = default;
         bool inputsValid = AreCoulombDiskInputsValid(
@@ -364,7 +365,7 @@ internal static partial class ExactContactResponseKernel
             accumulatedSecondaryTangentImpulse,
             staticFriction,
             dynamicFriction,
-            Fixed64.Zero,
+            velocityDeadzone,
             out response, ref unused, retainOversized: false);
     }
 

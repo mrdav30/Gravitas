@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Recheck riders and moving slabs in Mixed mode
+
+A landing can now transfer horizontal momentum and yaw to a dynamic
+2D slab. Remove any compensating host impulse. Use a kinematic slab
+for a prescribed platform path or a static surface for fixed support.
+Y remains constrained. Recheck sleeping neighbors, stacks and fast
+cap or rim impacts from both dimensions. The mixed impulse diagnostic
+continues to report the normal component only.
+
+Upgrade lockstep peers together and regenerate affected trajectories
+and replay expectations. The checkpoint and hash layouts are unchanged
+by this correction. See [Mixed response](site/guides/COLLISION_RESPONSE.md#mixed-response).
+
 ### Remove StepOffset and check grounding filters
 
 Remove reads and writes of `SolidBody.StepOffset`. It had no effect on

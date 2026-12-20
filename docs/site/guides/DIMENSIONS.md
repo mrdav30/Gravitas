@@ -645,8 +645,15 @@ remain once per pair.
   COM-relative contact arm.
 - vertical Y correction and impulse treat the 2D body as having infinite
   constrained mass.
-- material-resolved restitution and friction follow the mixed contact normal
-  policy.
+- horizontal friction can move a dynamic slab even when the contact
+  normal points straight up or down. The slab stays at its authored
+  host Y and keeps its configured half thickness.
+
+For a rider landing on a level slab, a normal load can slow horizontal
+slip. A free slab receives the opposing impulse. A static slab stays
+fixed. A kinematic slab supplies its authored contact velocity and
+continues on the host path. See [Mixed response](COLLISION_RESPONSE.md#mixed-response)
+for friction limits, wake and contact arms.
 
 Multipoint mixed pairs use `DiscreteSolverIterations`. Rows retain independent
 impulse accumulation and the incoming motion used for restitution. Equal-normal

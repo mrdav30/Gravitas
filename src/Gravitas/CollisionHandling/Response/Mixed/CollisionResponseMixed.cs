@@ -41,23 +41,21 @@ public static partial class CollisionResponseMixed
         SolidBody? body3D = pair.Collider3D.Body;
         SolidBody2D? body2D = pair.Collider2D.Body;
         Vector3d normal = authoritativeNormal ? contact.Normal3DTo2D.Normalized : ResolveNormal(pair, contact);
-        bool hasPlanarResponseCoupling = normal.ToVector2d() != Vector2d.Zero;
 
         Fixed64 correctionInverseMass = GetConstrainedInverseMass(body3D, normal)
             + GetConstrainedPlanarInverseMass(body2D, normal);
 
+        // Both paths must build their levers from the pose before penetration correction.
+        ContactAnchor center3D = body3D?.GetMotionAnchor() ?? ContactAnchor.FromWorldPoint(pair.Collider3D.Center);
+        Vector2d origin2D = body2D?.Position ?? pair.Collider2D.Center;
+        bool resolved3D = contact.Anchor3D.TryGetOffsetFrom(center3D, out Vector3d relative3D);
         Vector2d relative2D = default;
-        bool resolved3D = body3D != null
-            ? contact.Anchor3D.TryGetOffsetFrom(body3D.GetMotionAnchor(), out Vector3d relative3D)
-            : contact.Anchor3D.TryGetOffsetFrom(pair.Collider3D.Center, out relative3D);
         bool resolved2D = body2D == null
             || contact.TryGetPlanarOffset2DFrom(
-                body2D.Position,
+                origin2D,
                 body2D.Rotation,
                 body2D.MotionPivot,
                 out relative2D);
-        if (body2D == null)
-            relative2D = Vector2d.Zero;
         Vector3d normalLinearVelocity3D =
             body3D == null
                 ? Vector3d.Zero
@@ -132,6 +130,8 @@ public static partial class CollisionResponseMixed
         bool frictionResolved = TryApplyFrictionImpulse(
             pair,
             contact,
+            center3D,
+            origin2D,
             body3D,
             body2D,
             normal,
@@ -145,7 +145,6 @@ public static partial class CollisionResponseMixed
             normalLinearVelocity2D,
             normalAngularVelocity2D,
             pair.Context.Settings.RestitutionVelocityThreshold,
-            hasPlanarResponseCoupling,
             resolved3D,
             resolved2D,
             out bool frictionApplied);
@@ -379,9 +378,18 @@ public static partial class CollisionResponseMixed
         }
     }
 
+    private static void ApplyFrictionDeltas(CollisionPairMixed pair, Vector3d linear3D,
+        Vector3d angular3D, Vector2d linear2D, Fixed64 angular2D)
+    {
+        pair.AppliedPlanarFriction |= linear2D != Vector2d.Zero || angular2D != Fixed64.Zero;
+        ApplyVelocityDeltas(pair.Collider3D.Body, pair.Collider2D.Body, linear3D, angular3D, linear2D, angular2D);
+    }
+
     private static bool TryApplyFrictionImpulse(
         CollisionPairMixed pair,
         MixedContact contact,
+        in ContactAnchor center3D,
+        Vector2d origin2D,
         SolidBody? body3D,
         SolidBody2D? body2D,
         Vector3d normal,
@@ -395,7 +403,6 @@ public static partial class CollisionResponseMixed
         Vector2d normalLinearVelocity2D,
         Fixed64 normalAngularVelocity2D,
         Fixed64 restitutionVelocityThreshold,
-        bool applyTo2D,
         bool hasCompact3D,
         bool hasCompact2D,
         out bool applied)
@@ -428,18 +435,15 @@ public static partial class CollisionResponseMixed
                 normalImpulse,
                 staticFriction,
                 dynamicFriction,
-                applyTo2D,
                 out Vector3d tangent,
                 out Fixed64 impulseScalar)
             && (impulseScalar == Fixed64.Zero
                 || TryApplyImpulse(
-                    body3D,
-                    body2D,
+                    pair,
                     tangent,
                     relative3D,
                     relative2D,
-                    impulseScalar,
-                    applyTo2D)))
+                    impulseScalar)))
         {
             applied = impulseScalar != Fixed64.Zero;
             return true;
@@ -448,6 +452,8 @@ public static partial class CollisionResponseMixed
         return TryApplyFrictionImpulseExact(
             pair,
             contact,
+            center3D,
+            origin2D,
             body3D,
             body2D,
             normal,
@@ -459,7 +465,6 @@ public static partial class CollisionResponseMixed
             restitution,
             staticFriction,
             dynamicFriction,
-            applyTo2D,
             out applied);
     }
 
@@ -472,7 +477,6 @@ public static partial class CollisionResponseMixed
         Fixed64 normalImpulse,
         Fixed64 staticFriction,
         Fixed64 dynamicFriction,
-        bool applyTo2D,
         out Vector3d tangent,
         out Fixed64 impulseScalar)
     {
@@ -525,22 +529,12 @@ public static partial class CollisionResponseMixed
                 relative3D,
                 tangent,
                 out Fixed64 angular3D);
-        Fixed64 linear2D = Fixed64.Zero;
-        Fixed64 angular2D = Fixed64.Zero;
-        if (applyTo2D)
-        {
-            denominatorResolved &=
-                TryGetCompactConstrainedPlanarInverseMass(
-                    body2D,
-                    tangent,
-                    out linear2D);
-            denominatorResolved &=
-                ContactNormalImpulse2D.TryComputeAngularDenominator(
-                    body2D,
-                    relative2D,
-                    tangent.ToVector2d(),
-                    out angular2D);
-        }
+        // A vertical normal restricts the normal impulse only. Friction sees
+        // the slab's permitted X/Z translation and yaw at the contact point.
+        denominatorResolved &= TryGetCompactConstrainedPlanarInverseMass(
+            body2D, tangent, out Fixed64 linear2D);
+        denominatorResolved &= ContactNormalImpulse2D.TryComputeAngularDenominator(
+            body2D, relative2D, tangent.ToVector2d(), out Fixed64 angular2D);
 
         var denominatorTerms = new ContactEffectiveMassTerms3D(
             linear3D,
@@ -593,6 +587,8 @@ public static partial class CollisionResponseMixed
     private static bool TryApplyFrictionImpulseExact(
         CollisionPairMixed pair,
         MixedContact contact,
+        in ContactAnchor center3D,
+        Vector2d origin2D,
         SolidBody? body3D,
         SolidBody2D? body2D,
         Vector3d normal,
@@ -604,30 +600,15 @@ public static partial class CollisionResponseMixed
         Fixed64 restitution,
         Fixed64 staticFriction,
         Fixed64 dynamicFriction,
-        bool applyTo2D,
         out bool applied)
     {
         applied = false;
-        GetExactLevers(
-            pair,
-            contact,
-            body3D,
-            body2D,
-            out ExactLever3D exact3D,
-            out ExactLever3D exact2D);
+        ExactLever3D exact3D = contact.Anchor3D.GetLeverFrom(center3D);
+        ExactLever3D exact2D = contact.GetPlanarXZLeverFrom(origin2D,
+            body2D?.Rotation ?? Fixed64.Zero, body2D?.MotionPivot ?? Vector2d.Zero);
         Vector3d tangent = SolverContact3D.CreateTangent(normal);
         Vector3d secondaryTangent =
             Vector3d.Cross(normal, tangent).Normalized;
-        SolidBody2D? responseBody2D =
-            applyTo2D ? body2D : null;
-        Vector2d responseLinearVelocity2D =
-            responseBody2D == null
-                ? Vector2d.Zero
-                : normalLinearVelocity2D;
-        Fixed64 responseAngularVelocity2D =
-            responseBody2D == null
-                ? Fixed64.Zero
-                : normalAngularVelocity2D;
         var normalConstraint = new ExactNormalConstraint3D(
             ExactContactLever3D.CreateResponseOperand(
                 body3D,
@@ -636,9 +617,9 @@ public static partial class CollisionResponseMixed
                 exact3D,
                 -normal),
             ExactContactLever2D.CreateResponseOperand(
-                responseBody2D,
-                responseLinearVelocity2D,
-                responseAngularVelocity2D,
+                body2D,
+                normalLinearVelocity2D,
+                normalAngularVelocity2D,
                 exact2D,
                 normal),
             normal,
@@ -656,13 +637,17 @@ public static partial class CollisionResponseMixed
                 ? Vector3d.Zero
                 : ResolveAngularVelocity(body3D);
         Vector2d linearVelocity2D =
-            responseBody2D == null
+            body2D == null
                 ? Vector2d.Zero
-                : ResolveLinearVelocity(responseBody2D);
+                : ResolveLinearVelocity(body2D);
         Fixed64 angularVelocity2D =
-            responseBody2D == null
+            body2D == null
                 ? Fixed64.Zero
-                : ResolveAngularVelocity(responseBody2D);
+                : ResolveAngularVelocity(body2D);
+        // Match accumulated cap rows when a tangent could wake a mobile slab.
+        // An immovable support still permits subprecision one-body corrections.
+        Fixed64 deadzone = normal.ToVector2d() == Vector2d.Zero && body2D?.HasSolverMobility == true
+            ? Fixed64.Epsilon : Fixed64.Zero;
         if (!ExactContactResponseKernel.TryGetCoulombDiskResponse(
                 normalConstraint,
                 ExactContactLever3D.CreateResponseOperand(
@@ -672,7 +657,7 @@ public static partial class CollisionResponseMixed
                     exact3D,
                     -tangent),
                 ExactContactLever2D.CreateResponseOperand(
-                    responseBody2D,
+                    body2D,
                     linearVelocity2D,
                     angularVelocity2D,
                     exact2D,
@@ -686,7 +671,7 @@ public static partial class CollisionResponseMixed
                     exact3D,
                     -secondaryTangent),
                 ExactContactLever2D.CreateResponseOperand(
-                    responseBody2D,
+                    body2D,
                     linearVelocity2D,
                     angularVelocity2D,
                     exact2D,
@@ -695,7 +680,7 @@ public static partial class CollisionResponseMixed
                 Fixed64.Zero,
                 staticFriction,
                 dynamicFriction,
-                out ExactCoulombResponse3D response))
+                out ExactCoulombResponse3D response, deadzone))
         {
             return false;
         }
@@ -722,26 +707,20 @@ public static partial class CollisionResponseMixed
         if (!response.HasAppliedImpulse)
             return true;
 
-        ApplyVelocityDeltas(
-            body3D,
-            body2D,
-            linear3D,
-            angular3D,
-            linear2D,
-            angular2D);
+        ApplyFrictionDeltas(pair, linear3D, angular3D, linear2D, angular2D);
         applied = true;
         return true;
     }
 
     private static bool TryApplyImpulse(
-        SolidBody? body3D,
-        SolidBody2D? body2D,
+        CollisionPairMixed pair,
         Vector3d axis,
         Vector3d relative3D,
         Vector2d relative2D,
-        Fixed64 impulseScalar,
-        bool applyTo2D)
+        Fixed64 impulseScalar)
     {
+        SolidBody? body3D = pair.Collider3D.Body;
+        SolidBody2D? body2D = pair.Collider2D.Body;
         Vector3d linear3D = Vector3d.Zero;
         Vector3d angular3D = Vector3d.Zero;
         Vector2d linear2D = Vector2d.Zero;
@@ -766,19 +745,10 @@ public static partial class CollisionResponseMixed
                 impulse3D,
                 out angular3D);
         Vector2d planarAxis = axis.ToVector2d();
-        bool linear2DResolved = !applyTo2D
-            || ContactNormalImpulse2D.TryComputeLinearVelocityDelta(
-                body2D,
-                planarAxis,
-                impulseScalar,
-                out linear2D);
-        bool angular2DResolved = !applyTo2D
-            || ContactNormalImpulse2D.TryComputeAngularVelocityDelta(
-                body2D,
-                relative2D,
-                planarAxis,
-                impulseScalar,
-                out angular2D);
+        bool linear2DResolved = ContactNormalImpulse2D.TryComputeLinearVelocityDelta(
+            body2D, planarAxis, impulseScalar, out linear2D);
+        bool angular2DResolved = ContactNormalImpulse2D.TryComputeAngularVelocityDelta(
+            body2D, relative2D, planarAxis, impulseScalar, out angular2D);
         if (!(linear3DResolved
             & angular3DResolved
             & linear2DResolved
@@ -794,13 +764,7 @@ public static partial class CollisionResponseMixed
             return false;
         }
 
-        ApplyVelocityDeltas(
-            body3D,
-            body2D,
-            linear3D,
-            angular3D,
-            linear2D,
-            angular2D);
+        ApplyFrictionDeltas(pair, linear3D, angular3D, linear2D, angular2D);
         return true;
     }
 
@@ -812,6 +776,16 @@ public static partial class CollisionResponseMixed
     {
         tangent = default;
         hasTangentialMotion = false;
+        if (normal.ToVector2d() == Vector2d.Zero)
+        {
+            // Cap tangents are exactly X and Z. A diagonal slip needs the disk
+            // because a translation lock or yaw lever can give each axis a different mass.
+            bool x = relativeVelocity.X != Fixed64.Zero;
+            if (x && relativeVelocity.Z != Fixed64.Zero) return false;
+            hasTangentialMotion = (x ? relativeVelocity.X : relativeVelocity.Z).Abs() > Fixed64.Epsilon;
+            tangent = x ? Vector3d.Right : Vector3d.Forward;
+            return true;
+        }
         if (!ContactResponseArithmetic3D.TryDot(
                 relativeVelocity,
                 normal,
@@ -951,28 +925,6 @@ public static partial class CollisionResponseMixed
         }
 
         return Vector3d.Zero;
-    }
-
-    private static void GetExactLevers(
-        CollisionPairMixed pair,
-        MixedContact contact,
-        SolidBody? body3D,
-        SolidBody2D? body2D,
-        out ExactLever3D exact3D,
-        out ExactLever3D exact2D)
-    {
-        ContactAnchor center3D = body3D?.GetMotionAnchor()
-            ?? ContactAnchor.FromWorldPoint(pair.Collider3D.Center);
-        exact3D = contact.Anchor3D.GetLeverFrom(center3D);
-        exact2D = body2D == null
-            ? contact.GetPlanarXZLeverFrom(
-                pair.Collider2D.Center,
-                Fixed64.Zero,
-                Vector2d.Zero)
-            : contact.GetPlanarXZLeverFrom(
-                body2D.Position,
-                body2D.Rotation,
-                body2D.MotionPivot);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

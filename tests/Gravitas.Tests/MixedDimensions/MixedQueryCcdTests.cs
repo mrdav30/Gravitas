@@ -4153,32 +4153,38 @@ public sealed partial class MixedQueryCcdTests
     }
 
     [Fact]
-    public void LateSimulate_WithDynamic2DSourceAndVerticalMixedHit_ShouldRejectZeroPlanarNormalDeterministically()
+    public void LateSimulate_WithDynamic2DSourceAndVerticalMixedHit_ShouldShareTangentMotionAtImpact()
     {
         var first = RunVerticalMixedDynamic2DSourceScenario();
         var second = RunVerticalMixedDynamic2DSourceScenario();
 
         second.Should().Be(first);
-        first.SourcePosition.Should().Be(new Vector2d(-Fixed64.Half, Fixed64.Zero));
-        first.SourceVelocity.Should().Be(Vector2d.Right * (Fixed64)3);
-        first.TargetPosition.Should().Be(new Vector3d(-Fixed64.Half, Fixed64.FromFraction(-3, 2), Fixed64.Zero));
-        first.TargetVelocity.Should().Be(Vector3d.Down * (Fixed64)5);
-        first.SourceToiIterations.Should().Be(2);
+        // A unit sphere contributes inverse tangent mass 1 + 5/2 including
+        // spin. The free slab adds 1, so a slip of 3 transfers 2/3.
+        AssertNear(first.SourceVelocity.X, Fixed64.FromFraction(7, 3));
+        AssertNear(first.TargetVelocity.X, Fixed64.FromFraction(2, 3));
+        AssertNear(first.SourcePosition.X, Fixed64.FromFraction(2, 3));
+        AssertNear(first.TargetPosition.X, Fixed64.FromFraction(-1, 6));
+        first.TargetPosition.Y.Should().Be(Fixed64.One);
+        first.TargetVelocity.Y.Should().Be(Fixed64.Zero);
+        first.SourceToiIterations.Should().Be(1);
     }
 
     [Fact]
-    public void LateSimulate_WithDynamic2DSourceAndVerticallyDominatedMixedHit_ShouldNotInventPlanarImpulse()
+    public void LateSimulate_WithDynamic2DSourceAndVerticallyDominatedMixedHit_ShouldUseVerticalClosingSpeed()
     {
         var first = RunPlanarSeparatingMixed2DSourceScenario(isKinematic: false);
         var second = RunPlanarSeparatingMixed2DSourceScenario(isKinematic: false);
 
         second.Should().Be(first);
-        first.SourcePosition.X.Should().BeGreaterThan((Fixed64)(-2));
-        first.SourcePosition.X.Should().BeLessThan(Fixed64.Zero);
-        first.SourceVelocity.Should().Be(Vector2d.Right * (Fixed64)2);
-        first.TargetPosition.Should().Be(new Vector3d(-Fixed64.Half, Fixed64.FromFraction(-13, 10), Fixed64.Zero));
-        first.TargetVelocity.Should().Be(new Vector3d(Fixed64.One, Fixed64.FromFraction(-24, 5), Fixed64.Zero));
-        first.SourceToiIterations.Should().Be(2);
+        // Closing at t = 25/48 leaves 23/48 of a step at the new velocities.
+        AssertNear(first.SourceVelocity.X, Fixed64.FromFraction(16, 9));
+        AssertNear(first.TargetVelocity.X, Fixed64.FromFraction(11, 9));
+        AssertNear(first.SourcePosition.X, Fixed64.FromFraction(-23, 216));
+        AssertNear(first.TargetPosition.X, Fixed64.FromFraction(-85, 216));
+        AssertNear(first.TargetPosition.Y, Fixed64.One);
+        AssertNear(first.TargetVelocity.Y, Fixed64.Zero);
+        first.SourceToiIterations.Should().Be(1);
     }
 
     [Fact]
@@ -4301,7 +4307,7 @@ public sealed partial class MixedQueryCcdTests
     }
 
     [Fact]
-    public void LateSimulate_WithKinematic2DSourceAndVerticallyDominatedMixedHit_ShouldRejectPlanarSeparation()
+    public void LateSimulate_WithKinematic2DSourceAndVerticallyDominatedMixedHit_ShouldPreserveDrivenMotion()
     {
         var first = RunPlanarSeparatingMixed2DSourceScenario(isKinematic: true);
         var second = RunPlanarSeparatingMixed2DSourceScenario(isKinematic: true);
@@ -4309,9 +4315,13 @@ public sealed partial class MixedQueryCcdTests
         second.Should().Be(first);
         first.SourcePosition.Should().Be(Vector2d.Zero);
         first.SourceVelocity.Should().Be(Vector2d.Zero);
-        first.TargetPosition.Should().Be(new Vector3d(-Fixed64.Half, Fixed64.FromFraction(-13, 10), Fixed64.Zero));
-        first.TargetVelocity.Should().Be(new Vector3d(Fixed64.One, Fixed64.FromFraction(-24, 5), Fixed64.Zero));
-        first.SourceToiIterations.Should().Be(0);
+        // Only the sphere contributes inverse tangent mass. Its velocity
+        // increases by 2/7 over the last 23/48 of the step.
+        AssertNear(first.TargetPosition.X, Fixed64.FromFraction(-61, 168));
+        AssertNear(first.TargetPosition.Y, Fixed64.One);
+        AssertNear(first.TargetVelocity.X, Fixed64.FromFraction(9, 7));
+        AssertNear(first.TargetVelocity.Y, Fixed64.Zero);
+        first.SourceToiIterations.Should().Be(1);
     }
 
     [Fact]

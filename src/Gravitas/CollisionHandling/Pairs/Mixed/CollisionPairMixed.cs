@@ -67,6 +67,9 @@ internal sealed partial class CollisionPairMixed
     // Accumulation belongs to one solve pass; mixed pairs do not warm-start across frames.
     internal ContactWarmStartCache SolveImpulses;
 
+    // A vertical row connects sleep only in a pass that transmitted planar motion.
+    internal bool AppliedPlanarFriction;
+
     internal ExactContactImpulseState?[]? ExactSolveImpulses;
 
     internal ContactResponseSnapshot ResponseSnapshot { get; set; }
@@ -262,6 +265,7 @@ internal sealed partial class CollisionPairMixed
 
     private void ClearSolveState()
     {
+        AppliedPlanarFriction = false;
         SolveImpulses.Clear();
         if (ExactSolveImpulses != null)
             foreach (ExactContactImpulseState? state in ExactSolveImpulses) state?.Clear();
@@ -400,7 +404,7 @@ internal sealed partial class CollisionPairMixed
         uint version2D = Collider2D.ContactDependencyVersion;
         bool triggerPair = Collider3D.IsTrigger || Collider2D.IsTrigger;
         // Replacing a planar constraint with a vertical one still invalidates
-        // its former 2D dependency. Purely vertical rows never couple 2D wake.
+        // its former 2D dependency. Vertical rows wake through actual friction deltas.
         if (_isColliding)
         {
             if (triggerPair != _isTriggerPair) WakeBodiesForContactChange(incoming, incomingPlanar);
@@ -429,24 +433,29 @@ internal sealed partial class CollisionPairMixed
         if (body?.IsSleeping != true)
             return;
 
-        if (incomingPlanar || CollisionResponseMixed.HasPlanarResponseCoupling(Manifold)
-            || (incoming != null && CollisionResponseMixed.HasPlanarResponseCoupling(incoming)))
+        if (incomingPlanar || CollisionResponseMixed.HasPlanarNormal(Manifold)
+            || (incoming != null && CollisionResponseMixed.HasPlanarNormal(incoming)))
             body.WakeForContactChange();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void WakeSleepingBodiesForCollision()
+    internal bool TryActivateForResponse()
     {
         SolidBody? body3D = Collider3D.Body;
         SolidBody2D? body2D = Collider2D.Body;
-        if (body3D == null || body2D == null)
-            return;
+        bool awake3D = body3D?.IsAwakeForCollision == true;
+        bool awake2D = body2D?.IsAwakeForCollision == true;
+        if (awake3D == awake2D)
+            return awake3D;
+        if (body3D?.HasSolverMobility != true || body2D?.HasSolverMobility != true)
+            return true;
 
-        bool body3DAwake = body3D.IsAwakeForCollision;
-        bool body2DAwake = body2D.IsAwakeForCollision;
-        if (body3D.IsSleeping && body2DAwake)
-            body3D.Wake();
-        if (body2D.IsSleeping && body3DAwake)
-            body2D.Wake();
+        // A planar body cannot provide vertical load to a sleeping rider.
+        // When the rider is awake, only a real tangent delta wakes its slab.
+        if (!CollisionResponseMixed.HasPlanarNormal(Manifold))
+            return awake3D;
+        if (awake3D) body2D.WakeFromCollision();
+        else body3D.WakeFromCollision();
+        return true;
     }
 }

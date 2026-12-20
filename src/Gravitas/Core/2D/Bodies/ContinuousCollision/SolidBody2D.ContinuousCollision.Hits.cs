@@ -28,7 +28,7 @@ public sealed partial class SolidBody2D
         out Fixed64 distance,
         out ContinuousCollisionTargetKind targetKind,
         out LSCollider2D? target2D,
-        out LSCollider? target3D)
+        out PhysicsMixedHit mixedHit)
     {
         Vector2d originalPosition = _position;
         try
@@ -114,7 +114,7 @@ public sealed partial class SolidBody2D
                 distance = hit2D.Distance;
                 targetKind = hit2DKind;
                 target2D = hit2D.Collider;
-                target3D = null;
+                mixedHit = default;
                 return true;
             }
 
@@ -126,9 +126,7 @@ public sealed partial class SolidBody2D
                 distance = hitMixedDistance;
                 targetKind = hitMixedKind;
                 target2D = null;
-                target3D = hitMixedKind == ContinuousCollisionTargetKind.UnresolvedMixed
-                    ? null
-                    : hitMixed.Collider3D;
+                mixedHit = hitMixed;
                 return true;
             }
         }
@@ -142,7 +140,7 @@ public sealed partial class SolidBody2D
         distance = Fixed64.Zero;
         targetKind = ContinuousCollisionTargetKind.None;
         target2D = null;
-        target3D = null;
+        mixedHit = default;
         return false;
     }
 

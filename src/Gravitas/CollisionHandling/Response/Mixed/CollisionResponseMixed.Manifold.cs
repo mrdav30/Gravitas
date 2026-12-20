@@ -52,7 +52,7 @@ public static partial class CollisionResponseMixed
             body2D == null ? Fixed64.Zero : ResolveAngularVelocity(body2D));
     }
 
-    internal static bool HasPlanarResponseCoupling(ContactManifold manifold)
+    internal static bool HasPlanarNormal(ContactManifold manifold)
     {
         foreach (ManifoldContact row in manifold)
             if (row.Normal.ToVector2d() != Vector2d.Zero) return true;
@@ -130,12 +130,12 @@ public static partial class CollisionResponseMixed
         if (!TrySolveManifoldFriction(pair.Collider3D, pair.Collider2D, contact, impact,
                 afterNormal, normal, normalImpulse, cached, ref exact,
                 out Fixed64 tangentImpulse, out Fixed64 secondaryImpulse,
-                out ExactCoulombResponse3D friction))
+                out ExactCoulombResponse3D friction, out _))
         {
             RejectManifoldResponse();
             return;
         }
-        ApplyVelocityDeltas(first, normal.ToVector2d() == Vector2d.Zero ? null : second,
+        ApplyFrictionDeltas(pair,
             friction.FirstLinearVelocityDelta, friction.FirstAngularVelocityDelta,
             ExactContactLever2D.ToPlanar(friction.SecondLinearVelocityDelta),
             ExactContactLever2D.ToPlanarAngular(friction.SecondAngularVelocityDelta));
@@ -147,8 +147,9 @@ public static partial class CollisionResponseMixed
         MixedContact contact, in ContactResponseSnapshot impact, in ContactResponseSnapshot current,
         Vector3d normal, Fixed64 normalImpulse, in ContactWarmStartImpulse cached,
         ref ExactContactImpulseState? exact, out Fixed64 tangentImpulse, out Fixed64 secondaryImpulse,
-        out ExactCoulombResponse3D response)
+        out ExactCoulombResponse3D response, out ContactResponseSnapshot solved)
     {
+        solved = current;
         tangentImpulse = secondaryImpulse = Fixed64.Zero;
         response = default;
         PhysicsMaterial.CombineFriction(contact.HasMaterialOverride ? contact.Material3D : collider3D.Material,
@@ -156,8 +157,7 @@ public static partial class CollisionResponseMixed
             out Fixed64 staticFriction, out Fixed64 dynamicFriction);
         if (staticFriction <= Fixed64.Zero && dynamicFriction <= Fixed64.Zero) return true;
         SolidBody? first = collider3D.Body;
-        // Preserve the mixed embedding contract: vertical-only contact does not couple planar friction.
-        SolidBody2D? second = normal.ToVector2d() == Vector2d.Zero ? null : collider2D.Body;
+        SolidBody2D? second = collider2D.Body;
         Vector3d tangent = SolverContact3D.CreateTangent(normal);
         Vector3d secondary = Vector3d.Cross(normal, tangent).Normalized;
         ExactLever3D leverA = contact.Anchor3D.GetLeverFrom(impact.CenterA);
@@ -178,13 +178,14 @@ public static partial class CollisionResponseMixed
         Fixed64 angularDeltaB = ExactContactLever2D.ToPlanarAngular(response.SecondAngularVelocityDelta);
         if (!TryAddVelocityDeltas(current, response.FirstLinearVelocityDelta,
                 response.FirstAngularVelocityDelta, ExactContactLever2D.ToSpatial(deltaB),
-                angularDeltaB, out _)) return false;
+                angularDeltaB, out solved)) return false;
         response.TryGetPrimaryAccumulatedImpulse(out tangentImpulse);
         response.TryGetSecondaryAccumulatedImpulse(out secondaryImpulse);
         return true;
     }
 
-    // CCD retains its normal-only response policy and preflights the complete handoff before mutation.
+    // CCD preflights both bodies before committing the handoff. A cap or rim
+    // can carry a vertical load while transferring horizontal momentum.
     internal static bool TrySolveManifoldVelocity(LSCollider collider3D, LSCollider2D collider2D,
         ContactManifold manifold, in ContactResponseSnapshot impact, ref ContactWarmStartCache cache,
         ref ExactContactImpulseState?[]? exactImpulses, out ContactResponseSnapshot solved)
@@ -209,11 +210,18 @@ public static partial class CollisionResponseMixed
                     if (!TrySolveNormalRow(collider3D, collider2D, row, impact, solved, cached, ref exact,
                             out ContactNormalImpulseResultMixed response, out ContactResponseSnapshot next))
                         return false;
+                    Fixed64 load = cached.NormalImpulse + response.ImpulseScalar;
+                    Fixed64 tangent = Fixed64.Zero;
+                    Fixed64 secondary = Fixed64.Zero;
                     solved = next;
+                    if (row.Normal.Y != Fixed64.Zero
+                        && !TrySolveManifoldFriction(collider3D, collider2D, MixedContact.FromManifoldContact(row),
+                            impact, next, row.Normal.Normalized, load, cached, ref exact,
+                            out tangent, out secondary, out _, out solved))
+                        return false;
                     changedVelocity |= HasVelocityDelta(response);
                     if (exact != null) SetExactImpulse(ref exactImpulses, stateIndex, exact);
-                    cache.Set(group.Key, row.ContactId, row.Normal, cached.NormalImpulse + response.ImpulseScalar,
-                        Fixed64.Zero, Fixed64.Zero);
+                    cache.Set(group.Key, row.ContactId, row.Normal, load, tangent, secondary);
                 }
             }
         }

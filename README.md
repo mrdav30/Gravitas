@@ -16,7 +16,8 @@ and supply transforms. Each world owns its bodies, colliders, queries, and
 diagnostics.
 
 - **Choose your dimensions.** Run pure 2D, pure 3D, independent worlds, or
-  explicit mixed 2D/3D contacts.
+  explicit mixed 2D/3D contacts. [Mixed friction](docs/site/guides/COLLISION_RESPONSE.md#mixed-response)
+  lets riders move and turn a dynamic slab while its height stays fixed.
 - **Build your scene.** Use primitive, mesh, and compound colliders, along with
   body-relative overlap attachments, joints, rigid bodies, and continuous
   collision detection for fast movers. Add or remove solid compound parts

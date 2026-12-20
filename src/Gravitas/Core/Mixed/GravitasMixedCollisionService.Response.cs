@@ -6,15 +6,17 @@
 //=======================================================================
 
 using System.Runtime.CompilerServices;
+using FixedMathSharp;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
+using Gravitas.Materials;
 
 namespace Gravitas;
 
 /// <content>Builds mixed islands and solves every retained contact constraint.</content>
 internal sealed partial class GravitasMixedCollisionService
 {
-    internal void JoinSleepIslands(SleepIslands islands, int planarOffset)
+    internal void JoinSleepIslands(SleepIslands islands, int planarOffset, bool includePotentialFriction = false)
     {
         foreach (var entry in _pairs)
         {
@@ -26,7 +28,7 @@ internal sealed partial class GravitasMixedCollisionService
             int planar = _context.Physics2D.GetSleepSlot(pair.Collider2D.Body, planarOffset);
             if (spatial >= 0 && planar >= 0 && !pair.Collider3D.IsTrigger && !pair.Collider2D.IsTrigger
                 && RequireCollisionPair(pair.Collider3D, pair.Collider2D)
-                && CollisionResponseMixed.HasPlanarResponseCoupling(pair.Manifold))
+                && (includePotentialFriction || pair.AppliedPlanarFriction || CollisionResponseMixed.HasPlanarNormal(pair.Manifold)))
                 islands.Join(spatial, planar);
         }
     }
@@ -53,14 +55,7 @@ internal sealed partial class GravitasMixedCollisionService
 
         if (_mixedResponsePairs.Count == 1)
         {
-            CollisionPairMixed pair = _mixedResponsePairs[0];
-            bool hasPlanarResponseCoupling = CollisionResponseMixed.HasPlanarResponseCoupling(pair.Manifold);
-            if (!ShouldSolveSingleMixedPair(pair, hasPlanarResponseCoupling))
-                return;
-
-            if (hasPlanarResponseCoupling)
-                pair.WakeSleepingBodiesForCollision();
-            CollisionResponseMixed.ResolveManifold(pair);
+            SolveSinglePair(_mixedResponsePairs[0]);
             return;
         }
 
@@ -82,8 +77,7 @@ internal sealed partial class GravitasMixedCollisionService
                 end++;
             }
 
-            if (WakeMixedIslandBodies(rootKey))
-                SolveMixedIslandRange(rootKey, start, end);
+            SolveMixedIslandRange(rootKey, start, end);
 
             start = end;
         }
@@ -105,18 +99,24 @@ internal sealed partial class GravitasMixedCollisionService
         if (_mixedIslandNodes.Count == 0)
             return;
 
+        bool hasVerticalPair = false;
         for (int i = 0; i < _mixedResponsePairs.Count; i++)
         {
             CollisionPairMixed pair = _mixedResponsePairs[i];
             int node3D = FindMixedIslandNode(pair.Collider3D.Body);
             int node2D = FindMixedIslandNode(pair.Collider2D.Body);
-            if (CollisionResponseMixed.HasPlanarResponseCoupling(pair.Manifold)
-                && node3D >= 0
-                && node2D >= 0)
+            if (node3D < 0 || node2D < 0)
+                continue;
+            if (CollisionResponseMixed.HasPlanarNormal(pair.Manifold))
                 UnionMixedIslandNodes(node3D, node2D);
+            else
+                hasVerticalPair = true;
         }
 
         CompressMixedIslandRoots();
+        WakeNormalComponents();
+        if (hasVerticalPair)
+            JoinFrictionConstraints();
 
         for (int i = 0; i < _mixedResponsePairs.Count; i++)
         {
@@ -129,6 +129,43 @@ internal sealed partial class GravitasMixedCollisionService
 
             _mixedIslandConstraints.Add(new MixedIslandConstraint(pair, rootKey, pair.Key));
         }
+    }
+
+    private void WakeNormalComponents()
+    {
+        // After compression each node points directly at its root. Propagate
+        // wake through normal constraints before adding possible friction links.
+        foreach (MixedIslandNode node in _mixedIslandNodes)
+            if (node.IsAwakeForCollision)
+                _mixedIslandNodes[node.ParentIndex].WakeFromCollision();
+        foreach (MixedIslandNode node in _mixedIslandNodes)
+            if (_mixedIslandNodes[node.ParentIndex].IsAwakeForCollision)
+                node.WakeFromCollision();
+    }
+
+    private void JoinFrictionConstraints()
+    {
+        // Two riders acting on one mobile slab must iterate against the same
+        // slab velocity. Only actual tangent deltas wake a sleeping slab.
+        foreach (CollisionPairMixed pair in _mixedResponsePairs)
+        {
+            int spatial = FindMixedIslandNode(pair.Collider3D.Body);
+            int planar = FindMixedIslandNode(pair.Collider2D.Body);
+            if (spatial < 0 || planar < 0 || !_mixedIslandNodes[spatial].IsAwakeForCollision
+                || _mixedIslandNodes[spatial].RootKey == _mixedIslandNodes[planar].RootKey)
+                continue;
+            foreach (ManifoldContact row in pair.Manifold)
+            {
+                PhysicsMaterial.CombineFriction(
+                    row.HasMaterialOverride ? row.MaterialA : pair.Collider3D.Material,
+                    row.HasMaterialOverride ? row.MaterialB : pair.Collider2D.Material,
+                    out Fixed64 friction, out _);
+                if (friction == Fixed64.Zero) continue;
+                UnionMixedIslandNodes(spatial, planar);
+                break;
+            }
+        }
+        CompressMixedIslandRoots();
     }
 
     private void AddMixedIslandNodeIfMovable(SolidBody? body)
@@ -178,17 +215,26 @@ internal sealed partial class GravitasMixedCollisionService
     private int ResolveMixedConstraintRootKey(int node3D, int node2D) =>
         IslandGraphUtility.ResolveConstraintRootKey(_mixedIslandNodes, node3D, node2D);
 
-    private bool WakeMixedIslandBodies(int rootKey) =>
-        IslandGraphUtility.WakeBodies(_mixedIslandNodes, rootKey);
+    private static void SolveSinglePair(CollisionPairMixed pair)
+    {
+        if (!pair.TryActivateForResponse())
+            return;
+        CollisionResponseMixed.ResolveManifold(pair);
+    }
 
     private void SolveMixedIslandRange(int rootKey, int start, int end)
     {
         if (end - start == 1)
         {
-            CollisionPairMixed pair = _mixedIslandConstraints[start].Pair;
-            CollisionResponseMixed.ResolveManifold(pair);
+            SolveSinglePair(_mixedIslandConstraints[start].Pair);
             return;
         }
+
+        int firstAwake = start;
+        while (firstAwake < end && !_mixedIslandConstraints[firstAwake].Pair.TryActivateForResponse())
+            firstAwake++;
+        if (firstAwake == end)
+            return;
 
         // Snapshot every pair before the first row changes an island participant.
         for (int i = start; i < end; i++)
@@ -201,6 +247,10 @@ internal sealed partial class GravitasMixedCollisionService
             for (int i = start; i < end; i++)
             {
                 CollisionPairMixed pair = _mixedIslandConstraints[i].Pair;
+                // A sleeping side contact can become active after a cap row
+                // transfers motion to its slab, even on a later iteration.
+                if (!pair.TryActivateForResponse())
+                    continue;
                 CollisionResponseMixed.ResolveManifold(
                     pair,
                     iteration,
@@ -222,30 +272,7 @@ internal sealed partial class GravitasMixedCollisionService
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool HasAwakeMovableParticipant(LSCollider collider3D, LSCollider2D collider2D) =>
-        IsAwakeMovable(collider3D.Body) || IsAwakeMovable(collider2D.Body);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool HasAwakeResponseParticipant(CollisionPairMixed pair) =>
-        IsAwakeMovable(pair.Collider3D.Body) || IsAwakeMovable(pair.Collider2D.Body);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool ShouldSolveSingleMixedPair(CollisionPairMixed pair, bool hasPlanarResponseCoupling)
-    {
-        if (hasPlanarResponseCoupling)
-            return HasAwakeResponseParticipant(pair);
-
-        return IsMovableMixedIslandBody(pair.Collider3D.Body)
-            ? IsAwakeMovable(pair.Collider3D.Body)
-            : IsAwakeMovable(pair.Collider2D.Body);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsAwakeMovable(SolidBody? body) =>
-        body != null && body.HasSolverMobility && !body.IsSleeping;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsAwakeMovable(SolidBody2D? body) =>
-        body != null && body.HasSolverMobility && !body.IsSleeping;
+        collider3D.Body?.IsAwakeForCollision == true || collider2D.Body?.IsAwakeForCollision == true;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsMovableMixedIslandBody(SolidBody? body) =>
