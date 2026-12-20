@@ -91,6 +91,11 @@ public sealed partial class PhysicsSettings
     /// <value>Live settings-owned reference to the supplied or generated matrix. Editing an element changes layer filtering.</value>
     public bool[,] CollisionMatrix => _collisionMatrix;
 
+    // A retained winner staying valid does not rule out another support
+    // becoming eligible. The source row is live and can change in place.
+    internal int GroundLayerBits(PhysicsLayer source) =>
+        GroundCheckLayerMask.Bits & unchecked((int)GetCollisionLayerMask(source, default, true, false));
+
     // Raw matrix edits have no setter notification. Retained joined contacts
     // need the exact eligible-layer bits, including enabled out-of-table layers.
     internal ulong GetCollisionLayerMask(PhysicsLayer row, PhysicsLayer column,

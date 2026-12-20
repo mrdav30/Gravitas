@@ -249,6 +249,13 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
         set => SetTrigger(value);
     }
 
+    private void NotifyFilterChanged()
+    {
+        MarkContactDependencyChanged();
+        _context?.Physics2D.InvalidateGroundFilters();
+        _body?.Wake();
+    }
+
     /// <summary>
     /// Gets or sets the single physics layer used by 2D collision matrix and query-mask filtering.
     /// </summary>
@@ -261,8 +268,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
         {
             if (_layer == value) return;
             _layer = value;
-            MarkContactDependencyChanged();
-            _body?.Wake();
+            NotifyFilterChanged();
         }
     }
 
@@ -281,8 +287,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
                 return;
 
             _ignoredCollisionLayers = value;
-            MarkContactDependencyChanged();
-            _body?.Wake();
+            NotifyFilterChanged();
         }
     }
 
@@ -643,10 +648,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     {
         ThrowIfCompoundPartLifecycle(nameof(SetParent));
         if (_hierarchyState.SetParent(this, parent))
-        {
-            MarkContactDependencyChanged();
-            _body?.Wake();
-        }
+            NotifyFilterChanged();
     }
 
     /// <summary>Assigns a 3D hierarchy parent used for mixed collision exclusion.</summary>
@@ -655,10 +657,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     {
         ThrowIfCompoundPartLifecycle(nameof(SetParent));
         if (_hierarchyState.SetParent(this, parent))
-        {
-            MarkContactDependencyChanged();
-            _body?.Wake();
-        }
+            NotifyFilterChanged();
     }
 
     /// <summary>Removes this collider from its current hierarchy parent.</summary>
@@ -666,10 +665,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     {
         ThrowIfCompoundPartLifecycle(nameof(ClearParent));
         if (_hierarchyState.ClearParent(this))
-        {
-            MarkContactDependencyChanged();
-            _body?.Wake();
-        }
+            NotifyFilterChanged();
     }
 
     /// <summary>Gets whether hierarchy rules exclude collision with another 2D collider.</summary>
@@ -884,6 +880,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
 
         _isTrigger = value;
         StaticSurface?.Invalidate(this);
+        _context?.Physics2D.InvalidateGroundFilters();
     }
 
     internal void MarkContactDependencyChanged(bool notifySurface = true, bool surfaceNeighborsChanged = true)

@@ -166,6 +166,7 @@ public abstract partial class LSCollider
 
         _isTrigger = value;
         if (this is LSMeshCollider mesh) mesh.StaticSurface?.Invalidate(changed: mesh);
+        _context?.Physics.InvalidateGroundFilters();
     }
 
     private void ThrowIfCannotEnableTrigger(string operation)

@@ -47,10 +47,7 @@ public abstract partial class LSCollider2D
     void IColliderHierarchyNode.ClearParentReference()
     {
         if (_hierarchyState.ClearParentReference())
-        {
-            MarkContactDependencyChanged();
-            _body?.Wake();
-        }
+            NotifyFilterChanged();
     }
 
     bool IColliderHierarchyNode.TryGetHierarchyColliderByKey(

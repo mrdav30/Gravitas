@@ -1225,7 +1225,13 @@ buffers.
 ### Choose A Grounding Policy
 
 Ground checks use `context.Settings.GroundCheckLayerMask`; hosts should set this
-explicitly for their layer model. `SolidBody.GroundingMode` and
+explicitly for their layer model. Automatic grounding also requires that
+the bodies can collide. Enable the source-to-floor matrix entry and check
+ignore masks, hierarchy and joint suppression. Set probe distances for
+airborne and grounded motion independently. A successful spatial probe
+can report a floor while `PositionY` keeps vertical translation locked.
+
+`SolidBody.GroundingMode` and
 `SolidBody2D.GroundingMode` can stay automatic or switch to manual host-owned
 support through `UseManualGrounding(...)`, `SetManualGrounding(...)`,
 `ClearManualGrounding()`, and `UseAutomaticGrounding(...)`. Automatic 3D support

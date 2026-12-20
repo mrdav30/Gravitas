@@ -14,6 +14,150 @@ public sealed class SupportOrderReplayTests
 {
     public static TheoryData<GravitasSerializationTransport> Transports => GravitasSerializationTransportCases.All();
 
+    public enum Admission { Matrix, Mask, Layer, Ignore, Hierarchy, Trigger }
+
+    [Theory]
+    [InlineData(Admission.Matrix)]
+    [InlineData(Admission.Mask)]
+    [InlineData(Admission.Layer)]
+    [InlineData(Admission.Ignore)]
+    [InlineData(Admission.Hierarchy)]
+    [InlineData(Admission.Trigger)]
+    public void NewlyEligibleSupport_ReplacesLaterWinnerOnSleepingAndRestoredBodies(Admission admission)
+    {
+        using var live = PhysicsScenarioBuilder.Create();
+        using var restored = PhysicsScenarioBuilder.Create();
+        var (a, b) = SetUp(live, false);
+        var (c, d) = SetUp(restored, true);
+        Assert.Equal(live.Context.ComputeReplayHash(), restored.Context.ComputeReplayHash());
+
+        for (int i = 0; i < 2; i++)
+        {
+            Step(live.Context);
+            Step(restored.Context);
+            Assert.True(a.GroundNormal.X > Fixed64.Zero);
+            Assert.True(b.GroundNormal.X > Fixed64.Zero);
+            Assert.Equal(c.GroundNormal, a.GroundNormal);
+            Assert.Equal(d.GroundNormal, b.GroundNormal);
+            Assert.Equal(live.Context.ComputeReplayHash(), restored.Context.ComputeReplayHash());
+        }
+
+        (SolidBody2D, SolidBody) SetUp(PhysicsScenarioBuilder scene, bool reload)
+        {
+            var context = scene.Context;
+            context.ApplySettings(new PhysicsSettings(32, new[,] { { true, true }, { true, true } }));
+            var (circle, left2D, _) = Planar(context, reload, GroundProbeMode2D.SweptCircle);
+            context.Settings.RuntimeMode = PhysicsRuntimeMode.Both;
+            var (sphere, left3D, _) = Spatial(scene, reload, GroundProbeMode.Ray);
+            left2D.Layer = left3D.Layer = new PhysicsLayer(1);
+            context.Settings.GroundCheckLayerMask = PhysicsLayerMask.All;
+            SetAllowed(false);
+            circle.CheckGround();
+            sphere.CheckGround();
+            Assert.True(circle.GroundNormal.X < Fixed64.Zero);
+            Assert.True(sphere.GroundNormal.X < Fixed64.Zero);
+            circle.Sleep();
+            sphere.Sleep();
+            if (reload)
+            {
+                const GravitasSerializationTransport json = GravitasSerializationTransport.Json;
+                GravitasSerializationHarness.Populate(circle, GravitasSerializationHarness.Serialize(circle, json), json);
+                GravitasSerializationHarness.Populate(sphere, GravitasSerializationHarness.Serialize(sphere, json), json);
+            }
+
+            SetAllowed(true);
+            return (circle, sphere);
+
+            void SetAllowed(bool allowed)
+            {
+                switch (admission)
+                {
+                    case Admission.Matrix:
+                        context.Settings.CollisionMatrix[0, 1] = context.Settings.CollisionMatrix[1, 0] = allowed;
+                        break;
+                    case Admission.Mask:
+                        context.Settings.GroundCheckLayerMask = allowed ? PhysicsLayerMask.All : PhysicsLayerMask.FromLayer(0);
+                        break;
+                    case Admission.Layer:
+                        context.Settings.GroundCheckLayerMask = PhysicsLayerMask.FromLayer(0);
+                        left2D.Layer = left3D.Layer = new PhysicsLayer(allowed ? 0 : 1);
+                        break;
+                    case Admission.Ignore:
+                        left2D.IgnoredCollisionLayers = left3D.IgnoredCollisionLayers =
+                            allowed ? PhysicsLayerMask.None : PhysicsLayerMask.All;
+                        break;
+                    case Admission.Hierarchy:
+                        if (allowed)
+                        {
+                            left2D.ClearParent();
+                            left3D.ClearParent();
+                        }
+                        else
+                        {
+                            left2D.SetParent(circle.Collider);
+                            left3D.SetParent(sphere.Collider);
+                        }
+                        break;
+                    case Admission.Trigger:
+                        left2D.IsTrigger = left3D.IsTrigger = !allowed;
+                        break;
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GroundingAfterEligibilityChange_PreservesWinnerAndMotionAcrossSlotReuse(bool swept)
+    {
+        using var live = PhysicsScenarioBuilder.Create();
+        using var recycled = PhysicsScenarioBuilder.Create();
+        var (planar, spatial) = SetUp(live, false);
+        var (otherPlanar, otherSpatial) = SetUp(recycled, true);
+
+        for (int i = 0; i < 3; i++)
+        {
+            Step(live.Context);
+            Step(recycled.Context);
+            Assert.Equal(planar.GroundNormal, otherPlanar.GroundNormal);
+            Assert.Equal(spatial.GroundNormal, otherSpatial.GroundNormal);
+            Assert.Equal(planar.Position, otherPlanar.Position);
+            Assert.Equal(spatial.Position3d, otherSpatial.Position3d);
+            Assert.Equal(planar.LinearVelocity, otherPlanar.LinearVelocity);
+            Assert.Equal(spatial.LinearVelocity, otherSpatial.LinearVelocity);
+            Assert.Equal(live.Context.ComputeReplayHash(), recycled.Context.ComputeReplayHash());
+        }
+
+        (SolidBody2D, SolidBody) SetUp(PhysicsScenarioBuilder scene, bool recycle)
+        {
+            var context = scene.Context;
+            context.ApplySettings(new PhysicsSettings(32, new[,] { { true, true }, { true, true } }));
+            context.Settings.GroundCheckLayerMask = PhysicsLayerMask.All;
+            var (circle, left2D, right2D) = Planar(context, recycle,
+                swept ? GroundProbeMode2D.SweptCircle : GroundProbeMode2D.Ray);
+            context.Settings.RuntimeMode = PhysicsRuntimeMode.Both;
+            var (sphere, left3D, right3D) = Spatial(scene, recycle,
+                swept ? GroundProbeMode.SweptSphere : GroundProbeMode.Ray);
+            left2D.Layer = left3D.Layer = new PhysicsLayer(1);
+            var request = new Physics2DSupportQuery(circle.Collider, circle.Position, Fixed64.Half,
+                Vector2d.Forward, (Fixed64)3, Fixed64.Half, PhysicsLayerMask.All);
+            foreach (bool allowed in new[] { true, false, true })
+            {
+                context.Settings.CollisionMatrix[0, 1] = context.Settings.CollisionMatrix[1, 0] = allowed;
+                Assert.Equal(Physics2DSupportQueryStatus.Found, context.Query2D.QuerySupport(request, out var hit));
+                Assert.Same(allowed ? left2D : right2D, hit.Hit.Collider);
+                circle.CheckGround();
+                sphere.CheckGround();
+                Assert.True(circle.IsGrounded && sphere.IsGrounded);
+                Assert.Same((allowed ? left3D : right3D).Transform, sphere.HitPlatform);
+                Assert.Equal(allowed, circle.GroundNormal.X > Fixed64.Zero);
+                Assert.Equal(allowed, sphere.GroundNormal.X > Fixed64.Zero);
+            }
+            return (circle, sphere);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Transports))]
     public void PlanarGrounding_UsesLiveOrderAfterSlotReuseAndRestore(GravitasSerializationTransport transport)

@@ -452,6 +452,13 @@ part order. Reusing
 a lower collider ID cannot promote a later support. Ordinary geometry
 raycasts and sweeps retain their collider ID tie break.
 
+Automatic probes use the same physical exclusions and the context's
+`GroundCheckLayerMask`. They test one geometric witness per owner. A
+rejected compound witness can hide another part on that owner. Use
+`QuerySupport` for per-part slope selection in 2D. Ordinary geometry
+queries keep their own candidate filters and can report a hit that
+cannot support a body.
+
 To prefer walkable ground but keep a steeper slope as a fallback, pass
 `minimumNormalDot: Fixed64.MinIncrement` and
 `preferredNormalDot: Fixed64.FromFraction(3, 4)` before `layers` in the

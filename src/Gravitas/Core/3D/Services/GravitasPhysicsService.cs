@@ -28,6 +28,12 @@ public sealed partial class GravitasPhysicsService
 
     private readonly GravitasWorldContext _context;
 
+    // Filter edits can admit an earlier or nearer owner without touching
+    // the current support. Recheck lazily, including after a link is released.
+    private long _groundFilterVersion;
+    internal void InvalidateGroundFilters() => _groundFilterVersion++;
+    internal long GroundFilterVersion => _groundFilterVersion + _context.Constraints3D.LinkedCollisionReleaseVersion;
+
     private SwiftSlotMap<SolidBody> _dynamicBodies = new(DefaultBodySize);
     private readonly ColliderRegistry<LSCollider> _colliders = new(DefaultColliderSize);
     private SwiftList<LSCollider> _serviceRefreshColliders = new(DefaultColliderIdSize);
@@ -321,6 +327,8 @@ public sealed partial class GravitasPhysicsService
         SolidBody body,
         PhysicsMobilityType previousMotionType)
     {
+        if (previousMotionType == PhysicsMobilityType.Dynamic)
+            InvalidateGroundFilters();
         if (body.MotionType != PhysicsMobilityType.Static && body.Collider is LSMeshCollider mesh)
             mesh.StaticSurface?.Remove(mesh);
         if (previousMotionType == PhysicsMobilityType.Static)

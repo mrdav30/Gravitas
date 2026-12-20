@@ -108,9 +108,6 @@ public partial class SolidBody
     private readonly Fixed64 _groundCheckThreshold = (Fixed64)0.01f;
     private readonly SwiftList<Physics3DHit> _groundProbeHits = new(DefaultBodyHitBufferCapacity);
 
-    /// <summary>Minimum downward snap distance used to preserve grounding across steps.</summary>
-    public Fixed64 StepOffset = (Fixed64)0.5f;
-
     private Vector3d _groundNormal = Vector3d.Zero;
     /// <summary>Gets the world-space normal of the current supporting surface.</summary>
     public Vector3d GroundNormal => _groundNormal;
@@ -118,6 +115,9 @@ public partial class SolidBody
     private FixedTransform? _hitPlatform;
     private ColliderLifetimeToken _groundSupport;
     private long _groundingStateVersion;
+    private bool _pendingAirborneSnap;
+    private long _groundFilterVersion;
+    private int _groundLayerBits;
     private uint _groundSupportVersion;
     private uint _groundProbeShapeVersion;
     private Fixed64 _groundSupportOriginOffset;
@@ -351,18 +351,25 @@ public partial class SolidBody
         if (GroundingMode != GroundingMode.Automatic || !_isGrounded)
             return true;
 
-        if (_lastGroundCheckFrame >= 0 && HasCurrentGroundSupportDependency())
+        // Initialization and forced probes can precede the first awake snap.
+        // Rebuild at that reach even when the support reference was not saved.
+        bool pendingSnap = _pendingAirborneSnap && !IsSleeping;
+        Fixed64 reach = pendingSnap ? GroundDownDistanceOnAir : GroundedDistanceRay;
+        if (_lastGroundCheckFrame >= 0 && HasCurrentGroundSupportDependency()
+            && _groundSupportProbeDistance == reach
+            && _groundFilterVersion == Context.Physics.GroundFilterVersion
+            && _groundLayerBits == Context.Settings.GroundLayerBits(Collider.Layer))
             return true;
 
         var registration = new ColliderLifetimeToken(Collider);
         long lastGroundCheckFrame = _lastGroundCheckFrame;
         CaptureGroundedStepState();
-        CheckGround(force: true);
+        CheckGround(force: true, pendingSnap);
         if (!registration.IsActive)
             return false;
 
-        // Reconstructing a derived cache must not change an unchanged sleeper's saved probe clock.
-        if (lastGroundCheckFrame >= 0 && IsSleeping && GroundingMode == GroundingMode.Automatic)
+        // Reconstructing a retained witness must not advance the saved probe clock.
+        if (lastGroundCheckFrame >= 0 && _isGrounded && GroundingMode == GroundingMode.Automatic)
             _lastGroundCheckFrame = lastGroundCheckFrame;
         return true;
     }
@@ -372,7 +379,6 @@ public partial class SolidBody
         && _groundSupportVersion == _groundSupport.Collider.ContactDependencyVersion
         && _groundProbeShapeVersion == Collider.ContactDependencyVersion
         && _groundSupportOriginOffset == GroundOriginOffset
-        && _groundSupportProbeDistance == GroundedDistanceRay
         && IsValidGroundCollider(_groundSupport.Collider);
 
     private void CaptureGroundedTransitionState()
@@ -389,7 +395,7 @@ public partial class SolidBody
 
     private void CompleteGroundedStepState() => _groundedTransitionCapturedForStep = false;
 
-    private void CheckGround(bool force)
+    private void CheckGround(bool force, bool pendingSnap = false)
     {
         if (GroundingMode == GroundingMode.Manual)
             return;
@@ -416,9 +422,7 @@ public partial class SolidBody
         // but not to close...
         origin.Y += GroundOriginOffset;
 
-        Fixed64 dis = GroundedDistanceRay;
-        if (!IsGrounded)
-            dis = GroundDownDistanceOnAir;
+        Fixed64 dis = !IsGrounded || pendingSnap ? GroundDownDistanceOnAir : GroundedDistanceRay;
 
         GroundProbeMode mode = ResolveGroundProbeMode();
         Fixed64 radius = mode == GroundProbeMode.SweptSphere
@@ -448,12 +452,17 @@ public partial class SolidBody
         _groundSupportVersion = hit.Collider!.ContactDependencyVersion;
         _groundProbeShapeVersion = Collider.ContactDependencyVersion;
         _groundSupportOriginOffset = GroundOriginOffset;
-        _groundSupportProbeDistance = GroundedDistanceRay;
+        _groundSupportProbeDistance = dis;
+        _pendingAirborneSnap = dis != GroundedDistanceRay;
+        _groundFilterVersion = Context.Physics.GroundFilterVersion;
+        _groundLayerBits = Context.Settings.GroundLayerBits(Collider.Layer);
+        Fixed64 groundedReach = GroundedDistanceRay;
         long groundingStateVersion = SetGroundingState(hit.Anchor, hit.Normal, hit.Collider.Transform);
         // Callbacks may replace this body, its support, or automatic grounding ownership.
         if (registration.IsCurrentLifetime && _groundingStateVersion == groundingStateVersion
             && GroundingMode == GroundingMode.Automatic
-            && (!registration.IsActive || _lastGroundCheckFrame < 0 || !HasCurrentGroundSupportDependency()))
+            && (!registration.IsActive || _lastGroundCheckFrame < 0
+                || groundedReach != GroundedDistanceRay || !HasCurrentGroundSupportDependency()))
             ClearGrounding();
     }
 
@@ -508,9 +517,9 @@ public partial class SolidBody
 
     private bool IsValidGroundCollider(LSCollider collider) =>
         !collider.IsTrigger
+        && (collider.IsStatic || collider.Body!.IsKinematic)
         && Context.Settings.GroundCheckLayerMask.Includes(collider.Layer)
-        && ColliderCollisionFilter.AllowsPhysicalPair(Collider, collider)
-        && (collider.IsStatic || collider.Body!.IsKinematic);
+        && Context.Physics.RequireCollisionPair(Collider, collider);
 
     private GroundProbeMode ResolveGroundProbeMode()
     {
@@ -554,9 +563,13 @@ public partial class SolidBody
 
     private void ApplyGroundedHeightOrReset()
     {
+        _pendingAirborneSnap = false;
         if (_isGrounded)
         {
-            if (TryGetHitPoint(out Vector3d hitPoint))
+            // Snapping translates the whole body. Keep the support witness and
+            // the origin recovered from COM rotation when vertical travel is locked.
+            if ((_freezeAxes & BodyFreezeAxes3D.PositionY) == BodyFreezeAxes3D.None
+                && TryGetHitPoint(out Vector3d hitPoint))
                 HeightPos = hitPoint.Y;
             return;
         }
@@ -567,6 +580,7 @@ public partial class SolidBody
     private void SetGroundingState(Vector3d hitPoint, Vector3d groundNormal, FixedTransform? hitPlatform)
     {
         _groundingStateVersion++;
+        _pendingAirborneSnap = false;
         _groundSupport = default;
         _groundSupportVersion = 0;
         _hitPlatform = hitPlatform;
@@ -613,6 +627,7 @@ public partial class SolidBody
 
     private void ResetGroundCalculations()
     {
+        _pendingAirborneSnap = false;
         _hitPlatform = null;
         _groundSupport = default;
         _groundSupportVersion = 0;

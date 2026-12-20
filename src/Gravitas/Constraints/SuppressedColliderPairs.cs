@@ -49,6 +49,8 @@ internal sealed class SuppressedColliderPairs
             _pairs.Insert(~index, new Pair(key, 1));
     }
 
+    internal long ReleaseVersion { get; private set; }
+
     internal void Remove(int colliderA, int colliderB)
     {
         ulong key = CreateKey(colliderA, colliderB);
@@ -58,7 +60,10 @@ internal sealed class SuppressedColliderPairs
 
         int count = _pairs[index].Count;
         if (count == 1)
+        {
             _pairs.RemoveAt(index);
+            ReleaseVersion++;
+        }
         else
             _pairs[index] = new Pair(key, count - 1);
     }

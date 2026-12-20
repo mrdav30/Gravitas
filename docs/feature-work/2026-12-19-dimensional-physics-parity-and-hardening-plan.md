@@ -1,6 +1,6 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · Phases 1–6 verified in CI · Phase 7 verified on x64**
+**2026-12-19 · Phases 1–7 verified in CI · Phase 8 verified on x64**
 
 The audit established that a world can lose collisions after reattachment,
 independent simulations can change each other's motion and matching replay
@@ -55,6 +55,7 @@ retain their original checkout and dependency provenance.
 | 4 | `7dcab6ad` | 179–181, 187, 194, 195, 197–199 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50577412909) |
 | 5 | `8f59937b` | 182, 192 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50585153624) |
 | 6 | `2874ea60` | 183, 184 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50589845649) |
+| 7 | `6cf88498` | 185, 186, 193, 200 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50665174607) |
 
 ## Audit evidence
 
@@ -1332,8 +1333,8 @@ WSL2 (SDK 10.0.203, runtime 10.0.7), the constraint, joint, ragdoll and
 shared replay filter passed 499 Release and 478 ReleaseLean cases
 per OS. All four captures agreed on 79 frames across 14 fixtures,
 including warm-chain impulses, ordered observations and reviewed
-expectations. No fixture changes. The hosted comparison after push
-must add the four Windows and Linux ARM64 profiles before tracker closure.
+expectations. No fixture changes. The [hosted comparison](#native-verification)
+confirmed all eight native lanes, including both ARM64 profiles on each OS.
 
 Windows full suites passed the repository's raw 100% line, branch and
 executable-method coverage gate with fresh reports in both profiles.
@@ -1353,7 +1354,7 @@ replaces separate feedback paths. See the
 
 ## Phase 8 — Grounding and constrained motion
 
-Automatic probes apply fewer physical exclusions than explicit support.
+At baseline automatic probes applied fewer physical exclusions than explicit support.
 Use complete physical pair eligibility in both body owners, preserving
 manual host grounding, planar gravity-derived up and spatial feet-origin
 placement. Respect frozen axes at every displacement publication. Retire
@@ -1374,6 +1375,170 @@ hits and ordinary falling frames. Explain policy changes and any replacement
 for StepOffset in Dimensions, Query Services, Diagnostics and Migration.
 
 Suggested commit — `fix(grounding)!: honor physical filters and frozen displacement`
+
+<a id="phase-8-evidence"></a>
+
+### Phase 8 evidence — 2026-12-20
+
+#### Baseline and decision
+
+Before runtime edits, the Release tests ran against the committed
+`6cf88498` library. After correcting trigger setup, 24 of 76 cases
+failed. The baseline also passed the 14 existing replay fixtures.
+
+- [188](issue-tracker.md#grv-issue-188) — A radius-⅛ sphere with its
+  foot at Y = ¼ found the floor at zero. Ray and swept-sphere probes
+  snapped the body even with PositionY locked. The height write now
+  honors the lock, including manual support. Witnesses, normals, free
+  translation and rotation about an offset COM keep their own semantics.
+- [191](issue-tracker.md#grv-issue-191) — The discarded endpoint
+  arithmetic observed in the audit had already disappeared by this
+  baseline. With translations (0,0,0) and (6,6,0), values zero and one
+  produced the same descent from relative X = −½ to +½ and the same
+  final Y = −¼, but changed replay hashes. Remove the inert field.
+  Legacy JSON and MemoryPack keys are ignored and omitted on save.
+  The keyed body schema remains v1. `body.3d` advances to v11.
+- [196](issue-tracker.md#grv-issue-196) — Both automatic paths admitted
+  physically excluded surfaces. Body owners now use the same native
+  physical pair predicate as collision processing, source first, plus
+  the ground layer mask, carrier, trigger and normal rules. Planar
+  contact candidates and callback completion share this check.
+  An existing coordinate-limit test had disabled its own support in
+  the matrix. Its collider is now offset above the surface so the
+  witness remains unrepresentable without a discrete overlap.
+
+Keep automatic compound reduction at one geometric witness per owner.
+Changing this would alter nearest-hit semantics and diagnostic counts.
+Explicit planar support still filters each part before ranking.
+The raw query may report a rejected witness. The subsequent ground
+event reports the accepted result. Probe reach does not implement
+stair climbing. See [Dimensions](../site/guides/DIMENSIONS.md#3d-bodies-and-colliders)
+and [Migration](../MIGRATION.md#remove-stepoffset-and-check-grounding-filters).
+
+#### Sleeping, order and continuation
+
+The first fix rejected an invalid incumbent but missed six cases where
+a formerly excluded, earlier support became eligible. A loaded body
+repeated the search and a sleeper kept the old winner. Retained probe
+witnesses now compare the effective source matrix row and ground mask,
+plus a per-dimension version for filter edits, carrier admission and
+last linked suppression release. A live matrix can be edited in place.
+Comparing at most 32 bits avoids allocating a matrix copy. The version
+is conservative. An unrelated edit can cost one new search on each
+grounded probe in that dimension. A planar contact witness still uses
+its own eligibility when the fallback probe is disabled.
+
+Independent review reproduced further differences at unequal airborne
+and grounded reaches. A sleeper rechecks at grounded reach. An awake
+spatial body with a pending landing can rebuild the original airborne
+probe before its first snap. A planar miss can let gravity act and
+then reacquire the surface on its late airborne probe. Tests compare
+wake, events, velocity and position across populate. The
+[199](issue-tracker.md#grv-issue-199) follow-up checks winner, normal,
+motion and replay after filter changes and reversed slot reuse in both
+dimensions. Control cases include joint removal, carrier promotion and
+unrelated edits during contact-only sleep.
+
+A further awake check compared initialization over an existing floor
+with an explicit probe after floor registration. Before the fix the
+loaded body could land at the correct height with a different probe
+clock, or miss the initial landing entirely. Preserve the probe frame
+when reconstructing retained support. The optional `PendingAirborneSnap`
+key and hash bit retain the pending airborne reach independently of
+`WasGrounded`. Missing keys default to false. The full suite also
+caught trigger changes affecting queued contact dependencies. Trigger
+edits now invalidate probe selection separately from contact geometry.
+
+<a id="phase-8-costs"></a>
+
+#### Grounding costs
+
+Windows x64 Release, .NET 10.0.16, tiering disabled. Run the disposable
+host as `dotnet Gravitas.Benchmarks.dll normal 2`, then reverse the
+case order with `reverse 2`. Compare baseline, candidate, candidate,
+baseline in fresh processes. Verify the loaded library before sampling.
+Time Simulate plus LateSimulate with Stopwatch and current-thread
+allocated bytes. Exclude setup, state reads and the final replay hash.
+Use 40 warm steps, then 2,048 samples per case, 384 for 64 hits and
+256 for falling. The ranges below span two process medians in µs/step.
+They cannot establish small speed differences.
+
+Use a grid from (−8,−4,−8) to (100,4,100), 60 Hz, layer zero enabled,
+zero gravity, air density, minimum speed and damping. Use a unit-mass
+radius-½ circle at planar (0,1) or radius-½ sphere with origin zero
+and local offset +Y. Place one or 64 bodyless matching shapes half a
+unit below zero. Use reach 2 and a radius-¼ sweep unless marked ray.
+Check raw hits and put the supported body to sleep. For invalidation
+restore eligibility and sleep before every measured first step, then
+disable the matrix cell or clear the ground mask. Force hit reduction
+by alternating grounded reach 3 and 2. For falling use 240 Hz, initial
+height 3, unit downward gravity, no floor and no sleep.
+
+| Workload | Planar baseline → candidate | Spatial baseline → candidate |
+| --- | ---: | ---: |
+| Unchanged sleep | 1.7–1.8 → 1.8 | 4.8–5.1 → 4.8–5.1 |
+| Matrix disabled | 2.0 → 12.3 | 5.7–6.2 → 25.0–25.1 |
+| Ground mask cleared | 5.1 → 5.0–5.1 | 15.4–15.9 → 15.7–16.1 |
+| One sweep hit | 7.6–7.7 → 7.7–7.8 | 22.0–22.4 → 22.0–22.1 |
+| 64 sweep hits | 264.7–265.6 → 266.0–266.9 | 613.4–618.8 → 605.4–616.9 |
+| One ray hit | 7.2 → 7.3 | 24.8–25.1 → 24.9–25.6 |
+| 64 ray hits | 254.4–255.4 → 255.5–256.9 | 598.3–615.6 → 595.7–609.6 |
+| Falling | 4.9–5.1 → 4.9–5.4 | 14.3–15.3 → 14.4–14.5 |
+
+The baseline matrix case incorrectly stayed grounded and asleep on
+2,088/2,088 checks per dimension. The candidate woke and lost support
+on every check. Clearing the ground mask already did this in both
+builds. The matrix case still traverses raw geometry. The mask can
+exclude it earlier. Within each build final hashes repeated across
+case orders. Warm peak allocation was zero except for the same
+[spatial falling spike](benchmark-signal-hardening-backlog.md#grv-benchmark-054)
+in both builds.
+
+Move the first invalidated step into setup and time the following
+step over 4,096 samples. With the matrix disabled the candidate took
+7.1–7.4 µs planar and 7.1–7.4 µs spatial. Clearing the mask took
+3.3–3.4 and 7.5–7.9 µs respectively. All four measured zero warm
+bytes. For 64-hit sweeps candidate p90 was 270.6–272.2 µs planar and
+624.8–639.3 µs spatial. Ray p90 was 260.3–263.1 and 623.3–638.6 µs.
+First-use samples include JIT and capacity costs. The first loss of
+support allocated 112 bytes per dimension on the mask path in both
+builds and on the newly waking matrix path. Initial planar sweeps
+allocated 280 bytes in each build. Falling first steps allocated
+1,872–1,960 bytes planar and 9,352–9,464 bytes spatial in each build.
+
+#### Phase 8 validation
+
+Windows built both targets in both profiles with FixedMathSharp
+`5bd231eb`, SwiftCollections `bf4613b9`, Chronicler `c3158ce9` and
+GridForge `9c7c8035`. Local captures identify `6cf88498` plus the
+working-tree changes, archived separately. The runtime grew by 46 net
+lines and tests by 848. See the [complexity register](../complexity-exceptions.md).
+
+The grounding, support, body serialization, queued response and shared
+replay tests passed on Windows x64 (SDK 10.0.405, runtime 10.0.16) and
+Ubuntu x64 under WSL2 (SDK 10.0.203, runtime 10.0.7). Each OS passed
+1,268 Release and 1,224 ReleaseLean cases. The final independent
+review found no blocking issues.
+
+The archive, Linux inputs and Windows runtime and tests matched byte
+for byte. The repository comparator passed all four local x64 lanes,
+14 fixtures and 79 frames. Against the committed baseline only 70
+authoritative and 31 solver-cache hashes changed, all for frames with
+spatial bodies. The `body.3d` field sequence changed. All non-hash
+observations matched and the pure planar fixture remained unchanged.
+The next develop push supplies the four native ARM64 runs and the
+eight-lane comparison needed to close 188, 191 and 196.
+
+Both full Windows suites passed with no skips. Fresh raw coverage
+passed the 100% line, branch and executable-method gates.
+
+| Profile | Tests | Lines | Branches | Methods |
+| --- | ---: | ---: | ---: | ---: |
+| Release | 9,801 | 56,921 | 24,064 | 6,164 |
+| ReleaseLean | 9,662 | 56,914 | 24,060 | 6,161 |
+
+DocFX passed with warnings as errors. The assembled site check covered
+553 rendered pages and 27 required files.
 
 <a id="phase-9"></a>
 

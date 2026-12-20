@@ -35,7 +35,7 @@ unless specified. A step runs Simulate then LateSimulate. Decimal results
 summarize Q32.32 observations.
 Use raw inputs and physics-derived bounds for regressions.
 
-Keep 185, 186, 193 and 200 active until the Phase 7 push passes the
+Keep 188, 191 and 196 active until the Phase 8 push passes the
 Windows and Linux ARM64 jobs and the eight-lane replay comparison.
 [Earlier closures](#dimensional-physics-closures--2026-12-20) retain
 their original reproducers.
@@ -62,73 +62,18 @@ partition refresh, pair admission and notification after a handoff.
 Require a single enter at the overlapping final pose and a matching exit
 after separation in both native modes and Both.
 
-<a id="grv-issue-185"></a>
-
-### GRV-Issue-185 — Planar joint impulse projects inverse mass twice
-
-**P1 · Verified on Windows and Linux x64, 2026-12-20** · [Phase 7 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7-evidence)
-
-At 4 Hz use a static anchor at zero and a unit-mass body at (1,1)
-with PositionY frozen. Register a distance-one joint at both origins,
-suppress linked collision and run one solver iteration. Applied magnitude
-1.3254833985 gave X velocity −0.4686291497 instead of −J/√2 ≈ −0.9372583.
-
-On `2874ea60` the impulse used directional mobility again after the row
-denominator. The solver now applies inverse mass and projects free
-velocity once. Diagonal, axial, fully locked, off-center torque and
-rotating slider regressions cover the change.
-
-<a id="grv-issue-186"></a>
-
-### GRV-Issue-186 — Aligned spatial fixed and hinge joints lose angular constraints
-
-**P1 · Verified on Windows and Linux x64, 2026-12-20** · [Phase 7 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7-evidence)
-
-At 4 Hz align a side-two cube and a static radius-⅛ sphere at zero with
-identity frames, suppressed linked collisions and manual grounding.
-Drive a radius-½ sphere from (−2.5,0,0.75) with +16 X force, unit masses,
-zero friction and gravity. Both Fixed and local-X Hinge solved three rows
-and left forbidden Y angular speed ≈ 2.436063. Direct aligned solves also
-retained unit Y spin.
-
-Reproduced on `2874ea60`. Keeping velocity rows at alignment still left
-0.181 rad/s after a late contact. Each pure island now solves contacts
-before joints. The five locked-axis impacts stop and free hinge twist
-survives. Recheck exact opposition, quaternion sign and striker
-registration order when changing island ordering.
-
 <a id="grv-issue-188"></a>
 
 ### GRV-Issue-188 — Spatial grounding moves a frozen vertical axis
 
-**P1 · Reproduced** · [Phase 8](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8)
+**P1 · Verified on Windows and Linux x64, 2026-12-20** · [Phase 8 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8-evidence)
 
 At 4 Hz put a 12×2×12 static floor at (0,−1,0), with gravity zero.
 Use a sphere of radius ⅛, offset +⅛ Y, origin height ¼, PositionY
 frozen, Ray mode and both distances one. The grounded origin moves to
-zero after one frame. ApplyGroundedHeightOrReset must respect the frozen
-axis while still reporting support. Verify ray and sphere probes.
-
-<a id="grv-issue-200"></a>
-
-### GRV-Issue-200 — Planar motor damping amplifies spin at the target
-
-**P1 · Verified on Windows and Linux x64, 2026-12-20** · [Phase 7 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7-evidence)
-
-Pin a dynamic unit-mass radius-½ circle to an identical static anchor at
-zero with coincident identity frames and linked collisions suppressed.
-Set angular target zero, drive strength 1, maximum impulse 100 and initial
-dynamic angular velocity +1 rad/s. Call JointSolver2D.Solve repeatedly
-without applying cached impulses or advancing pose. At damping 2 the first
-two solves gave −2 then +4 rad/s. At 1 the sign alternated at unit speed
-through six solves. At ½ the first two results were −½ and +¼.
-
-Reproduced directly and in full steps on `2874ea60`. The old row fed
-current velocity back twice. Spatial motors could skip braking entirely.
-Both dimensions now damp the requested velocity implicitly. With an
-adequate cap, gains ½, 1 and 2 stop the isolated row at one, two and six
-sweeps, including a subsequent warm solve. Retain the per-row,
-per-iteration cap when changing the drive.
+zero after one frame. On `6cf88498` both the ray and swept sphere moved
+the locked origin. The height write now respects PositionY for automatic
+and manual support. The witness survives and the unlocked control snaps.
 
 <a id="grv-issue-202"></a>
 
@@ -152,44 +97,32 @@ This is independent of the physical support tie fix.
 
 <a id="grv-issue-191"></a>
 
-### GRV-Issue-191 — StepOffset modifies a discarded endpoint
+### GRV-Issue-191 — StepOffset persists without affecting motion
 
-**P2 · Source-confirmed** · [Phase 8](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8)
+**P2 · Verified on Windows and Linux x64, 2026-12-20** · [Phase 8 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8-evidence)
 
-SolidBody.ApplyResolvedPosition extracts X/Z, then modifies a local Y
-using the absolute endpoint magnitude without applying that Y. StepOffset
-is public, saved and hashed but has no intended step effect. Compare
-grounded descents at translated origins with two values. Retire the
-ineffective operation with a legacy read policy and migration guidance.
-
-<a id="grv-issue-193"></a>
-
-### GRV-Issue-193 — Planar joints accept irrelevant limits
-
-**P2 · Verified on Windows and Linux x64, 2026-12-20** · [Phase 7 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7-evidence)
-
-Register Pin with Slider(1,1). The payload survives but the solver
-emits pin rows only. Weld with Distance also registered on `2874ea60`.
-
-Registration and loading now reject incompatible limits. Pin accepts
-angular limits, Weld accepts only unrestricted limits. The same
-[compatibility rules](../site/guides/DIMENSIONS.md#joint-limits-and-drives)
-govern ragdoll assembly and motor edits. Migrate invalid records before
-loading. A rejected update preserves the joint cache and sleeping state.
+The audit found a discarded endpoint calculation. By `6cf88498` that
+arithmetic was gone, but the public field still changed checkpoints and
+hashes. At X/Y translations zero and six, values zero and one gave identical
+quarter-unit descents and different replay hashes. The field is removed.
+Legacy keyed records load without it and new saves omit it. Migrate
+[spatial hashes and probe settings](../MIGRATION.md#remove-stepoffset-and-check-grounding-filters).
 
 <a id="grv-issue-196"></a>
 
 ### GRV-Issue-196 — Automatic grounding and explicit support disagree on eligibility
 
-**P2 · Reproduced contract difference** · [Phase 8](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8)
+**P2 · Verified on Windows and Linux x64, 2026-12-20** · [Phase 8 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8-evidence)
 
 In TwoD disable layer 0 against itself with a 1×1 false matrix.
 Place an 8×1 static box at (0,−½) and a radius-½ circle at (0,1).
 Use probe distances two, up +Y in planar coordinates and minimum dot ½.
 Automatic grounding succeeds while QuerySupport returns NoSupport.
-Both automatic body predicates check local ignores without full physical
-pair admission. Align eligibility and test linked suppression, hierarchy
-and layer changes independently of compound witness selection.
+On `6cf88498` automatic probes in both dimensions bypassed the matrix,
+hierarchy and linked suppression. They now require physical pair admission.
+Sleep and restore regressions cover both losing the current support and
+admitting an earlier one. Automatic probes still reduce one witness per
+owner. Explicit planar support can select another eligible part.
 
 ## Resolved Issues
 
@@ -209,6 +142,77 @@ links each fix to its develop push. The eight native test jobs and replay
 comparison passed for each commit. Reopen an issue if its reproducer
 fails on any supported lane. Later phase checks for support selection
 still apply.
+
+<a id="grv-issue-185"></a>
+
+### GRV-Issue-185 — Planar joint impulse projects inverse mass twice
+
+**P1 · Fixed and CI verified 2026-12-20** · [Phase 7 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7-evidence)
+
+At 4 Hz use a static anchor at zero and a unit-mass body at (1,1)
+with PositionY frozen. Register a distance-one joint at both origins,
+suppress linked collision and run one solver iteration. Applied magnitude
+1.3254833985 gave X velocity −0.4686291497 instead of −J/√2 ≈ −0.9372583.
+
+On `2874ea60` the impulse used directional mobility again after the row
+denominator. The solver now applies inverse mass and projects free
+velocity once. Diagonal, axial, fully locked, off-center torque and
+rotating slider regressions cover the change.
+
+<a id="grv-issue-186"></a>
+
+### GRV-Issue-186 — Aligned spatial fixed and hinge joints lose angular constraints
+
+**P1 · Fixed and CI verified 2026-12-20** · [Phase 7 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7-evidence)
+
+At 4 Hz align a side-two cube and a static radius-⅛ sphere at zero with
+identity frames, suppressed linked collisions and manual grounding.
+Drive a radius-½ sphere from (−2.5,0,0.75) with +16 X force, unit masses,
+zero friction and gravity. Both Fixed and local-X Hinge solved three rows
+and left forbidden Y angular speed ≈ 2.436063. Direct aligned solves also
+retained unit Y spin.
+
+Reproduced on `2874ea60`. Keeping velocity rows at alignment still left
+0.181 rad/s after a late contact. Each pure island now solves contacts
+before joints. The five locked-axis impacts stop and free hinge twist
+survives. Recheck exact opposition, quaternion sign and striker
+registration order when changing island ordering.
+
+<a id="grv-issue-193"></a>
+
+### GRV-Issue-193 — Planar joints accept irrelevant limits
+
+**P2 · Fixed and CI verified 2026-12-20** · [Phase 7 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7-evidence)
+
+Register Pin with Slider(1,1). The payload survives but the solver
+emits pin rows only. Weld with Distance also registered on `2874ea60`.
+
+Registration and loading now reject incompatible limits. Pin accepts
+angular limits, Weld accepts only unrestricted limits. The same
+[compatibility rules](../site/guides/DIMENSIONS.md#joint-limits-and-drives)
+govern ragdoll assembly and motor edits. Migrate invalid records before
+loading. A rejected update preserves the joint cache and sleeping state.
+
+<a id="grv-issue-200"></a>
+
+### GRV-Issue-200 — Planar motor damping amplifies spin at the target
+
+**P1 · Fixed and CI verified 2026-12-20** · [Phase 7 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7-evidence)
+
+Pin a dynamic unit-mass radius-½ circle to an identical static anchor at
+zero with coincident identity frames and linked collisions suppressed.
+Set angular target zero, drive strength 1, maximum impulse 100 and initial
+dynamic angular velocity +1 rad/s. Call JointSolver2D.Solve repeatedly
+without applying cached impulses or advancing pose. At damping 2 the first
+two solves gave −2 then +4 rad/s. At 1 the sign alternated at unit speed
+through six solves. At ½ the first two results were −½ and +¼.
+
+Reproduced directly and in full steps on `2874ea60`. The old row fed
+current velocity back twice. Spatial motors could skip braking entirely.
+Both dimensions now damp the requested velocity implicitly. With an
+adequate cap, gains ½, 1 and 2 stop the isolated row at one, two and six
+sweeps, including a subsequent warm solve. Retain the per-row,
+per-iteration cap when changing the drive.
 
 <a id="grv-issue-175"></a>
 
@@ -501,8 +505,8 @@ encoding in [194](#grv-issue-194) and pair eligibility in [196](#grv-issue-196).
 After slot reuse the nearest eligible tie now follows live registration
 order in both dimensions, including planar contact ties after physical
 ranking. Planar support queries share the new order. Ordinary geometry
-queries retain ID ties. Repeat after eligibility and probe changes in
-Phases 8 and 11.
+queries retain ID ties. Phase 8 repeated the tie checks after exclusions,
+readmission, ID reuse and restore. Repeat the probe checks in Phase 11.
 
 <a id="grv-issue-189"></a>
 

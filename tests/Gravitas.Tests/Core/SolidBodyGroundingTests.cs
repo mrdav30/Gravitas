@@ -618,9 +618,7 @@ public sealed class SolidBodyGroundingTests
                 topologyMetrics: GridTopologyMetrics.Rectangular(ScalarFaceGrid.CellWidth, Fixed64.One, Fixed64.One)),
             out _).Should().BeTrue();
         context.World.TryGetGrid(new Vector3d(x, Fixed64.Zero, Fixed64.Zero), out _).Should().BeTrue();
-        // Isolate witness materialization from discrete penetration response; queries retain their ground mask.
-        context.ApplySettings(new PhysicsSettings(context.FrameRate,
-            new[,] { { true, false }, { false, true } }, PhysicsLayerMask.FromLayer(1)));
+        context.Settings.GroundCheckLayerMask = PhysicsLayerMask.FromLayer(1);
         context.Environment.Gravity = Fixed64.Zero;
         var ground = new LSCuboidCollider
         {
@@ -638,7 +636,9 @@ public sealed class SolidBodyGroundingTests
                 Vector3d.One)));
         var body = new SolidBody(
             new TestMatterAgent(context),
-            new LSSphereCollider())
+            // Keep the physical sphere above the sloped floor. The probe stays
+            // at the feet and can still hit an unrepresentable surface point.
+            new LSSphereCollider { LocalOffset = Vector3d.Up })
         {
             Mass = Fixed64.One,
             GroundProbeMode = GroundProbeMode.SweptSphere,
@@ -652,6 +652,7 @@ public sealed class SolidBodyGroundingTests
             new Vector3d(x, Fixed64.Zero, Fixed64.Zero),
             FixedQuaternion.Identity);
 
+        body.Collider.BoundsMin.Y.Should().BeGreaterThan(ground.BoundsMax.Y);
         body.IsGrounded.Should().BeTrue();
         body.HasHitPoint.Should().BeFalse();
         body.TryGetHitPoint(out Vector3d hitPoint).Should().BeFalse();

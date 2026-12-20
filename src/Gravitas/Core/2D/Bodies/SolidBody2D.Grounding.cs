@@ -34,6 +34,9 @@ public sealed partial class SolidBody2D
     private bool _wasGrounded;
     private bool _groundedTransitionCapturedForStep;
     private long _groundingStateVersion;
+    private long _groundFilterVersion;
+    private int _groundLayerBits;
+    private Fixed64? _groundProbeDistance;
     private Vector2d _groundNormal;
     private bool _hasGroundPoint;
     private Vector2d _groundPoint;
@@ -413,7 +416,8 @@ public sealed partial class SolidBody2D
 
         // Reconstruct a loaded dependency and recheck changed support through
         // the same query. Equivalent witnesses preserve saved sleep state.
-        if (_lastGroundCheckFrame < 0 || !HasCurrentGroundCollider())
+        if (_lastGroundCheckFrame < 0 || !HasCurrentGroundCollider()
+            || ProbeNeedsRefresh())
         {
             var registration = new ColliderLifetimeToken2D(Collider);
             CaptureGroundedStepState();
@@ -422,6 +426,14 @@ public sealed partial class SolidBody2D
         }
         return true;
     }
+
+    // A contact witness is owned by the manifold. An unrelated filter change
+    // cannot invalidate it through a disabled or shorter fallback probe.
+    private bool ProbeNeedsRefresh() =>
+        _groundProbeDistance is Fixed64 distance
+        && (distance != GroundedDistanceRay
+            || _groundFilterVersion != Context.Physics2D.GroundFilterVersion
+            || _groundLayerBits != Context.Settings.GroundLayerBits(Collider.Layer));
 
     private bool HasCurrentGroundCollider() =>
         _groundCollider != null
@@ -513,7 +525,8 @@ public sealed partial class SolidBody2D
             groundPoint,
             hit.Normal.Normalized,
             hit.Collider,
-            hasGroundPoint);
+            hasGroundPoint,
+            distance);
         RevalidateAutomaticGroundingWrite(groundingStateVersion, bodyRegistration, supportRegistration);
     }
 
@@ -544,19 +557,11 @@ public sealed partial class SolidBody2D
         return IsValidGroundNormal(hit.Normal.Normalized, out _);
     }
 
-    private bool IsValidGroundCollider(LSCollider2D collider)
-    {
-        if (!collider.IsActive
-            || collider.IsTrigger
-            || !Context.Settings.GroundCheckLayerMask.Includes(collider.Layer)
-            || !ColliderCollisionFilter.AllowsPhysicalPair(Collider, collider))
-        {
-            return false;
-        }
-
-        SolidBody2D? body = collider.Body;
-        return collider.IsStatic || body!.IsKinematic;
-    }
+    private bool IsValidGroundCollider(LSCollider2D collider) =>
+        !collider.IsTrigger
+        && (collider.IsStatic || collider.Body!.IsKinematic)
+        && Context.Settings.GroundCheckLayerMask.Includes(collider.Layer)
+        && Context.Physics2D.RequireCollisionPair(Collider, collider);
 
     private GroundProbeMode2D ResolveGroundProbeMode()
     {
@@ -659,7 +664,8 @@ public sealed partial class SolidBody2D
         Vector2d groundPoint,
         Vector2d groundNormal,
         LSCollider2D? groundCollider,
-        bool hasGroundPoint = true)
+        bool hasGroundPoint = true,
+        Fixed64? probeDistance = null)
     {
         bool changedSupport = _isGrounded
             && (_groundNormal != groundNormal
@@ -675,6 +681,12 @@ public sealed partial class SolidBody2D
         _groundColliderContactDependencyVersion = groundCollider?.ContactDependencyVersion ?? 0;
         _groundColliderLifetimeVersion = groundCollider?.LifetimeVersion ?? 0;
         _groundOwnContactDependencyVersion = Collider.ContactDependencyVersion;
+        _groundProbeDistance = probeDistance;
+        if (probeDistance.HasValue)
+        {
+            _groundFilterVersion = Context.Physics2D.GroundFilterVersion;
+            _groundLayerBits = Context.Settings.GroundLayerBits(Collider.Layer);
+        }
         if (changedSupport && _groundingMode == GroundingMode.Automatic)
             WakeFromCollision();
         IsGrounded = true;

@@ -348,6 +348,8 @@ public sealed class GravitasConstraint3DService
             && ReferenceEquals(colliderB.Context, _context);
     }
 
+    internal long LinkedCollisionReleaseVersion => _suppressedColliderPairs.ReleaseVersion;
+
     internal ulong LinkedCollisionProbeLimit => _suppressedColliderPairs.LookupProbeLimit;
 
     internal bool TryGetJointForSolver(int jointId, out Joint3D? joint)

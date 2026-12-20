@@ -29,10 +29,12 @@ instead of burying it in notes.
 ## Active Coordination
 
 - [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
-  — The [first six phases passed native CI](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification).
+  — The [first seven phases passed native CI](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification).
   [Phase 7](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7-evidence)
   covers joint enforcement, motor damping and payload admission.
-  Grounding and constrained motion follow in Phase 8.
+  [Phase 8](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8-evidence)
+  covers grounding eligibility, frozen displacement and replay continuity.
+  Mixed friction and constrained response follow in Phase 9.
   The plan links each defect reproduction and measured performance signal
   to its verification phase.
 

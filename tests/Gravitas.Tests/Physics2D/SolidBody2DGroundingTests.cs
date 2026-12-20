@@ -821,6 +821,30 @@ public sealed partial class SolidBody2DGroundingTests
         return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
+    [Fact]
+    public void EditingUnrelatedFilterPreservesSleepingContactWithoutProbeFallback()
+    {
+        using var context = CreateContext();
+        CreateStaticFloor(context);
+        var other = CreateStaticFloor(context, center: new Vector2d(16, 0));
+        var body = CreateCircle(context, new Vector2d(Fixed64.Zero, Fixed64.Quarter));
+        DisableProbeFallback(body);
+        context.Simulate();
+        context.LateSimulate();
+        Assert.True(body.IsGrounded);
+        body.Sleep();
+        int transitions = 0;
+        body.OnGrounded += _ => transitions++;
+
+        other.IgnoredCollisionLayers = PhysicsLayerMask.All;
+        context.Simulate();
+        context.LateSimulate();
+
+        Assert.Equal(0, transitions);
+        Assert.True(body.IsSleeping);
+        Assert.True(body.IsGrounded);
+    }
+
     private static void DisableProbeFallback(SolidBody2D body)
     {
         body.GroundedDistanceRay = Fixed64.Zero;

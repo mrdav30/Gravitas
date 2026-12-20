@@ -27,6 +27,8 @@ public sealed class GravitasConstraint2DService
     private readonly SwiftDictionary<int, RagdollRuntime2D> _ragdollsById = new();
     private readonly SuppressedColliderPairs _suppressedColliderPairs = new();
 
+    internal long LinkedCollisionReleaseVersion => _suppressedColliderPairs.ReleaseVersion;
+
     internal ulong LinkedCollisionProbeLimit => _suppressedColliderPairs.LookupProbeLimit;
     private Joint2D?[] _joints = new Joint2D?[DefaultJointCapacity];
     private RagdollRuntime2D? _firstRagdoll;

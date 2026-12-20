@@ -239,6 +239,13 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     private PhysicsLayer _layer = new();
     private PhysicsLayerMask _ignoredCollisionLayers = PhysicsLayerMask.None;
 
+    private void NotifyFilterChanged()
+    {
+        MarkContactDependencyChanged();
+        _context?.Physics.InvalidateGroundFilters();
+        _body?.Wake();
+    }
+
     /// <summary>Gets or sets the single physics layer used for collision and query filtering.</summary>
     /// <value>A zero-based layer index from 0 through 31.</value>
     public PhysicsLayer Layer
@@ -250,8 +257,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
         {
             if (_layer == value) return;
             _layer = value;
-            MarkContactDependencyChanged();
-            _body?.Wake();
+            NotifyFilterChanged();
         }
     }
 
@@ -270,8 +276,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
                 return;
 
             _ignoredCollisionLayers = value;
-            MarkContactDependencyChanged();
-            _body?.Wake();
+            NotifyFilterChanged();
         }
     }
 
@@ -756,10 +761,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     {
         ThrowIfCompoundPartLifecycle(nameof(SetParent));
         if (_hierarchyState.SetParent(this, parent))
-        {
-            MarkContactDependencyChanged();
-            _body?.Wake();
-        }
+            NotifyFilterChanged();
     }
 
     /// <summary>Assigns a 2D hierarchy parent used for mixed collision exclusion.</summary>
@@ -768,10 +770,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     {
         ThrowIfCompoundPartLifecycle(nameof(SetParent));
         if (_hierarchyState.SetParent(this, parent))
-        {
-            MarkContactDependencyChanged();
-            _body?.Wake();
-        }
+            NotifyFilterChanged();
     }
 
     /// <summary>Removes this collider from its current hierarchy parent.</summary>
@@ -779,10 +778,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     {
         ThrowIfCompoundPartLifecycle(nameof(ClearParent));
         if (_hierarchyState.ClearParent(this))
-        {
-            MarkContactDependencyChanged();
-            _body?.Wake();
-        }
+            NotifyFilterChanged();
     }
 
     /// <summary>Gets whether hierarchy rules exclude collision with another 3D collider.</summary>
@@ -947,10 +943,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     void IColliderHierarchyNode.ClearParentReference()
     {
         if (_hierarchyState.ClearParentReference())
-        {
-            MarkContactDependencyChanged();
-            _body?.Wake();
-        }
+            NotifyFilterChanged();
     }
 
     bool IColliderHierarchyNode.TryGetHierarchyColliderByKey(ColliderHierarchyKey key, out IColliderHierarchyNode? collider)

@@ -99,12 +99,12 @@ public partial class SolidBody
         if (chronicler.Mode == SerializationMode.Loading)
             ChronicleGuard.ThrowIfArgument(groundProbeRadius > ColliderGeometryPolicy.MaximumGeometryReach,
                 nameof(GroundProbeRadius), "Ground probe radius must not exceed 4,096 world units.");
-        RecordValues.Look(chronicler, ref StepOffset, "StepOffset");
         RecordValues.Look(chronicler, ref _groundNormal, "GroundNormal");
         RecordValues.Look(chronicler, ref _hitPlatformPosition, "HitPlatformPosition");
         RecordValues.Look(chronicler, ref _hitPoint, "HitPoint");
         RecordValues.Look(chronicler, ref _hasHitPoint, "HasHitPoint");
         RecordValues.Look(chronicler, ref _isGrounded, "IsGrounded");
+        RecordValues.Look(chronicler, ref _pendingAirborneSnap, "PendingAirborneSnap", false);
         RecordValues.Look(chronicler, ref _wasGrounded, "WasGrounded");
         RecordValues.Look(chronicler, ref _groundedTransitionCapturedForStep, "GroundedTransitionCapturedForStep", false);
         RecordValues.Look(chronicler, ref _lastGroundedPosition, "LastGroundedPosition");

@@ -181,7 +181,15 @@ Spatial records also store `LinearDragMode` and `QuadraticDragCoefficient`.
 Missing keys restore `Empirical` and zero, including when populating a
 previously configured body. The reader rejects an unsupported mode or a
 negative coefficient before applying body fields. Both settings affect the
-`body.3d` v10 replay hash, including dormant quadratic tuning.
+`body.3d` v11 replay hash, including dormant quadratic tuning.
+
+Legacy `SolidBody.StepOffset` keys are ignored. New records omit the key.
+The keyed body schema stays at v1. Spatial body hashes changed at v11
+even when the old value was the default. The optional `PendingAirborneSnap`
+key records an airborne probe awaiting its first height update when
+the two reaches differ. Older saves default to false and resume at
+grounded reach. Rebuilding retained support preserves the saved probe
+clock. Filter versions and probe owner references are derived locally and rebuilt after population.
 
 Planar records also store `LinearDragMode`, `QuadraticDragCoefficient`, and
 `QuadraticDragReferenceDepth`. An older record restores empirical mode and
@@ -417,7 +425,7 @@ the body transport schema.
 
 | Section | Version | Continuation data |
 |---|---|---|
-| `body.3d` | 10 | Spatial motion, drag tuning, support policy and pending grounding capture |
+| `body.3d` | 11 | Spatial motion, drag tuning, support policy and pending grounding capture |
 | `body.2d` | 7 | Planar motion, drag tuning, support policy and pending grounding capture |
 | `constraints.3d`, `constraints.2d` | 2 | Joint slots, next ragdoll ID, ordered links, ownership and policies |
 | `joint.3d`, `joint.2d` | 2 | Canonical endpoint ordinals, joint configuration and signed warm impulses |

@@ -24,6 +24,13 @@ public sealed partial class GravitasPhysics2DService
     private static readonly DiscreteIslandConstraint2DComparer IslandConstraintComparer = new();
 
     private readonly GravitasWorldContext _context;
+
+    // Filter edits can admit an earlier or nearer owner without touching
+    // the current support. Recheck lazily, including after a link is released.
+    private long _groundFilterVersion;
+    internal void InvalidateGroundFilters() => _groundFilterVersion++;
+    internal long GroundFilterVersion => _groundFilterVersion + _context.Constraints2D.LinkedCollisionReleaseVersion;
+
     private readonly SwiftSlotMap<SolidBody2D> _dynamicBodies = new();
     private readonly ColliderRegistry<LSCollider2D> _colliders = new();
     private readonly SwiftList<LSCollider2D> _serviceRefreshColliders = new();
@@ -120,6 +127,8 @@ public sealed partial class GravitasPhysics2DService
         SolidBody2D body,
         PhysicsMobilityType previousMotionType)
     {
+        if (previousMotionType == PhysicsMobilityType.Dynamic)
+            InvalidateGroundFilters();
         if (!body.IsStatic) body.Collider.StaticSurface?.Remove(body.Collider);
         if (previousMotionType == PhysicsMobilityType.Static)
         {

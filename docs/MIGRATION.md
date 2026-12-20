@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Remove StepOffset and check grounding filters
+
+Remove reads and writes of `SolidBody.StepOffset`. It had no effect on
+motion. Existing keyed saves still load and discard it. Choose
+`GroundDownDistanceOnAir` and `GroundedDistanceRay` for probe reach.
+Neither setting implements stair climbing. Author a spatial feet origin
+and clear `BodyFreezeAxes3D.PositionY` if height snapping is required.
+
+Check the [support rules](site/guides/DIMENSIONS.md#3d-bodies-and-colliders).
+Automatic support follows physical collision exclusions even for sleeping
+bodies. Use manual grounding for host-selected support. Upgrade all peers
+together. Regenerate spatial hashes and affected trajectories in both
+dimensions. The `body.3d` section advances from v10 to v11.
+Older saves lack `PendingAirborneSnap` and use grounded reach for
+an already grounded body. To reproduce a landing captured between
+a longer airborne probe and its snap, replay from before the probe.
+
 ### Review joint configurations and retune drives
 
 Check authored ragdolls and saved joint records against the
@@ -49,7 +66,7 @@ when loading a checkpoint. See the
 ### Rebuild checkpoint and replay baselines
 
 Start a new comparison set for all peers together. The replay root stays
-at v3, but spatial and planar body sections advance from v9/v6 to v10/v7.
+at v3, but spatial and planar body sections advance from v9/v6 to v11/v7.
 Both dimensions advance constraint, joint and extended joint cache sections
 from v1 to v2. Earlier hashes are incomparable. Compare resumed chains with
 equally cold controls because joint warm impulses now affect both hashes.

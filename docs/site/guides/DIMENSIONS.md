@@ -242,11 +242,22 @@ deterministic warm-start caches, grounding state, and sleep/wake rules. Shape
 mutation wakes sleeping bound bodies before broad-phase refresh, matching the 2D
 mutation contract.
 
-Automatic 3D grounding casts downward with the selected ray or swept-sphere
-probe and selects the nearest physically eligible static or kinematic support,
-with live registration order breaking equal-distance ties. Both colliders' ignored layers
-apply, and the source collider cannot support itself. Triggers do not provide
-automatic support in either dimension. `SolidBody.GroundMinNormalDot` compares
+Automatic grounding in both dimensions requires a physical pair. Both
+colliders must be active. The source layer's collision matrix row, both
+ignore masks, hierarchy and linked-body exclusions apply alongside
+`GroundCheckLayerMask`. Only bodyless, static and kinematic colliders can
+supply support. Triggers, the source itself and dynamic carriers cannot.
+Manual grounding leaves support selection to the host.
+
+Before motion, even sleeping bodies check that the retained support is
+still eligible. Changes that can admit a closer or earlier probe winner
+also cause a fresh query. Losing support wakes a sleeper. An unchanged
+witness can keep it asleep. A valid planar contact remains authoritative
+when another collider changes its filters.
+
+Automatic 3D grounding casts downward with a ray or swept sphere. The
+nearest eligible support wins, with live registration order breaking
+equal-distance ties. `SolidBody.GroundMinNormalDot` compares
 the normalized candidate normal with world up. Its default of one half accepts
 slopes through 60 degrees; values in `[0, 1]` configure the slope limit, with an
 inclusive boundary. Zero permits any upward-facing normal. Horizontal,
@@ -256,7 +267,15 @@ probes starting inside or tangent to geometry.
 Manual grounding retains the host's supplied normal. Automatic 2D grounding
 applies its planar support-normal policy against its resolved up direction.
 
-Automatic 3D height snapping places the body origin at the support height.
+`GroundDownDistanceOnAir` sets airborne probe reach. `GroundedDistanceRay`
+sets grounded reach for both probe shapes. An awake spatial body can
+apply an airborne hit before using the shorter grounded reach. A sleeping
+body skips the snap and rechecks support at grounded reach.
+
+Spatial snapping places the body origin at the support height when Y
+translation is free. `BodyFreezeAxes3D.PositionY` prevents this translation
+for automatic and manual support. The hit and normal remain available.
+Rotation about an offset center of mass can still move the origin.
 Author a feet-origin body with its collider above that origin, such as a sphere
 with `LocalOffset = Vector3d.Up * Radius`. A collider centered on the snapped
 origin penetrates the support and still receives discrete collision correction.
@@ -270,8 +289,8 @@ omit the setting use one half.
 
 The existing 3D query worker collects and sorts raw hits into a retained
 per-body buffer before grounding checks body eligibility. Compound colliders
-reduce their parts to one owner witness before that eligibility check. All raw
-intersections contribute to the `RayQuery` hit count and nearest raw witness
+reduce their parts to one owner witness before that eligibility check. All hits
+returned by the query worker contribute to the `RayQuery` hit count and nearest raw witness
 independently of the accepted `GroundProbe` witness, so an ignored or dynamic
 nearest hit remains visible in query diagnostics. Traversal and mesh counters
 retain the complete query work. `RayQuery` precedes `GroundProbe`, and ground

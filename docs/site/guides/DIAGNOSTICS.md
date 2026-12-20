@@ -167,6 +167,12 @@ dimension/type properties to route shape payloads. 2D probe points are stored in
 the X/Z debug plane: event X is planar X, event Z is planar Y, and event Y is
 zero.
 
+Compare the preceding `RayQuery` with `GroundProbe` to distinguish geometry
+from accepted support. The raw count and nearest witness reflect the
+query's candidate filters. A nearer hit can fail physical pair, carrier
+or slope checks. Only the accepted witness supplies automatic support.
+Check the body's Y lock separately when a spatial hit produces no snap.
+
 Contact and mixed-query views expose `HasPoint*` flags because canonical surface
 anchors can describe a valid hit whose absolute world coordinate is outside the
 `Fixed64` scalar domain. Point fields are zero when their matching flag is

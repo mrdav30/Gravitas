@@ -7,7 +7,7 @@ outside active feature plans. Report correctness defects in the
 ## Intake Rules
 
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
-  `GRV-Benchmark-054`. Keep IDs and anchors through promotion and closure.
+  `GRV-Benchmark-055`. Keep IDs and anchors through promotion and closure.
 - Require a benchmark, profiler trace, allocation guard, or repeated validation
   run. Record the revision, profile, command, affected workload, measurements,
   impact, and smallest experiment that could change the decision.
@@ -162,6 +162,24 @@ with equal active counts before changing them. Check the first opposite
 registration and retirement as well as steady sleep.
 
 ### Experimental Signals
+
+<a id="grv-benchmark-054"></a>
+
+#### GRV-Benchmark-054 — Spatial free fall allocates on step 240
+
+On 2026-12-20, run the [Phase 8 falling case](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8-costs)
+on Windows x64 Release with tiering off. Compare `6cf88498` and the
+grounding changes. Count thread allocations on every full step from
+initialization. At 240 Hz a sphere starting at height 3 allocated
+3,888 bytes on step 240 in both builds, including with manual grounding.
+Moving the start up ⅖ unit removed the warm spike in the 296-step
+window. The planar control remained allocation-free after warmup.
+
+A single frame can hide behind a zero median. Trace the allocating
+stack at the boundary and compare previsited and new voxels across
+multiple crossings before assigning ownership. Check whether the cost
+recurs with retained capacity. Close if the spike is confined to
+documented first-use growth with a practical warmup or reserve path.
 
 <a id="grv-benchmark-053"></a>
 

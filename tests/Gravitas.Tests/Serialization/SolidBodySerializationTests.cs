@@ -51,6 +51,32 @@ public sealed class SolidBodySerializationTests
 
     [Theory]
     [MemberData(nameof(Transports))]
+    public void Populate_LegacyStepOffsetIsIgnoredAndOmittedOnSave(GravitasSerializationTransport transport)
+    {
+        using var live = PhysicsScenarioBuilder.Create();
+        using var restored = PhysicsScenarioBuilder.Create();
+        var source = live.CreateSphere(Vector3d.Up).Body;
+        var target = restored.CreateSphere(Vector3d.Zero).Body;
+        object payload = GravitasSerializationHarness.Serialize(source, transport);
+        object legacy = GravitasSerializationHarness.Set(payload, "StepOffset", Fixed64.Two);
+
+        GravitasSerializationHarness.Populate(target, legacy, transport);
+
+        Assert.Equal(live.Context.ComputeReplayHash(), restored.Context.ComputeReplayHash());
+        var saved = GravitasSerializationHarness.Serialize(target, transport);
+        if (saved is string json)
+            Assert.DoesNotContain("StepOffset", json);
+        else
+            Assert.Equal((byte[])saved, (byte[])GravitasSerializationHarness.Remove(saved, "StepOffset"));
+        live.Context.Simulate();
+        live.Context.LateSimulate();
+        restored.Context.Simulate();
+        restored.Context.LateSimulate();
+        Assert.Equal(live.Context.ComputeReplayHash(), restored.Context.ComputeReplayHash());
+    }
+
+    [Theory]
+    [MemberData(nameof(Transports))]
     public void Populate_DissipationSettings_ShouldRetainSleepAndContinue(GravitasSerializationTransport transport)
     {
         using var sourceScenario = PhysicsScenarioBuilder.Create();
