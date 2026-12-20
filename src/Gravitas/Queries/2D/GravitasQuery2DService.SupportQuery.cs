@@ -71,8 +71,8 @@ public sealed partial class GravitasQuery2DService
     }
 
     private static bool IsSupportCandidate(in Physics2DSupportQuery request, LSCollider2D collider) =>
-        !ReferenceEquals(collider, request.Source) && !collider.IsTrigger
-        && collider.Body?.MotionType != PhysicsMobilityType.Dynamic;
+        !ReferenceEquals(collider, request.Source)
+        && PhysicsHitSelectionPolicy.IsSupportTarget(collider.IsTrigger, collider.Body?.MotionType);
 
     private static bool TryGetSupportBounds(in Physics2DSupportQuery request,
         out Vector2d end, out Vector2d min, out Vector2d max)

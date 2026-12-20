@@ -49,6 +49,7 @@ ordering, except cone volumes sort by axial distance before collider ID.
 | Surface                                                         | Source                                                          | Targets                                                               |
 | --------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------- |
 | `Query3D.Raycast`, `RaycastAll`                                 | bounded 3D segment                                              | sphere, capsule, cuboid, finite cylinder, finite cone, mesh, compound |
+| `Query3D.QuerySupport` | registered source policy and sphere probe opposite up | bodyless, static and kinematic 3D solids including mesh and compound parts |
 | `Query3D.SweepSphere`, `SweepSphereAll`                         | 3D sphere                                                       | sphere, capsule, cuboid, finite cylinder, finite cone, mesh, compound |
 | `SweepCapsule`, `SweepCuboid`, `SweepCylinder`, `SweepCone`     | registered convex 3D collider at current pose plus displacement | supported 3D targets, concave mesh target triangles, compound         |
 | `SweepConvexMesh`                                               | convex `LSMeshCollider` at current pose plus displacement       | supported 3D targets and concave mesh target triangles                |
@@ -80,6 +81,43 @@ Reducer notes:
 - cone volumes use exact supported convex target checks and stable compound
   reduction.
 - `OverlapCircle` is an X/Z projected overlap, not swept movement.
+
+#### Bounded 3D support
+
+Create one probe per serial caller. The example uses a pure `ThreeD` world,
+a registered body and a half-unit sphere. Size the three scratch capacities
+for covered voxels, distinct candidates and the largest mesh in triangles.
+Set separate discovery, candidate and geometry budgets for the scene.
+
+```csharp
+using FixedMathSharp;
+using Gravitas;
+using Gravitas.Queries;
+using Gravitas.Support;
+
+public sealed class BoundedFloorProbe
+{
+    private readonly PhysicsQueryScratch scratch = new(512, 64, 256);
+    private readonly PhysicsQueryBudget budget = new(8192, 8192, 100000);
+
+    public PhysicsQueryExecutionStatus Sample(GravitasWorldContext context,
+        SolidBody body, out Physics3DSupportHit? support, out PhysicsQueryWork work)
+    {
+        var probe = new Physics3DSupportQuery(body.Collider, body.Collider.Center,
+            Fixed64.Half, Vector3d.Up, Fixed64.One, Fixed64.Half, PhysicsLayerMask.All);
+        return context.Query3D.QuerySupport(probe, budget, scratch, out support, out work);
+    }
+}
+```
+
+Only `Completed` certifies the answer. A null support then means a miss.
+Otherwise the hit follows [physical support selection](QUERY_SERVICES.md#physical-3d-support).
+Every incomplete attempt clears support and reports the work charged.
+`WorkBudgetExceeded` and `ScratchCapacityExceeded` distinguish effort from
+storage. `WorldNotReady` requires a stable, reconciled world. `Stale` means
+the acquired view changed. `Unrepresentable` means the endpoint or padded
+bounds exceed the coordinate range. `UnsupportedRuntimeMode` rejects other
+modes before discovery. Serialize calls with world mutation.
 
 ### 2D
 

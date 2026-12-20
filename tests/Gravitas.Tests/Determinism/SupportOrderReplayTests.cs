@@ -254,11 +254,25 @@ public sealed class SupportOrderReplayTests
     {
         using var scene = PhysicsScenarioBuilder.Create();
         var (body, left, right) = Spatial(scene, true, GroundProbeMode.SweptSphere, readDuringChurn);
-        Assert.True(scene.Context.Query3D.SweepSphere(body.Position3d, Fixed64.Half,
+        var start = body.Position3d + Vector3d.Up * body.GroundOriginOffset;
+        Assert.True(scene.Context.Query3D.SweepSphere(start, Fixed64.Half,
             Vector3d.Down, (Fixed64)3, out var raw, PhysicsLayerMask.All, body.Collider));
         Assert.Same(right, raw.Collider);
+
+        var request = new Physics3DSupportQuery(body.Collider, start, Fixed64.Half,
+            Vector3d.Up, (Fixed64)3, Fixed64.Half, PhysicsLayerMask.All);
+        Assert.Equal(Physics3DSupportQueryStatus.Found, scene.Context.Query3D.QuerySupport(request, out var support));
+        Assert.Same(left, support.Hit.Collider);
+        Assert.Equal(raw.Distance, support.Hit.Distance);
+        Assert.Equal(PhysicsQueryExecutionStatus.Completed,
+            scene.Context.Query3D.QuerySupport(request, new PhysicsQueryBudget(8192, 8192, 8192),
+                new PhysicsQueryScratch(512, 8), out var bounded, out _));
+        Assert.Equal(support, bounded!.Value);
+
         body.CheckGround();
         Assert.Same(left.Transform, body.HitPlatform);
+        Assert.Equal(support.Hit.Point, body.HitPoint);
+        Assert.Equal(support.Hit.Normal, body.GroundNormal);
     }
 
     [Fact]

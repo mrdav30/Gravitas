@@ -322,6 +322,8 @@ relocation/query frame. Freeze one evolved scene from the documented
 lane-permutation workload and compare refitted and rebuilt trees if persistent
 queries materialize as a host bottleneck. Check ordered hits, witnesses,
 allocations, and total rebuild cost.
+The [Phase 11 control](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-11-measurements)
+retained the 1,224 B relocation peak on both builds.
 [Reproduction and measurements](done/benchmark-signal-evidence.md#grv-benchmark-040)
 
 <a id="grv-benchmark-041"></a>
@@ -332,6 +334,11 @@ Sorting cost is an open attribution question. Start with the six
 `planar-ccd-frame` controls and profile a real many-hit consumer. If repeated
 bounds lookup is material, compare sorting IDs with resolving bounds once per
 candidate and verify ordering, warm allocation and retained memory.
+The [Phase 11 controls](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-11-measurements)
+preserved outputs and warm allocation across all six planar scenes.
+The paired 32-body medians increased, while a separate repeat overlapped
+baseline and 128 uniform moved in the other direction. Profile the 32-body
+case under controlled load before attributing the difference to sorting.
 [Reproduction and decision gate](done/benchmark-signal-evidence.md#grv-benchmark-041)
 
 <a id="closed-signals"></a>

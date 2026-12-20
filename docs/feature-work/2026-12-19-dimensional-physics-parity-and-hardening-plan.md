@@ -1,6 +1,6 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · Phases 1–9 verified in CI · Phase 10 verified on x64**
+**2026-12-19 · Phases 1–10 verified in CI · Phase 11 verified locally 2026-12-20**
 
 The audit established that a world can lose collisions after reattachment,
 independent simulations can change each other's motion and matching replay
@@ -28,7 +28,7 @@ evidence is available. Capture controls before changing the relevant owners.
 | [8](#phase-8) | Grounding and constrained motion | [188](issue-tracker.md#grv-issue-188), [191](issue-tracker.md#grv-issue-191), [196](issue-tracker.md#grv-issue-196), [199](issue-tracker.md#grv-issue-199) |
 | [9](#phase-9) | Mixed friction and constrained response | [Intentional behavior change](#phase-9-evidence) |
 | [10](#phase-10) | Geometry and continuous collision verification | [201](issue-tracker.md#grv-issue-201) and [203](issue-tracker.md#grv-issue-203) |
-| [11](#phase-11) | Spatial physical support queries | New capability, [199](issue-tracker.md#grv-issue-199) |
+| [11](#phase-11) | Spatial physical support queries | [New capability](#phase-11-evidence), [199](issue-tracker.md#grv-issue-199) |
 | [12](#phase-12) | Trailblazer integration | Downstream migration |
 | [13](#phase-13) | Diagnostics and host integration | Observability |
 | [14](#phase-14) | Measured scaling and simplification | [Benchmark 049](benchmark-signal-hardening-backlog.md#grv-benchmark-049), [Benchmark 050](benchmark-signal-hardening-backlog.md#grv-benchmark-050), [Benchmark 051](benchmark-signal-hardening-backlog.md#grv-benchmark-051) |
@@ -58,6 +58,7 @@ retain their original checkout and dependency provenance.
 | 7 | `6cf88498` | 185, 186, 193, 200 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50665174607) |
 | 8 | `6f8e5180` | 188, 191, 196, 199 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50671946795) |
 | 9 | `4bda373c` | Intentional behavior change | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50675532290) |
+| 10 | `27544091` | 201, 203 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50678122557) |
 
 ## Audit evidence
 
@@ -1871,8 +1872,8 @@ x64 captures agreed across 14 fixtures and 79 frames. Compared with
 the committed captures, only the solver-cache hash of frame 1 in
 `both-ccd-relays-v1` changed. Correct grid publication advances planar
 broad-phase state. The authoritative hash and all recorded observations
-matched. The next develop push supplies Windows and Linux ARM64 and
-the full eight-lane comparison for 201 and 203.
+matched. The [hosted comparison](#native-verification) passed on all
+eight native lanes for `27544091`, closing issues 201 and 203.
 
 The full Windows suites passed without skips. Raw line, branch and
 executable-method coverage passed the 100% gates.
@@ -1890,7 +1891,7 @@ DocFX passed with warnings as errors. The assembled site check covered
 ## Phase 11 — Spatial physical support queries
 
 Planar QuerySupport ranks eligible leaves before reduction. Spatial hosts
-currently post-filter a generic sweep. Add opt-in synchronous and bounded
+previously had to post-filter a generic sweep. Add opt-in synchronous and bounded
 Query3D.QuerySupport. Share eligibility, preferred versus fallback ranking
 and completion semantics with the existing planar consumer. Retain native
 sphere, mesh and compound geometry, exact anchors and deterministic ties.
@@ -1913,6 +1914,147 @@ and 041 as controls. Provide compilable examples in Query Services and
 Query Reference and explain automatic versus explicit support.
 
 Suggested commit — `feat(queries): add bounded and synchronous spatial physical support`
+
+<a id="phase-11-evidence"></a>
+
+### Phase 11 evidence — 2026-12-20
+
+**Baseline.** On clean `27544091`, 1,335 focused Release cases passed.
+Before runtime edits, two controller assertions failed against the same
+compiled library. A sphere returned a normal with up component 0.6. A
+host requiring 0.75 discarded it and missed the floor beyond. All-hit
+output exposed the floor for separate colliders but retained just the
+nearer part for a single compound. A one-raw probe also fell below the
+generic sweep cutoff. These are limits of post-filtering a geometry
+query. Keep its contract and the resolution of issue 199 intact.
+
+**Host choice.** [Query Services](../site/guides/QUERY_SERVICES.md#physical-3d-support)
+and [Query Reference](../site/guides/QUERY_REFERENCE.md#bounded-3d-support)
+show the two opt-in calls. The synchronous probe can refresh the native
+3D index in every mode. Bounded support shares pure 3D sphere traversal,
+prepayment and final view certification. Both reuse the same spatial
+leaf selector. Only a complete result can publish a hit. Tests cover
+each limit, scratch reuse, stale certification, invalid views and
+sources, overflow, misses and recycled targets.
+
+Physical support shares target mobility, normal preference and live
+order with planar probes. The Phase 4 registration churn tests exercise
+both services against automatic grounding. General queries retain their
+ID ties. Per-part admission and fallback remain explicit host choices.
+The selected owner carries the supplying part ID, material, target
+anchor, frame and lifetime. No change to automatic grounding, saved
+state, replay schema, dependencies or Trailblazer. Phase 12 owns adoption.
+
+**Review findings.** The first review identified false slopes on a
+triangulated wall, tolerance snapping near a 257-raw curved probe, rounded
+diagonal travel, accumulated mesh counters and unnecessary candidate
+storage. Tests separate covered seams and fan centers from actual rims
+and corners. Dynamic memberships and trigger IDs no longer consume
+support scratch slots. Follow-up reproducers exposed lost initial cap
+contact, alternating rounded diagonal samples and a 4 versus 5 raw
+entry after a half-turn. Contact admission now precedes constructing the
+witness. Exact cardinal cylinder axes use the full-height interval kernel.
+Cones and tilted cylinders search discrete distances in an enlarged
+rigid frame, preserving short-chord interpolation before rounding.
+
+<a id="phase-11-measurements"></a>
+
+#### Phase 11 measurements
+
+Windows x64 Release, local source stack, tiering off. Two processes per
+build in candidate, baseline, baseline, candidate order, reversing scene
+order for the second pair. Each row gives the range of process medians
+in microseconds after 32 warm calls, then 512 samples (128 dense and
+mesh). Manual kinematic source, radius ½, travel 2 from height 2,
+minimum 0.5, preference 0.8, all layers, grid ±6, scratch 512/256/512,
+100,000 units per limit. Work is discovery / candidates / geometry.
+Frame includes both simulation phases and synchronous support.
+
+| Scene | Generic closest before → after | Support | Bounded support | Frame | Charged work |
+| --- | --- | --- | --- | --- | --- |
+| Floor | 15.6–17.5 → 15.2–16.6 | 13.0–13.2 | 13.5–13.9 | 20.1–20.9 | 137/80/58 |
+| Steep sphere and floor | 29.2–31.3 → 29.7–29.8 | 26.8–28.1 | 27.2–28.4 | 35.1–37.2 | 137/132/64 |
+| Steep fallback alone | 18.8–20.2 → 18.7–19.5 | 17.0–19.3 | 17.5–18.4 | 24.0–24.2 | 137/62/6 |
+| Same compound | 34.1–34.7 → 33.8–35.7 | 26.3–28.1 | 27.4–28.1 | 34.7–34.8 | 137/98/70 |
+| 64 overlapping floors | 521–534 → 515–535 | 520–596 | 533–600 | 582–660 | 137/7148/3712 |
+| 128 triangles | 188–193 → 186–203 | 345–356 | 332–336 | 334–345 | 137/80/42246 |
+| One raw unit | 0.2 → 0.2 (miss) | 9.9–10.8 | 10.4–10.6 | 16.5–16.6 | 83/62/58 |
+| Empty | 4.4–4.8 → 4.3–4.4 | 2.8–2.9 | 2.9 | 6.6–6.8 | 137/27/0 |
+
+These measurements compare the committed control with the initial
+integrated build (`73966352` and `5E916A3E` DLL hash prefixes), before
+the final curved and mesh refinements. Synchronous and bounded physical
+results agreed on owner, part, point, distance, normal and material.
+A zero geometry budget returned no partial support in 0.8–1.7 µs.
+All measured support paths peaked at 0 B warm. First calls to the
+generic service grew buffers before support ran. The mesh probe pays
+for per-triangle slope and seam checks. Generic bounded mesh stayed at
+182–185 µs. Equal conservative charges do not imply equal latency.
+Dense synchronous support p90 ranged from 606 to 995 µs. Treat the
+timing ranges as observations, with no speedup claim.
+
+[040](benchmark-signal-hardening-backlog.md#grv-benchmark-040) retained
+ordered 128-sphere hits over four lanes. Stationary frame medians
+30.9–33.4 → 30.3–32.7 µs at 0 B, relocation 2.06–2.07 → 1.88–1.97 ms
+with the same 1,224 B peak after 256 warm frames and 128 samples.
+[041](benchmark-signal-hardening-backlog.md#grv-benchmark-041) retained
+all six planar CCD outcomes at 0 B warm. With 32 warm and 64 measured
+frames, 128 uniform took 3.92–4.35 → 3.77–4.71 ms, clustered 4.10–4.71
+→ 4.04–4.22 ms. Neither control isolates topology or sorting cost.
+
+**Final repeat.** The final Release DLL (`FCE25ABD`) ran twice in
+opposite scene orders, then twice between two fresh baseline runs.
+All common output checks, work and warm allocation matched the control.
+All sampled physical results and charges matched the earlier candidate.
+Across the four final processes, median support times were 12.8–13.2 µs
+for a floor, 17.0–17.8 for fallback, 26.6–28.2 for one compound,
+542–552 for dense floors and 335–373 for the mesh. Bounded mesh took
+331–360 µs versus 184–193 for generic closest. The 32-body planar CCD
+medians varied. Uniform measured 833–836 µs on the first final repeat,
+925–941 between baseline runs of 840–859. Clustered measured 839–862,
+then 911–986 between 845–882. At 128 bodies the paired uniform result
+moved in the other direction. Keep 041 open and profile candidate
+ordering under controlled load before attributing the spread.
+
+A separate support-first run used two fresh processes with 32 warm calls
+and 128 samples per scene. First synchronous calls allocated 8,776–8,920 B
+including service buffer growth. The first bounded call after that took
+48 B on the floor and 0 B on the remaining scenes. Scratch construction
+was outside timing. All warm calls measured 0 B. Both calls returned the
+expected distance and normal. With radius ½, height 1 and travel 2,
+median times across both calls were 53–54 µs for an upright cylinder,
+238–241 for a 45-degree tilted cylinder side and 293–309 for the cone
+base. Each reserved 97,049 geometry units.
+
+#### Phase 11 validation
+
+Both solution profiles built netstandard2.1 and net10.0 without warnings
+against the same sibling revisions as Phase 10. The archived change set
+against `27544091` adds 618 net runtime lines across nine files and 881
+test and benchmark lines across five files. The [complexity register](../complexity-exceptions.md)
+covers the shared scans, physical selection and geometry dispatch. Independent
+reviews checked the first slice, mesh and curved coverage, final integration
+and the equivalent-axis correction.
+
+Windows x64 and Ubuntu x64 under WSL2 each passed 1,385 focused Release
+and 1,364 focused ReleaseLean tests. The archive, dependency revisions
+and Linux runtime and test inputs matched the Windows sources. Four direct
+replay captures agreed with each other and the shared expectations. All 79
+frames across 14 fixtures matched the committed Release capture unchanged.
+Native Windows and Linux ARM64 require the hosted run on the Phase 11 commit.
+
+Both Windows suites passed with no skips and 100% reported line, branch
+and executable-method coverage.
+
+| Profile | Tests | Lines | Branches | Methods |
+| --- | ---: | ---: | ---: | ---: |
+| Release | 9,944 | 57,232 | 24,374 | 6,194 |
+| ReleaseLean | 9,805 | 57,225 | 24,370 | 6,191 |
+
+Both guide examples compiled against both profiles. DocFX succeeded with
+warnings as errors. The site check covered 558 rendered pages and 27
+required files. All 15 `SupportQuery3DBenchmarks` smoke cases ran in
+Lean, including the one-unit-short geometry budgets after earlier hits.
 
 <a id="phase-12"></a>
 

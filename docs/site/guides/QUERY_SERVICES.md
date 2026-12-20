@@ -43,12 +43,13 @@ flowchart TB
 | 3D colliders | `context.Query3D` |
 | 2D colliders in the X/Z plane | `context.Query2D` |
 | Cross-dimensional sweep hits | `context.QueryMixed` |
+| Surfaces that can physically support a 3D collider | `context.Query3D.QuerySupport` |
 | Surfaces that can physically support a 2D collider | `context.Query2D.QuerySupport` |
 
 The services share collision broad-phase data. General geometry queries
-select targets through query filters. Physical 2D support also applies
+select targets through query filters. Physical support in either dimension also applies
 the source collider's collision policy. See [layer masks](#layer-mask-semantics),
-[physical 2D support](#physical-2d-support), and [batching](#batch-pattern) for
+[3D support](#physical-3d-support), [2D support](#physical-2d-support), and [batching](#batch-pattern) for
 the corresponding contracts. The [Query Reference](QUERY_REFERENCE.md) lists
 the full API and reducer behavior.
 
@@ -418,6 +419,71 @@ Request order is preserved in closest-hit output and all-hit ranges. Hits inside
 each request keep the same deterministic ordering as the matching single-query
 API.
 
+## Physical 3D support
+
+Use `Query3D.QuerySupport` to find a floor for a registered collider between
+complete fixed steps. The host places a sphere and supplies the up direction,
+travel and acceptable slopes. For a half-unit sphere centered on the collider,
+this example prefers a normal with an up component of at least 0.75 and
+accepts a slope down to 0.5 when no preferred surface is available.
+
+```csharp
+using FixedMathSharp;
+using Gravitas;
+using Gravitas.Queries;
+using Gravitas.Support;
+
+public static class FloorProbe
+{
+    public static Physics3DSupportQueryStatus Sample(GravitasWorldContext context,
+        SolidBody body, out Physics3DSupportHit support)
+    {
+        var probe = new Physics3DSupportQuery(body.Collider, body.Collider.Center,
+            Fixed64.Half, Vector3d.Up, Fixed64.One,
+            minimumNormalDot: Fixed64.Half,
+            preferredNormalDot: Fixed64.FromFraction(3, 4),
+            layers: PhysicsLayerMask.All);
+        return context.Query3D.QuerySupport(probe, out support);
+    }
+}
+```
+
+The probe travels opposite normalized `Up`. The radius must be in (0, 4096]
+world units. Every positive distance is valid, down to one raw Q32.32 unit.
+Initial contact has distance zero. Both thresholds are inclusive and must
+satisfy `0 < minimum <= preferred <= 1`. Omit the preference to choose
+the nearest qualifying surface.
+
+The synchronous call searches the native 3D index in any runtime mode,
+including `Both` and `Mixed`. It can reconcile pending grid changes and grow
+buffers. A planar slab belongs to the mixed service. The source must be
+active and registered in this context. Invalid arguments throw.
+Only bodyless, static and kinematic solid targets can supply support. At
+least one participant needs a body. The include mask, layer matrix, both
+physical ignore masks, hierarchy and linked-joint rules all apply.
+
+Each compound part and eligible mesh feature competes before owner selection.
+A nearer steep part cannot hide the floor. Trusted coplanar mesh seams cannot
+supply artificial slopes. For a center on a mesh face, the face normal
+opposes travel. Within a preference tier the shortest distance wins,
+then the earliest live registration, authored part and triangle order.
+Ordinary sphere sweeps use collider ID for equal distances and can collapse
+a compound to one hit before the host sees the normal.
+
+On `Found`, `support.Hit` identifies the registered owner and preserves the
+target anchor, normal and travel. `Material` comes from the supplying shape.
+`PartId` identifies its part within a compound and is default for a single
+shape. `SampledFrame` dates the sample. `IsCurrentLifetime` checks whether the
+same registration survives. Query again after movement, material changes or
+part edits. `NoSupport` certifies a completed miss. `WorldNotReady` and
+`Unrepresentable` leave the result empty and cannot establish a miss.
+
+Automatic grounding updates the body during simulation using its configured
+probe and ground mask. It tests one geometric witness per owner. Explicit
+support leaves the body's grounding state alone and lets a controller choose
+its probe, rank parts and keep a steeper fallback. See the
+[bounded example](QUERY_REFERENCE.md#bounded-3d-support) for work limits.
+
 ## Physical 2D Support
 
 Use `Query2D.QuerySupport` between complete fixed steps when a controller needs
@@ -490,16 +556,17 @@ synchronous query without a hard work or allocation ceiling.
 
 ## Bounded support queries
 
-The bounded overloads of `Query2D.QuerySupport` and `Query3D.SweepSphere`
+The bounded overloads of `Query2D.QuerySupport`, `Query3D.QuerySupport` and
+`Query3D.SweepSphere`
 take a `PhysicsQueryBudget` and caller-owned `PhysicsQueryScratch`. Allocate
 the scratch during host setup and reuse it serially between complete fixed
 steps. The budget separately limits discovery, candidate, and geometry work.
 Scratch capacity and work exhaustion have distinct outcomes.
 
 The 2D support query accepts boxes, circles, capsules, convex polygons, and
-their authored compounds in a pure 2D world. The 3D sphere sweep accepts
+their authored compounds in a pure 2D world. The 3D sphere sweep and support probe accept
 cuboids, spheres, capsules, finite cylinders and cones, triangle meshes, and
-authored compounds in a pure 3D world. Both cover physically present voxels
+authored compounds in a pure 3D world. All cover physically present voxels
 in dense and sparse rectangular and hexagonal grids. A complete result follows
 the synchronous query's hit selection, filters, and ties. A `Completed`
 status with a null hit certifies a miss. An incomplete status clears the hit
@@ -689,7 +756,7 @@ explicit caller-owned query job/state design with tests and benchmarks.
 
 - [3D query service](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.cs)
   - [Raycasts](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.Raycast.cs) · [Sweeps](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.Sweep.cs) · [Batched sweeps](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.Batch.Sweeps.cs) · [Raycast and overlap batches](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.Batch.cs)
-  - [Bounded sphere sweeps](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.BoundedSweep.cs) · [Circle overlaps](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.Circle.cs) · [Cone overlaps](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.Cone.cs)
+  - [Physical support](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.Support.cs) · [Bounded sphere sweeps](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.BoundedSweep.cs) · [Circle overlaps](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.Circle.cs) · [Cone overlaps](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/3D/GravitasQuery3DService.Cone.cs)
 - [2D query service](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/2D/GravitasQuery2DService.cs)
   - [Raycasts](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/2D/GravitasQuery2DService.Raycast.cs) · [Sweeps](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/2D/GravitasQuery2DService.Sweep.cs) · [Batches](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/2D/GravitasQuery2DService.Batch.cs)
   - [Overlaps](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/2D/GravitasQuery2DService.Overlap.cs) · [Support](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/2D/GravitasQuery2DService.SupportQuery.cs) · [Bounded support](https://github.com/mrdav30/Gravitas/blob/main/src/Gravitas/Queries/2D/GravitasQuery2DService.BoundedSupport.cs)

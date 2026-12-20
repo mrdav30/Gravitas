@@ -185,7 +185,8 @@ The runtime uses explicit world-context ownership:
 - `GravitasQuery3DService` owns shared query buffers, counters and cleanup.
   Follow `Raycast` for line hits, `Sweep` for sphere and registered-source
   sweeps, and `Circle` and `Cone` for overlaps. `Batch.Sweeps` contains sweep
-  batches. `Batch` owns the remaining batches and common output handling.
+  batches. `Support` ranks eligible physical surfaces before compound reduction
+  and shares metered traversal with `BoundedSweep`. `Batch` owns the remaining batches and common output handling.
 - `GravitasQuery2DService` owns planar overlaps, circle sweeps, segment
   raycasts, batched queries and support queries.
 - `GravitasQueryMixedService` owns explicit circle sweeps against 3D targets

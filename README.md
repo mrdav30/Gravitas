@@ -22,6 +22,9 @@ diagnostics.
   body-relative overlap attachments, joints, rigid bodies, and continuous
   collision detection for fast movers. Add or remove solid compound parts
   between steps while keeping the same body and collider registration.
+- **Find walkable ground.** Use [physical support queries](docs/site/guides/QUERY_SERVICES.md#physical-3d-support)
+  in 2D or 3D to select a floor even when a steeper part of the same compound
+  is closer. Hosts can cap work and reuse scratch storage.
 - **Inspect and replay it.** Use ordered spatial queries, replay hashes, and
   diagnostics that your host can render or log.
 

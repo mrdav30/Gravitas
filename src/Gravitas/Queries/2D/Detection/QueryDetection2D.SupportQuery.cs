@@ -99,10 +99,10 @@ internal static partial class QueryDetection2D
     {
         if (request.PreferredNormalDot != request.MinimumNormalDot)
         {
-            bool preferred = dot >= request.PreferredNormalDot;
-            bool currentPreferred = Vector2d.Dot(current.Normal, request.Up) >= request.PreferredNormalDot;
-            if (preferred != currentPreferred)
-                return preferred;
+            int tier = PhysicsHitSelectionPolicy.PreferSupport(
+                dot, Vector2d.Dot(current.Normal, request.Up), request.PreferredNormalDot);
+            if (tier != 0)
+                return tier < 0;
         }
 
         return PhysicsHitSelectionPolicy.SupportComesBefore(candidate, current);

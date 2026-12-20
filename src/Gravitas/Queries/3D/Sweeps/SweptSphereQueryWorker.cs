@@ -71,6 +71,19 @@ public sealed class SweptSphereQueryWorker
         ChronicleGuard.ThrowIfArgument(radius < Fixed64.Zero, nameof(radius), "Sphere sweep radius cannot be negative.");
     }
 
+    internal void PrepareSupport(in Physics3DSupportQuery request, Vector3d end)
+    {
+        // End is already checked. Parameterize by the requested travel:
+        // the rounded diagonal chord can have a different raw length.
+        _start = request.Center;
+        _end = end;
+        _radius = request.Radius;
+        _length = request.Distance;
+        _finiteAxisPrepared = false;
+        SweepBoundsUtility.CreateSweptSphereBounds(_start, _end, _radius, BoundsTolerance,
+            out _sweptBoundsMin, out _sweptBoundsMax);
+    }
+
     /// <summary>
     /// Checks a collider against the prepared swept sphere.
     /// </summary>
@@ -107,14 +120,9 @@ public sealed class SweptSphereQueryWorker
 
             bool found = collider switch
             {
-                LSSphereCollider sphere => TrySweepSphere(sphere.Center, sphere.ScaledRadius, _radius, out sphereCenterAtImpact, out impactDistance),
-                LSCapsuleCollider capsule => TrySweepCapsule(capsule, out sphereCenterAtImpact, out impactDistance),
-                LSCuboidCollider cuboid => TrySweepCuboid(cuboid, out sphereCenterAtImpact, out impactDistance),
-                LSCylinderCollider cylinder => TrySweepCylinder(cylinder, out sphereCenterAtImpact, out impactDistance),
-                LSConeCollider cone => TrySweepCone(cone, out sphereCenterAtImpact, out impactDistance),
                 LSMeshCollider mesh => TrySweepMesh(mesh, out sphereCenterAtImpact, out impactDistance, out _, null, scratch),
                 LSCompoundCollider compound => TrySweepCompound(compound, out sphereCenterAtImpact, out impactDistance, scratch),
-                _ => false
+                _ => TrySweepPrimitive(collider, out sphereCenterAtImpact, out impactDistance)
             };
 
             if (!found)
@@ -133,6 +141,241 @@ public sealed class SweptSphereQueryWorker
 
     internal bool BoundsOverlap(LSCollider collider) =>
         SweepBoundsUtility.OverlapsInclusive(_sweptBoundsMin, _sweptBoundsMax, collider.BoundsMin, collider.BoundsMax);
+
+    private bool TrySweepPrimitive(LSCollider collider, out Vector3d sphereCenterAtImpact, out Fixed64 impactDistance)
+    {
+        sphereCenterAtImpact = default;
+        impactDistance = default;
+        return collider switch
+        {
+            LSSphereCollider sphere => TrySweepSphere(sphere.Center, sphere.ScaledRadius, _radius, out sphereCenterAtImpact, out impactDistance),
+            LSCapsuleCollider capsule => TrySweepCapsule(capsule, out sphereCenterAtImpact, out impactDistance),
+            LSCuboidCollider cuboid => TrySweepCuboid(cuboid, out sphereCenterAtImpact, out impactDistance),
+            LSCylinderCollider cylinder => TrySweepCylinder(cylinder, out sphereCenterAtImpact, out impactDistance),
+            LSConeCollider cone => TrySweepCone(cone, out sphereCenterAtImpact, out impactDistance),
+            _ => false
+        };
+    }
+
+    internal bool TrySweepSupportLeaf(LSCollider leaf, in Physics3DSupportQuery query,
+        MeshQueryScratch? scratch, out Physics3DHit hit)
+    {
+        // The support request owns a positive distance even when a general
+        // sweep would discard the segment. Keep the authored unit direction.
+        hit = default;
+        LastMeshTriangleCandidateCount = 0;
+        if (!BoundsOverlap(leaf)) return false;
+        if (leaf is LSMeshCollider mesh)
+            return TrySweepMeshSupport(mesh, query, scratch, out hit);
+        if (leaf is LSCylinderCollider or LSConeCollider)
+            return TryCurvedSupport(leaf, -query.Up, out hit);
+        if (!TrySweepPrimitive(leaf, out Vector3d center, out Fixed64 distance)) return false;
+
+        var anchor = leaf.GetClosestSurfaceAnchor(center, out Vector3d normal);
+        hit = new Physics3DHit(leaf, new ContactAnchor(anchor), normal, distance, -query.Up);
+        return true;
+    }
+
+    private bool TrySweepMeshSupport(LSMeshCollider mesh, in Physics3DSupportQuery query,
+        MeshQueryScratch? scratch, out Physics3DHit hit)
+    {
+        hit = default;
+        CreateSweepBounds(_start, _end, _radius, out Vector3d min, out Vector3d max);
+        SwiftList<int> triangles = scratch?.Triangles ?? _meshTriangleBuffer;
+        mesh.Mesh.GetTrianglesInWorldBounds(new FixedBoundVolume(min, max), triangles, scratch?.Traversal);
+        LastMeshTriangleCandidateCount = triangles.Count;
+        var segment = new FixedSegment(_start, _end);
+        int best = -1;
+        Fixed64 bestDot = default;
+        // Eligibility belongs to the authored surface, before any nearest-hit
+        // or coplanar reduction. The affine kernel also preserves tiny chords.
+        foreach (int index in triangles.AsReadOnlySpan())
+        {
+            mesh.Mesh.GetGeometryTriangleVertices(index, out var a, out var b, out var c);
+            var triangle = new FixedTriangle(a, b, c);
+            if (!WideTriangleRelations.TryGetSweptSphereDistance(triangle, mesh.Mesh.GeometryFrame,
+                    segment, query.Distance, _radius, out Fixed64 distance)) continue;
+            var center = segment.GetPointAtDistance(distance, _length);
+            if (!IsSupportFeature(mesh.Mesh, index, triangle, center)) continue;
+            var candidate = BuildTriangleHit(mesh, triangle, distance, center, -query.Up, out _);
+            Fixed64 dot = Vector3d.Dot(candidate.Normal, query.Up);
+            if (dot < query.MinimumNormalDot) continue;
+            if (best >= 0)
+            {
+                int tier = PhysicsHitSelectionPolicy.PreferSupport(dot, bestDot, query.PreferredNormalDot);
+                if (tier > 0 || tier == 0 && (distance > hit.Distance || distance == hit.Distance && index > best))
+                    continue;
+            }
+            best = index;
+            bestDot = dot;
+            hit = candidate;
+        }
+        return best >= 0;
+    }
+
+    private static bool IsSupportFeature(PhysicsMesh mesh, int index, in FixedTriangle triangle, Vector3d center)
+    {
+        if (mesh.GetCoplanarTriangleNeighbors(index).IsEmpty) return true;
+
+        // Finite face projections survive. A radial witness belongs only
+        // to a real perimeter, never a covered diagonal or internal vertex.
+        var point = RationalPoint3d.FromScalarPoint(center);
+        Span<Signed832> planes = stackalloc Signed832[3];
+        bool valid = WideTriangleRelations.GetScaledTriangleHalfPlanes(triangle, mesh.GeometryFrame, point, planes);
+        System.Diagnostics.Debug.Assert(valid); // Trusted patches contain only nondegenerate triangles.
+        if (planes[0].Sign >= 0 && planes[1].Sign >= 0 && planes[2].Sign >= 0) return true;
+
+        var vertices = mesh.GetWeldedTriangleVertexIndices(index);
+        int corner = -1;
+        for (int i = 0; i < 3; i++)
+        {
+            int a = vertices[i], b = vertices[(i + 1) % 3], c = vertices[(i + 2) % 3];
+            if (ProjectsToward(mesh, point, a, b))
+            {
+                if (planes[i].Sign < 0 && ProjectsToward(mesh, point, b, a))
+                    return AcrossEdge(mesh, index, a, b) < 0;
+            }
+            else if (!ProjectsToward(mesh, point, a, c))
+                corner = i;
+        }
+        System.Diagnostics.Debug.Assert(corner >= 0); // Off the face and every open edge.
+        return IsExposedVertex(mesh, point, index, vertices[corner],
+            vertices[(corner + 1) % 3], vertices[(corner + 2) % 3]);
+    }
+
+    private static bool ProjectsToward(PhysicsMesh mesh, in RationalPoint3d point, int from, int to)
+    {
+        var frame = mesh.GeometryFrame;
+        var vertices = mesh.GeometryVertices;
+        var edge = WideDirection3d.GetLocalEdge(frame, vertices[from], vertices[to]).Transform(frame.GeometryBasis);
+        var offset = WideTriangleRelations.GetScaledPointDifference(point, frame.GetPoint(vertices[from]), frame.RotationDenominator);
+        return WideDirection3d.Dot(offset, edge).Sign > 0;
+    }
+
+    private static int AcrossEdge(PhysicsMesh mesh, int triangle, int a, int b)
+    {
+        foreach (int neighbor in mesh.GetCoplanarTriangleNeighbors(triangle))
+        {
+            var vertices = mesh.GetWeldedTriangleVertexIndices(neighbor);
+            if (vertices.IndexOf(a) >= 0 && vertices.IndexOf(b) >= 0) return neighbor;
+        }
+        return -1;
+    }
+
+    private static bool IsExposedVertex(PhysicsMesh mesh, in RationalPoint3d point,
+        int triangle, int vertex, int left, int right)
+    {
+        int next = AcrossEdge(mesh, triangle, vertex, left);
+        int other = AcrossEdge(mesh, triangle, vertex, right);
+        if (next >= 0 && other >= 0) return false;
+
+        // Only an end triangle submits its fan's corner. Every incident
+        // ray must point away from the query. A trusted manifold has two
+        // ends per boundary vertex, so each fan is walked at most twice.
+        int shared = next >= 0 ? left : right;
+        if (next < 0) next = other;
+        while (next >= 0)
+        {
+            foreach (int v in mesh.GetWeldedTriangleVertexIndices(next))
+            {
+                if (v == vertex || v == shared) continue;
+                if (ProjectsToward(mesh, point, vertex, v)) return false;
+                shared = v;
+                break;
+            }
+            next = AcrossEdge(mesh, next, vertex, shared);
+        }
+        return true;
+    }
+
+    private bool TryCurvedSupport(LSCollider leaf, Vector3d direction, out Physics3DHit hit)
+    {
+        hit = default;
+        var chord = new FixedSegment(_start, _end);
+        Fixed64 distance;
+        // The full-height cylinder kernel accepts an axis, not a rigid
+        // frame. Use it only where the local Y axis is exact in world space.
+        if (leaf is LSCylinderCollider cylinder && TryGetCardinalAxis(cylinder.Rotation, out var axis))
+        {
+            if (!chord.TryGetSweptSphereFiniteCylinderIntersectionDistance(
+                    cylinder.Center, axis, cylinder.Height, cylinder.ScaledRadius,
+                    _radius, _length, out distance)) return false;
+        }
+        else if (!FindCurvedEntry(leaf, out distance)) return false;
+
+        var center = chord.GetPointAtDistance(distance, _length);
+        var anchor = leaf.GetClosestSurfaceAnchor(center, out Vector3d normal);
+        hit = new Physics3DHit(leaf, new ContactAnchor(anchor), normal, distance, direction);
+        return true;
+    }
+
+    private static bool TryGetCardinalAxis(FixedQuaternion rotation, out Vector3d axis)
+    {
+        // Test the rigid basis before narrowing. A small tilt can round
+        // to zero in WorldAxis. Yaw and axis reversals preserve the solid.
+        WideOrientedBox.GetRotatedLocalAxisNumerators(rotation, Vector3d.Up,
+            out var x, out var y, out var z, out _);
+        axis = new Vector3d(x.Sign, y.Sign, z.Sign);
+        return Math.Abs(x.Sign) + Math.Abs(y.Sign) + Math.Abs(z.Sign) == 1;
+    }
+
+    private bool FindCurvedEntry(LSCollider leaf, out Fixed64 distance)
+    {
+        // Work in an enlarged target-relative frame. For short chords the
+        // scale cancels the entire interpolation denominator, so a diagonal
+        // cannot alternate inside/outside from rounding world coordinates.
+        // Bounds overlap limits either endpoint offset to travel plus both
+        // reaches and the worker's bounds tolerance, even near world limits.
+        long length = _length.m_rawValue;
+        // Two reach limits also cover a full cap-to-cap height.
+        ulong envelope = (ulong)length + (ulong)(Fixed64.Two * ColliderGeometryPolicy.MaximumGeometryReach
+            + BoundsTolerance).m_rawValue;
+        long scale = Math.Min(length, Math.Max(1, (long)(long.MaxValue / envelope)));
+        Fixed64 Expand(Fixed64 x) => Fixed64.FromRaw(x.m_rawValue * scale);
+        Vector3d Local(Vector3d p) => new(Expand(p.X - leaf.Center.X),
+            Expand(p.Y - leaf.Center.Y), Expand(p.Z - leaf.Center.Z));
+        var chord = scale == 1 ? new FixedSegment(_start, _end) : new FixedSegment(Local(_start), Local(_end));
+        var origin = scale == 1 ? leaf.Center : Vector3d.Zero;
+        var radius = Expand(leaf.ScaledRadius);
+        var probe = Expand(_radius);
+        var cone = leaf as LSConeCollider;
+        var height = Expand(cone?.Height ?? ((LSCylinderCollider)leaf).Height);
+        var start = new FixedPointAnchor(_start, FixedQuaternion.Identity, Vector3d.Zero);
+        var end = new FixedPointAnchor(_end, FixedQuaternion.Identity, Vector3d.Zero);
+
+        // A separated sample's supporting plane excludes one half of
+        // the convex chord. Test overlap independently of the rounded
+        // witness. At most 64 samples including the initial contact.
+        distance = default;
+        bool found = false;
+        long first = 0, last = length, raw = 0;
+        while (first <= last)
+        {
+            var travel = Fixed64.FromRaw(raw);
+            var center = chord.GetPointAtDistance(travel, _length);
+            if (cone != null
+                ? WideFiniteAxisIntersection.DoesCenteredFiniteConeOverlapSphere(
+                    origin, leaf.Rotation, height, radius, center, probe)
+                : WideFiniteAxisIntersection.DoesCenteredFiniteCylinderOverlapSphere(
+                    origin, leaf.Rotation, height, radius, center, probe))
+            {
+                distance = travel;
+                found = true;
+                last = raw - 1;
+            }
+            else
+            {
+                var sample = new FixedSegment(_start, _end).GetPointAtDistance(travel, _length);
+                _ = leaf.GetClosestSurfaceAnchor(sample, out var normal);
+                if (WidePointAnchor3d.CompareProjectedOffsets(end, start, start, start, normal) >= 0)
+                    last = raw - 1;
+                else if (raw == last) break;
+                else first = raw + 1;
+            }
+            raw = first + ((last - first) >> 1);
+        }
+        return found;
+    }
 
     private bool TrySweepSphere(
         Vector3d center,
@@ -384,32 +627,10 @@ public sealed class SweptSphereQueryWorker
             Physics3DHit candidate = default;
             if (admit != null)
             {
-                Vector3d center = new FixedSegment(_start, _end).GetPointAtDistance(triangleDistance, _length);
                 mesh.Mesh.GetGeometryTriangleVertices(triangleIndex, out var a, out var b, out var c);
-                // A finite closest point stays in the admitted small physical
-                // mesh envelope. Its bounds center supplies a nearby chart even
-                // at clipped scalar faces; the authored origin may be far away.
-                bool represented = WideTriangleRelations.TryGetClosestPointAnchor(new(a, b, c), mesh.Mesh.GeometryFrame,
-                    center, mesh.Bounds.Center, out FixedPointAnchor anchor);
-                System.Diagnostics.Debug.Assert(represented);
-                RationalPoint3d point = RationalPoint3d.FromAnchor(anchor);
-                WideDirection3d axis = WideTriangleRelations.GetScaledPointDifference(RationalPoint3d.FromScalarPoint(center),
-                    point, WideArithmetic.TruncateSigned320By64(point.Denominator));
-                RationalPoint3d centerPoint = RationalPoint3d.FromScalarPoint(center);
-                if (axis.IsZero || WideTriangleRelations.ContainsProjection(new(a, b, c), mesh.Mesh.GeometryFrame, centerPoint))
-                {
-                    // A face projection has its exact plane normal even when
-                    // rounding the final point moves it onto an authored seam.
-                    axis = WideTriangleRelations.GetScaledTriangleLocalNormal(new(a, b, c), mesh.Mesh.GeometryFrame)
-                        .Transform(mesh.Mesh.GeometryFrame.GeometryBasis);
-                    var sweep = new WideAxis3(Signed320.ExtendValue(WideArithmetic.Difference(_end.X, _start.X)),
-                        Signed320.ExtendValue(WideArithmetic.Difference(_end.Y, _start.Y)),
-                        Signed320.ExtendValue(WideArithmetic.Difference(_end.Z, _start.Z)));
-                    int side = WideDirection3d.Dot(axis, WideTriangleRelations.GetScaledPointDifference(centerPoint,
-                        mesh.Mesh.GeometryFrame.GetPoint(a), mesh.Mesh.GeometryFrame.RotationDenominator)).Sign;
-                    if (side < 0 || side == 0 && WideDirection3d.Dot(axis, sweep).Sign > 0) axis = -axis;
-                }
-                candidate = new(mesh, new ContactAnchor(anchor), axis.GetNormal(false), triangleDistance, (_end - _start).Normalized);
+                candidate = BuildTriangleHit(mesh, new FixedTriangle(a, b, c), triangleDistance,
+                    new FixedSegment(_start, _end).GetPointAtDistance(triangleDistance, _length),
+                    (_end - _start).Normalized, out var axis);
                 if (!admit(triangleIndex, ref candidate, axis)) continue;
             }
             found = true;
@@ -426,6 +647,35 @@ public sealed class SweptSphereQueryWorker
                     _length);
         }
         return found;
+    }
+
+    private Physics3DHit BuildTriangleHit(LSMeshCollider mesh, in FixedTriangle triangle,
+        Fixed64 triangleDistance, Vector3d center, Vector3d direction, out WideDirection3d axis)
+    {
+        // A finite closest point stays in the admitted small physical
+        // mesh envelope. Its bounds center supplies a nearby chart even
+        // at clipped scalar faces; the authored origin may be far away.
+        bool represented = WideTriangleRelations.TryGetClosestPointAnchor(triangle, mesh.Mesh.GeometryFrame,
+            center, mesh.Bounds.Center, out FixedPointAnchor anchor);
+        System.Diagnostics.Debug.Assert(represented);
+        RationalPoint3d point = RationalPoint3d.FromAnchor(anchor);
+        axis = WideTriangleRelations.GetScaledPointDifference(RationalPoint3d.FromScalarPoint(center),
+            point, WideArithmetic.TruncateSigned320By64(point.Denominator));
+        RationalPoint3d centerPoint = RationalPoint3d.FromScalarPoint(center);
+        if (axis.IsZero || WideTriangleRelations.ContainsProjection(triangle, mesh.Mesh.GeometryFrame, centerPoint))
+        {
+            // A face projection has its exact plane normal even when
+            // rounding the final point moves it onto an authored seam.
+            axis = WideTriangleRelations.GetScaledTriangleLocalNormal(triangle, mesh.Mesh.GeometryFrame)
+                .Transform(mesh.Mesh.GeometryFrame.GeometryBasis);
+            var sweep = new WideAxis3(Signed320.ExtendValue(WideArithmetic.Difference(_end.X, _start.X)),
+                Signed320.ExtendValue(WideArithmetic.Difference(_end.Y, _start.Y)),
+                Signed320.ExtendValue(WideArithmetic.Difference(_end.Z, _start.Z)));
+            int side = WideDirection3d.Dot(axis, WideTriangleRelations.GetScaledPointDifference(centerPoint,
+                mesh.Mesh.GeometryFrame.GetPoint(triangle.A), mesh.Mesh.GeometryFrame.RotationDenominator)).Sign;
+            if (side < 0 || side == 0 && WideDirection3d.Dot(axis, sweep).Sign > 0) axis = -axis;
+        }
+        return new Physics3DHit(mesh, new ContactAnchor(anchor), axis.GetNormal(false), triangleDistance, direction);
     }
 
     private bool TrySweepCompound(

@@ -84,19 +84,11 @@ public sealed partial class GravitasQuery3DService
                 || !Vector3d.TryAdd(Vector3d.Max(origin, end), extents, out Vector3d max))
                 return PhysicsQueryExecutionStatus.Unrepresentable;
 
-            PhysicsQueryExecutionStatus status = scratch.Discover(_context, min, max, false,
-                ref meter, out voxelCount, out ulong changeSequence);
-            if (status != PhysicsQueryExecutionStatus.Completed)
-                return status;
-            _sweepWorker.Prepare(origin, end, radius);
-            status = ScanBoundedSweepVoxels(voxelCount, segment.Normalized, layerMask,
-                excludedCollider, scratch, ref meter, out Physics3DHit? closest);
-            if (status != PhysicsQueryExecutionStatus.Completed)
-                return status;
-
-            status = PhysicsQueryScratch.CheckView(_context, changeSequence, ref meter);
+            BoundedSphereSelection selection = default;
+            var status = ScanBoundedSphere(origin, end, radius, min, max, segment.Normalized,
+                layerMask, excludedCollider, scratch, ref meter, out voxelCount, ref selection);
             if (status == PhysicsQueryExecutionStatus.Completed)
-                hit = closest;
+                hit = selection.Closest;
             return status;
         }
         finally
@@ -106,11 +98,27 @@ public sealed partial class GravitasQuery3DService
         }
     }
 
-    private PhysicsQueryExecutionStatus ScanBoundedSweepVoxels(
-        int count, Vector3d direction, PhysicsLayerMask layerMask, LSCollider? excludedCollider,
-        PhysicsQueryScratch scratch, ref PhysicsQueryMeter meter, out Physics3DHit? closest)
+    // Geometry queries and physical probes pay for the same bounded traversal.
+    // Only a support request has a source and reduces leaves before their owner.
+    private struct BoundedSphereSelection
     {
-        closest = null;
+        public Physics3DSupportQuery Request;
+        public Physics3DSupportHit Support;
+        public Physics3DHit? Closest;
+    }
+
+    private PhysicsQueryExecutionStatus ScanBoundedSphere(
+        Vector3d origin, Vector3d end, Fixed64 radius, Vector3d min, Vector3d max,
+        Vector3d direction, PhysicsLayerMask layerMask, LSCollider? excludedCollider,
+        PhysicsQueryScratch scratch, ref PhysicsQueryMeter meter, out int count, ref BoundedSphereSelection selection)
+    {
+        var discovery = scratch.Discover(_context, min, max, false, ref meter, out count, out ulong changeSequence);
+        if (discovery != PhysicsQueryExecutionStatus.Completed)
+            return discovery;
+        if (selection.Request.Source != null)
+            _sweepWorker.PrepareSupport(selection.Request, end);
+        else
+            _sweepWorker.Prepare(origin, end, radius);
         var voxels = scratch.Voxels;
         for (int i = 0; i < count; i++)
         {
@@ -121,27 +129,30 @@ public sealed partial class GravitasQuery3DService
             if (partition == null)
                 continue;
 
-            status = ScanBoundedSweepMemberships(partition.ContainedDynamicObjects,
-                direction, layerMask, excludedCollider, scratch, ref meter, ref closest);
-            if (status != PhysicsQueryExecutionStatus.Completed)
-                return status;
+            if (selection.Request.Source == null)
+            {
+                status = ScanBoundedSweepMemberships(partition.ContainedDynamicObjects,
+                    direction, layerMask, excludedCollider, scratch, ref meter, ref selection);
+                if (status != PhysicsQueryExecutionStatus.Completed)
+                    return status;
+            }
             status = ScanBoundedSweepMemberships(partition.ContainedKinematicObjects,
-                direction, layerMask, excludedCollider, scratch, ref meter, ref closest);
+                direction, layerMask, excludedCollider, scratch, ref meter, ref selection);
             if (status != PhysicsQueryExecutionStatus.Completed)
                 return status;
             status = ScanBoundedSweepMemberships(partition.ContainedStaticObjects,
-                direction, layerMask, excludedCollider, scratch, ref meter, ref closest);
+                direction, layerMask, excludedCollider, scratch, ref meter, ref selection);
             if (status != PhysicsQueryExecutionStatus.Completed)
                 return status;
         }
 
-        return PhysicsQueryExecutionStatus.Completed;
+        return PhysicsQueryScratch.CheckView(_context, changeSequence, ref meter);
     }
 
     private PhysicsQueryExecutionStatus ScanBoundedSweepMemberships(
         SwiftSortedList<int>? memberships, Vector3d direction, PhysicsLayerMask layerMask,
         LSCollider? excludedCollider, PhysicsQueryScratch scratch, ref PhysicsQueryMeter meter,
-        ref Physics3DHit? closest)
+        ref BoundedSphereSelection selection)
     {
         if (memberships == null || memberships.Count == 0)
             return PhysicsQueryExecutionStatus.Completed;
@@ -151,7 +162,8 @@ public sealed partial class GravitasQuery3DService
         foreach (int id in memberships.AsReadOnlySpan())
         {
             if (!_context.Physics.TryGetColliderById(id, out LSCollider? collider)
-                || ReferenceEquals(collider, excludedCollider) || !layerMask.Includes(collider!.Layer))
+                || ReferenceEquals(collider, excludedCollider) || !layerMask.Includes(collider!.Layer)
+                || (selection.Request.Source != null && collider.IsTrigger))
                 continue;
             var status = scratch.RememberCandidate(id, ref meter, out bool isNew);
             if (status != PhysicsQueryExecutionStatus.Completed)
@@ -163,7 +175,9 @@ public sealed partial class GravitasQuery3DService
                 var constraints = _context.Constraints3D;
                 if (!meter.ChargeCandidates(constraints.LinkedCollisionProbeLimit))
                     return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
-                if (constraints.ShouldExcludeLinkedCollision(excludedCollider, collider!))
+                if (selection.Request.Source != null
+                    ? !IsPhysicalSupport(excludedCollider, collider!)
+                    : constraints.ShouldExcludeLinkedCollision(excludedCollider, collider!))
                     continue;
             }
             if (!meter.ChargeGeometry(1))
@@ -173,9 +187,11 @@ public sealed partial class GravitasQuery3DService
             status = ChargeSweepGeometry(collider!, scratch.Mesh, ref meter);
             if (status != PhysicsQueryExecutionStatus.Completed)
                 return status;
-            if (TryBuildPreparedSweepHit(collider, direction, out Physics3DHit candidate, scratch.Mesh)
-                && PhysicsHitSelectionPolicy.ShouldReplace(candidate, closest.HasValue, closest.GetValueOrDefault()))
-                closest = candidate;
+            if (selection.Request.Source != null)
+                ConsiderSupport(selection.Request, collider!, scratch.Mesh, ref selection.Support);
+            else if (TryBuildPreparedSweepHit(collider, direction, out Physics3DHit candidate, scratch.Mesh)
+                && PhysicsHitSelectionPolicy.ShouldReplace(candidate, selection.Closest.HasValue, selection.Closest.GetValueOrDefault()))
+                selection.Closest = candidate;
         }
 
         return PhysicsQueryExecutionStatus.Completed;
@@ -217,6 +233,8 @@ public sealed partial class GravitasQuery3DService
                 geometry = CapsuleSweepGeometry;
                 break;
             case LSCylinderCollider or LSConeCollider:
+                // This also covers physical support's rounded-cylinder interval
+                // or up to 64 overlap and separation samples plus one witness.
                 geometry = ConvexSweepQueryWorker.PrimitiveSweepWork;
                 break;
             default:
@@ -230,6 +248,10 @@ public sealed partial class GravitasQuery3DService
                 // three authored corners per triangle and the patch check scans
                 // the triangle owners. Each witness visit fetches three vertices,
                 // checks a face and three edges, and reduces the nearest point.
+                // Support uses one sweep per triangle. The remaining two
+                // allowances cover seam tests. Only end triangles walk a
+                // trusted corner fan, at most twice per fan, hence at most
+                // six neighbor steps per authored triangle in aggregate.
                 ulong traversal = 2 * (3 * (2 * triangles - 1) + triangles);
                 geometry = traversal + triangles + 3 * triangles * MeshTriangleSweepGeometry
                     + (triangles + 1) * (3 + 1 + 3 + 2) + 2;

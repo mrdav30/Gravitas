@@ -666,7 +666,10 @@ services have integrated bodies and refreshed their own collider partitions.
 
 ## Queries
 
-3D queries live on `GravitasWorldContext.Query3D`:
+3D queries live on `GravitasWorldContext.Query3D`. Use
+[physical 3D support](QUERY_SERVICES.md#physical-3d-support) to select a
+walkable surface before reducing mesh or compound contacts. Ordinary geometry
+queries use their own hit order.
 
 ```csharp
 context.Query3D.Raycast(origin, direction, maxDistance, out Physics3DHit rayHit, mask);
