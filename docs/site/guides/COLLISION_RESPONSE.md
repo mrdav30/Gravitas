@@ -127,6 +127,20 @@ Multi-constraint islands run a bounded number of iterations from
 positional correction are applied on the first island iteration; later
 iterations refine velocity response.
 
+Each pure 2D or 3D island processes contacts before joints in each
+sweep. Collider
+keys order rows within each group and joint IDs break ties. A late
+contact can no longer be the last operation on an otherwise isolated
+locked joint. Coupled islands still converge over a finite iteration
+budget. A later joint can affect an earlier constraint. Mixed contacts
+run separately afterward and can also change constrained velocities.
+
+Planar linear rows use directional mobility in the effective mass.
+They apply inverse mass to the impulse and project the velocity change
+onto free axes once. Torque uses the full impulse. Slider directions
+rotate with frame A, so both lever arms extend to the world anchor of B.
+This keeps a co-rotating extended slider at rest in its own frame.
+
 Joint structural rows target 40% of their positional or angular error per
 fixed step. Their bias has velocity units: correction fraction times error
 divided by the step duration. Motor drive gains already target velocity and
@@ -151,6 +165,23 @@ It reduces the common impulse scalar as needed and checks both endpoints before
 publishing either. The joint caches the impulse actually applied, including
 when the limit reduces a warm start. The body's low-speed cutoff and the
 motor's per-row, per-iteration impulse bounds still apply.
+
+### Joint motors and stops
+
+For each driven component the requested relative velocity is
+`strength × (target − current) / (1 + damping)`. Strength is in inverse
+seconds and damping is dimensionless. The solver accounts for current
+velocity once. Even at the target, an enabled drive resists relative
+motion. A free, isolated scalar row with sufficient impulse stops in
+one sweep. The cap bounds the signed impulse per driven row in each
+iteration, including its warm start. Multiple axes and additional
+iterations can apply more total impulse.
+
+Drives run before their angular locks and stops. A stop resists outward
+motion but allows faster inward recovery. Equal endpoints constrain
+velocity in both directions. Active row count measures constraints
+present, even if a row needs zero impulse. A converged last iteration
+can report zero incremental work after a significant initial impulse.
 
 ## Position Correction Limits
 

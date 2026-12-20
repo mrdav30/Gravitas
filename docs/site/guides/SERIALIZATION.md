@@ -270,6 +270,13 @@ a coupled chain can change even the first resumed velocity. The extended
 `GravitasReplayHashMode.AuthoritativeWithSolverCaches` adds diagnostic state
 such as joint solve metrics and additional solver bookkeeping.
 
+Warm impulses have stable slots per joint type. A limit appearing or
+disappearing cannot move a motor impulse into another row. Inactive
+slots clear after a solve. The slot values affect replay even when the
+array length and hash section version stay the same. A load checks
+[limit and motor compatibility](DIMENSIONS.md#joint-limits-and-drives)
+before replacing the live joint configuration.
+
 Retained manifold witnesses and witnesses in diagnostic cache sections are
 hashed as the canonical `Origin`, `Rotation`, `LocalPoint`, and
 `LocalDisplacement` components of their `ContactAnchor` or `ContactAnchor2D`

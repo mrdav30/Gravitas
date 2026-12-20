@@ -70,6 +70,13 @@ ordered live traversal, including removal and re-registration cost.
 Preserve solve order, events, public IDs and replay. This concerns fixed
 steps, separate from collider hash churn in GRV-Benchmark-009.
 
+**2026-12-20 recheck.** The [Phase 7 measurements](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#joint-workload-measurements)
+repeat the one-live test against `2874ea60` and the joint fixes.
+At 8,192 retired IDs the candidate took 35.6–36.4 µs in 2D and
+52.0–53.1 µs in 3D, up from 9.6–9.9 and 23.0–24.3 µs respectively.
+No-live controls stayed near 3 and 10 µs. Retain the dense-live
+control and profile sleep and island traversal separately in Phase 14.
+
 <a id="grv-benchmark-050"></a>
 
 #### GRV-Benchmark-050 — Sparse Mixed replay visits the collider cross product

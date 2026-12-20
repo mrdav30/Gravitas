@@ -39,7 +39,7 @@ internal static class JointSolver2D
             out Fixed64 angularErrorMagnitude,
             out Fixed64 limitErrorMagnitude,
             out Fixed64 motorErrorMagnitude);
-        if (rowCount == 0 || !TryPrepareBiasVelocities(joint, rows[..rowCount]))
+        if (!TryPrepareBiasVelocities(joint, rows[..rowCount]))
         {
             joint.LastSolvedRowCount = 0;
             joint.LastSolveMetrics = default;
@@ -48,19 +48,24 @@ internal static class JointSolver2D
 
         Fixed64 incrementalImpulseMagnitude = Fixed64.Zero;
         Fixed64 motorImpulseMagnitude = Fixed64.Zero;
+        Fixed64 impulseMagnitude = Fixed64.Zero;
+        int activeSlots = 0;
         int clampedRowCount = 0;
         for (int i = 0; i < rowCount; i++)
         {
             JointConstraintRow2D row = rows[i];
             if (applyCachedImpulse)
             {
-                row.AccumulatedImpulse = ApplyImpulse(joint.BodyA, joint.BodyB, row,
-                    joint.GetCachedImpulse(row.CacheIndex));
+                // A limit can switch sides between frames. Its previous sign
+                // must never push the new stop farther out of bounds.
+                Fixed64 cached = FixedMath.Clamp(joint.GetCachedImpulse(row.CacheIndex), row.LowerImpulse, row.UpperImpulse);
+                row.AccumulatedImpulse = ApplyImpulse(joint.BodyA, joint.BodyB, row, cached);
             }
 
             Fixed64 impulse = SolveRow(joint.BodyA, joint.BodyB, row, out bool clamped);
             row.AccumulatedImpulse += impulse;
-            rows[i] = row;
+            activeSlots |= 1 << row.CacheIndex;
+            impulseMagnitude += row.AccumulatedImpulse.Abs();
             joint.SetCachedImpulse(row.CacheIndex, row.AccumulatedImpulse);
             Fixed64 rowImpulseMagnitude = impulse.Abs();
             incrementalImpulseMagnitude += rowImpulseMagnitude;
@@ -70,23 +75,10 @@ internal static class JointSolver2D
                 clampedRowCount++;
         }
 
-        Fixed64 impulseMagnitude = Fixed64.Zero;
-        for (int i = 0; i < rowCount; i++)
-            impulseMagnitude += rows[i].AccumulatedImpulse.Abs();
-
+        // Even a distance joint with no current rows must retire its old impulse.
         for (int i = 0; i < MaxRowsPerJoint; i++)
         {
-            bool rowPrepared = false;
-            for (int rowIndex = 0; rowIndex < rowCount; rowIndex++)
-            {
-                if (rows[rowIndex].CacheIndex == i)
-                {
-                    rowPrepared = true;
-                    break;
-                }
-            }
-
-            if (!rowPrepared)
+            if ((activeSlots & (1 << i)) == 0)
                 joint.SetCachedImpulse(i, Fixed64.Zero);
         }
 
@@ -151,8 +143,12 @@ internal static class JointSolver2D
                 joint.LocalFrameB.Anchor,
                 bodyB.Rotation,
                 out Vector2d anchorOffsetB)
+            // The slider axes rotate with A. Differentiating axisA dot (pB - pA)
+            // adds pB - pA to A's lever, so both endpoints act at B's anchor.
             || !bodyA.TryGetOffsetFromCenterOfMass(
-                new ContactAnchor2D(bodyA.Position, anchorOffsetA),
+                joint.Type == JointType2D.Prismatic
+                    ? new ContactAnchor2D(bodyB.Position, anchorOffsetB)
+                    : new ContactAnchor2D(bodyA.Position, anchorOffsetA),
                 out Vector2d relativeAnchorA)
             || !bodyB.TryGetOffsetFromCenterOfMass(
                 new ContactAnchor2D(bodyB.Position, anchorOffsetB),
@@ -176,6 +172,9 @@ internal static class JointSolver2D
         linearAnchorErrorMagnitude = anchorError.Magnitude;
         angularErrorMagnitude = NormalizeAngle(frameAngleB - frameAngleA).Abs();
 
+        // Apply drives first so structural locks and active limits have the
+        // last correction on every sweep, even for a one-iteration island.
+        AddMotorRow(joint, rows, ref count, anchorError, frameAngleA, frameAngleB, relativeAnchorA, relativeAnchorB, out motorErrorMagnitude);
         switch (joint.Type)
         {
             case JointType2D.Distance:
@@ -187,15 +186,14 @@ internal static class JointSolver2D
                 break;
             case JointType2D.Weld:
                 AddPlanarAnchorRows(rows, ref count, anchorError, relativeAnchorA, relativeAnchorB);
-                AddAngularErrorRow(rows, ref count, NormalizeAngle(frameAngleB - frameAngleA), Fixed64.Zero, Fixed64.MaxValue, CacheAngular);
-                AddAngularLimitRow(joint, rows, ref count, frameAngleA, frameAngleB, ref limitErrorMagnitude);
+                AddAngularLock(rows, ref count, NormalizeAngle(frameAngleB - frameAngleA));
                 break;
             case JointType2D.Prismatic:
-                AddPrismaticRows(joint, rows, ref count, anchorError, relativeAnchorA, relativeAnchorB, frameAngleA, frameAngleB, ref limitErrorMagnitude);
+                AddPrismaticRows(joint, rows, ref count, anchorError, relativeAnchorA, relativeAnchorB, frameAngleA, ref limitErrorMagnitude);
+                AddAngularLock(rows, ref count, NormalizeAngle(frameAngleB - frameAngleA));
                 break;
         }
 
-        AddMotorRow(joint, rows, ref count, anchorError, frameAngleA, frameAngleB, relativeAnchorA, relativeAnchorB, out motorErrorMagnitude);
         return count;
     }
 
@@ -236,7 +234,6 @@ internal static class JointSolver2D
             relativeAnchorA,
             relativeAnchorB,
             (distance - targetDistance) * BiasFactor,
-            Fixed64.Zero,
             Fixed64.MinValue,
             Fixed64.MaxValue,
             CacheLinearX);
@@ -256,7 +253,6 @@ internal static class JointSolver2D
             relativeAnchorA,
             relativeAnchorB,
             Vector2d.Dot(anchorError, Vector2d.Right) * BiasFactor,
-            Fixed64.Zero,
             Fixed64.MinValue,
             Fixed64.MaxValue,
             CacheLinearX);
@@ -267,7 +263,6 @@ internal static class JointSolver2D
             relativeAnchorA,
             relativeAnchorB,
             Vector2d.Dot(anchorError, Vector2d.Forward) * BiasFactor,
-            Fixed64.Zero,
             Fixed64.MinValue,
             Fixed64.MaxValue,
             CacheLinearY);
@@ -281,7 +276,6 @@ internal static class JointSolver2D
         Vector2d relativeAnchorA,
         Vector2d relativeAnchorB,
         Fixed64 frameAngleA,
-        Fixed64 frameAngleB,
         ref Fixed64 limitErrorMagnitude)
     {
         Vector2d axis = Vector2d.Rotate(Vector2d.Right, frameAngleA).Normalized;
@@ -293,50 +287,18 @@ internal static class JointSolver2D
             relativeAnchorA,
             relativeAnchorB,
             Vector2d.Dot(anchorError, normal) * BiasFactor,
-            Fixed64.Zero,
             Fixed64.MinValue,
             Fixed64.MaxValue,
             CacheLinearX);
 
-        AddAngularErrorRow(rows, ref count, NormalizeAngle(frameAngleB - frameAngleA), Fixed64.Zero, Fixed64.MaxValue, CacheAngular);
-
         if (joint.Limits.Kind != JointLimitKind2D.Slider)
             return;
 
-        Fixed64 translation = Vector2d.Dot(anchorError, axis);
-        if (translation < joint.Limits.MinTranslation)
+        if (TryPrepareLimit(joint, Vector2d.Dot(anchorError, axis), joint.Limits.MinTranslation, joint.Limits.MaxTranslation,
+                ref limitErrorMagnitude, out Fixed64 error, out Fixed64 lowerImpulse, out Fixed64 upperImpulse))
         {
-            Fixed64 error = translation - joint.Limits.MinTranslation;
-            limitErrorMagnitude += error.Abs();
-            AddLinearRow(
-                rows,
-                ref count,
-                axis,
-                relativeAnchorA,
-                relativeAnchorB,
-                error * BiasFactor,
-                Fixed64.Zero,
-                Fixed64.Zero,
-                Fixed64.MaxValue,
-                CacheLimit);
-            joint.Context.Diagnostics.EmitJointLimitReached(joint, error);
-        }
-        else if (translation > joint.Limits.MaxTranslation)
-        {
-            Fixed64 error = translation - joint.Limits.MaxTranslation;
-            limitErrorMagnitude += error.Abs();
-            AddLinearRow(
-                rows,
-                ref count,
-                axis,
-                relativeAnchorA,
-                relativeAnchorB,
-                error * BiasFactor,
-                Fixed64.Zero,
-                Fixed64.MinValue,
-                Fixed64.Zero,
-                CacheLimit);
-            joint.Context.Diagnostics.EmitJointLimitReached(joint, error);
+            AddLinearRow(rows, ref count, axis, relativeAnchorA, relativeAnchorB, error * BiasFactor,
+                lowerImpulse, upperImpulse, CacheLimit);
         }
     }
 
@@ -348,38 +310,41 @@ internal static class JointSolver2D
         Fixed64 frameAngleB,
         ref Fixed64 limitErrorMagnitude)
     {
-        if (joint.Limits.Kind != JointLimitKind2D.Angular)
+        if (joint.Limits.Kind != JointLimitKind2D.Angular
+            || (joint.Limits.MinAngle <= -Fixed64.Pi && joint.Limits.MaxAngle >= Fixed64.Pi))
             return;
 
-        Fixed64 angle = NormalizeAngle(frameAngleB - frameAngleA);
-        if (angle < joint.Limits.MinAngle)
+        if (TryPrepareLimit(joint, NormalizeAngle(frameAngleB - frameAngleA), joint.Limits.MinAngle, joint.Limits.MaxAngle,
+                ref limitErrorMagnitude, out Fixed64 error, out Fixed64 lowerImpulse, out Fixed64 upperImpulse))
         {
-            Fixed64 error = angle - joint.Limits.MinAngle;
+            AddAngularRow(rows, ref count, error * BiasFactor, lowerImpulse, upperImpulse, CacheLimit);
+        }
+    }
+
+    private static bool TryPrepareLimit(
+        Joint2D joint,
+        Fixed64 value,
+        Fixed64 minimum,
+        Fixed64 maximum,
+        ref Fixed64 limitErrorMagnitude,
+        out Fixed64 error,
+        out Fixed64 lowerImpulse,
+        out Fixed64 upperImpulse)
+    {
+        // At an endpoint, forbid only outward motion even when there is no
+        // position error. A zero-width interval locks motion in both directions.
+        bool locked = minimum == maximum;
+        bool atMinimum = value <= minimum;
+        bool atMaximum = value >= maximum;
+        lowerImpulse = locked || atMaximum ? Fixed64.MinValue : Fixed64.Zero;
+        upperImpulse = locked || atMinimum ? Fixed64.MaxValue : Fixed64.Zero;
+        error = value - FixedMath.Clamp(value, minimum, maximum);
+        if (error != Fixed64.Zero)
+        {
             limitErrorMagnitude += error.Abs();
-            AddAngularRow(
-                rows,
-                ref count,
-                error * BiasFactor,
-                Fixed64.Zero,
-                Fixed64.Zero,
-                Fixed64.MaxValue,
-                CacheLimit);
             joint.Context.Diagnostics.EmitJointLimitReached(joint, error);
         }
-        else if (angle > joint.Limits.MaxAngle)
-        {
-            Fixed64 error = angle - joint.Limits.MaxAngle;
-            limitErrorMagnitude += error.Abs();
-            AddAngularRow(
-                rows,
-                ref count,
-                error * BiasFactor,
-                Fixed64.Zero,
-                Fixed64.MinValue,
-                Fixed64.Zero,
-                CacheLimit);
-            joint.Context.Diagnostics.EmitJointLimitReached(joint, error);
-        }
+        return atMinimum || atMaximum;
     }
 
     private static void AddMotorRow(
@@ -405,8 +370,7 @@ internal static class JointSolver2D
             AddAngularRow(
                 rows,
                 ref count,
-                error * motor.DriveStrength,
-                motor.Damping,
+                JointMotorDrive.Bias(error, motor.DriveStrength, motor.Damping),
                 -motor.MaximumMotorImpulse,
                 motor.MaximumMotorImpulse,
                 CacheMotor,
@@ -423,30 +387,22 @@ internal static class JointSolver2D
             axis,
             relativeAnchorA,
             relativeAnchorB,
-            errorTranslation * motor.DriveStrength,
-            motor.Damping,
+            JointMotorDrive.Bias(errorTranslation, motor.DriveStrength, motor.Damping),
             -motor.MaximumMotorImpulse,
             motor.MaximumMotorImpulse,
             CacheMotor,
             JointConstraintRowKind2D.Motor);
     }
 
-    private static void AddAngularErrorRow(
-        Span<JointConstraintRow2D> rows,
-        ref int count,
-        Fixed64 error,
-        Fixed64 damping,
-        Fixed64 maxImpulse,
-        int cacheIndex)
+    private static void AddAngularLock(Span<JointConstraintRow2D> rows, ref int count, Fixed64 error)
     {
         AddAngularRow(
             rows,
             ref count,
             error * BiasFactor,
-            damping,
-            -maxImpulse,
-            maxImpulse,
-            cacheIndex);
+            -Fixed64.MaxValue,
+            Fixed64.MaxValue,
+            CacheAngular);
     }
 
     private static void AddLinearRow(
@@ -456,7 +412,6 @@ internal static class JointSolver2D
         Vector2d relativeAnchorA,
         Vector2d relativeAnchorB,
         Fixed64 biasVelocity,
-        Fixed64 damping,
         Fixed64 lowerImpulse,
         Fixed64 upperImpulse,
         int cacheIndex,
@@ -471,7 +426,6 @@ internal static class JointSolver2D
             relativeAnchorA,
             relativeAnchorB,
             biasVelocity,
-            damping,
             lowerImpulse,
             upperImpulse,
             cacheIndex);
@@ -482,7 +436,6 @@ internal static class JointSolver2D
         Span<JointConstraintRow2D> rows,
         ref int count,
         Fixed64 biasVelocity,
-        Fixed64 damping,
         Fixed64 lowerImpulse,
         Fixed64 upperImpulse,
         int cacheIndex,
@@ -494,7 +447,6 @@ internal static class JointSolver2D
             Vector2d.Zero,
             Vector2d.Zero,
             biasVelocity,
-            damping,
             lowerImpulse,
             upperImpulse,
             cacheIndex);
@@ -508,12 +460,17 @@ internal static class JointSolver2D
         out bool clampedToBounds)
     {
         clampedToBounds = false;
+        // Warm starts already respect this row's bounds. A satisfied row
+        // needs no change, even when its cached impulse is nonzero.
+        Fixed64 residual = ComputeRelativeVelocity(bodyA, bodyB, row) + row.BiasVelocity;
+        if (residual == Fixed64.Zero)
+            return Fixed64.Zero;
+
         Fixed64 denominator = ComputeDenominator(bodyA, bodyB, row);
         if (denominator <= Fixed64.Epsilon)
             return Fixed64.Zero;
 
-        Fixed64 velocity = ComputeRelativeVelocity(bodyA, bodyB, row);
-        Fixed64 lambda = -(velocity + row.BiasVelocity + velocity * row.Damping) / denominator;
+        Fixed64 lambda = -residual / denominator;
         Fixed64 unclamped = row.AccumulatedImpulse + lambda;
         Fixed64 clamped = FixedMath.Clamp(unclamped, row.LowerImpulse, row.UpperImpulse);
         clampedToBounds = clamped != unclamped;
@@ -592,14 +549,16 @@ internal static class JointSolver2D
         linearDelta = default;
         if (axis != Vector2d.Zero)
         {
-            // Keep the original planar rounding of each product before the cross difference.
-            Fixed64 inverseMass = body.GetConstrainedInverseMass(axis);
-            fits = Fixed64.TryMultiplyDivide(impulse.X, inverseMass, Fixed64.One, out Fixed64 dx)
-                & Fixed64.TryMultiplyDivide(impulse.Y, inverseMass, Fixed64.One, out Fixed64 dy)
+            // Directional inverse mass belongs only in the denominator. Frozen axes
+            // remove linear response components, but torque uses the full impulse.
+            Vector2d projected = body.ProjectLinearMotion(impulse);
+            Fixed64 inverseMass = body.EffectiveInverseMass;
+            fits = Fixed64.TryMultiplyDivide(projected.X, inverseMass, Fixed64.One, out Fixed64 dx)
+                & Fixed64.TryMultiplyDivide(projected.Y, inverseMass, Fixed64.One, out Fixed64 dy)
                 & Fixed64.TryMultiplyDivide(anchor.X, impulse.Y, Fixed64.One, out Fixed64 xy)
                 & Fixed64.TryMultiplyDivide(anchor.Y, impulse.X, Fixed64.One, out Fixed64 yx)
                 & Fixed64.TrySubtract(xy, yx, out torque);
-            linearDelta = body.ProjectLinearMotion(new Vector2d(dx, dy));
+            linearDelta = new Vector2d(dx, dy);
         }
 
         fits &= Fixed64.TryMultiplyDivide(torque, body.EffectiveInverseMomentOfInertia, Fixed64.One, out angularDelta)

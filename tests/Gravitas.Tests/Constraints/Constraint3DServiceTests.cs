@@ -1270,7 +1270,7 @@ public sealed class Constraint3DServiceTests
     [Theory]
     [InlineData(JointType3D.Hinge)]
     [InlineData(JointType3D.ConeTwist)]
-    public void UnrestrictedAngularJoint_ShouldAdmitOnlyAnchorRows(JointType3D type)
+    public void UnrestrictedAngularJoint_ShouldPreserveAllowedRotation(JointType3D type)
     {
         using PhysicsScenarioBuilder scenario = CreateConstraintScenario();
         ScenarioBody<LSSphereCollider> first = scenario.CreateSphere(Vector3d.Zero, immovable: true);
@@ -1290,7 +1290,7 @@ public sealed class Constraint3DServiceTests
             JointCollisionPolicy.SuppressLinked));
         Step(scenario.Context, 1);
 
-        joint.LastSolvedRowCount.Should().Be(3);
+        joint.LastSolvedRowCount.Should().Be(type == JointType3D.Hinge ? 5 : 3);
         joint.LastSolveMetrics.AngularLimitErrorMagnitude.Should().Be(Fixed64.Zero);
         second.Body.AngularVelocity.Should().Be(Vector3d.Zero);
         second.Body.Rotation.Should().Be(initialRotation);
@@ -1526,7 +1526,7 @@ public sealed class Constraint3DServiceTests
 
         joint.LastSolveMetrics.AngularLimitErrorMagnitude.Should().BeGreaterThan(Fixed64.Zero);
         joint.LastSolvedRowCount.Should().Be(4);
-        (joint.GetCachedImpulse(3) * twistSign).Should().BeLessThan(Fixed64.Zero);
+        (joint.GetCachedImpulse(4) * twistSign).Should().BeLessThan(Fixed64.Zero);
         second.Body.AngularVelocity.X.Should().Be(Fixed64.Zero);
         second.Body.AngularVelocity.Y.Should().Be(Fixed64.Zero);
         (second.Body.AngularVelocity.Z * twistSign).Should().BeLessThan(Fixed64.Zero);
@@ -2061,7 +2061,7 @@ public sealed class Constraint3DServiceTests
         Step(scenario.Context, 1);
 
         return (
-            joint.GetCachedImpulse(3),
+            joint.GetCachedImpulse(4),
             second.Body.AngularVelocity,
             joint.LastSolveMetrics.AngularLimitErrorMagnitude,
             joint.LastSolvedRowCount);

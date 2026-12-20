@@ -515,6 +515,30 @@ does not expose a public bounds/config bridge; bounds ownership stays on
 | 3D     | `context.Constraints3D` | ball-socket, hinge, cone-twist, fixed                | `Joint3D` uses two local `FixedTransform` frames, optional angular limits, optional `FixedQuaternion` motor targets, linked-collider suppression, replay hashing, and joint diagnostics. |
 | 2D     | `context.Constraints2D` | distance, pin/revolute, weld/fixed, prismatic/slider | `Joint2D` uses planar anchors, scalar yaw limits, scalar/linear motors, linked-collider suppression, replay hashing, and joint diagnostics.                                              |
 
+### Joint limits and drives
+
+Every joint accepts an unrestricted limit and a disabled motor. An
+unrestricted planar distance joint captures its current anchor distance.
+The table lists the additional limit payloads and enabled motor axes.
+
+| Joint | Limit | Drive |
+| --- | --- | --- |
+| 2D Distance | Distance | Angular |
+| 2D Pin | Angular | Angular |
+| 2D Weld | None | None |
+| 2D Prismatic | Slider | Linear along frame A |
+| 3D BallSocket | None | Three angular axes |
+| 3D Fixed | None | None |
+| 3D Hinge | Hinge | Local X twist |
+| 3D ConeTwist | ConeTwist | Three angular axes subject to swing and twist stops |
+
+A hinge aligns the two local X axes. Its two transverse velocity rows
+remain active at alignment. A fixed joint always constrains all three
+angular axes. A hinge motor extracts twist from the target quaternion.
+A purely transverse target requests zero twist. Disable the motor for
+free rotation about the hinge axis. A half turn around a transverse
+axis has no unique twist, so the solver uses zero.
+
 3D joints solve inside 3D response islands during `LateSimulate()` and respect
 `SolidBody.CanTranslate`, `CanRotate`, `EffectiveInverseMass`, and
 `EffectiveInverseInertiaTensor`.

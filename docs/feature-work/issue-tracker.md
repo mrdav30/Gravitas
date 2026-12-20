@@ -23,9 +23,9 @@ plans. Send measured timing and allocation signals to the
 
 ### Dimensional physics audit — 2026-12-19
 
-Each entry reports its current verification status. The audit used `60712f33` on develop. The
-follow-up probes for 175 and 198–200 used `1d545e34` with identical runtime
-source and the same in-memory Lean compilation method.
+The audit used `60712f33` on develop. The follow-up probes for 175 and
+198–200 used `1d545e34` with identical runtime source and the same
+in-memory Lean compilation method.
 The [hardening plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md) owns sequencing.
 The [audit evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#audit-evidence) distinguishes
 in-memory source probes and existing Release binaries. The source probes
@@ -35,81 +35,10 @@ unless specified. A step runs Simulate then LateSimulate. Decimal results
 summarize Q32.32 observations.
 Use raw inputs and physics-derived bounds for regressions.
 
-<a id="grv-issue-175"></a>
-
-### GRV-Issue-175 — Reattaching an external GridWorld loses collisions
-
-**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 1](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-1)
-
-Attach without ownership to a grid from (-8,-4,-8) to (8,4,8). Step two
-unit-radius, unit-mass dynamic shapes at X = 0 and 1 with gravity off.
-Deactivate both, dispose, reattach to the same world and repeat. The first
-body moved to X ≈ −0.495 for two circles and −0.396 for two spheres or a
-sphere and a planar circle. On reuse all three stayed at zero and cleanup
-threw ObjectDisposedException. Reset before disposal prevented the failure
-in the spatial control.
-
-**Live registration variant.** Use the grid bounds above and default
-settings except for TwoD or ThreeD. Register a bodyless unit circle or
-sphere at zero. Step and dispose while it is live. Reattach and register its
-replacement before stepping. Both handles report ID 0. Deactivating the
-old handle threw ObjectDisposedException in both dimensions, but the
-replacement still reported active while its voxel's static count fell
-from one to zero.
-
-**Verification.** Reproduced on committed runtime `d2b608b3`. Disposal now
-uses the same service cleanup as reset before releasing world ownership.
-The [regressions](../../tests/Gravitas.Tests/Runtime/BorrowedWorldRecoveryTests.cs)
-compare fresh and reattached contacts, then check stale removal, queries,
-wake and slot reuse. Retained bodies cannot edit or evict a replacement
-after their collider is rebound as bodyless. Recheck both dimensions and
-Mixed if registration, voxel removal or pool ownership changes.
-See [Phase 1 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-1-evidence--2026-12-19).
-
-<a id="grv-issue-176"></a>
-
-### GRV-Issue-176 — Both can starve planar CCD handoffs
-
-**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 2](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-2)
-
-At 1 Hz in Both, set maximum speed 30, restitution threshold zero and TOI
-budget 2. Register continuous unit-mass radius-½ circles at X = 0, 2, −5
-in that order. Sleep the first two and drive the last with +10 X force.
-The receiver ended at raw X 19864223747 after two planar iterations.
-Adding the equivalent independent sphere relay consumed both iterations
-in 3D. Planar iterations fell to zero, the limit flag was set and raw X
-stayed 8589934592. Give each independent service its full budget in
-ProcessQueuedContinuousCollisionHandoffs. Retain the shared Mixed limit
-from GRV-Issue-007.
-
-**Verification.** The two-iteration controls reproduced the loss on `53561e89`.
-[Relay tests](../../tests/Gravitas.Tests/Runtime/ContinuousCollisionIsolationTests.cs)
-compare each native budget, limit flag, position, velocity, trigger count
-and ray distance with its isolated control at limits one and two. Mixed
-keeps the shared causal limit. Compare the new Both fixture on the
-remaining native lanes.
-
-<a id="grv-issue-177"></a>
-
-### GRV-Issue-177 — Mixed pairs still act after switching to Both
-
-**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 2](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-2)
-
-In Mixed place a radius-½ sphere at Y = ¾ on a bodyless 4×4 planar
-box at Y = 0 with half-thickness ½. Step, sleep the sphere, step, switch
-to Both and step again. Removing the box emits a Mixed exit and wakes
-the still sleeping sphere. Inactive Mixed pairs are absent from the
-authoritative hash. Retire them in deterministic order at the mode
-transition. Check both RuntimeMode assignment and ApplySettings, then
-verify fresh entry on reactivation and no subsequent cross-mode effects.
-
-**Verification.** Both paths left one live pair on `53561e89`. The
-[transition tests](../../tests/Gravitas.Tests/MixedDimensions/MixedResponseTests.ModeTransition.cs)
-cover ordered exits, wake effects, observer errors, removal, ID reuse
-and fresh entry across repeated departures. An independent review probe
-also delivered a stale exit to slot zero after a standalone service reset
-and rebind. Both native physics services now reject unilateral resets
-while Mixed pairs are live. Complete the native comparison before closure.
+Keep 185, 186, 193 and 200 active until the Phase 7 push passes the
+Windows and Linux ARM64 jobs and the eight-lane replay comparison.
+[Earlier closures](#dimensional-physics-closures--2026-12-20) retain
+their original reproducers.
 
 <a id="grv-issue-201"></a>
 
@@ -133,194 +62,40 @@ partition refresh, pair admission and notification after a handoff.
 Require a single enter at the overlapping final pose and a matching exit
 after separation in both native modes and Both.
 
-<a id="grv-issue-178"></a>
-
-### GRV-Issue-178 — Rejected ragdoll registration leaves collision suppression
-
-**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 3](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-3)
-
-In TwoD register dynamic and static unit circles at X = 0 and 1.
-Between Simulate and LateSimulate register those links, no joints and
-SuppressAllLinks. Activation throws on the role change. RegisteredRagdollCount
-is zero but ShouldExcludeLinkedCollision returns true. Both constraint
-services publish suppression and owned joints before activation can fail.
-Preflight the entire operation, including aggregate ID capacity and pose
-admission. Verify failed registration leaves filters, links, joints, IDs and
-hash unchanged. GRV-Issue-167 covered individual joint capacity.
-
-On `a6a90d00` both dimensions leaked the filter without joints and
-retained one joint with a valid first edge. The
-[registration tests](../../tests/Gravitas.Tests/Constraints/AtomicRagdollRegistrationTests.cs)
-cover rejection, retry, overlapping suppression owners, retiring endpoints,
-capacity and slot reuse. The
-[activation tests](../../tests/Gravitas.Tests/Constraints/RagdollActivationAdmissionTests.cs)
-cover failed parent conversions and projected geometry. The runtime
-checks the entire batch before publishing host poses or constraints.
-
-<a id="grv-issue-179"></a>
-
-### GRV-Issue-179 — Replay omits ragdoll collision topology
-
-**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
-
-In TwoD register unit dynamic circles A, B, C at X = 0, 1, 6.
-Compare jointless SuppressAllLinks ragdolls on A/B and A/C. Both initially
-hashed to 297c9777130bb5a8cc1e76e6673af30b in the audit setup. A stayed
-at zero versus moving to X ≈ −0.495 on the next frame. Spatial spheres
-at X = 0, ½, 4 also gave equal then divergent hashes in Release.
-Hash ordered live link and owned joint identities in the constraint
-services. Test actual suppression and distinguish topology before stepping.
-
-**Verification against `13c135c2`.**
-The baseline also missed ownership differences between identical joints.
-Both native services now hash ordered live link ordinals, owned joint IDs
-and policies. Jointless graphs differ before contact and suppression
-matches their actual membership.
-
-<a id="grv-issue-180"></a>
-
-### GRV-Issue-180 — Manual grounding transition disappears on resume
-
-**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
-
-SetManualGrounding then ClearManualGrounding on a sphere or planar
-circle. Save into a fresh matching shell. WasGrounded is true and both
-hashes agree immediately. One frame later only the uninterrupted body
-retains true and the hashes differ. Reproduced in JSON and independently
-in Release with JSON and MemoryPack. Preserve the pending capture flag in
-both body records and hashes. Extend Populate_ShouldRestoreWasGroundedTransitionState
-through the next steps and cover an already edited destination.
-
-**Verification against `13c135c2`.**
-The pending capture now survives JSON and Standard MemoryPack in both
-dimensions. Fresh and reused destinations match the next steps. Missing
-keys clear a previous capture. The shared JSON fixture also checks
-`WasGrounded` against uninterrupted motion.
-
-<a id="grv-issue-181"></a>
-
-### GRV-Issue-181 — Ragdoll hydration wakes restored links
-
-**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
-
-Register an active jointless ragdoll, sleep a link, then serialize and
-populate the unchanged ragdoll. The link wakes. Observed on two planar
-links with JSON and a single spatial link in Release with both transports.
-RagdollRuntime.RecordData in both dimensions runs activation, also
-overwriting joint enablement and imposing roles. Separate hydration from
-activation. Preserve valid saved sleep, roles and disabled joints, and
-reject contradictory compositions before resuming.
-
-**Verification against `13c135c2`.**
-Bodies own roles and sleep. Joint population restores counts and filters
-without waking endpoints. Ragdoll records validate roles without activating
-the graph. Tests cover disabled and enabled destinations, stale handles and
-the disabled 3D motor's zero target, previously changed to identity on load.
-
-<a id="grv-issue-182"></a>
-
-### GRV-Issue-182 — Free rotation translates an offset center of mass
-
-**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 5](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-5)
-
-At 4 Hz use a unit circle and sphere of mass one, each offset +1 X,
-with no drive, gravity or drag. Apply angular impulse equal to the planar
-moment of inertia or one about spatial Y. Linear velocities stayed zero
-but world COM moved from +X to approximately (0.968912, 0.247404) and
-(0.822064, 0, −0.569395). Advance the free COM and derive the authored
-origin throughout discrete and swept rotation. Assert stationary COM to
-the justified fixed-point rounding bound.
-
-**Verification against `7dcab6ad`.**
-In free spin the dynamic mass center now stays fixed to the rounding
-bound. Translation, repeated turns, locks and restored spins use the
-same pivot. Centered shapes with an offset mass hit intermediate arc
-obstacles as movers and targets in pure and Mixed paths. Offset round
-shapes that spin in place miss those obstacles. Kinematic commands
-continue to move the host origin.
-
-<a id="grv-issue-183"></a>
-
-### GRV-Issue-183 — Symmetric planar face collision leaves closing velocity
-
-**P1 · Fixed locally 2026-12-20, native verification pending** · [Phase 6](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-6)
-
-At 4 Hz use side-two squares at X = 0 and 3, the second static.
-Set mass one, free yaw, zero friction and bounce threshold, then apply
-+16 X force. Incoming speed 4 became +2.4 for restitution zero and +0.8
-for unit restitution, both with zero spin. Rotation-locked controls gave
-the expected 0 and −4.
-
-Reproduced on `8f59937b` through direct response and full frames. The
-coupled solve now returns 0 and −4 with zero spin for both yaw settings.
-Regression coverage includes asymmetric loads, one-end lift, repeated
-impacts, constrained motion and scalar friction. See
-[Phase 6 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-6-evidence--2026-12-20).
-
-<a id="grv-issue-184"></a>
-
-### GRV-Issue-184 — Planar island iterations erase elastic rebound
-
-**P1 · Fixed locally 2026-12-20, native verification pending** · [Phase 6](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-6)
-
-At 4 Hz drive a unit circle of mass one from the origin with force
-(16,16) into static side-two boxes at (3,1) and (1,3). Set restitution
-one, friction and threshold zero. One iteration returned (−4,−4).
-Two and six returned (0,0).
-
-Reproduced on `8f59937b` with both wall orders. All planar pairs now
-capture motion and arms before island warm starts, support seeding and
-joints. Both orders return (−4,−4) at one, two and six iterations and
-separate on the next frame. See
-[Phase 6 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-6-evidence--2026-12-20).
-
 <a id="grv-issue-185"></a>
 
 ### GRV-Issue-185 — Planar joint impulse projects inverse mass twice
 
-**P1 · Reproduced** · [Phase 7](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7)
+**P1 · Verified on Windows and Linux x64, 2026-12-20** · [Phase 7 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7-evidence)
 
 At 4 Hz use a static anchor at zero and a unit-mass body at (1,1)
 with PositionY frozen. Register a distance-one joint at both origins,
 suppress linked collision and run one solver iteration. Applied magnitude
 1.3254833985 gave X velocity −0.4686291497 instead of −J/√2 ≈ −0.9372583.
-JointSolver2D.PrepareImpulse uses directional mobility again after the
-row denominator. Apply inverse mass and project the allowed velocity
-once. Test diagonal, axial and fully locked controls.
+
+On `2874ea60` the impulse used directional mobility again after the row
+denominator. The solver now applies inverse mass and projects free
+velocity once. Diagonal, axial, fully locked, off-center torque and
+rotating slider regressions cover the change.
 
 <a id="grv-issue-186"></a>
 
 ### GRV-Issue-186 — Aligned spatial fixed and hinge joints lose angular constraints
 
-**P1 · Reproduced** · [Phase 7](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7)
+**P1 · Verified on Windows and Linux x64, 2026-12-20** · [Phase 7 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7-evidence)
 
 At 4 Hz align a side-two cube and a static radius-⅛ sphere at zero with
 identity frames, suppressed linked collisions and manual grounding.
 Drive a radius-½ sphere from (−2.5,0,0.75) with +16 X force, unit masses,
 zero friction and gravity. Both Fixed and local-X Hinge solved three rows
 and left forbidden Y angular speed ≈ 2.436063. Direct aligned solves also
-retained unit Y spin. Build structural velocity rows at zero error.
-Verify constrained axes under off-center impact and retain free hinge spin.
+retained unit Y spin.
 
-<a id="grv-issue-187"></a>
-
-### GRV-Issue-187 — Contradictory recorded direction changes drag
-
-**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
-
-At 4 Hz move a mass-one 4×1×1 cuboid at +1 X with gravity off and
-empirical linear drag ½. Save with density zero. Change only LinearDirection
-from +X to +Y in JSON, populate and set density one. Both loads show
-velocity (1,0,0), then X speed becomes 0.875 versus 0.5. Reject inconsistent
-moving state or derive it unambiguously before drag. Check both transports,
-angular direction and speed signs, preserving valid capped values and
-rest history from GRV-Issue-173.
-
-**Verification against `13c135c2`.**
-Both transports now reject contradictory moving directions and inconsistent
-speeds, including an overflowing spatial diagonal. Missing moving directions
-derive from velocity. Rounded caps, lower pending limits, valid rest history
-and the next driven step have matching controls.
+Reproduced on `2874ea60`. Keeping velocity rows at alignment still left
+0.181 rad/s after a late contact. Each pure island now solves contacts
+before joints. The five locked-axis impacts stop and free hinge twist
+survives. Recheck exact opposition, quaternion sign and striker
+registration order when changing island ordering.
 
 <a id="grv-issue-188"></a>
 
@@ -334,69 +109,11 @@ frozen, Ray mode and both distances one. The grounded origin moves to
 zero after one frame. ApplyGroundedHeightOrReset must respect the frozen
 axis while still reporting support. Verify ray and sphere probes.
 
-<a id="grv-issue-198"></a>
-
-### GRV-Issue-198 — Hashing before dimension suspension changes later replay hashes
-
-**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 2](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-2) · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
-
-In two identical Mixed contexts register a bodyless unit sphere at
-(−1,0,0) and unit circle at zero. Set the circle as the sphere's parent.
-Call ComputeReplayHash in only one context, switch both to ThreeD without
-stepping and hash both twice. Each result repeated, but the contexts
-disagreed. Reversing parentage and switching to TwoD also failed.
-
-At the audit baseline GravitasReplayHashService prepared ordinals only for running dimensions.
-An active child can therefore hash a suspended parent's previously assigned
-ordinal or the missing-reference value. Both constraint services also write
-unconditionally. Define suspended graph inclusion in Phase 2 and prepare
-every referenced identity consistently. Require equal hashes regardless
-of earlier reads, then compare resumed frames. Repeat with suspended joint
-endpoints and recycled slots after canonicalizing their representation.
-
-**Verification.** All four Mixed or Both to pure transitions disagreed on
-`53561e89`. [Suspension tests](../../tests/Gravitas.Tests/Determinism/SuspendedDimensionReplayTests.cs)
-now agree across read histories, suspended joints, slot reuse and resumed
-steps. Phase 4 repeated all four controls with canonical joint endpoints.
-The remaining native lanes still need to run the shared fixtures.
-
-<a id="grv-issue-199"></a>
-
-### GRV-Issue-199 — Equal replay hashes conceal different support winners
-
-**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4) · [Phase 8](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8) · [Phase 11](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-11)
-
-Initialize a unit-mass radius-½ circle at planar (0,2) with GroundedDistanceRay
-and GroundDownDistanceOnAir both 3. Register bodyless unit circles at X = −½
-then +½, height zero. In one run add a temporary support at X = 8 before
-the left one and deactivate it before adding the right. Live order matches
-but the left/right IDs change from 1/2 to 2/1. Starting hashes matched.
-One step produced ground normal X ≈ +⅓ versus −⅓ and different hashes.
-QuerySupport with up +Y, reach 3 and minimum dot ½ also reversed the winner.
-
-Repeat in ThreeD with spheres, body origin (0,2,0), local offset +½ Y,
-identity rotation, Ray mode and supports on the X axis. Hash before calling
-CheckGround, then step. Starting hashes matched again, but normal X was
-+½ versus −½ and subsequent hashes differed.
-
-Use canonical live order for authoritative ties after physical ranking.
-Compare selected support, normal, ordered events and subsequent frames after
-churn and restore. Review documented collider-ID ties separately for public
-queries and record any migration. Keep this distinct from joint endpoint
-encoding in [194](#grv-issue-194) and pair eligibility in [196](#grv-issue-196).
-
-**Verification against `13c135c2`.**
-After slot reuse the nearest eligible tie now follows live registration
-order in both dimensions, including planar contact ties after physical
-ranking. Planar support queries share the new order. Ordinary geometry
-queries retain ID ties. Repeat after eligibility and probe changes in
-Phases 8 and 11.
-
 <a id="grv-issue-200"></a>
 
 ### GRV-Issue-200 — Planar motor damping amplifies spin at the target
 
-**P1 · Reproduced in direct solves** · [Phase 7](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7)
+**P1 · Verified on Windows and Linux x64, 2026-12-20** · [Phase 7 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7-evidence)
 
 Pin a dynamic unit-mass radius-½ circle to an identical static anchor at
 zero with coincident identity frames and linked collisions suppressed.
@@ -406,52 +123,12 @@ without applying cached impulses or advancing pose. At damping 2 the first
 two solves gave −2 then +4 rad/s. At 1 the sign alternated at unit speed
 through six solves. At ½ the first two results were −½ and +¼.
 
-The unclamped isolated row reverses relative angular velocity and multiplies
-its magnitude by the damping gain. Require dissipative behavior
-at zero error, with a defined gain range and impulse cap. Verify full
-frames, iteration counts, warm starts and the corresponding spatial motor
-before generalizing the direct result.
-
-<a id="grv-issue-189"></a>
-
-### GRV-Issue-189 — Reset retains an interrupted fixed step
-
-**P2 · Fixed locally 2026-12-19, native verification pending** · [Phase 1](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-1)
-
-On a fresh context call Simulate, Reset, then set RuntimeMode to TwoD.
-The clock resets to zero but the change rejects because _fixedStepOpen
-remains true. Reproduced on committed runtime `d2b608b3`.
-
-**Verification.** Reset closes the interrupted step and discards pending
-topology work for retired registrations. The
-[context tests](../../tests/Gravitas.Tests/Runtime/GravitasWorldContextTests.cs)
-replace settings and register immediately while preserving the nested
-callback guard. A [bounded sweep](../../tests/Gravitas.Tests/Queries/BoundedSweepSphereTests.cs)
-now sees a newly registered floor without a preliminary frame. Recheck
-these boundaries and [cleanup failures](../../tests/Gravitas.Tests/Support/Coroutines/GravitasCoroutineServiceHardeningTests.cs)
-if phase or callback ordering changes. See [Phase 1 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-1-evidence--2026-12-19).
-
-<a id="grv-issue-190"></a>
-
-### GRV-Issue-190 — Bound settings can disagree with the simulation clock
-
-**P2 · Fixed locally 2026-12-19, native verification pending** · [Phase 2](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-2)
-
-Set a context to 4 Hz, then call context.Settings.SetFrameRate(32).
-Settings reports 32 while the context still runs at 4. Both values feed
-replay. Route bound changes through one context operation and preserve
-standalone settings setup. Check step-boundary rejection and one change
-notification with synchronized rate and delta.
-The existing [elapsed-wait test](../../tests/Gravitas.Tests/Runtime/GravitasWideClockTests.cs)
-changes rate between Simulate calls without LateSimulate. Document the
-breaking change, retain its elapsed-time assertions across complete steps
-and verify rejection through both context and bound settings during a step.
-
-**Verification.** On `53561e89` the clock stayed at 4 Hz and both setters
-accepted mid-step edits. [Bound rate tests](../../tests/Gravitas.Tests/Runtime/BoundFrameRateTests.cs)
-cover clock publication, hook ordering, isolated contexts, released
-settings and both rejection paths. The wait now spans complete 4, 2 and
-4 Hz steps. Complete the native comparison before closure.
+Reproduced directly and in full steps on `2874ea60`. The old row fed
+current velocity back twice. Spatial motors could skip braking entirely.
+Both dimensions now damp the requested velocity implicitly. With an
+adequate cap, gains ½, 1 and 2 stop the isolated row at one, two and six
+sweeps, including a subsequent warm solve. Retain the per-row,
+per-iteration cap when changing the drive.
 
 <a id="grv-issue-202"></a>
 
@@ -485,11 +162,394 @@ is public, saved and hashed but has no intended step effect. Compare
 grounded descents at translated origins with two values. Retire the
 ineffective operation with a legacy read policy and migration guidance.
 
+<a id="grv-issue-193"></a>
+
+### GRV-Issue-193 — Planar joints accept irrelevant limits
+
+**P2 · Verified on Windows and Linux x64, 2026-12-20** · [Phase 7 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7-evidence)
+
+Register Pin with Slider(1,1). The payload survives but the solver
+emits pin rows only. Weld with Distance also registered on `2874ea60`.
+
+Registration and loading now reject incompatible limits. Pin accepts
+angular limits, Weld accepts only unrestricted limits. The same
+[compatibility rules](../site/guides/DIMENSIONS.md#joint-limits-and-drives)
+govern ragdoll assembly and motor edits. Migrate invalid records before
+loading. A rejected update preserves the joint cache and sleeping state.
+
+<a id="grv-issue-196"></a>
+
+### GRV-Issue-196 — Automatic grounding and explicit support disagree on eligibility
+
+**P2 · Reproduced contract difference** · [Phase 8](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8)
+
+In TwoD disable layer 0 against itself with a 1×1 false matrix.
+Place an 8×1 static box at (0,−½) and a radius-½ circle at (0,1).
+Use probe distances two, up +Y in planar coordinates and minimum dot ½.
+Automatic grounding succeeds while QuerySupport returns NoSupport.
+Both automatic body predicates check local ignores without full physical
+pair admission. Align eligibility and test linked suppression, hierarchy
+and layer changes independently of compound witness selection.
+
+## Resolved Issues
+
+Dates retain the recorded resolution/closure, which may precede the commit date.
+Outcomes include documented later superseding corrections; in particular, 021
+and 044 retain their original closure dates. Verification and remaining limits
+are historical, not a claim of a fresh rerun or package release.
+
+**Closeout** links point to maintained completion records or pin pre-compaction
+entries in committed Git history, preserving reproducers, root causes,
+validation, tradeoffs and links to focused records.
+
+### Dimensional physics closures — 2026-12-20
+
+The [native verification table](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification)
+links each fix to its develop push. The eight native test jobs and replay
+comparison passed for each commit. Reopen an issue if its reproducer
+fails on any supported lane. Later phase checks for support selection
+still apply.
+
+<a id="grv-issue-175"></a>
+
+### GRV-Issue-175 — Reattaching an external GridWorld loses collisions
+
+**P1 · Fixed 2026-12-19, CI verified 2026-12-20** · [Phase 1](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-1)
+
+Attach without ownership to a grid from (-8,-4,-8) to (8,4,8). Step two
+unit-radius, unit-mass dynamic shapes at X = 0 and 1 with gravity off.
+Deactivate both, dispose, reattach to the same world and repeat. The first
+body moved to X ≈ −0.495 for two circles and −0.396 for two spheres or a
+sphere and a planar circle. On reuse all three stayed at zero and cleanup
+threw ObjectDisposedException. Reset before disposal prevented the failure
+in the spatial control.
+
+**Live registration variant.** Use the grid bounds above and default
+settings except for TwoD or ThreeD. Register a bodyless unit circle or
+sphere at zero. Step and dispose while it is live. Reattach and register its
+replacement before stepping. Both handles report ID 0. Deactivating the
+old handle threw ObjectDisposedException in both dimensions, but the
+replacement still reported active while its voxel's static count fell
+from one to zero.
+
+**Verification.** Reproduced on committed runtime `d2b608b3`. Disposal now
+uses the same service cleanup as reset before releasing world ownership.
+The [regressions](../../tests/Gravitas.Tests/Runtime/BorrowedWorldRecoveryTests.cs)
+compare fresh and reattached contacts, then check stale removal, queries,
+wake and slot reuse. Retained bodies cannot edit or evict a replacement
+after their collider is rebound as bodyless. Recheck both dimensions and
+Mixed if registration, voxel removal or pool ownership changes.
+See [Phase 1 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-1-evidence--2026-12-19).
+
+<a id="grv-issue-176"></a>
+
+### GRV-Issue-176 — Both can starve planar CCD handoffs
+
+**P1 · Fixed 2026-12-19, CI verified 2026-12-20** · [Phase 2](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-2)
+
+At 1 Hz in Both, set maximum speed 30, restitution threshold zero and TOI
+budget 2. Register continuous unit-mass radius-½ circles at X = 0, 2, −5
+in that order. Sleep the first two and drive the last with +10 X force.
+The receiver ended at raw X 19864223747 after two planar iterations.
+Adding the equivalent independent sphere relay consumed both iterations
+in 3D. Planar iterations fell to zero, the limit flag was set and raw X
+stayed 8589934592. Give each independent service its full budget in
+ProcessQueuedContinuousCollisionHandoffs. Retain the shared Mixed limit
+from GRV-Issue-007.
+
+**Verification.** The two-iteration controls reproduced the loss on `53561e89`.
+[Relay tests](../../tests/Gravitas.Tests/Runtime/ContinuousCollisionIsolationTests.cs)
+compare each native budget, limit flag, position, velocity, trigger count
+and ray distance with its isolated control at limits one and two. Mixed
+keeps the shared causal limit. The Both fixture passed the native comparison.
+
+<a id="grv-issue-177"></a>
+
+### GRV-Issue-177 — Mixed pairs still act after switching to Both
+
+**P1 · Fixed 2026-12-19, CI verified 2026-12-20** · [Phase 2](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-2)
+
+In Mixed place a radius-½ sphere at Y = ¾ on a bodyless 4×4 planar
+box at Y = 0 with half-thickness ½. Step, sleep the sphere, step, switch
+to Both and step again. Removing the box emits a Mixed exit and wakes
+the still sleeping sphere. Inactive Mixed pairs are absent from the
+authoritative hash. Retire them in deterministic order at the mode
+transition. Check both RuntimeMode assignment and ApplySettings, then
+verify fresh entry on reactivation and no subsequent cross-mode effects.
+
+**Verification.** Both paths left one live pair on `53561e89`. The
+[transition tests](../../tests/Gravitas.Tests/MixedDimensions/MixedResponseTests.ModeTransition.cs)
+cover ordered exits, wake effects, observer errors, removal, ID reuse
+and fresh entry across repeated departures. An independent review probe
+also delivered a stale exit to slot zero after a standalone service reset
+and rebind. Both native physics services now reject unilateral resets
+while Mixed pairs are live.
+
+<a id="grv-issue-178"></a>
+
+### GRV-Issue-178 — Rejected ragdoll registration leaves collision suppression
+
+**P1 · Fixed 2026-12-19, CI verified 2026-12-20** · [Phase 3](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-3)
+
+In TwoD register dynamic and static unit circles at X = 0 and 1.
+Between Simulate and LateSimulate register those links, no joints and
+SuppressAllLinks. Activation throws on the role change. RegisteredRagdollCount
+is zero but ShouldExcludeLinkedCollision returns true. Both constraint
+services publish suppression and owned joints before activation can fail.
+Preflight the entire operation, including aggregate ID capacity and pose
+admission. Verify failed registration leaves filters, links, joints, IDs and
+hash unchanged. GRV-Issue-167 covered individual joint capacity.
+
+On `a6a90d00` both dimensions leaked the filter without joints and
+retained one joint with a valid first edge. The
+[registration tests](../../tests/Gravitas.Tests/Constraints/AtomicRagdollRegistrationTests.cs)
+cover rejection, retry, overlapping suppression owners, retiring endpoints,
+capacity and slot reuse. The
+[activation tests](../../tests/Gravitas.Tests/Constraints/RagdollActivationAdmissionTests.cs)
+cover failed parent conversions and projected geometry. The runtime
+checks the entire batch before publishing host poses or constraints.
+
+<a id="grv-issue-179"></a>
+
+### GRV-Issue-179 — Replay omits ragdoll collision topology
+
+**P1 · Fixed 2026-12-19, CI verified 2026-12-20** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
+
+In TwoD register unit dynamic circles A, B, C at X = 0, 1, 6.
+Compare jointless SuppressAllLinks ragdolls on A/B and A/C. Both initially
+hashed to 297c9777130bb5a8cc1e76e6673af30b in the audit setup. A stayed
+at zero versus moving to X ≈ −0.495 on the next frame. Spatial spheres
+at X = 0, ½, 4 also gave equal then divergent hashes in Release.
+Hash ordered live link and owned joint identities in the constraint
+services. Test actual suppression and distinguish topology before stepping.
+
+**Verification against `13c135c2`.**
+The baseline also missed ownership differences between identical joints.
+Both native services now hash ordered live link ordinals, owned joint IDs
+and policies. Jointless graphs differ before contact and suppression
+matches their actual membership.
+
+<a id="grv-issue-180"></a>
+
+### GRV-Issue-180 — Manual grounding transition disappears on resume
+
+**P1 · Fixed 2026-12-19, CI verified 2026-12-20** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
+
+SetManualGrounding then ClearManualGrounding on a sphere or planar
+circle. Save into a fresh matching shell. WasGrounded is true and both
+hashes agree immediately. One frame later only the uninterrupted body
+retains true and the hashes differ. Reproduced in JSON and independently
+in Release with JSON and MemoryPack. Preserve the pending capture flag in
+both body records and hashes. Extend Populate_ShouldRestoreWasGroundedTransitionState
+through the next steps and cover an already edited destination.
+
+**Verification against `13c135c2`.**
+The pending capture now survives JSON and Standard MemoryPack in both
+dimensions. Fresh and reused destinations match the next steps. Missing
+keys clear a previous capture. The shared JSON fixture also checks
+`WasGrounded` against uninterrupted motion.
+
+<a id="grv-issue-181"></a>
+
+### GRV-Issue-181 — Ragdoll hydration wakes restored links
+
+**P1 · Fixed 2026-12-19, CI verified 2026-12-20** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
+
+Register an active jointless ragdoll, sleep a link, then serialize and
+populate the unchanged ragdoll. The link wakes. Observed on two planar
+links with JSON and a single spatial link in Release with both transports.
+RagdollRuntime.RecordData in both dimensions runs activation, also
+overwriting joint enablement and imposing roles. Separate hydration from
+activation. Preserve valid saved sleep, roles and disabled joints, and
+reject contradictory compositions before resuming.
+
+**Verification against `13c135c2`.**
+Bodies own roles and sleep. Joint population restores counts and filters
+without waking endpoints. Ragdoll records validate roles without activating
+the graph. Tests cover disabled and enabled destinations, stale handles and
+the disabled 3D motor's zero target, previously changed to identity on load.
+
+<a id="grv-issue-182"></a>
+
+### GRV-Issue-182 — Free rotation translates an offset center of mass
+
+**P1 · Fixed 2026-12-19, CI verified 2026-12-20** · [Phase 5](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-5)
+
+At 4 Hz use a unit circle and sphere of mass one, each offset +1 X,
+with no drive, gravity or drag. Apply angular impulse equal to the planar
+moment of inertia or one about spatial Y. Linear velocities stayed zero
+but world COM moved from +X to approximately (0.968912, 0.247404) and
+(0.822064, 0, −0.569395). Advance the free COM and derive the authored
+origin throughout discrete and swept rotation. Assert stationary COM to
+the justified fixed-point rounding bound.
+
+**Verification against `7dcab6ad`.**
+In free spin the dynamic mass center now stays fixed to the rounding
+bound. Translation, repeated turns, locks and restored spins use the
+same pivot. Centered shapes with an offset mass hit intermediate arc
+obstacles as movers and targets in pure and Mixed paths. Offset round
+shapes that spin in place miss those obstacles. Kinematic commands
+continue to move the host origin.
+
+<a id="grv-issue-183"></a>
+
+### GRV-Issue-183 — Symmetric planar face collision leaves closing velocity
+
+**P1 · Fixed and CI verified 2026-12-20** · [Phase 6](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-6)
+
+At 4 Hz use side-two squares at X = 0 and 3, the second static.
+Set mass one, free yaw, zero friction and bounce threshold, then apply
++16 X force. Incoming speed 4 became +2.4 for restitution zero and +0.8
+for unit restitution, both with zero spin. Rotation-locked controls gave
+the expected 0 and −4.
+
+Reproduced on `8f59937b` through direct response and full frames. The
+coupled solve now returns 0 and −4 with zero spin for both yaw settings.
+Regression coverage includes asymmetric loads, one-end lift, repeated
+impacts, constrained motion and scalar friction. See
+[Phase 6 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-6-evidence--2026-12-20).
+
+<a id="grv-issue-184"></a>
+
+### GRV-Issue-184 — Planar island iterations erase elastic rebound
+
+**P1 · Fixed and CI verified 2026-12-20** · [Phase 6](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-6)
+
+At 4 Hz drive a unit circle of mass one from the origin with force
+(16,16) into static side-two boxes at (3,1) and (1,3). Set restitution
+one, friction and threshold zero. One iteration returned (−4,−4).
+Two and six returned (0,0).
+
+Reproduced on `8f59937b` with both wall orders. All planar pairs now
+capture motion and arms before island warm starts, support seeding and
+joints. Both orders return (−4,−4) at one, two and six iterations and
+separate on the next frame. See
+[Phase 6 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-6-evidence--2026-12-20).
+
+<a id="grv-issue-187"></a>
+
+### GRV-Issue-187 — Contradictory recorded direction changes drag
+
+**P1 · Fixed 2026-12-19, CI verified 2026-12-20** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
+
+At 4 Hz move a mass-one 4×1×1 cuboid at +1 X with gravity off and
+empirical linear drag ½. Save with density zero. Change only LinearDirection
+from +X to +Y in JSON, populate and set density one. Both loads show
+velocity (1,0,0), then X speed becomes 0.875 versus 0.5. Reject inconsistent
+moving state or derive it unambiguously before drag. Check both transports,
+angular direction and speed signs, preserving valid capped values and
+rest history from GRV-Issue-173.
+
+**Verification against `13c135c2`.**
+Both transports now reject contradictory moving directions and inconsistent
+speeds, including an overflowing spatial diagonal. Missing moving directions
+derive from velocity. Rounded caps, lower pending limits, valid rest history
+and the next driven step have matching controls.
+
+<a id="grv-issue-198"></a>
+
+### GRV-Issue-198 — Hashing before dimension suspension changes later replay hashes
+
+**P1 · Fixed 2026-12-19, CI verified 2026-12-20** · [Phase 2](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-2) · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
+
+In two identical Mixed contexts register a bodyless unit sphere at
+(−1,0,0) and unit circle at zero. Set the circle as the sphere's parent.
+Call ComputeReplayHash in only one context, switch both to ThreeD without
+stepping and hash both twice. Each result repeated, but the contexts
+disagreed. Reversing parentage and switching to TwoD also failed.
+
+At the audit baseline GravitasReplayHashService prepared ordinals only for running dimensions.
+An active child can therefore hash a suspended parent's previously assigned
+ordinal or the missing-reference value. Both constraint services also write
+unconditionally. Define suspended graph inclusion in Phase 2 and prepare
+every referenced identity consistently. Require equal hashes regardless
+of earlier reads, then compare resumed frames. Repeat with suspended joint
+endpoints and recycled slots after canonicalizing their representation.
+
+**Verification.** All four Mixed or Both to pure transitions disagreed on
+`53561e89`. [Suspension tests](../../tests/Gravitas.Tests/Determinism/SuspendedDimensionReplayTests.cs)
+now agree across read histories, suspended joints, slot reuse and resumed
+steps. Phase 4 repeated all four controls with canonical joint endpoints.
+Both phases passed the shared fixtures on all eight native lanes.
+
+<a id="grv-issue-199"></a>
+
+### GRV-Issue-199 — Equal replay hashes conceal different support winners
+
+**P1 · Fixed 2026-12-19, CI verified 2026-12-20** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4) · [Phase 8](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8) · [Phase 11](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-11)
+
+Initialize a unit-mass radius-½ circle at planar (0,2) with GroundedDistanceRay
+and GroundDownDistanceOnAir both 3. Register bodyless unit circles at X = −½
+then +½, height zero. In one run add a temporary support at X = 8 before
+the left one and deactivate it before adding the right. Live order matches
+but the left/right IDs change from 1/2 to 2/1. Starting hashes matched.
+One step produced ground normal X ≈ +⅓ versus −⅓ and different hashes.
+QuerySupport with up +Y, reach 3 and minimum dot ½ also reversed the winner.
+
+Repeat in ThreeD with spheres, body origin (0,2,0), local offset +½ Y,
+identity rotation, Ray mode and supports on the X axis. Hash before calling
+CheckGround, then step. Starting hashes matched again, but normal X was
++½ versus −½ and subsequent hashes differed.
+
+Use canonical live order for authoritative ties after physical ranking.
+Compare selected support, normal, ordered events and subsequent frames after
+churn and restore. Review documented collider-ID ties separately for public
+queries and record any migration. Keep this distinct from joint endpoint
+encoding in [194](#grv-issue-194) and pair eligibility in [196](#grv-issue-196).
+
+**Verification against `13c135c2`.**
+After slot reuse the nearest eligible tie now follows live registration
+order in both dimensions, including planar contact ties after physical
+ranking. Planar support queries share the new order. Ordinary geometry
+queries retain ID ties. Repeat after eligibility and probe changes in
+Phases 8 and 11.
+
+<a id="grv-issue-189"></a>
+
+### GRV-Issue-189 — Reset retains an interrupted fixed step
+
+**P2 · Fixed 2026-12-19, CI verified 2026-12-20** · [Phase 1](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-1)
+
+On a fresh context call Simulate, Reset, then set RuntimeMode to TwoD.
+The clock resets to zero but the change rejects because _fixedStepOpen
+remains true. Reproduced on committed runtime `d2b608b3`.
+
+**Verification.** Reset closes the interrupted step and discards pending
+topology work for retired registrations. The
+[context tests](../../tests/Gravitas.Tests/Runtime/GravitasWorldContextTests.cs)
+replace settings and register immediately while preserving the nested
+callback guard. A [bounded sweep](../../tests/Gravitas.Tests/Queries/BoundedSweepSphereTests.cs)
+now sees a newly registered floor without a preliminary frame. Recheck
+these boundaries and [cleanup failures](../../tests/Gravitas.Tests/Support/Coroutines/GravitasCoroutineServiceHardeningTests.cs)
+if phase or callback ordering changes. See [Phase 1 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-1-evidence--2026-12-19).
+
+<a id="grv-issue-190"></a>
+
+### GRV-Issue-190 — Bound settings can disagree with the simulation clock
+
+**P2 · Fixed 2026-12-19, CI verified 2026-12-20** · [Phase 2](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-2)
+
+Set a context to 4 Hz, then call context.Settings.SetFrameRate(32).
+Settings reports 32 while the context still runs at 4. Both values feed
+replay. Route bound changes through one context operation and preserve
+standalone settings setup. Check step-boundary rejection and one change
+notification with synchronized rate and delta.
+The existing [elapsed-wait test](../../tests/Gravitas.Tests/Runtime/GravitasWideClockTests.cs)
+changes rate between Simulate calls without LateSimulate. Document the
+breaking change, retain its elapsed-time assertions across complete steps
+and verify rejection through both context and bound settings during a step.
+
+**Verification.** On `53561e89` the clock stayed at 4 Hz and both setters
+accepted mid-step edits. [Bound rate tests](../../tests/Gravitas.Tests/Runtime/BoundFrameRateTests.cs)
+cover clock publication, hook ordering, isolated contexts, released
+settings and both rejection paths. The wait now spans complete 4, 2 and
+4 Hz steps.
+
 <a id="grv-issue-192"></a>
 
 ### GRV-Issue-192 — COM edits bypass mass-property publication safeguards
 
-**P2 · Fixed locally 2026-12-19, native verification pending** · [Phase 5](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-5)
+**P2 · Fixed 2026-12-19, CI verified 2026-12-20** · [Phase 5](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-5)
 
 On the baseline the explicit setter assigned the offset in both dimensions
 and woke the body before inertia refresh. ResetCenterOfMassFromCollider changed
@@ -506,23 +566,11 @@ state, then wake and synchronize membership. Tests cover rejected edits,
 sleeping changes, repeated explicit values, retained pose and registration
 and checkpoint ownership.
 
-<a id="grv-issue-193"></a>
-
-### GRV-Issue-193 — Planar joints accept irrelevant limits
-
-**P2 · Release probe and source** · [Phase 7](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7)
-
-Register Pin with Slider(1,1). The payload survives but the solver
-emits pin rows only. Joint2D.ValidatePayload also permits Weld with
-Distance. Validate compatible types at construction and load, matching
-the stricter spatial admission pattern. Check old records and document
-rejection or conversion before changing compatibility.
-
 <a id="grv-issue-194"></a>
 
 ### GRV-Issue-194 — Joint replay includes allocator-local collider identities
 
-**P2 · Fixed locally 2026-12-19, native verification pending** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
+**P2 · Fixed 2026-12-19, CI verified 2026-12-20** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
 
 On the baseline Joint2D and Joint3D ContributeReplayHash wrote BodyA.Collider.Id and
 BodyB.Collider.Id despite the canonical ordinal contract. Compare equal
@@ -540,7 +588,7 @@ well. Equal current hashes cannot predict the next free body slot.
 
 ### GRV-Issue-195 — Settings saver cannot represent hashed pooling policy
 
-**P2 · Fixed locally 2026-12-19, native verification pending** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
+**P2 · Fixed 2026-12-19, CI verified 2026-12-20** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
 
 PhysicsSettings.ContributeReplayHash includes PoolingEnabled.
 The baseline PhysicsSettingsSaver.CreateSettings could not represent false and defaulted to
@@ -553,48 +601,22 @@ The baseline ignored a false JSON value. The appended nullable field
 preserves false in both transports. Omitted JSON and an eleven-member
 MemoryPack payload captured on the baseline retain the enabled default.
 
-<a id="grv-issue-196"></a>
-
-### GRV-Issue-196 — Automatic grounding and explicit support disagree on eligibility
-
-**P2 · Reproduced contract difference** · [Phase 8](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8)
-
-In TwoD disable layer 0 against itself with a 1×1 false matrix.
-Place an 8×1 static box at (0,−½) and a radius-½ circle at (0,1).
-Use probe distances two, up +Y in planar coordinates and minimum dot ½.
-Automatic grounding succeeds while QuerySupport returns NoSupport.
-Both automatic body predicates check local ignores without full physical
-pair admission. Align eligibility and test linked suppression, hierarchy
-and layer changes independently of compound witness selection.
-
 <a id="grv-issue-197"></a>
 
 ### GRV-Issue-197 — Serialization guide lists stale body hash versions
 
-**P3 · Corrected 2026-12-19** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
+**P3 · Corrected 2026-12-19, CI verified 2026-12-20** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
 
 Compare the Hash Schema section in SERIALIZATION.md with
 SolidBody.ReplayHash.cs and SolidBody2D.ReplayHash.cs. The baseline guide listed
-8 and 5 while the writers used 9 and 6 respectively. Reconcile the
-record table, hash summary, emitted versions and migration guidance as
-part of the next schema change.
+8 and 5 while the writers used 9 and 6 respectively. Recheck the record
+table, hash summary and migration guidance at each schema change.
 
 **Verification against `13c135c2`.**
 The guide and migration notes now distinguish the previous emitted
 versions (9 and 6) from the new spatial and planar versions (10 and 7).
 The replay root stays at 3. Constraint, joint and joint cache sections
 advance to 2 in both dimensions.
-
-## Resolved Issues
-
-Dates retain the recorded resolution/closure, which may precede the commit date.
-Outcomes include documented later superseding corrections; in particular, 021
-and 044 retain their original closure dates. Verification and remaining limits
-are historical, not a claim of a fresh rerun or package release.
-
-**Closeout** links point to maintained completion records or pin pre-compaction
-entries in committed Git history, preserving reproducers, root causes,
-validation, tradeoffs and links to focused records.
 
 <a id="grv-issue-174"></a>
 

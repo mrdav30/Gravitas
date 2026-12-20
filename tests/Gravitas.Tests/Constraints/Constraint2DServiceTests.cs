@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Gravitas.Tests.Constraints;
 
-public sealed class Constraint2DServiceTests
+public sealed partial class Constraint2DServiceTests
 {
     [Theory]
     [InlineData(0)]
@@ -1775,7 +1775,8 @@ public sealed class Constraint2DServiceTests
         Step(context, 4);
 
         dynamic.AngularVelocity.Abs().Should().BeLessThan(before);
-        joint.LastSolveMetrics.MotorImpulseMagnitude.Should().BeGreaterThan(Fixed64.Zero);
+        // A converged motor needs no new impulse on the final sweep.
+        joint.LastSolveMetrics.MotorImpulseMagnitude.Should().Be(Fixed64.Zero);
     }
 
     [Theory]
@@ -1875,7 +1876,7 @@ public sealed class Constraint2DServiceTests
 
         dynamic.Position.X.Should().BeGreaterThan(before);
         joint.LastSolveMetrics.MotorErrorMagnitude.Should().BeGreaterThan(Fixed64.Zero);
-        joint.LastSolveMetrics.MotorImpulseMagnitude.Should().BeGreaterThan(Fixed64.Zero);
+        joint.LastSolveMetrics.MotorImpulseMagnitude.Should().Be(Fixed64.Zero);
     }
 
     [Fact]

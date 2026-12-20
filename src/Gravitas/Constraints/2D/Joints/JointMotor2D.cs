@@ -50,7 +50,7 @@ public readonly struct JointMotor2D
     public Fixed64 DriveStrength { get; }
 
     /// <summary>
-    /// Gets damping applied against the solved relative scalar velocity.
+    /// Gets the implicit damping gain. Target velocity equals strength times target displacement divided by one plus this gain.
     /// </summary>
     public Fixed64 Damping { get; }
 
@@ -72,8 +72,8 @@ public readonly struct JointMotor2D
     /// </summary>
     /// <param name="targetAngle">Target relative yaw in radians.</param>
     /// <param name="driveStrength">Nonnegative proportional motor gain.</param>
-    /// <param name="damping">Nonnegative damping gain opposing relative motion.</param>
-    /// <param name="maximumMotorImpulse">Nonnegative maximum impulse the motor can apply.</param>
+    /// <param name="damping">Nonnegative dimensionless gain. The target speed is divided by one plus this value.</param>
+    /// <param name="maximumMotorImpulse">Maximum absolute impulse per motor row and solver iteration.</param>
     /// <returns>Motor configuration carrying the target, gains and impulse limit.</returns>
     public static JointMotor2D Angular(
         Fixed64 targetAngle,
@@ -87,8 +87,8 @@ public readonly struct JointMotor2D
     /// </summary>
     /// <param name="targetTranslation">Target translation along the joint axis in world units.</param>
     /// <param name="driveStrength">Nonnegative proportional motor gain.</param>
-    /// <param name="damping">Nonnegative damping gain opposing relative motion.</param>
-    /// <param name="maximumMotorImpulse">Nonnegative maximum impulse the motor can apply.</param>
+    /// <param name="damping">Nonnegative dimensionless gain. The target speed is divided by one plus this value.</param>
+    /// <param name="maximumMotorImpulse">Maximum absolute impulse per motor row and solver iteration.</param>
     /// <returns>Motor configuration carrying the target, gains and impulse limit.</returns>
     public static JointMotor2D Linear(
         Fixed64 targetTranslation,

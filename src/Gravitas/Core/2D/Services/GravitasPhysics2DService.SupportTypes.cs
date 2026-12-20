@@ -119,15 +119,17 @@ public sealed partial class GravitasPhysics2DService
             if (compare != 0)
                 return compare;
 
+            // Let joints constrain the velocity from every contact, even when
+            // the impacting collider was registered after the joint endpoints.
+            compare = ((byte)left.Kind).CompareTo((byte)right.Kind);
+            if (compare != 0)
+                return compare;
+
             compare = left.MinColliderId.CompareTo(right.MinColliderId);
             if (compare != 0)
                 return compare;
 
             compare = left.MaxColliderId.CompareTo(right.MaxColliderId);
-            if (compare != 0)
-                return compare;
-
-            compare = left.Kind.CompareTo(right.Kind);
             return compare != 0 ? compare : left.JointId.CompareTo(right.JointId);
         }
     }

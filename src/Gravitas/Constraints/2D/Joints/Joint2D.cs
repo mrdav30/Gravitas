@@ -141,7 +141,7 @@ public sealed class Joint2D : IRecordable
     /// </summary>
     /// <param name="motor">Motor target, drive gains and impulse limit applied to this joint.</param>
     /// <exception cref="System.InvalidOperationException">Removed joints cannot mutate simulation state.</exception>
-    /// <exception cref="System.ArgumentException">A linear motor was supplied for a non-prismatic joint.</exception>
+    /// <exception cref="System.ArgumentException">A linear motor targets a non-prismatic joint or an enabled angular motor targets a weld or prismatic joint.</exception>
     /// <remarks>Validation precedes replacement. An accepted motor clears the solver cache and wakes the linked bodies, even when the motor value is unchanged.</remarks>
     public void SetMotor(JointMotor2D motor)
     {
@@ -257,7 +257,7 @@ public sealed class Joint2D : IRecordable
     /// Records mutable joint state. Loading clears warm impulses and preserves endpoint sleep.
     /// </summary>
     /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
-    /// <exception cref="System.ArgumentException">Unsupported 2D joint type. Unsupported 2D joint limit kind. Unsupported 2D joint motor kind. Unsupported joint collision policy.</exception>
+    /// <exception cref="System.ArgumentException">Unsupported 2D joint type. Unsupported 2D joint limit kind. Unsupported 2D joint motor kind. Unsupported joint collision policy. Limits or motor incompatible with the recorded joint type.</exception>
     /// <exception cref="System.InvalidOperationException">Removed joints cannot participate in serialization.</exception>
     public void RecordData(IChronicler chronicler)
     {
@@ -366,21 +366,24 @@ public sealed class Joint2D : IRecordable
         in JointLimit2D limits,
         in JointMotor2D motor)
     {
+        JointLimitKind2D supported = type switch
+        {
+            JointType2D.Distance => JointLimitKind2D.Distance,
+            JointType2D.Pin => JointLimitKind2D.Angular,
+            JointType2D.Prismatic => JointLimitKind2D.Slider,
+            _ => JointLimitKind2D.Unrestricted
+        };
         ChronicleGuard.ThrowIfArgument(
-            type == JointType2D.Distance
-                && limits.Kind != JointLimitKind2D.Unrestricted
-                && limits.Kind != JointLimitKind2D.Distance,
+            limits.Kind != JointLimitKind2D.Unrestricted && limits.Kind != supported,
             nameof(limits),
-            "Distance joints accept only distance limits.");
+            "The limit kind is incompatible with this planar joint.");
         ChronicleGuard.ThrowIfArgument(
-            type == JointType2D.Prismatic
-                && limits.Kind != JointLimitKind2D.Unrestricted
-                && limits.Kind != JointLimitKind2D.Slider,
-            nameof(limits),
-            "Prismatic joints accept only slider limits.");
+            motor.Kind == JointMotorKind2D.Angular && motor.IsEnabled
+                && type is JointType2D.Weld or JointType2D.Prismatic,
+            nameof(motor),
+            "An angular motor cannot drive a locked rotation.");
         ChronicleGuard.ThrowIfArgument(
-            type != JointType2D.Prismatic
-                && motor.Kind == JointMotorKind2D.Linear,
+            motor.Kind == JointMotorKind2D.Linear && type != JointType2D.Prismatic,
             nameof(motor),
             "Linear motors are supported only by prismatic joints.");
     }

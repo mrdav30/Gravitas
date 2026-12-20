@@ -9,8 +9,6 @@ using FixedMathSharp;
 
 namespace Gravitas.Constraints;
 
-
-
 /// <summary>
 /// Stores a spatial joint row with its anchors, impulse limits, and warm-start state.
 /// </summary>
@@ -22,7 +20,6 @@ internal struct JointConstraintRow3D
         Vector3d relativeAnchorA,
         Vector3d relativeAnchorB,
         Fixed64 biasVelocity,
-        Fixed64 damping,
         Fixed64 lowerImpulse,
         Fixed64 upperImpulse,
         int cacheIndex)
@@ -32,7 +29,6 @@ internal struct JointConstraintRow3D
         RelativeAnchorA = relativeAnchorA;
         RelativeAnchorB = relativeAnchorB;
         BiasVelocity = biasVelocity;
-        Damping = damping;
         LowerImpulse = lowerImpulse;
         UpperImpulse = upperImpulse;
         CacheIndex = cacheIndex;
@@ -44,7 +40,6 @@ internal struct JointConstraintRow3D
     public Vector3d RelativeAnchorA;
     public Vector3d RelativeAnchorB;
     public Fixed64 BiasVelocity;
-    public Fixed64 Damping;
     public Fixed64 LowerImpulse;
     public Fixed64 UpperImpulse;
     public int CacheIndex;

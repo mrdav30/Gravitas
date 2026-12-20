@@ -29,10 +29,10 @@ instead of burying it in notes.
 ## Active Coordination
 
 - [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
-  — The first six phases cover teardown, recovery, runtime isolation,
-  settings, atomic articulation registration, checkpoint continuity,
-  center-of-mass motion and planar contact response. Verify joint
-  enforcement and payloads next.
+  — The [first six phases passed native CI](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification).
+  [Phase 7](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-7-evidence)
+  covers joint enforcement, motor damping and payload admission.
+  Grounding and constrained motion follow in Phase 8.
   The plan links each defect reproduction and measured performance signal
   to its verification phase.
 

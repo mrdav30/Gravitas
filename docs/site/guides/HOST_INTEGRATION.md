@@ -1060,6 +1060,19 @@ Joint2D hinge = context.Constraints2D.RegisterJoint(new JointDefinition2D(
     JointCollisionPolicy.SuppressLinked));
 ```
 
+Choose [compatible limits and motors](DIMENSIONS.md#joint-limits-and-drives)
+for each link. Registration, ragdoll assembly and checkpoint loading
+reject unsupported combinations. A linear motor requires a prismatic
+joint even when its gains are zero. An enabled angular drive requires
+a rotational degree of freedom. A positive strength and impulse cap
+enable a configured drive. Use `ClearMotor()` to release it.
+
+A rejected `SetMotor` leaves the old drive, warm impulses and sleep state
+intact. An accepted update clears the joint cache and wakes both bodies.
+`SetRagdollPoseTargets` applies motors in joint order. If a later entry
+fails validation, earlier updates remain in effect. Validate the full
+pose against the link types before submission if partial updates matter.
+
 Enabled joints use `PhysicsSettings.DiscreteSolverIterations`. Linked sleep/wake
 behavior follows the island graph. Linked-collider collision suppression affects
 physical collision/CCD pair creation, not public query include-mask semantics.

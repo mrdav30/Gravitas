@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Review joint configurations and retune drives
+
+Check authored ragdolls and saved joint records against the
+[compatibility table](site/guides/DIMENSIONS.md#joint-limits-and-drives).
+Remove unused limits on welds and non-angular limits on pins. Clear
+enabled angular drives on planar welds, sliders and spatial fixed joints.
+A spatial hinge uses only the local X twist of its motor target. A
+transverse target can still brake twist. Clear the motor for free spin.
+
+Retune for [implicit damping](site/guides/COLLISION_RESPONSE.md#joint-motors-and-stops).
+At the target, an enabled drive now brakes relative motion even in 3D.
+The cap applies per axis per iteration. Recheck projected distance
+impulses, rotating slider anchors, angular stops and off-center impacts.
+Both dimensions now process contacts before joints in each island sweep.
+Aligned velocity locks stay active and warm impulses follow row meaning.
+Upgrade peers together and regenerate affected trajectories and replay
+hashes. The joint record layout and hash section versions are unchanged.
+
 ### Recheck planar impacts and stacks
 
 Upgrade lockstep peers together and regenerate affected trajectory and

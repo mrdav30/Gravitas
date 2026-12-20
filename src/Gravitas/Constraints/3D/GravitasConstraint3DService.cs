@@ -304,7 +304,7 @@ public sealed class GravitasConstraint3DService
     /// <param name="motors">One value per owned joint in runtime order. The service reads each value during the call.</param>
     /// <exception cref="System.ArgumentNullException"><paramref name="ragdoll"/> is null.</exception>
     /// <exception cref="System.ObjectDisposedException">The owning world context has been disposed.</exception>
-    /// <exception cref="System.ArgumentException">The ragdoll belongs to another service or the motor count differs from its joint count.</exception>
+    /// <exception cref="System.ArgumentException">The ragdoll belongs to another service or the motor count differs from its joint count. An enabled motor targets a fixed joint.</exception>
     /// <exception cref="System.InvalidOperationException">Removed ragdolls cannot mutate simulation state. The bound grid world is inactive.</exception>
     /// <remarks>
     /// Ownership, registration and motor count are checked before any joint changes. Motors are then validated and applied in joint order.
@@ -502,7 +502,7 @@ public sealed class GravitasConstraint3DService
             "Unsupported joint collision policy.");
         definition.Limits.Validate();
         definition.Motor.Validate();
-        Joint3D.ValidatePayload(definition.Type, definition.Limits);
+        Joint3D.ValidatePayload(definition.Type, definition.Limits, definition.Motor);
     }
 
     private void ValidateLinks(RagdollDefinition3D definition)

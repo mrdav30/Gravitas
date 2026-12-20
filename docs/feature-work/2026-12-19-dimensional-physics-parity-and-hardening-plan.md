@@ -1,6 +1,6 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · Phases 1–6 implemented · Six native replay lanes pending**
+**2026-12-19 · Phases 1–6 verified in CI · Phase 7 verified on x64**
 
 The audit established that a world can lose collisions after reattachment,
 independent simulations can change each other's motion and matching replay
@@ -11,7 +11,7 @@ record and replay changes as major-version work.
 ## Implementation sequence
 
 Work down the table one independently reviewable phase at a time. The
-[issue tracker](issue-tracker.md#active-issues) holds the reproducers.
+[issue tracker](issue-tracker.md) holds the reproducers.
 The [benchmark backlog](benchmark-signal-hardening-backlog.md#active-signals)
 holds the measurements. Keep each record open until its own acceptance
 evidence is available. Capture controls before changing the relevant owners.
@@ -38,6 +38,23 @@ Issue numbers link to permanent GRV-Issue records. Benchmark numbers link
 to GRV-Benchmark records. The phase commit subjects are suggestions for
 future review. Use separate subjects when a phase needs smaller changes,
 and describe breaking behavior in the commit body and migration guide.
+
+## Native verification
+
+**2026-12-20.** Each successful develop push below passed the full
+Release and ReleaseLean suites and coverage on Windows and Linux, x64
+and ARM64, followed by the eight-lane replay comparison. CI uses the
+workflow's pinned sibling sources. The local runs in the phase notes
+retain their original checkout and dependency provenance.
+
+| Phase | Commit | Issues | Build and replay |
+| --- | --- | --- | --- |
+| 1 | `53561e89` | 175, 189 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50539973643) |
+| 2 | `a6a90d00` | 176, 177, 190, 198 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50545085937) |
+| 3 | `13c135c2` | 178 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50553452307) |
+| 4 | `7dcab6ad` | 179–181, 187, 194, 195, 197–199 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50577412909) |
+| 5 | `8f59937b` | 182, 192 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50585153624) |
+| 6 | `2874ea60` | 183, 184 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50589845649) |
 
 ## Audit evidence
 
@@ -222,9 +239,7 @@ fresh results from `tests/Gravitas.Tests/coverlet.runsettings`.
 | ReleaseLean | 9,219 / 9,219 | 56,587 / 56,587 | 23,731 / 23,731 | 6,076 / 6,076 |
 
 All eight existing replay fixtures matched reviewed expectations and each
-other under `--lanes windows-x64-Release windows-x64-ReleaseLean`. Keep
-175 and 189 open for the complete native comparison. Windows ARM64 and
-Linux x64 and ARM64 remain outstanding in both profiles. No reviewed
+other under `--lanes windows-x64-Release windows-x64-ReleaseLean`. No reviewed
 expectations changed. DocFX passed with warnings as errors. The assembled
 site check covered 550 rendered pages and 27 required files.
 
@@ -374,8 +389,7 @@ rendered pages and 27 required files. All 70 frames across 11 fixtures
 agreed across the two local profiles and with the reviewed
 expectations. Changing the raw receiver X by one unit in a copied Lean
 capture rejected the first relay frame. The eight previous fixtures
-remain unchanged. Keep the four issues open pending Windows ARM64 and
-Linux x64 and ARM64 in both profiles.
+remain unchanged. The [hosted comparison](#native-verification) passed all eight lanes.
 
 #### Runtime isolation costs
 
@@ -496,8 +510,7 @@ passed. Fresh raw coverage reached 100% in all three columns.
 | ReleaseLean | 264 | 9,301 | 56,713 | 23,831 | 6,109 |
 
 The native comparator matched all 70 frames across 11 fixtures in both
-local profiles and against reviewed expectations. Keep 178 open pending
-Windows ARM64 and Linux x64 and ARM64 in both profiles. DocFX passed
+local profiles and against reviewed expectations. DocFX passed
 with warnings as errors. The assembled site check covered 551 pages
 and 27 required files.
 
@@ -699,8 +712,7 @@ observations. Only hashes changed. Three Both fixtures add nine frames
 covering the true/false/false grounding transition, positive support
 normal X after slot reuse and coupled warm impulses. The native comparator
 matched all 79 frames in 14 fixtures across both local profiles and against
-expectations. Windows ARM64 and Linux x64 and ARM64 remain pending in
-both profiles. Captures name the baseline plus local dependencies. The
+expectations. Captures name the baseline plus local dependencies. The
 separate unstaged source snapshot includes the new fixtures and comparator.
 
 DocFX passed with warnings as errors. The assembled site check covered
@@ -954,8 +966,7 @@ passed the raw 100% line, branch and executable-method gate.
 | ReleaseLean | 191 | 9,426 | 56,961 | 24,025 | 6,137 |
 
 The native comparator matched all 79 frames in 14 fixtures across both
-local profiles and against the reviewed expectations. Windows ARM64,
-Linux x64 and Linux ARM64 remain pending in both profiles. Captures
+local profiles and against the reviewed expectations. Captures
 identify the committed baseline and local dependencies. The separate
 source snapshot records the unstaged runtime and tests.
 
@@ -1125,8 +1136,11 @@ reported 100% coverage in all three categories for both profiles.
 All 79 frames in 14 fixtures agreed across both local lanes and with
 reviewed expectations. The captures identify the committed baseline
 and dependency revisions. The local source archive covers the unstaged
-runtime and tests. Both profiles on Windows ARM64, Linux x64 and Linux
-ARM64 remain pending. DocFX passed with warnings as errors. The site
+runtime and tests. The same source snapshot and sibling revisions
+also passed 234 focused tests per profile on Ubuntu x64 under WSL2 (SDK 10.0.203,
+runtime 10.0.7). The four-lane comparator matched all 79 frames,
+ordered observations and reviewed expectations across Windows and
+Linux x64. DocFX passed with warnings as errors. The site
 check verified 552 pages and 27 required files. The diff removes seven
 net runtime lines and adds 646 net test lines. See the
 [complexity register](../complexity-exceptions.md) for retained decisions.
@@ -1167,6 +1181,173 @@ Dimensions, Collision Response, Host Integration and Migration with limit
 compatibility and row semantics.
 
 Suggested commit — `fix(constraints)!: enforce locked velocities and projected joint impulses`
+
+<a id="phase-7-evidence"></a>
+
+### Phase 7 evidence — 2026-12-20
+
+**Reproduction.** The first 37 Release checks against `2874ea60` failed
+28 times before runtime edits. Repeating the expanded regression set
+against the saved baseline assembly gave 95 failures and eight passes
+in 103 cases, including assertions on row identity and work. The direct
+and full-step matrices cover gains ½, 1 and 2 with one, two and six
+sweeps. They compare the post-integration pose with its target so the
+drive has zero positional error at solve time.
+
+- The diagonal planar distance case applied half the required free-axis
+  velocity. A co-rotating extended rail generated a spurious unit velocity.
+  Applying the free-axis projection once preserves the off-center torque.
+  Evaluating the rotating rail at B's anchor also preserves co-rotation.
+- Aligned fixed and hinge joints emitted only the three anchor rows.
+  An impact left 2.436 rad/s of locked spin. Restoring angular rows alone
+  still left 0.181 rad/s when the striker registered last. Pure islands
+  now solve contacts first, retaining collider and joint tie breaks
+  within each group. All three fixed and both transverse hinge impact
+  directions stop within fixed-point tolerance. The hinge keeps free
+  twist with the drive disabled. Mixed contacts still run separately.
+- The sign of a quaternion could turn ¼ rad of valid hinge twist into a
+  stop violation. The corrected twist uses the short arc. Exact opposing
+  hinge axes use frame A's transverse basis. Cone stops retain their
+  deterministic world-axis fallback at opposition and use the measured
+  direction for narrow swings.
+- A planar motor at gain 2 took +1 rad/s to −2 and then +4. Spatial
+  motors could omit the row at the target. Both now solve for relative
+  speed `strength × (target − current) / (1 + damping)` with a wide
+  intermediate. An uncapped isolated drive stops in one sweep and
+  stays stopped on warm restart. The impulse cap applies per driven
+  row per iteration. Structural stops follow drives, allow inward
+  recovery and hold both directions at zero width.
+- Registration, ragdoll assembly, mutation and restore enforce the
+  [payload table](../site/guides/DIMENSIONS.md#joint-limits-and-drives).
+  Reject enabled drives on welded, fixed or locked slider rotations.
+  Project a hinge target onto local X twist. Invalid recorded limits
+  require migration. Ragdoll pose updates retain their documented
+  per-joint application order.
+- Warm slots are independent of row count. The solver clears vanished
+  rows and clamps a warm impulse to the current stop side. Changed
+  targets clear the cache and wake linked bodies. The checkpoint layout
+  and hash section versions stay unchanged. Live warm impulses, metrics,
+  trajectories and later hashes can change.
+
+Independent review prompted tests for drive ordering, stop reversal,
+cached braking, full-turn wrap and a 0.0002 rad swing against a
+0.0001 rad cone. The [migration guide](../MIGRATION.md) covers the
+breaking changes.
+
+#### Joint workload measurements
+
+Windows x64, .NET 10.0.16 Release, tiering off. The temporary driver
+checked the loaded assembly against each build. Run baseline, candidate,
+candidate, baseline, reversing case order for the second pair. Time
+`Simulate` and `LateSimulate` together, recording thread allocations
+around the step. Read metrics and hash final state outside timing.
+Use six sweeps, no gravity, drag, environmental damping or sleep, speed
+range 0–32 and unit-mass circles or spheres of radius ½. Suppress linked
+collisions.
+
+- At 60 Hz space 16 bodies two units apart on X with facing midpoint
+  anchors. Compare Pin/BallSocket and Weld/Fixed chains. Use eight links
+  for Pin/Hinge ragdolls, timing activation from kinematic separately.
+  Apply a transverse ¼ impulse to the last body and repeat without the
+  kick. Measure 96 moving or 384 resting steps after 40 warmups.
+- At 4 Hz use two coincident bodies with origin anchors. Alternate 0 and
+  1 rad against a ½ rad Pin/Hinge stop, or reset one spin to +1 before
+  integration with a zero-target Pin/BallSocket motor, strength 1,
+  damping ½ and cap 1. Measure 256 steps after 40 warmups.
+- For churn use two bodies two units apart. Retire up to 8,192 joints
+  before measuring with one live Distance/BallSocket joint or none.
+  Keep historical ID traversal unchanged for
+  [GRV-Benchmark-049](benchmark-signal-hardening-backlog.md#grv-benchmark-049).
+
+Ranges below span the two process medians in µs per step. Other
+workloads ran on the host, including separate test processes. Treat
+these as directional measurements. The first busy run reached a
+12.7 ms p90 on a moving fixed chain. In the repeat below the candidate
+p90 ranged from 3.60 to 7.66 ms for that case. Repeat on a quiet host
+before setting a timing budget or claiming a moving-chain speedup.
+
+| Workload | Baseline 2D | Candidate 2D | Baseline 3D | Candidate 3D |
+| --- | ---: | ---: | ---: | ---: |
+| Moving Pin / BallSocket | 473–499 | 452–505 | 1,902–1,998 | 1,844–1,941 |
+| Moving Weld / Fixed | 498–531 | 474–489 | 2,148–2,155 | 2,165–2,551 |
+| Moving ragdoll | 218–224 | 217–230 | 970–1,023 | 975–1,002 |
+| Resting Pin / BallSocket | 159–166 | 138–139 | 350–364 | 272–277 |
+| Resting Weld / Fixed | 172–182 | 142–146 | 375–379 | 292–310 |
+| Resting ragdoll | 72–73 | 65–67 | 191–194 | 165–168 |
+| Alternating limit | 13.9–14.2 | 12.5 | 42.5–43.2 | 40.2–40.3 |
+| Motor | 15.2–16.9 | 13.8–14.3 | 53.3–54.5 | 43.1–46.2 |
+| One live, no retired IDs | 10.3–10.7 | 9.6–9.9 | 28.2–30.2 | 23.0–24.3 |
+| One live, 1,024 retired | 13.6–13.9 | 12.7–13.6 | 32.4–32.5 | 27.5–28.1 |
+| One live, 8,192 retired | 35.6–35.8 | 35.6–36.4 | 55.4–56.8 | 52.0–53.1 |
+| None live, zero or 8,192 retired | 2.7–2.9 | 2.6–2.8 | 9.9–10.6 | 9.6–10.7 |
+
+The moving Fixed result varied with load. An earlier paired run
+before the exact-zero optimization gave 2.01–2.34 ms against
+2.14–2.29 ms. A final run of only the moving Fixed case over 384
+measured steps per process narrowed the medians to 2.078–2.084 ms
+against 2.076–2.102 ms. The candidate p90 was 2.69–2.72 ms against
+2.75–2.81 ms. The longer control did not reproduce a slowdown.
+The corrected solver enforces the extra axes on every sweep.
+Recheck moving Fixed chains alongside resting controls at
+Phase 14, retaining locked-axis impact assertions and measuring
+per-row work separately from island traversal.
+
+First ragdoll activation allocated zero bytes on both builds. The
+candidate took 1.63–2.00 ms in 2D and 1.66–2.55 ms in 3D, against
+2.00–4.07 and 2.15–2.55 ms respectively. The first moving ragdoll
+step allocated 8,752 B in 2D and 7,808 B in 3D on both builds. Process
+order and startup affected latency. The candidate ranged from 112–122 µs
+in 2D and 0.53–15.08 ms in 3D.
+
+The resting control initially exposed extra cost in the corrected
+spatial locks. Across two 480-step blocks the resting Fixed chain took
+384–394 µs against 350–377 µs on the baseline. Both solvers now measure
+the velocity residual **after** clamping and applying warm impulses.
+Only an exact zero skips the effective-mass calculation. The row still
+counts and its applied impulse remains in the correct slot. Across the
+20 moving, limit, motor and churn cases the optimization preserved the
+candidate's final hashes, reported velocities and row counts.
+
+The unchanged 3D BallSocket chain produced the only nonzero warm
+allocation peak, 1,296 B on both builds. Warm medians were zero in all
+cases. The 16-body Fixed chain now emits 90 rows throughout, up from
+45–60 in motion. The seven hinges emit 35, up from 21–28. Switching a
+hinge stop changes five rows to six. The planar Pin still alternates
+between two and three. Repeated final hashes agreed within each build.
+Between builds, only the driven joints and the moving spatial hinge
+and fixed assemblies changed hashes.
+
+#### Phase 7 validation
+
+Both targets built in Release and ReleaseLean with the local stack.
+Source identities are Gravitas `2874ea60` plus the unstaged changes,
+FixedMathSharp `5bd231eb`, SwiftCollections `bf4613b9`, Chronicler
+`c3158ce9` and GridForge `9c7c8035`. The runtime and test inputs in
+the Linux copy matched the Windows working tree byte for byte. Local
+capture provenance names the base commit. A separate source archive
+records the uncommitted changes.
+
+On Windows x64 (SDK 10.0.405, runtime 10.0.16) and Ubuntu x64 under
+WSL2 (SDK 10.0.203, runtime 10.0.7), the constraint, joint, ragdoll and
+shared replay filter passed 499 Release and 478 ReleaseLean cases
+per OS. All four captures agreed on 79 frames across 14 fixtures,
+including warm-chain impulses, ordered observations and reviewed
+expectations. No fixture changes. The hosted comparison after push
+must add the four Windows and Linux ARM64 profiles before tracker closure.
+
+Windows full suites passed the repository's raw 100% line, branch and
+executable-method coverage gate with fresh reports in both profiles.
+
+| Profile | Full suite | Lines | Branches | Methods |
+| --- | ---: | ---: | ---: | ---: |
+| Release | 9,722 | 56,894 | 24,052 | 6,154 |
+| ReleaseLean | 9,584 | 56,887 | 24,048 | 6,151 |
+
+DocFX built with warnings as errors. The assembled site check covered
+553 rendered pages and 27 required files. The diff removes 11 net
+runtime lines and adds 999 net test lines. The shared drive calculation
+replaces separate feedback paths. See the
+[complexity register](../complexity-exceptions.md) for retained decisions.
 
 <a id="phase-8"></a>
 

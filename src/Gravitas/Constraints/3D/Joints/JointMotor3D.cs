@@ -17,10 +17,10 @@ public readonly struct JointMotor3D
     /// <summary>
     /// Creates an angular motor payload.
     /// </summary>
-    /// <param name="targetLocalRotation">Desired relative orientation in joint-local axes.</param>
+    /// <param name="targetLocalRotation">Desired relative orientation in joint-local axes. Hinges drive only local X twist.</param>
     /// <param name="angularDriveStrength">Nonnegative proportional motor gain.</param>
-    /// <param name="angularDriveDamping">Nonnegative damping gain opposing relative motion.</param>
-    /// <param name="maximumMotorImpulse">Nonnegative maximum impulse the motor can apply.</param>
+    /// <param name="angularDriveDamping">Nonnegative dimensionless gain. The target speed is divided by one plus this value.</param>
+    /// <param name="maximumMotorImpulse">Maximum absolute impulse per motor row and solver iteration.</param>
     public JointMotor3D(
         FixedQuaternion targetLocalRotation,
         Fixed64 angularDriveStrength,
@@ -50,7 +50,7 @@ public readonly struct JointMotor3D
     public Fixed64 AngularDriveStrength { get; }
 
     /// <summary>
-    /// Gets angular damping applied against relative angular velocity.
+    /// Gets the implicit damping gain. Target angular velocity equals strength times angular displacement divided by one plus this gain.
     /// </summary>
     public Fixed64 AngularDriveDamping { get; }
 

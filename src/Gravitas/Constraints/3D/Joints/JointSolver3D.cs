@@ -17,6 +17,9 @@ namespace Gravitas.Constraints;
 internal static class JointSolver3D
 {
     internal const int MaxRowsPerJoint = 12;
+    // 0..2 hold the world-space anchor rows. Slots stay fixed when limits appear or disappear.
+    private const int AngularSlot = 3;
+    private const int MotorSlot = 6;
     // Fraction of structural error targeted by the next fixed step.
     private static readonly Fixed64 BiasFactor = Fixed64.FromFraction(2, 5);
     private static readonly Fixed64 RowEpsilon = Fixed64.Epsilon;
@@ -41,19 +44,23 @@ internal static class JointSolver3D
 
         Fixed64 incrementalImpulseMagnitude = Fixed64.Zero;
         Fixed64 motorImpulseMagnitude = Fixed64.Zero;
+        Fixed64 impulseMagnitude = Fixed64.Zero;
+        int activeSlots = 0;
         int clampedRowCount = 0;
         for (int i = 0; i < rowCount; i++)
         {
             JointConstraintRow3D row = rows[i];
             if (applyCachedImpulse)
             {
-                row.AccumulatedImpulse = ApplyImpulse(joint.BodyA, joint.BodyB, row,
-                    joint.GetCachedImpulse(row.CacheIndex));
+                // A stop may have switched sides since this slot was last solved.
+                Fixed64 warm = FixedMath.Clamp(joint.GetCachedImpulse(row.CacheIndex), row.LowerImpulse, row.UpperImpulse);
+                row.AccumulatedImpulse = ApplyImpulse(joint.BodyA, joint.BodyB, row, warm);
             }
 
             Fixed64 impulse = SolveRow(joint.BodyA, joint.BodyB, row, out bool clamped);
             row.AccumulatedImpulse += impulse;
-            rows[i] = row;
+            activeSlots |= 1 << row.CacheIndex;
+            impulseMagnitude += row.AccumulatedImpulse.Abs();
             joint.SetCachedImpulse(row.CacheIndex, row.AccumulatedImpulse);
             Fixed64 rowImpulseMagnitude = impulse.Abs();
             incrementalImpulseMagnitude += rowImpulseMagnitude;
@@ -63,12 +70,11 @@ internal static class JointSolver3D
                 clampedRowCount++;
         }
 
-        Fixed64 impulseMagnitude = Fixed64.Zero;
-        for (int i = 0; i < rowCount; i++)
-            impulseMagnitude += rows[i].AccumulatedImpulse.Abs();
-
-        for (int i = rowCount; i < MaxRowsPerJoint; i++)
-            joint.SetCachedImpulse(i, Fixed64.Zero);
+        for (int i = 0; i < MaxRowsPerJoint; i++)
+        {
+            if ((activeSlots & (1 << i)) == 0)
+                joint.SetCachedImpulse(i, Fixed64.Zero);
+        }
 
         joint.LastSolvedRowCount = rowCount;
         joint.AccumulatedImpulseMagnitude += incrementalImpulseMagnitude;
@@ -174,8 +180,9 @@ internal static class JointSolver3D
         AddLinearAnchorRow(rows, ref count, Vector3d.Up, anchorError, relativeAnchorA, relativeAnchorB);
         AddLinearAnchorRow(rows, ref count, Vector3d.Forward, anchorError, relativeAnchorA, relativeAnchorB);
 
-        AddAngularRows(joint, rows, ref count, worldRotationA, worldRotationB, ref angularLimitErrorMagnitude);
+        // Enforce angular locks and active limits after drives, including on the final pass.
         AddMotorRows(joint, rows, ref count, worldRotationA, worldRotationB, out motorErrorMagnitude);
+        AddAngularRows(joint, rows, ref count, worldRotationA, worldRotationB, ref angularLimitErrorMagnitude);
         return count;
     }
 
@@ -194,7 +201,6 @@ internal static class JointSolver3D
             relativeAnchorA,
             relativeAnchorB,
             error * BiasFactor,
-            Fixed64.Zero,
             Fixed64.MinValue,
             Fixed64.MaxValue,
             count);
@@ -209,15 +215,16 @@ internal static class JointSolver3D
         FixedQuaternion worldRotationB,
         ref Fixed64 angularLimitErrorMagnitude)
     {
-        Vector3d error = GetAngularError(worldRotationA, worldRotationB);
         switch (joint.Type)
         {
             case JointType3D.Fixed:
-                AddAngularErrorRows(rows, ref count, error, Fixed64.Zero, Fixed64.MaxValue);
+                Vector3d error = GetAngularError(worldRotationA, worldRotationB);
+                rows[count++] = AngularRow(AngularSlot, Vector3d.Right, error.X);
+                rows[count++] = AngularRow(AngularSlot + 1, Vector3d.Up, error.Y);
+                rows[count++] = AngularRow(AngularSlot + 2, Vector3d.Forward, error.Z);
                 break;
             case JointType3D.Hinge:
-                AddAxisAlignmentRows(rows, ref count, worldRotationA * Vector3d.Right, worldRotationB * Vector3d.Right);
-                AddHingeLimitRow(joint, rows, ref count, error, worldRotationA * Vector3d.Right, ref angularLimitErrorMagnitude);
+                AddHingeRows(joint, rows, ref count, worldRotationA, worldRotationB, ref angularLimitErrorMagnitude);
                 break;
             case JointType3D.ConeTwist:
                 AddConeTwistRows(joint, rows, ref count, worldRotationA, worldRotationB, ref angularLimitErrorMagnitude);
@@ -238,47 +245,57 @@ internal static class JointSolver3D
         if (!motor.IsEnabled)
             return;
 
-        FixedQuaternion targetWorldB = (worldRotationA * motor.TargetLocalRotation).Normalized;
-        Vector3d motorError = GetAngularError(targetWorldB, worldRotationB);
-        motorErrorMagnitude = motorError.Magnitude;
-        AddMotorErrorRows(rows, ref count, motorError, motor.AngularDriveStrength, motor.AngularDriveDamping, motor.MaximumMotorImpulse);
-    }
-
-    private static void AddAxisAlignmentRows(
-        Span<JointConstraintRow3D> rows,
-        ref int count,
-        Vector3d axisA,
-        Vector3d axisB)
-    {
-        Vector3d cross = Vector3d.Cross(axisA.Normalized, axisB.Normalized);
-        Fixed64 magnitude = cross.Magnitude;
-        if (magnitude <= RowEpsilon)
+        if (joint.Type == JointType3D.Hinge)
+        {
+            Vector3d axis = (worldRotationA * Vector3d.Right).Normalized;
+            Fixed64 current = GetSignedTwistAngle(worldRotationA, worldRotationB, axis);
+            Fixed64 target = GetSignedTwistAngle(FixedQuaternion.Identity, motor.TargetLocalRotation, Vector3d.Right);
+            Fixed64 twistError = NormalizeAngle(current - target);
+            motorErrorMagnitude = twistError.Abs();
+            rows[count++] = MotorRow(MotorSlot, axis, twistError, motor);
             return;
+        }
 
-        AddAngularRow(rows, ref count, cross / magnitude, magnitude, Fixed64.Zero, Fixed64.MaxValue);
+        FixedQuaternion targetWorldB = (worldRotationA * motor.TargetLocalRotation).Normalized;
+        Vector3d error = GetAngularError(targetWorldB, worldRotationB);
+        motorErrorMagnitude = error.Magnitude;
+        rows[count++] = MotorRow(MotorSlot, Vector3d.Right, error.X, motor);
+        rows[count++] = MotorRow(MotorSlot + 1, Vector3d.Up, error.Y, motor);
+        rows[count++] = MotorRow(MotorSlot + 2, Vector3d.Forward, error.Z, motor);
     }
 
-    private static void AddHingeLimitRow(
+    private static void AddHingeRows(
         Joint3D joint,
         Span<JointConstraintRow3D> rows,
         ref int count,
-        Vector3d angularError,
-        Vector3d hingeAxis,
+        FixedQuaternion worldRotationA,
+        FixedQuaternion worldRotationB,
         ref Fixed64 angularLimitErrorMagnitude)
     {
-        if (joint.Limits.Kind != JointLimitKind3D.Hinge)
-            return;
+        Vector3d axisA = (worldRotationA * Vector3d.Right).Normalized;
+        Vector3d axisB = (worldRotationB * Vector3d.Right).Normalized;
+        AddAlignmentRows(rows, ref count, axisA, axisB, (worldRotationA * Vector3d.Up).Normalized,
+            (worldRotationA * Vector3d.Forward).Normalized, AngularSlot + 1);
 
-        Vector3d axis = hingeAxis.Normalized;
-        Fixed64 twist = Vector3d.Dot(angularError, axis);
-        Fixed64 max = joint.Limits.MaxHingeAngle;
-        if (twist.Abs() <= max)
-            return;
+        if (joint.Limits.Kind == JointLimitKind3D.Hinge)
+        {
+            Fixed64 twist = GetSignedTwistAngle(worldRotationA, worldRotationB, axisA);
+            AddTwistLimitRow(joint, rows, ref count, AngularSlot + 2, axisA, twist, joint.Limits.MaxHingeAngle,
+                ref angularLimitErrorMagnitude);
+        }
+    }
 
-        Fixed64 limitedError = twist > Fixed64.Zero ? twist - max : twist + max;
-        angularLimitErrorMagnitude += limitedError.Abs();
-        AddAngularRow(rows, ref count, axis, limitedError, Fixed64.Zero, Fixed64.MaxValue);
-        joint.Context.Diagnostics.EmitJointLimitReached(joint, limitedError);
+    private static Fixed64 AddAlignmentRows(
+        Span<JointConstraintRow3D> rows, ref int count,
+        Vector3d axisA, Vector3d axisB, Vector3d first, Vector3d second, int secondSlot)
+    {
+        // Resolve swing in A's transverse basis even at zero error. Opposing axes
+        // have no distinguished shortest arc, so choose the first basis direction.
+        Fixed64 angle = GetSwing(axisA, axisB, first, out Vector3d axis);
+        Vector3d swing = axis * angle;
+        rows[count++] = AngularRow(AngularSlot, first, Vector3d.Dot(swing, first));
+        rows[count++] = AngularRow(secondSlot, second, Vector3d.Dot(swing, second));
+        return angle;
     }
 
     private static void AddConeTwistRows(
@@ -289,113 +306,81 @@ internal static class JointSolver3D
         FixedQuaternion worldRotationB,
         ref Fixed64 angularLimitErrorMagnitude)
     {
-        Vector3d forwardA = (worldRotationA * Vector3d.Forward).Normalized;
-        Vector3d forwardB = (worldRotationB * Vector3d.Forward).Normalized;
         if (joint.Limits.Kind != JointLimitKind3D.ConeTwist)
             return;
 
-        Fixed64 dot = FixedMath.Clamp(Vector3d.Dot(forwardA, forwardB), -Fixed64.One, Fixed64.One);
-        Fixed64 swing = FixedMath.Acos(dot);
-        if (swing > joint.Limits.MaxConeAngle)
+        Vector3d forwardA = (worldRotationA * Vector3d.Forward).Normalized;
+        Vector3d forwardB = (worldRotationB * Vector3d.Forward).Normalized;
+        Fixed64 limit = joint.Limits.MaxConeAngle;
+        Fixed64 swingError = Fixed64.Zero;
+        if (limit == Fixed64.Zero)
         {
-            Vector3d swingAxis = Vector3d.Cross(forwardA, forwardB);
-            if (swingAxis.MagnitudeSquared <= RowEpsilon)
-                swingAxis = Perpendicular(forwardA);
-
-            Fixed64 limitedError = swing - joint.Limits.MaxConeAngle;
-            angularLimitErrorMagnitude += limitedError.Abs();
-            AddAngularRow(rows, ref count, swingAxis.Normalized, limitedError, Fixed64.Zero, Fixed64.MaxValue);
-            joint.Context.Diagnostics.EmitJointLimitReached(joint, limitedError);
+            swingError = AddAlignmentRows(rows, ref count, forwardA, forwardB,
+                (worldRotationA * Vector3d.Right).Normalized, (worldRotationA * Vector3d.Up).Normalized, AngularSlot + 2);
+        }
+        else if (limit < Fixed64.Pi)
+        {
+            Fixed64 swing = GetSwing(forwardA, forwardB, default, out Vector3d swingAxis);
+            if (swing >= limit)
+            {
+                swingError = swing - limit;
+                rows[count++] = StopRow(AngularSlot, swingAxis, swingError, upper: true);
+            }
+        }
+        if (swingError > Fixed64.Zero)
+        {
+            angularLimitErrorMagnitude += swingError;
+            joint.Context.Diagnostics.EmitJointLimitReached(joint, swingError);
         }
 
         Fixed64 twist = GetSignedTwistAngle(worldRotationA, worldRotationB, forwardA);
-        Fixed64 maxTwist = joint.Limits.MaxTwistAngle;
-        if (twist.Abs() > maxTwist)
-        {
-            Fixed64 limitedError = twist > Fixed64.Zero ? twist - maxTwist : twist + maxTwist;
-            angularLimitErrorMagnitude += limitedError.Abs();
-            AddAngularRow(rows, ref count, forwardA, limitedError, Fixed64.Zero, Fixed64.MaxValue);
+        AddTwistLimitRow(joint, rows, ref count, AngularSlot + 1, forwardA, twist, joint.Limits.MaxTwistAngle,
+            ref angularLimitErrorMagnitude);
+    }
+
+    private static void AddTwistLimitRow(
+        Joint3D joint,
+        Span<JointConstraintRow3D> rows,
+        ref int count,
+        int slot,
+        Vector3d axis,
+        Fixed64 twist,
+        Fixed64 limit,
+        ref Fixed64 angularLimitErrorMagnitude)
+    {
+        if (limit >= Fixed64.Pi || twist.Abs() < limit)
+            return;
+
+        Fixed64 limitedError = twist > Fixed64.Zero ? twist - limit : twist + limit;
+        angularLimitErrorMagnitude += limitedError.Abs();
+        rows[count++] = limit == Fixed64.Zero
+            ? AngularRow(slot, axis, limitedError)
+            : StopRow(slot, axis, limitedError, twist > Fixed64.Zero);
+        if (limitedError != Fixed64.Zero)
             joint.Context.Diagnostics.EmitJointLimitReached(joint, limitedError);
-        }
     }
 
-    private static void AddAngularErrorRows(
-        Span<JointConstraintRow3D> rows,
-        ref int count,
-        Vector3d error,
-        Fixed64 damping,
-        Fixed64 maxImpulse)
-    {
-        AddAngularRow(rows, ref count, Vector3d.Right, Vector3d.Dot(error, Vector3d.Right), damping, maxImpulse);
-        AddAngularRow(rows, ref count, Vector3d.Up, Vector3d.Dot(error, Vector3d.Up), damping, maxImpulse);
-        AddAngularRow(rows, ref count, Vector3d.Forward, Vector3d.Dot(error, Vector3d.Forward), damping, maxImpulse);
-    }
+    private static JointConstraintRow3D AngularRow(int slot, Vector3d axis, Fixed64 error) =>
+        new(JointConstraintRowKind3D.Angular, axis, default, default,
+            error * BiasFactor, -Fixed64.MaxValue, Fixed64.MaxValue, slot);
 
-    private static void AddMotorErrorRows(
-        Span<JointConstraintRow3D> rows,
-        ref int count,
-        Vector3d error,
-        Fixed64 strength,
-        Fixed64 damping,
-        Fixed64 maxImpulse)
-    {
-        AddMotorRow(rows, ref count, Vector3d.Right, Vector3d.Dot(error, Vector3d.Right) * strength, damping, maxImpulse);
-        AddMotorRow(rows, ref count, Vector3d.Up, Vector3d.Dot(error, Vector3d.Up) * strength, damping, maxImpulse);
-        AddMotorRow(rows, ref count, Vector3d.Forward, Vector3d.Dot(error, Vector3d.Forward) * strength, damping, maxImpulse);
-    }
+    private static JointConstraintRow3D StopRow(int slot, Vector3d axis, Fixed64 error, bool upper) =>
+        new(JointConstraintRowKind3D.Angular, axis, default, default, error * BiasFactor,
+            upper ? -Fixed64.MaxValue : Fixed64.Zero, upper ? Fixed64.Zero : Fixed64.MaxValue, slot);
 
-    private static void AddAngularRow(
-        Span<JointConstraintRow3D> rows,
-        ref int count,
-        Vector3d axis,
-        Fixed64 error,
-        Fixed64 damping,
-        Fixed64 maxImpulse)
-    {
-        if (error.Abs() <= RowEpsilon || axis.MagnitudeSquared <= RowEpsilon)
-            return;
-
-        rows[count] = new JointConstraintRow3D(
-            JointConstraintRowKind3D.Angular,
-            axis.Normalized,
-            Vector3d.Zero,
-            Vector3d.Zero,
-            error * BiasFactor,
-            damping,
-            -maxImpulse,
-            maxImpulse,
-            count);
-        count++;
-    }
-
-    private static void AddMotorRow(
-        Span<JointConstraintRow3D> rows,
-        ref int count,
-        Vector3d axis,
-        Fixed64 biasVelocity,
-        Fixed64 damping,
-        Fixed64 maxImpulse)
-    {
-        if (biasVelocity.Abs() <= RowEpsilon)
-            return;
-
-        rows[count] = new JointConstraintRow3D(
-            JointConstraintRowKind3D.Motor,
-            axis,
-            Vector3d.Zero,
-            Vector3d.Zero,
-            biasVelocity,
-            damping,
-            -maxImpulse,
-            maxImpulse,
-            count);
-        count++;
-    }
+    private static JointConstraintRow3D MotorRow(int slot, Vector3d axis, Fixed64 error, JointMotor3D motor) =>
+        new(JointConstraintRowKind3D.Motor, axis, default, default,
+            JointMotorDrive.Bias(error, motor.AngularDriveStrength, motor.AngularDriveDamping),
+            -motor.MaximumMotorImpulse, motor.MaximumMotorImpulse, slot);
 
     private static Vector3d GetAngularError(FixedQuaternion reference, FixedQuaternion current)
     {
         FixedQuaternion error = (current * reference.Inverse()).Normalized;
-        return FixedQuaternion.QuaternionLog(error);
+        // Pick the short arc. At a half turn, the first nonzero axis component breaks the tie.
+        Fixed64 sign = error.W;
+        if (sign == Fixed64.Zero)
+            sign = error.X != Fixed64.Zero ? error.X : error.Y != Fixed64.Zero ? error.Y : error.Z;
+        return FixedQuaternion.QuaternionLog(sign < Fixed64.Zero ? -error : error);
     }
 
     private static Fixed64 GetSignedTwistAngle(
@@ -404,6 +389,8 @@ internal static class JointSolver3D
         Vector3d twistAxis)
     {
         FixedQuaternion relative = (worldRotationB * worldRotationA.Inverse()).Normalized;
+        if (relative.W < Fixed64.Zero)
+            relative = -relative;
         Vector3d relativeVector = new(relative.X, relative.Y, relative.Z);
         Fixed64 projectedTwist = Vector3d.Dot(relativeVector, twistAxis);
         if (projectedTwist.Abs() < QuaternionTwistVectorEpsilon
@@ -412,7 +399,9 @@ internal static class JointSolver3D
             return Fixed64.Zero;
         }
 
-        return NormalizeAngle(Fixed64.Two * FixedMath.Atan2(projectedTwist, relative.W));
+        return relative.W == Fixed64.Zero
+            ? -Fixed64.Pi
+            : NormalizeAngle(Fixed64.Two * FixedMath.Atan2(projectedTwist, relative.W));
     }
 
     private static Fixed64 NormalizeAngle(Fixed64 angle)
@@ -425,12 +414,27 @@ internal static class JointSolver3D
         return angle;
     }
 
-    private static Vector3d Perpendicular(Vector3d axis)
+    private static Fixed64 GetSwing(Vector3d from, Vector3d to, Vector3d fallback, out Vector3d axis)
     {
-        Vector3d candidate = Vector3d.Cross(axis, Vector3d.Up);
-        return candidate.MagnitudeSquared > RowEpsilon
-            ? candidate
-            : Vector3d.Cross(axis, Vector3d.Right);
+        // Squaring a narrow swing can round away its direction. Only collinear
+        // axes need a tie break. A cone stop retains its world-axis convention.
+        Vector3d cross = Vector3d.Cross(from, to);
+        Fixed64 sine = cross.Magnitude;
+        Fixed64 cosine = Vector3d.Dot(from, to);
+        if (sine == Fixed64.Zero)
+        {
+            axis = fallback;
+            if (axis == Vector3d.Zero && cosine < Fixed64.Zero)
+            {
+                Vector3d candidate = Vector3d.Cross(from, Vector3d.Up);
+                axis = (candidate.MagnitudeSquared > RowEpsilon
+                    ? candidate : Vector3d.Cross(from, Vector3d.Right)).Normalized;
+            }
+            return cosine < Fixed64.Zero ? Fixed64.Pi : Fixed64.Zero;
+        }
+
+        axis = cross / sine;
+        return FixedMath.Atan2(sine, cosine);
     }
 
     private static Fixed64 SolveRow(
@@ -440,12 +444,17 @@ internal static class JointSolver3D
         out bool clampedToBounds)
     {
         clampedToBounds = false;
+        // Warm starts already respect this row's bounds. A satisfied row
+        // needs no change, even when its cached impulse is nonzero.
+        Fixed64 residual = ComputeRelativeVelocity(bodyA, bodyB, row) + row.BiasVelocity;
+        if (residual == Fixed64.Zero)
+            return Fixed64.Zero;
+
         Fixed64 denominator = ComputeDenominator(bodyA, bodyB, row);
         if (denominator <= Fixed64.Epsilon)
             return Fixed64.Zero;
 
-        Fixed64 velocity = ComputeRelativeVelocity(bodyA, bodyB, row);
-        Fixed64 lambda = -(velocity + row.BiasVelocity + velocity * row.Damping) / denominator;
+        Fixed64 lambda = -residual / denominator;
         Fixed64 unclamped = row.AccumulatedImpulse + lambda;
         Fixed64 clamped = FixedMath.Clamp(unclamped, row.LowerImpulse, row.UpperImpulse);
         clampedToBounds = clamped != unclamped;
@@ -531,7 +540,7 @@ internal static class JointSolver3D
         Vector3d linearDelta = default, torque = impulse;
         bool prepared = true;
         if (row.Kind == JointConstraintRowKind3D.Linear)
-            prepared = ContactResponseArithmetic3D.TryScale(impulse, body.GetConstrainedInverseMass(row.Axis), out linearDelta)
+            prepared = ContactResponseArithmetic3D.TryScale(impulse, body.EffectiveInverseMass, out linearDelta)
                 & Vector3d.TryCross(relativeAnchor, impulse, out torque);
         prepared &= Fixed3x3.TryTransformDirection(body.GetConstrainedInverseInertiaTensor(), torque, out Vector3d angularDelta);
         return prepared & body.TryPrepareCollisionVelocityState(linearDelta, angularDelta, out linear, out angular);

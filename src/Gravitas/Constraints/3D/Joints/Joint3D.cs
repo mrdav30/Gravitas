@@ -143,6 +143,7 @@ public sealed class Joint3D : IRecordable
     /// </summary>
     /// <param name="motor">Motor target, drive gains and impulse limit applied to this joint.</param>
     /// <exception cref="System.InvalidOperationException">Removed joints cannot mutate simulation state.</exception>
+    /// <exception cref="System.ArgumentException">An enabled motor targets a fixed joint.</exception>
     /// <remarks>Validation precedes replacement. An accepted motor clears the solver cache and wakes the linked bodies, even when the motor value is unchanged.</remarks>
     public void SetMotor(JointMotor3D motor)
     {
@@ -151,6 +152,7 @@ public sealed class Joint3D : IRecordable
             nameof(Joint3D),
             "Removed joints cannot mutate simulation state.");
         motor.Validate();
+        ValidatePayload(Type, Limits, motor);
         Motor = motor;
         ClearSolverCache();
         WakeBodies();
@@ -253,7 +255,7 @@ public sealed class Joint3D : IRecordable
     /// Records mutable joint state. Loading clears warm impulses and preserves endpoint sleep.
     /// </summary>
     /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
-    /// <exception cref="System.ArgumentException">Unsupported 3D joint type. Unsupported joint limit kind. Unsupported joint collision policy.</exception>
+    /// <exception cref="System.ArgumentException">Unsupported 3D joint type. Unsupported joint limit kind. Unsupported joint collision policy. Limits or motor incompatible with the recorded joint type.</exception>
     /// <exception cref="System.InvalidOperationException">Removed joints cannot participate in serialization.</exception>
     public void RecordData(IChronicler chronicler)
     {
@@ -316,7 +318,7 @@ public sealed class Joint3D : IRecordable
             && motorDamping == Fixed64.Zero && maxMotorImpulse == Fixed64.Zero
             ? JointMotor3D.Disabled
             : new JointMotor3D(motorTarget, motorStrength, motorDamping, maxMotorImpulse);
-        ValidatePayload(type, limits);
+        ValidatePayload(type, limits, motor);
 
         Type = type;
         Limits = limits;
@@ -340,24 +342,22 @@ public sealed class Joint3D : IRecordable
 
     internal static void ValidatePayload(
         JointType3D type,
-        in JointLimit3D limits)
+        in JointLimit3D limits,
+        in JointMotor3D motor)
     {
+        JointLimitKind3D supported = type switch
+        {
+            JointType3D.Hinge => JointLimitKind3D.Hinge,
+            JointType3D.ConeTwist => JointLimitKind3D.ConeTwist,
+            _ => JointLimitKind3D.Unrestricted
+        };
         ChronicleGuard.ThrowIfArgument(
-            type == JointType3D.Hinge
-                && limits.Kind != JointLimitKind3D.Unrestricted
-                && limits.Kind != JointLimitKind3D.Hinge,
+            limits.Kind != JointLimitKind3D.Unrestricted && limits.Kind != supported,
             nameof(limits),
-            "Hinge joints accept only hinge limits.");
+            "The limit kind is incompatible with this spatial joint.");
         ChronicleGuard.ThrowIfArgument(
-            type == JointType3D.ConeTwist
-                && limits.Kind != JointLimitKind3D.Unrestricted
-                && limits.Kind != JointLimitKind3D.ConeTwist,
-            nameof(limits),
-            "Cone-twist joints accept only cone-twist limits.");
-        ChronicleGuard.ThrowIfArgument(
-            (type == JointType3D.BallSocket || type == JointType3D.Fixed)
-                && limits.Kind != JointLimitKind3D.Unrestricted,
-            nameof(limits),
-            "Ball-socket and fixed joints do not accept angular limit payloads.");
+            type == JointType3D.Fixed && motor.IsEnabled,
+            nameof(motor),
+            "Fixed joints cannot be driven by a motor.");
     }
 }
