@@ -457,6 +457,8 @@ public abstract partial class LSCollider2D
     internal void PublishPreparedBodyPose()
     {
         PublishPreparedShape(contactDependencyChanged: false);
+        // A stopped or budget-clipped handoff may never rebuild its shape.
+        _partitionRefreshPending = true;
     }
 
     internal void PublishPreparedExplicitBodyPose(bool poseChanged = true)

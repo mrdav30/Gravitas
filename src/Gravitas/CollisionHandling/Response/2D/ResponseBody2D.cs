@@ -34,9 +34,6 @@ internal readonly struct ResponseBody2D
 
     public bool HasSolverMobility => Body?.HasSolverMobility == true;
 
-    public Fixed64 GetConstrainedInverseMass(Vector2d axis) =>
-        Body?.GetConstrainedInverseMass(axis) ?? Fixed64.Zero;
-
     public static ResponseBody2D Create(LSCollider2D collider)
     {
         SolidBody2D? body = collider.Body;

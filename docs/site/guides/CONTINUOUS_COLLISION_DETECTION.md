@@ -188,6 +188,13 @@ rather than left as stale continuation state. A later terminal handoff update
 continuation for that body; latest-state-wins includes the absence of further
 work.
 
+A stopped receiver keeps its impact pose. A receiver that consumes
+the remaining time keeps its final pose. The planar collider records
+when geometry changes ahead of grid membership. The next full refresh
+indexes the accepted shape before discrete pair discovery, even if
+the continuation budget ran out. Temporary sweep samples never require
+their own grid publication.
+
 ## Mixed CCD
 
 Mixed CCD uses explicit mixed query reducers only in `PhysicsRuntimeMode.Mixed`.

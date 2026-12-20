@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-203`. Check Git history before correcting the counter and leave
+  `GRV-Issue-204`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -42,7 +42,7 @@ their original reproducers.
 
 ### GRV-Issue-201 — A planar CCD receiver misses a trigger at its final pose
 
-**P1 · Reproduced 2026-12-19** · [Phase 10](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-10)
+**P1 · Reproduced 2026-12-19, verified on Windows and Linux x64 2026-12-20** · [Phase 10 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-10-evidence)
 
 On Windows x64 Release at `53561e89` and with the Phase 2 fixes, run the
 planar relay from issue 176 in TwoD or Both with no 3D population. Use
@@ -55,10 +55,39 @@ receives no enter. No swept trigger behavior is needed to see this miss.
 For a discrete control, leave the relay awake, omit the force and call
 ResetPosition on the receiver at that exact raw X before the step. It
 receives one enter. The equivalent sphere relay with manual grounding at
-Y zero also receives one, both moving and stationary. Compare native
-partition refresh, pair admission and notification after a handoff.
-Require a single enter at the overlapping final pose and a matching exit
-after separation in both native modes and Both.
+Y zero also receives one, both moving and stationary.
+
+On `4bda373c` the moving receiver also missed the trigger in Mixed,
+a tangent solid contact and a ray through only the final cells. A
+stopped or budget-clipped handoff could lose the same enter. Shape
+publication had consumed the pose change before the full rebuild
+could detect stale grid membership. The collider now carries the
+refresh forward to discrete pair discovery. Require one enter,
+continued stay, exit on separation and matching query results.
+Keep open through the native CI comparison.
+
+<a id="grv-issue-203"></a>
+
+### GRV-Issue-203 — Oblique position correction loses free-axis separation
+
+**P1 · Reproduced and verified on Windows and Linux x64 2026-12-20** · [Phase 10 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-10-evidence)
+
+On `4bda373c`, overlap two unit-mass radius-3 circles or spheres at
+X/Z (0,0) and (3,4). Lock the second body's Z translation (planar
+PositionY), use manual grounding, disable gravity and start at rest.
+Project the relative displacement onto the original normal after one
+step. Planar separation increased by 0.822282 instead of 0.99 and
+spatial separation by 0.657826 instead of 0.792. The same loss occurs
+with a radius-6 sphere at (0,4½,0) and a radius-1 planar slab at
+(4,0), half-thickness ½. A lighter second body increases the deficit.
+
+The solvers used directional inverse mass for the displacement and
+then projected the displacement again. The shared correction uses
+the permitted normal and the body's inverse mass, with one common
+travel limit for both participants. Require the requested normal
+repair where feasible, locked-axis stability, free-axis center of
+mass, no added velocity and bounded grazing travel in either order.
+Keep open through the native CI comparison.
 
 <a id="grv-issue-202"></a>
 

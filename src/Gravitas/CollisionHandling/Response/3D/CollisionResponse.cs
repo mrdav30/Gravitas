@@ -277,28 +277,11 @@ public static partial class CollisionResponse
         if (correctionDepth <= Fixed64.Zero)
             return;
 
-        Fixed64 inverseMassA = contact.A.GetConstrainedInverseMass(contact.Normal);
-        Fixed64 inverseMassB = contact.B.GetConstrainedInverseMass(contact.Normal);
-        Fixed64 totalInverseMass = inverseMassA + inverseMassB;
-        if (totalInverseMass <= Fixed64.Zero)
-            return;
-
         Fixed64 weightedDepth = correctionDepth * PenetrationCorrectionPercent * contactShare;
-        Vector3d correctionA, correctionB;
-        if (CollisionPositionCorrection.TryGetCompactScale(
-                weightedDepth, inverseMassA, inverseMassB, out Fixed64 scale))
-        {
-            Vector3d correction = contact.Normal * scale;
-            correctionA = -correction * inverseMassA;
-            correctionB = correction * inverseMassB;
-        }
-        else
-        {
-            correctionA = -contact.Normal * CollisionPositionCorrection.GetWeightedDistance(
-                weightedDepth, inverseMassA, inverseMassA, inverseMassB);
-            correctionB = contact.Normal * CollisionPositionCorrection.GetWeightedDistance(
-                weightedDepth, inverseMassB, inverseMassA, inverseMassB);
-        }
+        CollisionPositionCorrection.GetCorrections(weightedDepth, contact.Normal,
+            contact.A.InverseMass, contact.A.Body?.ProjectLinearMotion(contact.Normal) ?? default,
+            contact.B.InverseMass, contact.B.Body?.ProjectLinearMotion(contact.Normal) ?? default,
+            out Vector3d correctionA, out Vector3d correctionB);
         // Prepare both endpoints before publishing either participant's correction.
         Vector3d positionA = contact.A.Body?.PrepareCollisionPositionCorrection(correctionA) ?? default;
         Vector3d positionB = contact.B.Body?.PrepareCollisionPositionCorrection(correctionB) ?? default;

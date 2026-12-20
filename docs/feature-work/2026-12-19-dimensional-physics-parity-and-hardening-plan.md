@@ -1,6 +1,6 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · Phases 1–8 verified in CI · Phase 9 verified on x64**
+**2026-12-19 · Phases 1–9 verified in CI · Phase 10 verified on x64**
 
 The audit established that a world can lose collisions after reattachment,
 independent simulations can change each other's motion and matching replay
@@ -27,7 +27,7 @@ evidence is available. Capture controls before changing the relevant owners.
 | [7](#phase-7) | Joint enforcement and payloads | [185](issue-tracker.md#grv-issue-185), [186](issue-tracker.md#grv-issue-186), [193](issue-tracker.md#grv-issue-193), [200](issue-tracker.md#grv-issue-200) |
 | [8](#phase-8) | Grounding and constrained motion | [188](issue-tracker.md#grv-issue-188), [191](issue-tracker.md#grv-issue-191), [196](issue-tracker.md#grv-issue-196), [199](issue-tracker.md#grv-issue-199) |
 | [9](#phase-9) | Mixed friction and constrained response | [Intentional behavior change](#phase-9-evidence) |
-| [10](#phase-10) | Geometry and continuous collision verification | [201](issue-tracker.md#grv-issue-201) and physical verification |
+| [10](#phase-10) | Geometry and continuous collision verification | [201](issue-tracker.md#grv-issue-201) and [203](issue-tracker.md#grv-issue-203) |
 | [11](#phase-11) | Spatial physical support queries | New capability, [199](issue-tracker.md#grv-issue-199) |
 | [12](#phase-12) | Trailblazer integration | Downstream migration |
 | [13](#phase-13) | Diagnostics and host integration | Observability |
@@ -57,6 +57,7 @@ retain their original checkout and dependency provenance.
 | 6 | `2874ea60` | 183, 184 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50589845649) |
 | 7 | `6cf88498` | 185, 186, 193, 200 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50665174607) |
 | 8 | `6f8e5180` | 188, 191, 196, 199 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50671946795) |
+| 9 | `4bda373c` | Intentional behavior change | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50675532290) |
 
 ## Audit evidence
 
@@ -1673,8 +1674,7 @@ Windows x64 (SDK 10.0.405, runtime 10.0.16) and Ubuntu x64 under WSL2
 sources matched byte for byte. All four x64 captures agreed across
 14 fixtures and 79 frames. Every recorded field also matched the
 baseline. The focused cases exercise changed trajectories outside
-that inventory. The next develop push supplies the four ARM64 jobs
-and the eight-lane comparison.
+that inventory. The [hosted comparison](#native-verification) passed on all eight native lanes.
 
 Both full Windows suites passed without skips. Raw line, branch and
 executable-method coverage passed the 100% gates.
@@ -1714,7 +1714,176 @@ curved pairs and CCD caps against benchmark signals 014 and 024. Record
 new defects separately. Update Collision Pipeline, Collider Shape Reference
 and Query Services with verified boundaries.
 
-Suggested commit — `test(collision): verify equivalent shapes and complete swept trajectories`
+Suggested commit — `fix(collision)!: refresh planar CCD endpoints and bound constrained position correction`
+
+<a id="phase-10-evidence"></a>
+
+### Phase 10 evidence — 2026-12-20
+
+On clean `develop` at `4bda373c`, 1,700 existing CCD, correction and
+replay tests passed. Before runtime edits the same Release assembly
+failed 10 of 32 selected cases. The [relay](issue-tracker.md#grv-issue-201)
+missed three trigger enters, a solid contact and a local ray hit.
+Six [oblique contacts](issue-tracker.md#grv-issue-203) lost part of
+their normal repair. The 12 new equivalent-shape cases already passed.
+
+Running the final relay and correction tests against the saved
+baseline assembly reproduced 17 failures in 30 cases. The additional
+failures cover stopped and budget-clipped handoffs, three grazing
+directions and both registration orders at extreme inverse mass.
+The candidate passed those 30 tests and the replay selection. The
+reversed control changes registration order because the pair sorts
+by ID. The [terminal handoff tests](../../tests/Gravitas.Tests/Runtime/ContinuousCollisionTriggerTests.cs)
+initially used a body without translational mobility. Giving it unit
+mass let the test reach the intended grid check. An intermediate build
+also exposed a live inverse-mass caller in
+[3D friction](../../src/Gravitas/CollisionHandling/Response/3D/CollisionResponse.Friction.cs).
+The spatial helper remains. The final independent review found no blockers.
+
+#### Boundaries verified
+
+- The 2D collider remembers when shape publication leaves grid
+  membership pending. This includes direct impact poses and later
+  shape-only updates. The normal full refresh consumes the change
+  before pair discovery. This avoids indexing intermediate poses or
+  tracing unchanged colliders outside the grid on every step.
+  The exact stationary controls and the spatial relays stayed green.
+  The planar relay now reports enter, continued stay and exit in
+  TwoD, Both and Mixed. There is no swept trigger guarantee.
+- The existing [position correction owner](../../src/Gravitas/CollisionHandling/Response/CollisionPositionCorrection.cs)
+  shares the bounded mass calculation. On a 3:4:5 contact the equal
+  masses recovered 0.99 planar and 0.792 spatial or Mixed along the
+  original normal. Eight steps checked residual depth, free-axis
+  center of mass, locked axes and zero linear and angular velocities.
+  With only a grazing direction available, satisfying the requested
+  fraction could require unbounded travel. The [shared limit](../site/guides/COLLISION_RESPONSE.md#position-correction-limits)
+  preserves mass ratios while bounding displacement. Unconstrained
+  contacts retain their previous rounding order.
+- A radius-⅛ disk or ball at X = ¾ exits a solid face at X = 1 by
+  moving ⅜. The complete shape touches there and separates one raw
+  unit farther out. Direct contacts, manifolds, reversed planar
+  ordering, incoming sweeps and the target ray agree where applicable.
+  A zero-core capsule and a single compound part preserve geometry.
+  The compound keeps its part identity. The same side witness holds
+  for the box, equivalent polygon, cuboid and finite slab controls.
+- Existing tests cover scaled and reversed hulls, far-coordinate
+  joins, one-raw boundary withdrawal and disconnected supports in
+  `ConvexMeshSphereContactTests`, `JoinedStaticSurfaceMeshTests` and
+  `JoinedStaticSolidMixedTests`. Native and Mixed CCD tests retain
+  moving-target segments, rotational limits, proxy rejection and
+  interrupted continuations. Mesh charts, surface versus volume
+  policy and trajectory arbitration are unchanged.
+
+<a id="phase-10-measurements"></a>
+
+#### Phase 10 measurements
+
+Disposable Windows x64 Release probes invoked the existing benchmark
+methods with tiering off. Processes ran baseline, candidate, candidate,
+baseline, reversing workload groups halfway. Each row had 12 warmups.
+Times include the operation's own reset. The planar frame used 32
+pairs and 64 samples with both phases, a ray and overlap, checking
+the analytic result after each frame. Sparse and dense rows reset
+64 movers and called `LateSimulate` 48 times. For the iteration
+limits, each of 12 samples ran 16 frames with four independent
+three-body chains. The mesh rows used 12 samples of 64 pairs. The
+sphere sweep used 48 samples at subdivision 16.
+
+The oblique rows reset the equal-mass cases from issue 203 and
+ran both phases 256 times. Values below are ranges across the two
+processes per build, in ms per frame, sweep or 64-pair batch. Peak
+warm calling-thread allocation was zero. First dense 2D calls used
+87,008 bytes in forward order. The first Mixed oblique reset and
+step used about 3.19 MB in both builds.
+
+| Workload | Baseline median | Candidate median | Baseline p90 | Candidate p90 |
+| --- | ---: | ---: | ---: | ---: |
+| Planar uniform | 0.744–0.795 | 0.785–0.843 | 0.796–1.015 | 0.806–1.123 |
+| Planar clustered | 0.737–0.792 | 0.794–0.840 | 0.837–1.192 | 0.926–1.253 |
+| Sparse 2D | 1.008–1.174 | 1.093–1.172 | 1.060–1.843 | 1.802–2.016 |
+| Dense 2D | 1.087–1.294 | 1.329–1.364 | 1.229–2.899 | 2.134–2.627 |
+| Sparse 3D | 3.061–4.369 | 3.427–3.664 | 3.723–7.088 | 4.810–5.095 |
+| Dense 3D | 3.243–3.843 | 3.641–3.734 | 3.781–5.524 | 5.443–5.742 |
+| 2D chain, cap 1 | 0.201–0.211 | 0.209–0.213 | 0.208–0.259 | 0.236–0.240 |
+| 2D chain, cap 4 | 0.321–0.333 | 0.363–0.435 | 0.338–0.421 | 0.429–0.486 |
+| 3D chain, cap 1 | 0.482–0.565 | 0.526–0.575 | 0.508–0.614 | 0.549–0.667 |
+| 3D chain, cap 4 | 0.773–0.954 | 0.862–0.869 | 0.806–1.011 | 0.921–1.012 |
+| Mixed chain, cap 1 | 3.132–4.055 | 3.586–3.656 | 3.179–4.381 | 3.675–3.765 |
+| Mixed chain, cap 4 | 3.485–4.108 | 3.778–3.948 | 3.776–4.833 | 3.960–4.180 |
+| Dense mesh pairs | 266.481–280.215 | 273.444–292.567 | 285.469–306.654 | 284.657–299.681 |
+| Contact-heavy mesh pairs | 382.348–399.568 | 356.310–416.413 | 387.072–426.587 | 357.833–423.787 |
+| Sphere sweep | 0.308–0.326 | 0.312–0.330 | 0.315–0.505 | 0.324–0.390 |
+| Oblique 2D | 0.070–0.071 | 0.070–0.072 | 0.072–0.096 | 0.071–0.095 |
+| Oblique 3D | 0.519–0.538 | 0.496–0.498 | 0.698–0.848 | 0.526–0.550 |
+| Oblique Mixed | 2.838–3.021 | 2.245–2.304 | 4.422–4.536 | 2.682–2.854 |
+
+**Account for stale cells.** A longer reverse-order repeat confirmed
+that the old build could finish earlier. For example, with 256 dense
+planar samples the baseline medians were 1.075–1.159 ms and the
+candidate medians were 1.228–1.308 ms. End positions alone missed
+the difference in completed work.
+
+A disposable control called the native partition refresh on each
+body at the end of each timed operation. It changed 32 of 64 baseline
+memberships on each uniform and dense frame and an average of five
+of twelve at cap four. It changed none on the candidate or the sparse
+control. With that work included, median times in µs were as follows.
+
+| Operation | Samples | Baseline with refresh | Candidate with refresh |
+| --- | ---: | ---: | ---: |
+| Uniform | 384 | 779–812 | 793–848 |
+| Dense 2D | 256 | 1,292–1,317 | 1,252–1,291 |
+| Sparse 2D | 256 | 1,011–1,014 | 1,001–1,024 |
+| 2D chain, cap 4 | 512 | 367–368 | 368–369 |
+
+This check isolates end-of-step grid work. Repair after the step cannot
+restore a missed callback. The runtime refreshes before discovery.
+Hosts relying on the old cost should remeasure dense handoffs. The
+timings do not establish zero overhead.
+
+**Benchmark signals.** The dense and contact-heavy rows each returned
+64 hits. The sweep visited 512 triangle candidates and returned one
+hit. These runs compare two exact implementations and leave the older
+scalar comparison in [014](benchmark-signal-hardening-backlog.md#grv-benchmark-014--exact-triangle-pair-contacts-regress-dense-concave-mesh-throughput)
+open. One `verify-curved-workload` run per build preserved all 16
+traces, contact counts and candidate counts. Across 128 measured
+frames per case the oblique cone had the highest mean physics step
+at 2.212 ms before and 2.017 ms after, with p95 of 4.388 and 3.851 ms.
+There were no warm physics allocations. These synthetic contacts
+leave real scene frequency in [024](benchmark-signal-hardening-backlog.md#grv-benchmark-024--curved-contact-workload-frequency-and-step-cost)
+open.
+
+#### Phase 10 validation
+
+Both profiles built netstandard2.1 and net10.0 on Windows using
+FixedMathSharp `5bd231eb`, SwiftCollections `bf4613b9`, Chronicler
+`c3158ce9` and GridForge `9c7c8035` from local sources. The runtime
+grew by 31 net lines across eight existing files. Tests grew by 553
+lines in four new files. No public API, dependency or save format
+changed. See the [complexity register](../complexity-exceptions.md)
+and [migration notes](../MIGRATION.md).
+
+Each of Windows x64 (SDK 10.0.405, runtime 10.0.16) and Ubuntu x64
+under WSL2 (SDK 10.0.203, runtime 10.0.7) passed 3,346 focused Release
+and 3,340 ReleaseLean cases. The archived changes against `4bda373c`,
+Linux inputs and Windows sources matched byte for byte. All four
+x64 captures agreed across 14 fixtures and 79 frames. Compared with
+the committed captures, only the solver-cache hash of frame 1 in
+`both-ccd-relays-v1` changed. Correct grid publication advances planar
+broad-phase state. The authoritative hash and all recorded observations
+matched. The next develop push supplies Windows and Linux ARM64 and
+the full eight-lane comparison for 201 and 203.
+
+The full Windows suites passed without skips. Raw line, branch and
+executable-method coverage passed the 100% gates.
+
+| Profile | Tests | Lines | Branches | Methods |
+| --- | ---: | ---: | ---: | ---: |
+| Release | 9,894 | 56,963 | 24,174 | 6,167 |
+| ReleaseLean | 9,755 | 56,956 | 24,170 | 6,164 |
+
+DocFX passed with warnings as errors. The assembled site check covered
+553 rendered pages and 27 required files.
 
 <a id="phase-11"></a>
 

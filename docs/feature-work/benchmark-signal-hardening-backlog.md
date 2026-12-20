@@ -286,12 +286,18 @@ The duration reports matched exactly across `a6a90d00` and the
 
 #### GRV-Benchmark-024 — Curved-Contact Workload Frequency And Step Cost
 
-Synthetic curved contacts cost up to 1.997 ms for one forced-contact warm reset
+The original synthetic curved contacts cost up to 1.997 ms for one forced-contact warm reset
 and step at 0 B/op. The 1,024-actor strategy scene performed zero work in the
 instrumented curved paths. Use `verify-curved-workload` as a geometry control
 and profile representative pair frequency and full-step tails before selecting
 an optimization.
 [Workloads and retained measurements](done/benchmark-signal-evidence.md#grv-benchmark-024--curved-contact-workload-frequency-and-step-cost)
+
+The [Phase 10 comparison](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-10-measurements)
+on 2026-12-20 retained all 16 traces with zero warm physics allocations.
+The oblique cone had the highest mean step cost at 2.212 ms on
+`4bda373c` and 2.017 ms with the correction. These forced contacts
+still leave representative frequency open.
 
 #### GRV-Benchmark-014 — Exact Triangle-Pair Contacts Regress Dense Concave-Mesh Throughput
 
@@ -301,6 +307,11 @@ mesh rows if representative dense mesh contacts exceed budget. Investigate
 reducing complete exact SAT evaluations through topology or exact
 classification.
 [Throughput experiments and original baseline](done/benchmark-signal-evidence.md#grv-benchmark-014--exact-triangle-pair-contacts-regress-dense-concave-mesh-throughput)
+
+The [Phase 10 comparison](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-10-measurements)
+on 2026-12-20 repeated the dense and contact-heavy 64-pair methods
+against `4bda373c`. Both returned 64 contacts with no warm allocation.
+The exact-versus-scalar cost question remains open.
 
 <a id="grv-benchmark-040"></a>
 

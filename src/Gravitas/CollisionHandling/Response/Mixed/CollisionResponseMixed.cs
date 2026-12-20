@@ -42,9 +42,6 @@ public static partial class CollisionResponseMixed
         SolidBody2D? body2D = pair.Collider2D.Body;
         Vector3d normal = authoritativeNormal ? contact.Normal3DTo2D.Normalized : ResolveNormal(pair, contact);
 
-        Fixed64 correctionInverseMass = GetConstrainedInverseMass(body3D, normal)
-            + GetConstrainedPlanarInverseMass(body2D, normal);
-
         // Both paths must build their levers from the pose before penetration correction.
         ContactAnchor center3D = body3D?.GetMotionAnchor() ?? ContactAnchor.FromWorldPoint(pair.Collider3D.Center);
         Vector2d origin2D = body2D?.Position ?? pair.Collider2D.Center;
@@ -102,7 +99,7 @@ public static partial class CollisionResponseMixed
             return false;
         }
 
-        if (applyPositionCorrection && correctionInverseMass > Fixed64.Zero)
+        if (applyPositionCorrection)
             ApplyPositionCorrection(body3D, body2D, normal, contact.Depth);
 
         bool appliedImpulse = HasVelocityDelta(normalResult);
@@ -170,24 +167,12 @@ public static partial class CollisionResponseMixed
             return;
 
         Fixed64 weightedDepth = correctionDepth * PenetrationCorrectionPercent;
-        Fixed64 constrainedInverseMass3D = GetConstrainedInverseMass(body3D, normal);
-        Fixed64 constrainedInverseMass2D = GetConstrainedPlanarInverseMass(body2D, normal);
-        Vector2d planarNormal = normal.ToVector2d();
-        Vector3d correction3D;
-        Vector2d correction2D;
-        if (CollisionPositionCorrection.TryGetCompactScale(
-                weightedDepth, constrainedInverseMass3D, constrainedInverseMass2D, out Fixed64 scale))
-        {
-            correction3D = -normal * (scale * constrainedInverseMass3D);
-            correction2D = planarNormal * (scale * constrainedInverseMass2D);
-        }
-        else
-        {
-            correction3D = -normal * CollisionPositionCorrection.GetWeightedDistance(
-                weightedDepth, constrainedInverseMass3D, constrainedInverseMass3D, constrainedInverseMass2D);
-            correction2D = planarNormal * CollisionPositionCorrection.GetWeightedDistance(
-                weightedDepth, constrainedInverseMass2D, constrainedInverseMass3D, constrainedInverseMass2D);
-        }
+        CollisionPositionCorrection.GetCorrections(weightedDepth, normal,
+            body3D?.EffectiveInverseMass ?? Fixed64.Zero, body3D?.ProjectLinearMotion(normal) ?? default,
+            body2D?.EffectiveInverseMass ?? Fixed64.Zero,
+            ExactContactLever2D.ToSpatial(body2D?.ProjectLinearMotion(normal.ToVector2d()) ?? default),
+            out Vector3d correction3D, out Vector3d planar, mixed: true);
+        Vector2d correction2D = planar.ToVector2d();
         // Prepare both endpoints before publishing either participant's correction.
         Vector3d position3D = body3D?.PrepareCollisionPositionCorrection(correction3D) ?? default;
         Vector2d position2D = body2D?.PrepareCollisionPositionCorrection(correction2D) ?? default;
@@ -926,22 +911,4 @@ public static partial class CollisionResponseMixed
 
         return Vector3d.Zero;
     }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Fixed64 GetConstrainedInverseMass(SolidBody? body, Vector3d axis) =>
-        body?.GetConstrainedInverseMass(axis) ?? Fixed64.Zero;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Fixed64 GetConstrainedPlanarInverseMass(SolidBody2D? body, Vector3d axis)
-    {
-        if (body == null)
-            return Fixed64.Zero;
-
-        Vector2d planarAxis = axis.ToVector2d();
-        if (planarAxis == Vector2d.Zero)
-            return Fixed64.Zero;
-
-        return body.GetConstrainedInverseMass(planarAxis) * planarAxis.MagnitudeSquared;
-    }
-
 }

@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Recheck planar handoffs and oblique contacts
+
+Remove compensating endpoint trigger or overlap checks for planar CCD
+receivers. Grid membership now follows the accepted pose even when the
+receiver stops at impact. An affected step can produce new contact or
+trigger callbacks and different query results. Fast pass-through alone
+still does not ensure a trigger notification.
+
+Check constrained stacks and Mixed slab rims against the
+[bounded correction rule](site/guides/COLLISION_RESPONSE.md#position-correction-limits).
+The same axis lock previously reduced both the mass share and the
+resulting displacement. Upgrade lockstep peers together and regenerate
+affected trajectory and solver-cache expectations. The public API and
+checkpoint layout are unchanged.
+
 ### Recheck riders and moving slabs in Mixed mode
 
 A landing can now transfer horizontal momentum and yaw to a dynamic

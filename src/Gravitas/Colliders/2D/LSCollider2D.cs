@@ -576,6 +576,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
 
     internal void ClearBindingState()
     {
+        _partitionRefreshPending = false;
         _body = null;
         _agent = null;
         _context = null;
@@ -622,11 +623,16 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
         Rebuild();
     }
 
+    // Sweeps and corrections can publish geometry without indexing it.
+    // Coalesce those changes until the next full collision refresh.
+    private bool _partitionRefreshPending;
+
     internal bool Rebuild(bool geometryOnly = false)
     {
-        if (!RebuildRuntimeShapeState(geometryOnly))
+        if (!RebuildRuntimeShapeState(geometryOnly) && (geometryOnly || !_partitionRefreshPending))
             return false;
 
+        _partitionRefreshPending = false;
         if (_id >= 0)
             return _context!.Collisions2D.RefreshColliderPartitionAfterShapeChange(this);
 
@@ -634,8 +640,12 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal bool RebuildRuntimeShapeOnly(bool skipUnchangedMassProperties = false) =>
-        RebuildRuntimeShapeState(skipUnchangedMassProperties: skipUnchangedMassProperties);
+    internal bool RebuildRuntimeShapeOnly(bool skipUnchangedMassProperties = false)
+    {
+        bool changed = RebuildRuntimeShapeState(skipUnchangedMassProperties: skipUnchangedMassProperties);
+        _partitionRefreshPending |= changed;
+        return changed;
+    }
 
     internal void ValidateCurrentRuntimeTransform() =>
         PrepareRuntimeShape(

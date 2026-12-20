@@ -261,6 +261,20 @@ candidate axis projects two convex shapes into non-overlapping intervals, the
 shapes cannot be colliding. A collision is possible only when every required
 axis overlaps.
 
+For a capsule whose total height equals its diameter, the core segment
+has zero length. Its occupied region matches a circle in 2D or a sphere
+in 3D. A single centered compound part can occupy that same region while
+retaining its own part identity. Equivalent rectangular polygons and
+axis-aligned boxes also share face locations.
+
+For a contained ball, the exit depth must clear its trailing edge. Take
+a radius of ⅛, a center at X = ¾ and a nearest outer face at X = 1.
+Moving the center by ⅜ toward +X puts the ball at touching. One more
+Q32.32 increment separates it. The same face test applies to a finite
+Mixed slab when the side is nearer than either cap. The response solver
+can apply only a [fraction of that depth](COLLISION_RESPONSE.md#position-correction-limits)
+in one step.
+
 Candidate axes must be generated and tested in stable order. Contact normals
 must be oriented by the pair convention rather than by ad hoc shape-pair sign
 fixes. If a response pair appears to need an impulse sign exception, audit

@@ -524,6 +524,14 @@ pure and Mixed searches. A response that changes spin starts a new turn
 at impact for the time left. If the iteration budget clips the source,
 later searches see the stopped pose for the rest of the step.
 
+Before distributing discrete pairs, the native services refresh grid
+membership at the accepted pose. A planar receiver may already have
+computed its shape during a handoff. It still needs the grid update.
+For example, a circle that ends inside a trigger can receive enter
+and stay on that step, followed by exit on separation. This check
+uses final overlap. Crossing a trigger and ending outside it does
+not guarantee a swept trigger event.
+
 The CCD reference explains exact reducer paths, conservative proxy boundaries,
 TOI ordering, and service counters:
 [Continuous Collision Detection](CONTINUOUS_COLLISION_DETECTION.md).

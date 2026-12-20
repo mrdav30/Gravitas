@@ -189,6 +189,19 @@ absolute point to be representable. The familiar `Point`, `Point3D`, and
 when a query may approach a scalar face. Returning `false` from a witness
 materialization method does not invalidate the query hit.
 
+### Compare a ray and a sweep
+
+From X = 2, cast toward a flat face at X = 1 along −X. A ray travels
+one unit. A sphere of radius ⅛ travels ⅞ and stops with its center at
+X = 1⅛. Both target witnesses lie on X = 1. A sphere sweep against the
+side of a Mixed slab gives the same result when the path is centered
+between its caps. Compare the target point and source-facing normal
+before comparing travel distances.
+
+After a fixed step, planar queries use the receiver's accepted pose
+even if a [CCD handoff](CONTINUOUS_COLLISION_DETECTION.md#continue-after-an-impact)
+ended in a different grid cell.
+
 ### Initial Contact With a Solid Primitive
 
 A sphere sweep against a solid 3D primitive, or a mixed circle-slab sweep

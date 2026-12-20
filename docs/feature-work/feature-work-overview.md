@@ -29,11 +29,10 @@ instead of burying it in notes.
 ## Active Coordination
 
 - [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
-  — The [first eight phases passed native CI](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification).
-  [Phase 9](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-9-evidence)
-  passed Windows and Linux x64 checks for mixed friction, wake propagation
-  and continuous collision response.
-  Geometry and continuous collision verification follow in Phase 10.
+  — The [first nine phases passed native CI](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification).
+  [Phase 10](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-10-evidence)
+  verifies equivalent shapes, planar CCD endpoints and constrained
+  position correction. Spatial support queries follow in Phase 11.
   The plan links each defect reproduction and measured performance signal
   to its verification phase.
 

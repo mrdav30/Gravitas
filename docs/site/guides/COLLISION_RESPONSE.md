@@ -191,6 +191,24 @@ rounded multiplication cannot fit, response computes the representable per-body
 weighted distance with an exact ratio before applying the normal. Large or small
 masses do not justify truncating otherwise valid movement.
 
+With a partial translation lock or an oblique slab contact, the solver
+uses the part of the unit normal that each body can follow. Let `aᵢ`
+be that vector, `wᵢ` the body's inverse mass and `d` the requested
+fraction of depth above slop. For a planar body, world Y is always
+blocked. The shared denominator is
+
+```text
+D = max(w₁ |a₁|² + w₂ |a₂|², w₁ |a₁|, w₂ |a₂|)
+```
+
+The first body moves by `−d w₁ a₁ / D` and the second by `+d w₂ a₂ / D`.
+If neither can move along the normal, both stay put. The sum gives the
+requested normal separation when possible. The two individual terms
+limit each body's travel to `d` before final rounding. This keeps a
+nearly locked contact from producing a large sideways jump. Any residual
+overlap can be addressed on subsequent steps. Position repair alone
+does not add velocity.
+
 Each correction projects frozen axes and checks both final positions before
 publishing either participant. An unrepresentable position raises
 `OverflowException`; it is not a physical wall or a partial correction. Earlier
