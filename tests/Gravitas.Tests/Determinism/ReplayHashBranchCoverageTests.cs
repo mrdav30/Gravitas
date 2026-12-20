@@ -41,7 +41,7 @@ public sealed partial class ReplayHashBranchCoverageTests
     }
 
     [Fact]
-    public void Joint2DReplayHash_AuthoritativeMode_ShouldIgnoreSolverCacheChanges()
+    public void Joint2DReplayHash_AuthoritativeMode_ShouldIncludeWarmImpulsesAndIgnoreMetrics()
     {
         using GravitasWorldContext context = CreateConstraint2DContext();
         Joint2D joint = CreateJoint2D(context);
@@ -60,11 +60,14 @@ public sealed partial class ReplayHashBranchCoverageTests
             motorImpulseMagnitude: Fixed64.FromFraction(1, 3),
             motorErrorMagnitude: Fixed64.FromFraction(1, 6),
             clampedRowCount: 1);
-        joint.SetCachedImpulse(0, Fixed64.Half);
-        joint.SetCachedImpulse(1, Fixed64.FromFraction(3, 8));
-
         HashJoint2D(joint, GravitasReplayHashMode.Authoritative).Should().Be(authoritativeBefore);
         HashJoint2D(joint, GravitasReplayHashMode.AuthoritativeWithSolverCaches).Should().NotBe(cacheBefore);
+
+        joint.SetCachedImpulse(0, Fixed64.Half);
+        var positive = HashJoint2D(joint, GravitasReplayHashMode.Authoritative);
+        positive.Should().NotBe(authoritativeBefore);
+        joint.SetCachedImpulse(0, -Fixed64.Half);
+        HashJoint2D(joint, GravitasReplayHashMode.Authoritative).Should().NotBe(positive);
     }
 
     [Fact]
@@ -87,7 +90,7 @@ public sealed partial class ReplayHashBranchCoverageTests
     }
 
     [Fact]
-    public void Joint3DReplayHash_AuthoritativeMode_ShouldIgnoreSolverCacheChanges()
+    public void Joint3DReplayHash_AuthoritativeMode_ShouldIncludeWarmImpulsesAndIgnoreMetrics()
     {
         using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
         scenario.Context.Environment.Gravity = Fixed64.Zero;
@@ -120,11 +123,14 @@ public sealed partial class ReplayHashBranchCoverageTests
             motorImpulseMagnitude: Fixed64.FromFraction(1, 3),
             motorErrorMagnitude: Fixed64.FromFraction(1, 6),
             clampedRowCount: 1);
-        joint.SetCachedImpulse(0, Fixed64.Half);
-        joint.SetCachedImpulse(1, Fixed64.FromFraction(3, 8));
-
         HashJoint3D(joint, GravitasReplayHashMode.Authoritative).Should().Be(authoritativeBefore);
         HashJoint3D(joint, GravitasReplayHashMode.AuthoritativeWithSolverCaches).Should().NotBe(cacheBefore);
+
+        joint.SetCachedImpulse(0, Fixed64.Half);
+        var positive = HashJoint3D(joint, GravitasReplayHashMode.Authoritative);
+        positive.Should().NotBe(authoritativeBefore);
+        joint.SetCachedImpulse(0, -Fixed64.Half);
+        HashJoint3D(joint, GravitasReplayHashMode.Authoritative).Should().NotBe(positive);
     }
 
     [Fact]
@@ -145,14 +151,13 @@ public sealed partial class ReplayHashBranchCoverageTests
             JointCollisionPolicy.Collide));
         first.Body.DynamicId.Should().NotBe(first.Collider.Id);
         second.Body.DynamicId.Should().NotBe(second.Collider.Id);
+        scenario.Context.Physics.PrepareReplayColliders();
         ChronicleHash expected = Hash((ref ChronicleHashWriter writer) =>
         {
-            writer.WriteSection("joint.3d", 1);
+            writer.WriteSection("joint.3d", 2);
             writer.WriteInt32(joint.Id);
-            writer.WriteInt32(first.Body.DynamicId);
-            writer.WriteInt32(second.Body.DynamicId);
-            writer.WriteInt32(first.Collider.Id);
-            writer.WriteInt32(second.Collider.Id);
+            writer.WriteInt32(first.Collider.ReplayOrdinal);
+            writer.WriteInt32(second.Collider.ReplayOrdinal);
             writer.WriteBool(joint.IsActive);
             writer.WriteBool(joint.IsEnabled);
             writer.WriteEnum(joint.Type);
@@ -169,6 +174,8 @@ public sealed partial class ReplayHashBranchCoverageTests
             writer.WriteQuaternion(joint.LocalFrameA.Rotation);
             writer.WriteVector3d(joint.LocalFrameB.Position);
             writer.WriteQuaternion(joint.LocalFrameB.Rotation);
+            for (int i = 0; i < JointSolver3D.MaxRowsPerJoint; i++)
+                writer.WriteFixed64(Fixed64.Zero);
         });
 
         HashJoint3D(joint, GravitasReplayHashMode.Authoritative).Should().Be(expected);
@@ -200,14 +207,16 @@ public sealed partial class ReplayHashBranchCoverageTests
             JointCollisionPolicy.SuppressLinked));
 
         scenario.Context.Constraints3D.RemoveJoint(removed.Id).Should().BeTrue();
+        scenario.Context.Physics.PrepareReplayColliders();
         ChronicleHash expected = Hash((ref ChronicleHashWriter writer) =>
         {
-            writer.WriteSection("constraints.3d", 1);
+            writer.WriteSection("constraints.3d", 2);
             writer.WriteInt32(2);
             writer.WriteInt32(1);
             writer.WriteBool(false);
             writer.WriteBool(true);
             retained.ContributeReplayHash(ref writer, GravitasReplayHashMode.Authoritative);
+            writer.WriteInt32(0);
             writer.WriteInt32(0);
         });
 
@@ -236,19 +245,24 @@ public sealed partial class ReplayHashBranchCoverageTests
                     LocalFrame3D(Vector3d.Zero))
             },
             RagdollSelfCollisionPolicy.CollideAllLinks));
+        scenario.Context.Physics.PrepareReplayColliders();
         ChronicleHash expected = Hash((ref ChronicleHashWriter writer) =>
         {
-            writer.WriteSection("constraints.3d", 1);
+            writer.WriteSection("constraints.3d", 2);
             writer.WriteInt32(1);
             writer.WriteInt32(1);
             writer.WriteBool(true);
             ragdoll.GetJoint(0).ContributeReplayHash(ref writer, GravitasReplayHashMode.Authoritative);
             writer.WriteInt32(1);
+            writer.WriteInt32(1);
             writer.WriteInt32(ragdoll.Id);
             writer.WriteEnum(ragdoll.SelfCollisionPolicy);
             writer.WriteBool(ragdoll.IsActive);
             writer.WriteInt32(ragdoll.LinkCount);
+            writer.WriteInt32(first.Collider.ReplayOrdinal);
+            writer.WriteInt32(second.Collider.ReplayOrdinal);
             writer.WriteInt32(ragdoll.JointCount);
+            writer.WriteInt32(ragdoll.GetJoint(0).Id);
         });
 
         HashConstraints3D(scenario.Context, GravitasReplayHashMode.Authoritative).Should().Be(expected);

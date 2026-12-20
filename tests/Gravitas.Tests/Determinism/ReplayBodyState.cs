@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Serialization;
 
 namespace Gravitas.Tests.Determinism;
 
@@ -11,4 +12,10 @@ internal sealed class ReplayBodyState
     public long[] AngularVelocityRaw { get; set; } = Array.Empty<long>();
     public bool Sleeping { get; set; }
     public int ToiIterations { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? WasGrounded { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long[]? GroundNormalRaw { get; set; }
 }

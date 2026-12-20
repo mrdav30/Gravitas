@@ -1738,7 +1738,7 @@ public sealed class Constraint3DServiceTests
 
     [Theory]
     [MemberData(nameof(Transports))]
-    public void RagdollRecordData_ShouldApplyInactiveStateToActiveRuntime(GravitasSerializationTransport transport)
+    public void RagdollRecordData_ShouldAcceptMatchingRestoredBodiesAndJoints(GravitasSerializationTransport transport)
     {
         using PhysicsScenarioBuilder sourceScenario = CreateConstraintScenario();
         ScenarioBody<LSSphereCollider> sourceRoot = sourceScenario.CreateSphere(Vector3d.Zero);
@@ -1753,6 +1753,13 @@ public sealed class Constraint3DServiceTests
         RagdollRuntime3D target = targetScenario.Context.Constraints3D.RegisterRagdoll(CreateTwoLinkRagdoll(targetRoot, targetChild));
         targetScenario.Context.Diagnostics.Enable(eventCapacity: 1, drawCommandCapacity: 0);
 
+        for (int i = 0; i < target.LinkCount; i++)
+        {
+            var link = GravitasSerializationHarness.Serialize(source.GetLink(i), transport);
+            GravitasSerializationHarness.Populate(target.GetLink(i), link, transport);
+        }
+        var joint = GravitasSerializationHarness.Serialize(source.GetJoint(0), transport);
+        GravitasSerializationHarness.Populate(target.GetJoint(0), joint, transport);
         GravitasSerializationHarness.Populate(target, payload, transport);
 
         target.IsActive.Should().BeFalse();
@@ -1760,8 +1767,7 @@ public sealed class Constraint3DServiceTests
         targetChild.Body.IsKinematic.Should().BeTrue();
         target.GetJoint(0).IsEnabled.Should().BeFalse();
         targetScenario.Context.Constraints3D.EnabledJointCount.Should().Be(0);
-        targetScenario.Context.Diagnostics.Events.Should().ContainSingle();
-        targetScenario.Context.Diagnostics.Events[0].Hit.Should().BeFalse();
+        targetScenario.Context.Diagnostics.Events.Should().BeEmpty();
     }
 
     [Theory]

@@ -519,6 +519,33 @@ public sealed class SolidBody2DSerializationTests
 
     [Theory]
     [MemberData(nameof(Transports))]
+    public void Populate_ShouldRestoreWasGroundedTransitionState(GravitasSerializationTransport transport)
+    {
+        using var original = Physics2DTestWorld.CreateContext(frameRate: 8);
+        using var restored = Physics2DTestWorld.CreateContext(frameRate: 8);
+        var source = CreateDynamicCircle(original);
+        var target = CreateDynamicCircle(restored);
+        source.SetManualGrounding(Vector2d.Zero, Vector2d.Forward);
+        source.ClearManualGrounding();
+        object payload = GravitasSerializationHarness.Serialize(source, transport);
+        GravitasSerializationHarness.Populate(target, payload, transport);
+        Assert.False(target.IsGrounded);
+        Assert.True(target.WasGrounded);
+
+        for (int step = 0; step < 2; step++)
+        {
+            source.Context.Simulate();
+            source.Context.LateSimulate();
+            target.Context.Simulate();
+            target.Context.LateSimulate();
+            Assert.Equal(step == 0, source.WasGrounded);
+            Assert.Equal(source.WasGrounded, target.WasGrounded);
+            Assert.Equal(source.Context.ComputeReplayHash(), target.Context.ComputeReplayHash());
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Transports))]
     public void Populate_ShouldRestoreAutomaticAndManualClearedGroundingState(GravitasSerializationTransport transport)
     {
         using GravitasWorldContext automaticContext = Physics2DTestWorld.CreateContext(frameRate: 8);

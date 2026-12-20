@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-202`. Check Git history before correcting the counter and leave
+  `GRV-Issue-203`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -23,7 +23,7 @@ plans. Send measured timing and allocation signals to the
 
 ### Dimensional physics audit — 2026-12-19
 
-All entries below are open. The audit used `60712f33` on develop. The
+Each entry reports its current verification status. The audit used `60712f33` on develop. The
 follow-up probes for 175 and 198–200 used `1d545e34` with identical runtime
 source and the same in-memory Lean compilation method.
 The [hardening plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md) owns sequencing.
@@ -161,7 +161,7 @@ checks the entire batch before publishing host poses or constraints.
 
 ### GRV-Issue-179 — Replay omits ragdoll collision topology
 
-**P1 · Reproduced** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
+**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
 
 In TwoD register unit dynamic circles A, B, C at X = 0, 1, 6.
 Compare jointless SuppressAllLinks ragdolls on A/B and A/C. Both initially
@@ -171,11 +171,17 @@ at X = 0, ½, 4 also gave equal then divergent hashes in Release.
 Hash ordered live link and owned joint identities in the constraint
 services. Test actual suppression and distinguish topology before stepping.
 
+**Verification against `13c135c2`.**
+The baseline also missed ownership differences between identical joints.
+Both native services now hash ordered live link ordinals, owned joint IDs
+and policies. Jointless graphs differ before contact and suppression
+matches their actual membership.
+
 <a id="grv-issue-180"></a>
 
 ### GRV-Issue-180 — Manual grounding transition disappears on resume
 
-**P1 · Reproduced** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
+**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
 
 SetManualGrounding then ClearManualGrounding on a sphere or planar
 circle. Save into a fresh matching shell. WasGrounded is true and both
@@ -185,11 +191,17 @@ in Release with JSON and MemoryPack. Preserve the pending capture flag in
 both body records and hashes. Extend Populate_ShouldRestoreWasGroundedTransitionState
 through the next steps and cover an already edited destination.
 
+**Verification against `13c135c2`.**
+The pending capture now survives JSON and Standard MemoryPack in both
+dimensions. Fresh and reused destinations match the next steps. Missing
+keys clear a previous capture. The shared JSON fixture also checks
+`WasGrounded` against uninterrupted motion.
+
 <a id="grv-issue-181"></a>
 
 ### GRV-Issue-181 — Ragdoll hydration wakes restored links
 
-**P1 · Reproduced** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
+**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
 
 Register an active jointless ragdoll, sleep a link, then serialize and
 populate the unchanged ragdoll. The link wakes. Observed on two planar
@@ -198,6 +210,12 @@ RagdollRuntime.RecordData in both dimensions runs activation, also
 overwriting joint enablement and imposing roles. Separate hydration from
 activation. Preserve valid saved sleep, roles and disabled joints, and
 reject contradictory compositions before resuming.
+
+**Verification against `13c135c2`.**
+Bodies own roles and sleep. Joint population restores counts and filters
+without waking endpoints. Ragdoll records validate roles without activating
+the graph. Tests cover disabled and enabled destinations, stale handles and
+the disabled 3D motor's zero target, previously changed to identity on load.
 
 <a id="grv-issue-182"></a>
 
@@ -272,7 +290,7 @@ Verify constrained axes under off-center impact and retain free hinge spin.
 
 ### GRV-Issue-187 — Contradictory recorded direction changes drag
 
-**P1 · Reproduced** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
+**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
 
 At 4 Hz move a mass-one 4×1×1 cuboid at +1 X with gravity off and
 empirical linear drag ½. Save with density zero. Change only LinearDirection
@@ -281,6 +299,12 @@ velocity (1,0,0), then X speed becomes 0.875 versus 0.5. Reject inconsistent
 moving state or derive it unambiguously before drag. Check both transports,
 angular direction and speed signs, preserving valid capped values and
 rest history from GRV-Issue-173.
+
+**Verification against `13c135c2`.**
+Both transports now reject contradictory moving directions and inconsistent
+speeds, including an overflowing spatial diagonal. Missing moving directions
+derive from velocity. Rounded caps, lower pending limits, valid rest history
+and the next driven step have matching controls.
 
 <a id="grv-issue-188"></a>
 
@@ -312,19 +336,19 @@ ordinal or the missing-reference value. Both constraint services also write
 unconditionally. Define suspended graph inclusion in Phase 2 and prepare
 every referenced identity consistently. Require equal hashes regardless
 of earlier reads, then compare resumed frames. Repeat with suspended joint
-endpoints and recycled slots when Phase 4 changes their representation.
+endpoints and recycled slots after canonicalizing their representation.
 
 **Verification.** All four Mixed or Both to pure transitions disagreed on
 `53561e89`. [Suspension tests](../../tests/Gravitas.Tests/Determinism/SuspendedDimensionReplayTests.cs)
 now agree across read histories, suspended joints, slot reuse and resumed
-steps. Repeat the new fixtures on the remaining native lanes and rerun
-these controls when Phase 4 changes joint identity.
+steps. Phase 4 repeated all four controls with canonical joint endpoints.
+The remaining native lanes still need to run the shared fixtures.
 
 <a id="grv-issue-199"></a>
 
 ### GRV-Issue-199 — Equal replay hashes conceal different support winners
 
-**P1 · Reproduced** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4) · [Phase 8](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8) · [Phase 11](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-11)
+**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4) · [Phase 8](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8) · [Phase 11](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-11)
 
 Initialize a unit-mass radius-½ circle at planar (0,2) with GroundedDistanceRay
 and GroundDownDistanceOnAir both 3. Register bodyless unit circles at X = −½
@@ -344,6 +368,13 @@ Compare selected support, normal, ordered events and subsequent frames after
 churn and restore. Review documented collider-ID ties separately for public
 queries and record any migration. Keep this distinct from joint endpoint
 encoding in [194](#grv-issue-194) and pair eligibility in [196](#grv-issue-196).
+
+**Verification against `13c135c2`.**
+After slot reuse the nearest eligible tie now follows live registration
+order in both dimensions, including planar contact ties after physical
+ranking. Planar support queries share the new order. Ordinary geometry
+queries retain ID ties. Repeat after eligibility and probe changes in
+Phases 8 and 11.
 
 <a id="grv-issue-200"></a>
 
@@ -406,6 +437,26 @@ cover clock publication, hook ordering, isolated contexts, released
 settings and both rejection paths. The wait now spans complete 4, 2 and
 4 Hz steps. Complete the native comparison before closure.
 
+<a id="grv-issue-202"></a>
+
+### GRV-Issue-202 — Exhausted replay order leaves a failed collider in lookup
+
+**P2 · Reproduced 2026-12-19 on `13c135c2` with an accelerated counter**
+
+In a fresh TwoD world register one body, then advance the private
+`ColliderRegistry._nextReplayOrder` to `int.MaxValue` in a disposable
+probe. This substitutes for the preceding registration churn. Register
+two bodyless circles at X = −½ and +½. The first takes slot 1. The next
+throws for `replayOrder = -2147483648` after reserving slot 2.
+`TryGetById(2)` returns true for the failed collider whose ID is −1.
+With the ordinary seed both registrations succeed.
+
+The shared registry increments a signed counter on every registration,
+including recycled slots. Define exhaustion before mutating the slot map.
+Check both dimensions, lookup and count consistency on failure, retained
+live order, attachment and surface identity and deterministic retry.
+This is independent of the physical support tie fix.
+
 <a id="grv-issue-191"></a>
 
 ### GRV-Issue-191 — StepOffset modifies a discarded endpoint
@@ -448,25 +499,36 @@ rejection or conversion before changing compatibility.
 
 ### GRV-Issue-194 — Joint replay includes allocator-local collider identities
 
-**P2 · Source-confirmed contract gap** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
+**P2 · Fixed locally 2026-12-19, native verification pending** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
 
-Joint2D and Joint3D ContributeReplayHash write BodyA.Collider.Id and
+On the baseline Joint2D and Joint3D ContributeReplayHash wrote BodyA.Collider.Id and
 BodyB.Collider.Id despite the canonical ordinal contract. Compare equal
 live registrations and endpoint order after different temporary collider
 lifetimes. Encode canonical endpoints, audit dynamic and joint ID semantics
 separately and version the affected sections. Verify equivalent next frames.
 
+**Verification against `13c135c2`.**
+After temporary bodyless registration, both dimensions now agree on joint
+endpoints and subsequent frames. Joint and ragdoll issuance history still
+distinguishes future command targets. Match dynamic retirement order as
+well. Equal current hashes cannot predict the next free body slot.
+
 <a id="grv-issue-195"></a>
 
 ### GRV-Issue-195 — Settings saver cannot represent hashed pooling policy
 
-**P2 · Source-confirmed contract gap** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
+**P2 · Fixed locally 2026-12-19, native verification pending** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
 
 PhysicsSettings.ContributeReplayHash includes PoolingEnabled.
-PhysicsSettingsSaver.CreateSettings cannot represent false and defaults to
+The baseline PhysicsSettingsSaver.CreateSettings could not represent false and defaulted to
 true. Compare a disabled-pooling context with an otherwise identical
 restored context. Preserve the policy through a compatible optional field
 or justify moving it out of authoritative identity. Check legacy defaults.
+
+**Verification against `13c135c2`.**
+The baseline ignored a false JSON value. The appended nullable field
+preserves false in both transports. Omitted JSON and an eleven-member
+MemoryPack payload captured on the baseline retain the enabled default.
 
 <a id="grv-issue-196"></a>
 
@@ -486,13 +548,19 @@ and layer changes independently of compound witness selection.
 
 ### GRV-Issue-197 — Serialization guide lists stale body hash versions
 
-**P3 · Documentation defect** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
+**P3 · Corrected 2026-12-19** · [Phase 4](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-4)
 
 Compare the Hash Schema section in SERIALIZATION.md with
-SolidBody.ReplayHash.cs and SolidBody2D.ReplayHash.cs. The guide lists
-8 and 5 while the writers use 9 and 6 respectively. Reconcile the
+SolidBody.ReplayHash.cs and SolidBody2D.ReplayHash.cs. The baseline guide listed
+8 and 5 while the writers used 9 and 6 respectively. Reconcile the
 record table, hash summary, emitted versions and migration guidance as
 part of the next schema change.
+
+**Verification against `13c135c2`.**
+The guide and migration notes now distinguish the previous emitted
+versions (9 and 6) from the new spatial and planar versions (10 and 7).
+The replay root stays at 3. Constraint, joint and joint cache sections
+advance to 2 in both dimensions.
 
 ## Resolved Issues
 

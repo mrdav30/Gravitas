@@ -18,7 +18,7 @@ public partial class SolidBody
 {
     /// <summary>Records or restores deterministic body state through Chronicler.</summary>
     /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
-    /// <exception cref="System.ArgumentException">Unsupported 3D freeze axis bits. Ground probe radius must not exceed 4,096 world units.</exception>
+    /// <exception cref="System.ArgumentException">Unsupported 3D freeze axis bits, inconsistent recorded motion, or a ground probe radius above 4,096 world units.</exception>
     /// <exception cref="System.ArgumentOutOfRangeException">A recorded dissipation coefficient is negative or the linear drag mode is unsupported.</exception>
     /// <exception cref="System.InvalidOperationException">The body schema is missing or unsupported, or recorded grounding timing is invalid.</exception>
     /// <remarks>
@@ -88,10 +88,8 @@ public partial class SolidBody
                 "Unsupported 3D freeze axis bits.");
         }
 
+        RecordMotionState(chronicler);
         RecordValues.Look(chronicler, ref Debug, "Debug");
-        RecordValues.Look(chronicler, ref _position2dUnmarked, "Position2d");
-        RecordValues.Look(chronicler, ref _heightPosUnmarked, "HeightPos");
-        RecordValues.Look(chronicler, ref _lastPosition, "LastPosition");
         RecordValues.Look(chronicler, ref GroundOriginOffset, "GroundOriginOffset");
         RecordValues.Look(chronicler, ref GroundedDistanceRay, "GroundedDistanceRay");
         RecordValues.Look(chronicler, ref GroundDownDistanceOnAir, "GroundDownDistanceOnAir");
@@ -108,12 +106,8 @@ public partial class SolidBody
         RecordValues.Look(chronicler, ref _hasHitPoint, "HasHitPoint");
         RecordValues.Look(chronicler, ref _isGrounded, "IsGrounded");
         RecordValues.Look(chronicler, ref _wasGrounded, "WasGrounded");
+        RecordValues.Look(chronicler, ref _groundedTransitionCapturedForStep, "GroundedTransitionCapturedForStep", false);
         RecordValues.Look(chronicler, ref _lastGroundedPosition, "LastGroundedPosition");
-        RecordValues.Look(chronicler, ref _rotation, "Rotation");
-        RecordValues.Look(chronicler, ref _linearVelocity, "LinearVelocity");
-        RecordValues.Look(chronicler, ref _linearDirection, "LinearDirection");
-        RecordValues.Look(chronicler, ref _angularVelocity, "AngularVelocity");
-        RecordValues.Look(chronicler, ref _angularDirection, "AngularDirection");
         RecordValues.Look(chronicler, ref _deltaTorque, "DeltaTorque");
         RecordValues.Look(chronicler, ref _localCenterOfMassOffset, "LocalCenterOfMassOffset");
         RecordValues.Look(chronicler, ref _centerOfMassOffsetExplicit, "CenterOfMassOffsetExplicit", false);
@@ -125,11 +119,9 @@ public partial class SolidBody
         RecordValues.Look(chronicler, ref _sleepLinearSpeedThreshold, "SleepLinearSpeedThreshold", (Fixed64)0.001f);
         RecordValues.Look(chronicler, ref _sleepAngularSpeedThreshold, "SleepAngularSpeedThreshold", (Fixed64)0.001f);
         RecordValues.Look(chronicler, ref continuousCollisionMode, "ContinuousCollisionMode", ContinuousCollisionMode.Inherit);
-        RecordValues.Look(chronicler, ref _linearSpeed, "LinearSpeed");
         RecordValues.Look(chronicler, ref _linearAccelerationStore, "LinearAccelerationStore");
         RecordValues.Look(chronicler, ref _deltaAcceleration, "DeltaAcceleration");
         RecordValues.Look(chronicler, ref _linearAcceleration, "LinearAcceleration");
-        RecordValues.Look(chronicler, ref _angularSpeed, "AngularSpeed");
         RecordValues.Look(chronicler, ref _angularAccelerationStore, "AngularAccelerationStore");
         RecordValues.Look(chronicler, ref _angularAcceleration, "AngularAcceleration");
         RecordValues.Look(chronicler, ref _normalForce, "NormalForce");
@@ -171,6 +163,87 @@ public partial class SolidBody
                 Deactivate();
             _groundingStateVersion++;
         }
+    }
+
+    private void RecordMotionState(IChronicler chronicler)
+    {
+        Vector2d position = _position2dUnmarked;
+        Fixed64 height = _heightPosUnmarked;
+        Vector3d lastPosition = _lastPosition;
+        FixedQuaternion rotation = _rotation;
+        Vector3d linearVelocity = _linearVelocity;
+        Fixed64 linearSpeed = _linearSpeed;
+        Vector3d angularVelocity = _angularVelocity;
+        Fixed64 angularSpeed = _angularSpeed;
+        Vector3d linearDirection = _linearDirection;
+        Vector3d angularDirection = _angularDirection;
+        RecordValues.Look(chronicler, ref position, "Position2d");
+        RecordValues.Look(chronicler, ref height, "HeightPos");
+        RecordValues.Look(chronicler, ref lastPosition, "LastPosition");
+        RecordValues.Look(chronicler, ref linearVelocity, "LinearVelocity");
+        RecordValues.Look(chronicler, ref linearSpeed, "LinearSpeed");
+        RecordValues.Look(chronicler, ref angularVelocity, "AngularVelocity");
+        RecordValues.Look(chronicler, ref angularSpeed, "AngularSpeed");
+        RecordValues.Look(chronicler, ref linearDirection, "LinearDirection");
+        RecordValues.Look(chronicler, ref angularDirection, "AngularDirection");
+        RecordValues.Look(chronicler, ref rotation, "Rotation");
+
+        if (chronicler.Mode != SerializationMode.Loading)
+            return;
+
+        ValidateVelocity(linearVelocity, linearSpeed, ref linearDirection);
+        ValidateVelocity(angularVelocity, angularSpeed, ref angularDirection);
+
+        _position2dUnmarked = position;
+        _heightPosUnmarked = height;
+        _lastPosition = lastPosition;
+        _rotation = rotation;
+        _linearVelocity = linearVelocity;
+        _linearSpeed = linearSpeed;
+        _angularVelocity = angularVelocity;
+        _angularSpeed = angularSpeed;
+        _linearDirection = linearDirection;
+        _angularDirection = angularDirection;
+    }
+
+    private static void ValidateVelocity(Vector3d velocity, Fixed64 speed, ref Vector3d direction)
+    {
+        ChronicleGuard.ThrowIfArgument(speed < Fixed64.Zero, nameof(speed), "Recorded speed cannot be negative.");
+        if (velocity == Vector3d.Zero)
+        {
+            // Rest retains the last direction, even though speed is zero.
+            ChronicleGuard.ThrowIfArgument(speed != Fixed64.Zero, nameof(speed), "Resting velocity requires zero speed.");
+            return;
+        }
+
+        if (speed != Fixed64.Zero && speed != velocity.Magnitude)
+            ValidateCappedSpeed(velocity, speed);
+
+        Vector3d expected = velocity.Normalized;
+        ChronicleGuard.ThrowIfArgument(direction != Vector3d.Zero && direction != expected,
+            nameof(direction), "Recorded direction must agree with moving velocity.");
+        direction = expected;
+    }
+
+    private static void ValidateCappedSpeed(Vector3d velocity, Fixed64 speed)
+    {
+        // A spatial cap stores the limit and rounds each component of
+        // normalized velocity times the limit. FixedMathSharp accepts unit
+        // vectors within Epsilon on squared length. Epsilon bounds their
+        // length error too. Allow one raw unit for component rounding
+        // (sqrt(3)/2) and one for the outward length below.
+        Fixed64 tolerance = speed * Fixed64.Epsilon + Fixed64.MinIncrement * 2;
+        if (!velocity.TryGetMagnitudeCeiling(out Fixed64 length))
+        {
+            // A diagonal can exceed MaxValue. Halving all three components
+            // guarantees a representable length (sqrt(3) / 2 < 1). Allow
+            // another raw unit each for scaling the vector and the limit.
+            (velocity * Fixed64.Half).TryGetMagnitudeCeiling(out length);
+            speed *= Fixed64.Half;
+            tolerance = tolerance * Fixed64.Half + Fixed64.MinIncrement * 2;
+        }
+        ChronicleGuard.ThrowIfArgument(FixedMath.Abs(length - speed) > tolerance,
+            nameof(speed), "Recorded speed is inconsistent with spatial velocity.");
     }
 
     private void RecordGroundingSkip(IChronicler chronicler, out Fixed64 pendingSkip, out ChronicleTimestamp skipDeadline)

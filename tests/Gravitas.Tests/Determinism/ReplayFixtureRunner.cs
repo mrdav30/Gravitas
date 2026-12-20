@@ -15,7 +15,7 @@ using Xunit;
 namespace Gravitas.Tests.Determinism;
 
 // Test-only execution of a finite command vocabulary, not a host replay API.
-internal sealed class ReplayFixtureRunner : IDisposable
+internal sealed partial class ReplayFixtureRunner : IDisposable
 {
     private readonly ReplayFixture _fixture;
     private readonly PhysicsScenarioBuilder _scenario = PhysicsScenarioBuilder.Create();
@@ -104,6 +104,24 @@ internal sealed class ReplayFixtureRunner : IDisposable
             $"{_fixture.Name}: {command.Operation} targets inactive actor {actor.Id}.");
         switch (command.Operation)
         {
+            case "ClearSupport":
+                if (is3D)
+                {
+                    _bodies3D[actor.Id].SetManualGrounding(Vector3d.Zero, Vector3d.Up);
+                    _bodies3D[actor.Id].ClearManualGrounding();
+                }
+                else
+                {
+                    _bodies2D[actor.Id].SetManualGrounding(Vector2d.Zero, Vector2d.Forward);
+                    _bodies2D[actor.Id].ClearManualGrounding();
+                }
+                break;
+            case "SupportPair":
+                AddSupportPair(actor);
+                break;
+            case "ChainLink":
+                LinkChain(actor, command.OtherActor);
+                break;
             case "CrossParent":
                 if (is3D) _bodies3D[actor.Id].Collider.SetParent(_bodies2D[command.OtherActor].Collider);
                 else _bodies2D[actor.Id].Collider.SetParent(_bodies3D[command.OtherActor].Collider);
@@ -180,6 +198,8 @@ internal sealed class ReplayFixtureRunner : IDisposable
                     MeshColliderMode.Concave, MeshInertiaPolicy.SurfaceApproximation),
                 _ => new LSCuboidCollider { Size = Vector(actor.SizeRaw) }
             };
+            if (_fixture.Commands.Any(command => command.Actor == actor.Id && command.Operation == "SupportPair"))
+                collider.LocalOffset = Vector3d.Up * Fixed64.Half;
             if (actor.Frictionless) collider.Material = PhysicsMaterial.Frictionless;
             SolidBody body = _scenario.CreateBody(collider, position, FixedQuaternion.Identity,
                 mass: mass, immovable: actor.MotionType == PhysicsMobilityType.Static,
@@ -316,6 +336,8 @@ internal sealed class ReplayFixtureRunner : IDisposable
     private ReplayFrame Snapshot()
     {
         var bodies = new List<ReplayBodyState>();
+        bool transitions = _fixture.Name == "both-pending-grounding-v1";
+        bool supports = _fixture.Name == "both-support-reuse-v1";
         // Host manifest order, never hash-table or recycled collider-ID order.
         foreach (ReplayActor actor in _fixture.Actors)
         {
@@ -326,6 +348,8 @@ internal sealed class ReplayFixtureRunner : IDisposable
                     PositionRaw = Raw(body.Position3d),
                     VelocityRaw = Raw(body.LinearVelocity),
                     AngularVelocityRaw = Raw(body.AngularVelocity),
+                    WasGrounded = transitions ? body.WasGrounded : null,
+                    GroundNormalRaw = supports ? Raw(body.GroundNormal) : null,
                     Sleeping = body.IsSleeping,
                     RotationRaw = new[] { body.Rotation.X.m_rawValue, body.Rotation.Y.m_rawValue, body.Rotation.Z.m_rawValue, body.Rotation.W.m_rawValue },
                     ToiIterations = body.LastContinuousCollisionToiIterationCount
@@ -337,6 +361,8 @@ internal sealed class ReplayFixtureRunner : IDisposable
                     PositionRaw = Raw(planar.Position),
                     VelocityRaw = Raw(planar.LinearVelocity),
                     AngularVelocityRaw = new[] { planar.AngularVelocity.m_rawValue },
+                    WasGrounded = transitions ? planar.WasGrounded : null,
+                    GroundNormalRaw = supports ? Raw(planar.GroundNormal) : null,
                     Sleeping = planar.IsSleeping,
                     RotationRaw = new[] { planar.Rotation.m_rawValue },
                     ToiIterations = planar.LastContinuousCollisionToiIterationCount
@@ -348,6 +374,7 @@ internal sealed class ReplayFixtureRunner : IDisposable
             LateToken = Context.LateSimulateToken,
             Authoritative = Context.ComputeReplayHash().ToString(),
             SolverCaches = _fixture.Expected[0].SolverCaches == null ? null : Context.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches).ToString(),
+            JointImpulseRaw = _chainImpulses.Count == 0 ? null : _chainImpulses.Select(read => read()).ToArray(),
             Bodies = bodies.ToArray(),
             Events = _events.ToArray(),
             Queries = _queries.ToArray()

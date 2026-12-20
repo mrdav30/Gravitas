@@ -51,7 +51,7 @@ public sealed class SolidBodyGroundingQuerySelectionTests
     [Theory]
     [InlineData(GroundProbeMode.Ray)]
     [InlineData(GroundProbeMode.SweptSphere)]
-    public void CheckGround_WithLaterKinematicTieVisitedBeforeStatic_ShouldSelectLowerStaticOwnerId(GroundProbeMode mode)
+    public void CheckGround_WithLaterKinematicTieVisitedBeforeStatic_ShouldSelectEarlierStaticOwner(GroundProbeMode mode)
     {
         using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
         SolidBody body = CreateProbe(scenario, mode);
@@ -61,7 +61,7 @@ public sealed class SolidBodyGroundingQuerySelectionTests
         first.Id.Should().BeLessThan(later.Id);
 
         // Equal geometry occupies the same voxels, whose kinematic role is
-        // visited before the static role. The lower static ID must replace it.
+        // visited before the static role. The earlier static registration must replace it.
         AssertSelectionMatchesAllHits(scenario, body, first, first, 2);
     }
 
@@ -153,7 +153,7 @@ public sealed class SolidBodyGroundingQuerySelectionTests
     [InlineData(GroundProbeMode.SweptSphere, true)]
     [InlineData(GroundProbeMode.Ray, false)]
     [InlineData(GroundProbeMode.SweptSphere, false)]
-    public void CheckGround_ShouldSelectByDistanceThenOwnerId(GroundProbeMode mode, bool equalDistance)
+    public void CheckGround_ShouldSelectByDistanceThenLiveOrder(GroundProbeMode mode, bool equalDistance)
     {
         using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
         SolidBody body = CreateProbe(scenario, mode);

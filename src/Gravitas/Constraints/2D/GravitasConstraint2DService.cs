@@ -437,7 +437,7 @@ public sealed class GravitasConstraint2DService
         ref ChronicleHashWriter writer,
         GravitasReplayHashMode mode)
     {
-        writer.WriteSection("constraints.2d", 1);
+        writer.WriteSection("constraints.2d", 2);
         writer.WriteInt32(PeakJointCount);
         writer.WriteInt32(RegisteredJointCount);
         for (int jointId = 1; jointId <= PeakJointCount; jointId++)
@@ -448,6 +448,8 @@ public sealed class GravitasConstraint2DService
                 joint!.ContributeReplayHash(ref writer, mode);
         }
 
+        // A removed articulation still advances the next public command target.
+        writer.WriteInt32(_nextRagdollId);
         writer.WriteInt32(_registeredRagdollCount);
         for (RagdollRuntime2D? ragdoll = _firstRagdoll;
              ragdoll != null;
@@ -456,8 +458,14 @@ public sealed class GravitasConstraint2DService
             writer.WriteInt32(ragdoll.Id);
             writer.WriteEnum(ragdoll.SelfCollisionPolicy);
             writer.WriteBool(ragdoll.IsActive);
+            // Link membership and joint policies determine suppression. The
+            // indices are host-visible and removal releases only owned joints.
             writer.WriteInt32(ragdoll.LinkCount);
+            for (int i = 0; i < ragdoll.LinkCount; i++)
+                writer.WriteInt32(ragdoll.GetLink(i).Collider.ReplayOrdinal);
             writer.WriteInt32(ragdoll.JointCount);
+            for (int i = 0; i < ragdoll.JointCount; i++)
+                writer.WriteInt32(ragdoll.GetJoint(i).Id);
         }
     }
 

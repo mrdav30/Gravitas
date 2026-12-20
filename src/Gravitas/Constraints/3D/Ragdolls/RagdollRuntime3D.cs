@@ -100,10 +100,11 @@ public sealed class RagdollRuntime3D : IRecordable
     public void DeactivateToKinematic() => ApplyActivationState(isActive: false);
 
     /// <summary>
-    /// Records runtime activation state for deterministic continuation.
+    /// Records the activation flag without changing link motion, sleep or joint enablement.
     /// </summary>
     /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
-    /// <exception cref="System.InvalidOperationException">Removed ragdolls cannot participate in serialization.</exception>
+    /// <remarks>Restore body and joint records before the ragdoll flag.</remarks>
+    /// <exception cref="System.InvalidOperationException">The ragdoll was removed or link roles disagree with the saved flag.</exception>
     public void RecordData(IChronicler chronicler)
     {
         ChronicleGuard.ThrowIfTrue(
@@ -112,10 +113,16 @@ public sealed class RagdollRuntime3D : IRecordable
             "Removed ragdolls cannot participate in serialization.");
         bool isActive = _isActive;
         RecordValues.Look(chronicler, ref isActive, "IsActive", false);
-        if (chronicler.Mode != SerializationMode.Loading)
-            return;
 
-        ApplyActivationState(isActive);
+        var expected = isActive ? PhysicsMobilityType.Dynamic : PhysicsMobilityType.Kinematic;
+        foreach (var link in _links)
+            ChronicleGuard.ThrowIfTrue(
+                link.MotionType != expected,
+                nameof(IsActive),
+                "Ragdoll activation must agree with the motion type of every link.");
+
+        if (chronicler.Mode == SerializationMode.Loading)
+            _isActive = isActive;
     }
 
     internal static void PrepareActivation(SolidBody[] links, bool isActive)

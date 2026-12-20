@@ -244,7 +244,7 @@ mutation contract.
 
 Automatic 3D grounding casts downward with the selected ray or swept-sphere
 probe and selects the nearest physically eligible static or kinematic support,
-with collider ID breaking equal-distance ties. Both colliders' ignored layers
+with live registration order breaking equal-distance ties. Both colliders' ignored layers
 apply, and the source collider cannot support itself. Triggers do not provide
 automatic support in either dimension. `SolidBody.GroundMinNormalDot` compares
 the normalized candidate normal with world up. Its default of one half accepts
@@ -306,7 +306,8 @@ Grounding is modeled as planar support in the 2D simulation plane:
 ### Planar Support
 
 Automatic 2D probes select the nearest physically eligible support by distance,
-then collider ID. A nearer rejected normal or ignored collider does not hide
+then live registration order. Contact candidates rank by up alignment, depth,
+registration order and contact ID. A nearer rejected normal or ignored collider does not hide
 farther support. Each compound first reduces its authored parts to one witness;
 automatic grounding then applies the body's support policy to that witness. This
 differs from explicit `Query2D.QuerySupport`, which filters support parts before

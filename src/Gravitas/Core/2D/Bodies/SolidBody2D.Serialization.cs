@@ -17,7 +17,7 @@ public sealed partial class SolidBody2D
 {
     /// <summary>Records or restores deterministic body state through Chronicler.</summary>
     /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
-    /// <exception cref="System.ArgumentException">Unsupported 2D freeze axis bits. Ground probe radius must not exceed 4,096 world units.</exception>
+    /// <exception cref="System.ArgumentException">Unsupported 2D freeze axis bits, inconsistent recorded motion, or a ground probe radius above 4,096 world units.</exception>
     /// <exception cref="System.ArgumentOutOfRangeException">A recorded dissipation coefficient or depth is negative, or the linear drag mode is unsupported.</exception>
     /// <remarks>
     /// Reading populates this body and refreshes derived state using its existing host binding.
@@ -83,18 +83,15 @@ public sealed partial class SolidBody2D
                 "Unsupported 2D freeze axis bits.");
         }
 
+        RecordVelocityState(chronicler);
         RecordValues.Look(chronicler, ref _position, "Position");
         RecordValues.Look(chronicler, ref _rotation, "Rotation");
         RecordValues.Look(chronicler, ref _localCenterOfMassOffset, "LocalCenterOfMassOffset");
         RecordValues.Look(chronicler, ref _centerOfMassOffsetExplicit, "CenterOfMassOffsetExplicit", false);
-        RecordValues.Look(chronicler, ref _linearVelocity, "LinearVelocity");
         RecordValues.Look(chronicler, ref _linearAccelerationStore, "LinearAccelerationStore");
         RecordValues.Look(chronicler, ref _deltaAcceleration, "DeltaAcceleration");
-        RecordValues.Look(chronicler, ref _linearSpeed, "LinearSpeed");
-        RecordValues.Look(chronicler, ref _angularVelocity, "AngularVelocity");
         RecordValues.Look(chronicler, ref _angularAccelerationStore, "AngularAccelerationStore");
         RecordValues.Look(chronicler, ref _deltaAngularAcceleration, "DeltaAngularAcceleration");
-        RecordValues.Look(chronicler, ref _angularSpeed, "AngularSpeed");
         RecordValues.Look(chronicler, ref _isSleeping, "IsSleeping");
         RecordValues.Look(chronicler, ref _sleepFrameCount, "SleepFrameCount");
         RecordValues.Look(chronicler, ref mass, "Mass");
@@ -116,6 +113,7 @@ public sealed partial class SolidBody2D
         RecordValues.Look(chronicler, ref groundDownDistanceOnAir, "GroundDownDistanceOnAir", Fixed64.Half);
         RecordValues.Look(chronicler, ref _isGrounded, "IsGrounded");
         RecordValues.Look(chronicler, ref _wasGrounded, "WasGrounded");
+        RecordValues.Look(chronicler, ref _groundedTransitionCapturedForStep, "GroundedTransitionCapturedForStep", false);
         RecordValues.Look(chronicler, ref _groundNormal, "GroundNormal");
         RecordValues.Look(chronicler, ref _hasGroundPoint, "HasGroundPoint");
         RecordValues.Look(chronicler, ref _groundPoint, "GroundPoint");
@@ -158,7 +156,6 @@ public sealed partial class SolidBody2D
             _groundNormal = _groundNormal.MagnitudeSquared > Fixed64.Epsilon
                 ? _groundNormal.Normalized
                 : Vector2d.Zero;
-            _groundedTransitionCapturedForStep = false;
             _groundCollider = null;
             _groundColliderContactDependencyVersion = 0;
             _groundColliderLifetimeVersion = 0;
@@ -184,6 +181,43 @@ public sealed partial class SolidBody2D
                 Deactivate();
             _groundingStateVersion++;
         }
+    }
+
+    private void RecordVelocityState(IChronicler chronicler)
+    {
+        Vector2d linearVelocity = _linearVelocity;
+        Fixed64 linearSpeed = _linearSpeed;
+        Fixed64 angularVelocity = _angularVelocity;
+        Fixed64 angularSpeed = _angularSpeed;
+        RecordValues.Look(chronicler, ref linearVelocity, "LinearVelocity");
+        RecordValues.Look(chronicler, ref linearSpeed, "LinearSpeed");
+        RecordValues.Look(chronicler, ref angularVelocity, "AngularVelocity");
+        RecordValues.Look(chronicler, ref angularSpeed, "AngularSpeed");
+
+        if (chronicler.Mode != SerializationMode.Loading)
+            return;
+
+        // Zero is the legacy missing-speed sentinel, rebuilt after projection.
+        ChronicleGuard.ThrowIfArgument(
+            linearSpeed != Fixed64.Zero && !MatchesLinearSpeed(linearVelocity, linearSpeed),
+            nameof(LinearSpeed), "Recorded linear speed is inconsistent with planar velocity.");
+        ChronicleGuard.ThrowIfArgument(
+            angularSpeed != Fixed64.Zero && angularSpeed != angularVelocity.Abs(),
+            nameof(AngularSpeed), "Recorded angular speed is inconsistent with yaw velocity.");
+
+        _linearVelocity = linearVelocity;
+        _linearSpeed = linearSpeed;
+        _angularVelocity = angularVelocity;
+        _angularSpeed = angularSpeed;
+    }
+
+    private static bool MatchesLinearSpeed(Vector2d velocity, Fixed64 speed)
+    {
+        // The rounded magnitude can exceed the historical cap even when
+        // the exact vector lies inside its disk. Do not use today's cap.
+        Fixed64 length = velocity.Magnitude;
+        return speed == length
+            || (speed > Fixed64.Zero && speed < length && !ExceedsSpeedLimit(velocity, speed));
     }
 
     private void ApplyLoadedState()

@@ -45,6 +45,9 @@ public sealed class SharedReplayFixtureTests
     [InlineData("three-d-surface-contacts-v1")]
     [InlineData("joined-surfaces-v1")]
     [InlineData("joined-mixed-surfaces-v1")]
+    [InlineData("both-pending-grounding-v1")]
+    [InlineData("both-support-reuse-v1")]
+    [InlineData("both-warm-chains-v1")]
     [InlineData("both-ccd-relays-v1")]
     [InlineData("mixed-suspend-2d-v1")]
     [InlineData("mixed-suspend-3d-v1")]
@@ -84,6 +87,41 @@ public sealed class SharedReplayFixtureTests
 
     private static void AssertScenarioSemantics(ReplayFixture fixture, ReplayFrame[] frames, ReplayFixtureRunner runner)
     {
+        if (fixture.Name == "both-pending-grounding-v1")
+        {
+            for (int i = 0; i < frames.Length; i++)
+                Assert.All(frames[i].Bodies, body => Assert.Equal(i == 0, body.WasGrounded));
+            return;
+        }
+        if (fixture.Name == "both-support-reuse-v1")
+        {
+            Assert.Equal(2, runner.ReusedSlots);
+            Assert.All(frames, frame => Assert.All(frame.Bodies, body =>
+                Assert.True(body.GroundNormalRaw![0] > 0, "The earlier left support must win.")));
+            return;
+        }
+        if (fixture.Name == "both-warm-chains-v1")
+        {
+            // In a single forward iteration the tip reaches the middle link
+            // first. Only the following step can transfer motion to the root.
+            foreach (int root in new[] { 10, 20 })
+            {
+                Assert.Equal(0, Body(frames[0], root).VelocityRaw[0]);
+                Assert.True(Body(frames[0], root + 1).VelocityRaw[0] > 0);
+                Assert.True(Body(frames[1], root).VelocityRaw[0] > 0);
+            }
+            foreach (ReplayFrame frame in frames)
+            {
+                var impulses = frame.JointImpulseRaw!;
+                Assert.Equal(4, impulses.Length);
+                Assert.Equal(impulses[..2], impulses[2..]);
+                for (int i = 0; i < 3; i++)
+                    Assert.Equal(Body(frame, 10 + i).VelocityRaw[0], Body(frame, 20 + i).VelocityRaw[0]);
+            }
+            Assert.True(frames[0].JointImpulseRaw![1] > 0);
+            Assert.True(frames[1].JointImpulseRaw![0] > 0);
+            return;
+        }
         if (fixture.Name == "both-ccd-relays-v1")
         {
             AssertRelay(fixture, Assert.Single(frames), runner.Context, "2D", PhysicsRuntimeMode.TwoD);

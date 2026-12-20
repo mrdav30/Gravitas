@@ -33,4 +33,22 @@ internal static class GravitasSerializationHarness
                 throw new System.ArgumentOutOfRangeException(nameof(transport), transport, null);
         }
     }
+
+    internal static object Set<T>(object payload, string key, T value)
+    {
+#if !GRAVITAS_DISABLE_MEMORYPACK
+        if (payload is byte[] packed)
+            return SerializationPayloadEditor.SetMemoryPackValue(packed, value, key);
+#endif
+        return SerializationPayloadEditor.SetJsonValue((string)payload, value, key);
+    }
+
+    internal static object Remove(object payload, string key)
+    {
+#if !GRAVITAS_DISABLE_MEMORYPACK
+        if (payload is byte[] packed)
+            return SerializationPayloadEditor.RemoveMemoryPackEntry(packed, key);
+#endif
+        return SerializationPayloadEditor.RemoveJsonProperty((string)payload, key);
+    }
 }

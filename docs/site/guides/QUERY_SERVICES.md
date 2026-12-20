@@ -446,7 +446,11 @@ Support includes bodyless, static, and kinematic targets, but excludes triggers
 and dynamic carriers. It respects both colliders' physical ignore masks, the
 layer matrix, hierarchy, linked-joint exclusions, and the query include mask.
 Normal filtering happens before compound-part selection, so a wall cannot hide
-an eligible floor part. Ties use distance, owner ID, then authored part order.
+an eligible floor part. Within each normal preference tier, ordinary and bounded
+support queries rank by distance, then live registration order, then authored
+part order. Reusing
+a lower collider ID cannot promote a later support. Ordinary geometry
+raycasts and sweeps retain their collider ID tie break.
 
 To prefer walkable ground but keep a steeper slope as a fallback, pass
 `minimumNormalDot: Fixed64.MinIncrement` and

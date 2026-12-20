@@ -181,13 +181,26 @@ Spatial records also store `LinearDragMode` and `QuadraticDragCoefficient`.
 Missing keys restore `Empirical` and zero, including when populating a
 previously configured body. The reader rejects an unsupported mode or a
 negative coefficient before applying body fields. Both settings affect the
-`body.3d` v9 replay hash, including dormant quadratic tuning.
+`body.3d` v10 replay hash, including dormant quadratic tuning.
 
 Planar records also store `LinearDragMode`, `QuadraticDragCoefficient`, and
 `QuadraticDragReferenceDepth`. An older record restores empirical mode and
-zero coefficient and depth. All three fields contribute to the `body.2d` v6
+zero coefficient and depth. All three fields contribute to the `body.2d` v7
 hash, including dormant tuning. The load validates them before applying body
 fields and preserves saved sleep.
+
+Both dimensions record `GroundedTransitionCapturedForStep`. A manual change
+between steps can already have captured `WasGrounded` for the next refresh.
+Older records default the flag to false even on a reused shell. They cannot
+recover a pending capture from the two visible grounded values alone.
+
+Velocity determines motion. A missing or zero speed is rebuilt on load.
+A nonzero speed must agree with its velocity, allowing for fixed-point
+rounding at the cap that produced the motion. Lowering a limit after the
+last impulse does not retroactively clip that velocity during restore.
+For a moving 3D channel a missing or zero direction is derived from velocity.
+A conflicting direction fails validation. At rest, the last direction is
+history and survives the round trip.
 
 The 2D body does not persist its ground-check frame: its support lookup cache is
 invalidated on population and rebuilt by simulation. Neither body record
@@ -208,7 +221,7 @@ with automatic grounding enabled resumes on its next eligible probe.
 | `LSCollider2D`                          | 2D active state, bodyless trigger state, layer/filter state, material, shape-local values, mixed half-thickness override.                                                                               | Context-owned collider ID, private runtime pair/partition state. |
 | `ColliderShapeDefinition`               | Data-only 3D authoring/import values for primitive, mesh, and compound part inputs.                                                                                                                     | Runtime body, context, collider ID, pairs, hierarchy, events.    |
 | `ColliderShapeDefinition2D`             | Data-only 2D authoring/import values for circle, capsule, AABB, convex polygon, triangle convenience, and compound parts.                                                                               | Runtime body, context, collider ID, pairs, hierarchy, events.    |
-| `PhysicsSettingsSaver`                  | Frame rate, collision matrix, ground mask, CCD settings, restitution threshold, retained partition cleanup, runtime mode, mixed 2D thickness.                                                           | Runtime service state.                                           |
+| `PhysicsSettingsSaver`                  | Frame rate, collision matrix, ground mask, CCD settings, restitution threshold, retained partition cleanup, runtime mode, mixed 2D thickness, pooling.                                                           | Runtime service state.                                           |
 | `Joint3D` / `Joint2D`                   | Mutable joint continuation state: enabled flag, type, frames/anchors, limits, motors, linked-collider policy.                                                                                           | Body link construction, service joint IDs, solver caches.        |
 | `RagdollRuntime3D` / `RagdollRuntime2D` | Runtime activation state for existing handles.                                                                                                                                                          | Definitions, link bodies, colliders, joint ownership.            |
 | `StaticSurface` / `StaticSurface2D`     | Versioned membership and typed member links through `IRecordable`.                                                                                                                                      | Collider construction, derived joins, contacts, spatial indexes. |
@@ -226,10 +239,27 @@ and refreshed partition coordinates are not serialized. A blocked or invalid
 attempt publishes nothing, so its serialized payload and authoritative replay
 hash remain unchanged.
 
+Set `PhysicsSettingsSaver.PoolingEnabled` from the source settings when
+building the saver. An omitted or null value selects the enabled default.
+Applying the saver replaces the settings, including a saved false value.
+
+A joint owns its enabled flag (default true) and linked collision policy.
+Loading updates the service counts and filters without waking endpoints.
+The 3D default motor retains its zero target when all motor fields are zero.
+A missing target with nonzero motor tuning uses identity.
+
+A ragdoll record describes activation (default inactive). Its host-created
+links must already be dynamic for active or kinematic for inactive. Both
+saving and loading reject a mismatch. Loading keeps the bodies' sleep
+state and each joint's enabled flag. Use the activation API for a live
+role transition.
+
 Retained contacts and pair-local warm-start impulses affect the next response
 and contribute to the authoritative replay hash. They belong to the live
 context. Populating body records clears the affected warm starts and joint
-impulses, as described above. The extended
+impulses, as described above. Loading a joint also clears its signed warm
+impulses. These impulses contribute to both hash modes because rounding in
+a coupled chain can change even the first resumed velocity. The extended
 `GravitasReplayHashMode.AuthoritativeWithSolverCaches` adds diagnostic state
 such as joint solve metrics and additional solver bookkeeping.
 
@@ -276,17 +306,23 @@ its collider geometry or host objects.
 For a scene with more objects than the single crate, restore dependencies in
 this order.
 
-1. Create or attach a `GravitasWorldContext` with matching settings and
-   GridForge world setup.
-2. Create host agents and transforms in the same stable order the host expects.
-3. Construct and bind bodies and concrete colliders in their stable order.
-   Before binding, reconstruct 3D compounds from `CompoundPartState` and
-   planar compounds from `CompoundPartState2D` to preserve part IDs.
-4. Populate settings first when the snapshot includes `PhysicsSettingsSaver`.
-5. Populate body/collider/joint/ragdoll state into existing shells, then restore
-   static-surface membership links when used.
-6. Continue fixed-step simulation from the restored frame using the same ordered
-   input commands.
+1. Prepare the matching world, timeline and environment. Apply saved settings
+   between steps before populating any objects.
+2. Bind agents, transforms, bodies and colliders in stable order. Reconstruct
+   compounds from `CompoundPartState` or `CompoundPartState2D` to keep part IDs.
+3. Recreate the same attachment, joint and ragdoll graph and supply typed
+   links to current lifetimes. Register articulations before restoring sleep.
+4. Populate bodies and colliders, then joints, then ragdolls. Restore surface
+   membership against the populated colliders.
+5. Resume ordered commands only after the entire graph validates. After a
+   failure, repopulate from a known good checkpoint or rebuild affected shells.
+
+Match dynamic registrations **and retirement order** if subsequent commands
+can spawn bodies. Dynamic IDs and peak counts contribute to the hash. The
+free-slot stack does not. Reversing two retirements can leave equal hashes
+until the next registration returns a different ID. Preserve joint and
+ragdoll issuance history too. Resolve commands against the intended live
+handles, never against another world's recycled collider slots.
 
 For dynamic replay tests, compare authoritative body/collider values and
 observable collision/query behavior at the checkpoint. Advance the matching
@@ -344,8 +380,12 @@ following rules apply to the sections included by the current mode.
   next fixed step.
 - runtime collider IDs are context-local lookup and pair keys; replay hashes use
   canonical live registration order with dense replay ordinals for collider,
-  hierarchy, and pair identity, so deleted collider ID history and allocator
-  holes are excluded.
+  hierarchy, pair and joint endpoint identity. Temporary bodyless collider
+  slots do not identify live endpoints. Extended diagnostics can still
+  reflect allocator history.
+- joint IDs, ragdoll IDs, ordered link membership, owned joints and collision
+  policies identify the graph and its suppression relationships. Joint warm
+  impulses are authoritative even when solve metrics are excluded.
 - additional solver cache state and diagnostic counters are included in
   `AuthoritativeWithSolverCaches` mode for RCA.
 
@@ -358,11 +398,18 @@ hash mode, 3D shape definition kind, mesh inertia policy, and material combine
 policies each contribute one byte. Frame and late-phase stamps are signed 64-bit
 values, and elapsed time is ordered whole seconds (`long`) then fractional
 seconds (`uint`). Affected body, pair, manifold, and cache sections are
-versioned independently for their widened stamps. The `body.3d` section is
-version 8 and includes the automatic support-normal threshold and all three
-dissipation controls. The `body.2d` section is version 5 and includes all three
-planar dissipation controls. A pending or
-active 3D skip adds the independently versioned `body.3d.grounding-skip`
+versioned independently for their widened stamps. The following versions apply independently of
+the body transport schema.
+
+| Section | Version | Continuation data |
+|---|---|---|
+| `body.3d` | 10 | Spatial motion, drag tuning, support policy and pending grounding capture |
+| `body.2d` | 7 | Planar motion, drag tuning, support policy and pending grounding capture |
+| `constraints.3d`, `constraints.2d` | 2 | Joint slots, next ragdoll ID, ordered links, ownership and policies |
+| `joint.3d`, `joint.2d` | 2 | Canonical endpoint ordinals, joint configuration and signed warm impulses |
+| `joint.3d.caches`, `joint.2d.caches` | 2 | Extended solve metrics and counters |
+
+A pending or active 3D skip adds the independently versioned `body.3d.grounding-skip`
 section, which records the pending duration or deadline. The `pair.mixed`
 section is version 9 and records retained contact-geometry freshness without
 hashing historical publication counters or poses. Hashes from older schema
@@ -378,8 +425,7 @@ Sparse transports that omit a default-valued `MotionType` deterministically
 resolve it to `Dynamic`. Both body recorders validate `GroundMinNormalDot` in
 `[0, 1]` before publishing loaded state and default missing values to one half.
 2D restores gravity and support policy through backing state to preserve saved
-sleep, then rebuilds its transient support ownership and probe timing. Its
-recorded fields and replay hash layout remain unchanged.
+sleep, then rebuilds its transient support ownership and probe timing.
 
 ## Transport Notes
 

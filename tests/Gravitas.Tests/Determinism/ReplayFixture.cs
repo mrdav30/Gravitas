@@ -127,7 +127,7 @@ internal sealed record ReplayFixture
                 "Commands must be ordered by Frame with indices inside FrameCount.");
             previousFrame = command.Frame;
             Require(command.Operation is "Impulse" or "Sleep" or "Wake" or "Spawn" or "Despawn" or "Query" or "Restore" or "BallSocket"
-                or "CrossParent" or "Suspend" or "Resume",
+                or "CrossParent" or "Suspend" or "Resume" or "ClearSupport" or "SupportPair" or "ChainLink",
                 $"Command Operation '{command.Operation}' is unsupported.");
             Require(actors.ContainsKey(command.Actor), $"Command Actor {command.Actor} is undefined.");
             Require(command.ValueRaw != null && command.ValueRaw.Length == (command.Operation == "Impulse" ? 3 : 0),
@@ -136,6 +136,11 @@ internal sealed record ReplayFixture
                 Require(command.ValueRaw[1] == 0, "2D Impulse ValueRaw Y must be zero.");
             if (command.Operation == "Restore")
                 Require(!includeSolverCaches, "Restore fixtures must use authoritative-only frames without SolverCaches.");
+            if (command.Operation == "ChainLink")
+                Require(actors.TryGetValue(command.OtherActor, out var endpoint)
+                    && command.Actor != command.OtherActor
+                    && actors[command.Actor].Definition.Dimension == endpoint.Definition.Dimension,
+                    "ChainLink requires two distinct actors in the same dimension.");
             if (command.Operation == "CrossParent")
                 Require(actors.TryGetValue(command.OtherActor, out var parent)
                     && actors[command.Actor].Definition.Dimension != parent.Definition.Dimension,

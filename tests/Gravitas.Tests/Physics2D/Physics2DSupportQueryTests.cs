@@ -784,7 +784,7 @@ public sealed class Physics2DSupportQueryTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void SupportRanking_UsesDistanceThenOwnerId(bool closerSecond)
+    public void SupportRanking_UsesDistanceThenLiveOrder(bool closerSecond)
     {
         using var context = Physics2DTestWorld.CreateContext();
         SolidBody2D source = Source(context);

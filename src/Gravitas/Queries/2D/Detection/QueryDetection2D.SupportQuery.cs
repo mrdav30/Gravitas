@@ -74,7 +74,7 @@ internal static partial class QueryDetection2D
             return;
         }
 
-        // Rank each part under its owner's ID. Equal hits keep the first authored part.
+        // Rank each part by its owner's registration order. Equal hits keep the first authored part.
         for (int i = 0; i < compound.PartCount; i++)
             ConsiderLeaf(request, end, compound, compound.GetPartCollider(i), ref closest);
     }
@@ -105,7 +105,7 @@ internal static partial class QueryDetection2D
                 return preferred;
         }
 
-        return Physics2DHitSorter.ComesBefore(candidate, current);
+        return PhysicsHitSelectionPolicy.SupportComesBefore(candidate, current);
     }
 
     private static bool TryFindLeafSupport(in Physics2DSupportQuery request, Vector2d end,

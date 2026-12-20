@@ -11,6 +11,28 @@ namespace Gravitas.Tests.Serialization;
 
 public sealed class PhysicsSettingsSerializationTests
 {
+    [Theory]
+    [InlineData("{}", true)]
+    [InlineData("{\"PoolingEnabled\":true}", true)]
+    [InlineData("{\"PoolingEnabled\":false}", false)]
+    public void SettingsSaver_PoolingPolicySurvivesReplacementAndNextFrame(string json, bool pooling)
+    {
+        using var source = GravitasWorldContext.CreateOwned();
+        using var destination = GravitasWorldContext.CreateOwned();
+        source.Settings.PoolingEnabled = pooling;
+        destination.Settings.PoolingEnabled = !pooling;
+        var saver = JsonSerializer.Deserialize<PhysicsSettingsSaver>(json)!;
+        JsonSerializer.Deserialize<PhysicsSettingsSaver>(JsonSerializer.Serialize(saver))!.ApplyTo(destination);
+
+        Assert.Equal(pooling, destination.Settings.PoolingEnabled);
+        Assert.Equal(source.ComputeReplayHash(), destination.ComputeReplayHash());
+        source.Simulate();
+        source.LateSimulate();
+        destination.Simulate();
+        destination.LateSimulate();
+        Assert.Equal(source.ComputeReplayHash(), destination.ComputeReplayHash());
+    }
+
     [Fact]
     public void SettingsSaverJsonRoundTrip_ShouldPreserveRuntimeAndMixedSettings()
     {
@@ -53,11 +75,23 @@ public sealed class PhysicsSettingsSerializationTests
 
 #if !GRAVITAS_DISABLE_MEMORYPACK
     [Fact]
+    public void LegacySettingsSaverMemoryPack_PreservesEnabledPoolingDefault()
+    {
+        // Eleven-member saver produced before PoolingEnabled was appended.
+        byte[] payload = System.Convert.FromBase64String(
+            "CwEAAAAwAAAA/////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+        var restored = MemoryPackSerializer.Deserialize<PhysicsSettingsSaver>(payload)!.CreateSettings();
+        Assert.Equal(48, restored.FrameRate);
+        Assert.True(restored.PoolingEnabled);
+    }
+
+    [Fact]
     public void SettingsSaverMemoryPackRoundTrip_ShouldPreserveRestitutionThreshold()
     {
         var source = new PhysicsSettingsSaver
         {
             FrameRate = 48,
+            PoolingEnabled = false,
             RestitutionVelocityThreshold = Fixed64.FromFraction(9, 16)
         };
 
@@ -67,6 +101,7 @@ public sealed class PhysicsSettingsSerializationTests
         clone.Should().NotBeNull();
         PhysicsSettings settings = clone!.CreateSettings();
         settings.FrameRate.Should().Be(48);
+        settings.PoolingEnabled.Should().BeFalse();
         settings.RestitutionVelocityThreshold.Should().Be(Fixed64.FromFraction(9, 16));
     }
 #endif

@@ -702,6 +702,39 @@ public sealed class SolidBodySerializationTests
 
         target.Body.IsGrounded.Should().BeFalse();
         target.Body.WasGrounded.Should().BeTrue();
+
+        for (int step = 0; step < 2; step++)
+        {
+            source.Body.Context.Simulate();
+            source.Body.Context.LateSimulate();
+            target.Body.Context.Simulate();
+            target.Body.Context.LateSimulate();
+            Assert.Equal(step == 0, source.Body.WasGrounded);
+            Assert.Equal(source.Body.WasGrounded, target.Body.WasGrounded);
+            Assert.Equal(source.Body.Context.ComputeReplayHash(), target.Body.Context.ComputeReplayHash());
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Transports))]
+    public void Populate_ContradictoryLinearDirection_ShouldRejectBeforeDrag(GravitasSerializationTransport transport)
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        scene.Context.SetFrameRate(4);
+        scene.Context.Environment.Gravity = Fixed64.Zero;
+        scene.Context.Environment.AirDensity = Fixed64.Zero;
+        var body = scene.CreateBody(new LSCuboidCollider { Size = new Vector3d(4, 1, 1) },
+            Vector3d.Zero, FixedQuaternion.Identity, mass: Fixed64.One).Body;
+        body.LinearDragCoefficient = Fixed64.Half;
+        body.AddLinearImpulse(Vector3d.Right);
+        Assert.Equal(Vector3d.Right, body.LinearVelocity);
+        object saved = GravitasSerializationHarness.Serialize(body, transport);
+        object edited = GravitasSerializationHarness.Set(saved, "LinearDirection", Vector3d.Up);
+        Assert.ThrowsAny<ArgumentException>(() => GravitasSerializationHarness.Populate(body, edited, transport));
+        scene.Context.Environment.AirDensity = Fixed64.One;
+        scene.Context.Simulate();
+        scene.Context.LateSimulate();
+        Assert.Equal(Fixed64.FromFraction(7, 8), body.LinearVelocity.X);
     }
 
     [Theory]

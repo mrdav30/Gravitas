@@ -100,6 +100,17 @@ live pairs. Each native writer also scans N(N−1)/2 combinations. At 512
 per dimension that is 262,144 Mixed and 261,632 combined native checks.
 The timings include all three writers.
 
+**2026-12-19 schema comparison.** On Windows x64, source Release
+`13c135c2` versus Phase 4, the same empty-pair lattice gave fixed-state
+Mixed authoritative hash medians of 123.5–123.8, 740.7–744.2 and
+2,203–2,218 µs before and 123.8–124.1, 743.4–761.8 and 2,188–2,207 µs
+after. Each range spans two launches with tiering off, 40 warmups and
+96 samples. Warm hashes allocated zero bytes. At 512, the direction
+of the Both timing difference reversed on repeat. See the
+[sparse measurements](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#sparse-replay-costs)
+for both modes and step controls. No traversal change or occupancy
+comparison was attempted. Keep the scaling signal open.
+
 **Next comparison.** Use fresh matched Both and Mixed worlds with N per
 dimension. Alternate workload order across independent launches. Measure
 hash alone on a fixed post-step state, step alone and step plus hash.

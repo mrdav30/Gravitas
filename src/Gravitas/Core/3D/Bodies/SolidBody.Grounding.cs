@@ -429,7 +429,7 @@ public partial class SolidBody
         bool foundGround;
         try
         {
-            foundGround = TryFindGroundHit(mode, radius, origin, dis, out hit);
+            foundGround = TryFindGroundHit(mode, radius, origin, end, out hit);
         }
         finally
         {
@@ -461,65 +461,33 @@ public partial class SolidBody
         GroundProbeMode mode,
         Fixed64 radius,
         Vector3d origin,
-        Fixed64 distance,
+        Vector3d end,
         out Physics3DHit hit)
     {
-        if (mode == GroundProbeMode.SweptSphere && TryFindGroundHitWithSweptSphere(origin, distance, radius, out hit))
-            return true;
+        var layers = Context.Settings.GroundCheckLayerMask;
+        int hitCount = mode == GroundProbeMode.SweptSphere && radius > Fixed64.Epsilon
+            ? Context.Query3D.SweepSphereAll(origin, end, radius, layers, _groundProbeHits, Collider)
+            : Context.Query3D.RaycastAll(origin, end, layers, _groundProbeHits);
 
-        if (mode == GroundProbeMode.SweptSphere)
-        {
-            hit = default;
-            return false;
-        }
-
-        return TryFindGroundHitWithRay(origin, distance, out hit);
-    }
-
-    private bool TryFindGroundHitWithRay(Vector3d origin, Fixed64 distance, out Physics3DHit hit)
-    {
-        Vector3d end = origin + Vector3d.Down * distance;
-        int hitCount = Context.Query3D.RaycastAll(origin, end, Context.Settings.GroundCheckLayerMask, _groundProbeHits);
+        // Raw hits remain sorted by distance and collider ID. Resolve only
+        // the nearest eligible distance group in live registration order.
+        hit = default;
+        bool found = false;
         for (int i = 0; i < hitCount; i++)
         {
             Physics3DHit current = _groundProbeHits[i];
+            if (found && current.Distance != hit.Distance)
+                break;
             if (!IsValidGroundHit(current))
                 continue;
-
-            hit = current;
-            return true;
+            if (!found || default(ReplayOrderComparer<LSCollider>).Compare(current.Collider, hit.Collider) < 0)
+            {
+                hit = current;
+                found = true;
+            }
         }
 
-        hit = default;
-        return false;
-    }
-
-    private bool TryFindGroundHitWithSweptSphere(Vector3d origin, Fixed64 distance, Fixed64 radius, out Physics3DHit hit)
-    {
-        if (radius <= Fixed64.Epsilon)
-            return TryFindGroundHitWithRay(origin, distance, out hit);
-
-        Vector3d end = origin + Vector3d.Down * distance;
-        int hitCount = Context.Query3D.SweepSphereAll(
-            origin,
-            end,
-            radius,
-            Context.Settings.GroundCheckLayerMask,
-            _groundProbeHits,
-            Collider);
-
-        for (int i = 0; i < hitCount; i++)
-        {
-            Physics3DHit current = _groundProbeHits[i];
-            if (!IsValidGroundHit(current))
-                continue;
-
-            hit = current;
-            return true;
-        }
-
-        hit = default;
-        return false;
+        return found;
     }
 
     private bool IsValidGroundHit(Physics3DHit hit)

@@ -20,7 +20,7 @@ public partial class SolidBody
         ref ChronicleHashWriter writer,
         GravitasReplayHashMode mode)
     {
-        writer.WriteSection("body.3d", 9);
+        writer.WriteSection("body.3d", 10);
         writer.WriteInt32(_dynamicId);
         writer.WriteBool(Debug);
         writer.WriteBool(Active);
@@ -55,6 +55,7 @@ public partial class SolidBody
         writer.WriteBool(_hasHitPoint);
         writer.WriteBool(_isGrounded);
         writer.WriteBool(_wasGrounded);
+        writer.WriteBool(_groundedTransitionCapturedForStep);
         writer.WriteVector3d(_lastGroundedPosition);
         writer.WriteQuaternion(_rotation);
         writer.WriteVector3d(_linearVelocity);

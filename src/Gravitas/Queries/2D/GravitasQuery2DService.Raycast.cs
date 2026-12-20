@@ -79,7 +79,7 @@ public sealed partial class GravitasQuery2DService
                 // Only accepted witnesses enter closest. Ground policy is pure, so
                 // losing hits need no additional normal normalization or filtering.
                 if (!QueryDetection2D.TryRaycast(start, end, segment, segmentLength, _queryCandidates[i], out Physics2DHit candidate)
-                    || !PhysicsHitSelectionPolicy.ShouldReplace(candidate, found, closest)
+                    || !PhysicsHitSelectionPolicy.ShouldReplace(candidate, found, closest, groundingBody is not null)
                     || (groundingBody is not null && !groundingBody.IsValidGroundHit(candidate)))
                 {
                     continue;

@@ -1,6 +1,6 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · Phases 1–3 implemented · Six native replay lanes pending**
+**2026-12-19 · Phases 1–4 implemented · Six native replay lanes pending**
 
 The audit established that a world can lose collisions after reattachment,
 independent simulations can change each other's motion and matching replay
@@ -125,6 +125,8 @@ exact fixture inventory. Extend the reviewed fixtures, runner, expectations
 and comparator together in the owning phase. Require these scenarios in
 all eight lanes alongside the original eight fixtures. Phase 2 adds three
 fixtures, one for the relay and one for each suspension direction.
+Phase 4 adds three Both fixtures for grounding, support reuse and warm
+chains. All fourteen are required in each lane.
 
 | Phase | Scenario | Check independently of cross-lane hash agreement |
 | --- | --- | --- |
@@ -621,6 +623,181 @@ legacy defaults, load order, cache recovery and incomparable hashes in
 Serialization and Migration.
 
 Suggested commit — `fix(replay)!: preserve articulation topology and checkpoint transitions`
+
+### Phase 4 evidence — 2026-12-19
+
+**Reproduction.** New tests against the unchanged Release runtime from
+clean develop `13c135c2` produced 33 failures in 43 cases. Two were bad
+predictions about equal-mass warm starts. The other failures included
+missing manual grounding history on the first resumed step, accepted
+contradictory drag direction, sleeping links waking, disabled joints
+changing state, a lost false pooling value and different supports after
+temporary slot reuse. Jointless suppression graphs hashed equally before
+diverging on contact. Identical joint endpoints hashed differently after
+bodyless churn. Retiring a ragdoll changed the next public ID without
+changing the hash. The guide's 8/5 body versions already lagged the 9/6
+writers. The Phase 2 suspension fix remained green.
+
+A second test run against the saved baseline DLL isolated six failures.
+The default 3D motor target changed from zero to identity on population
+in both transports. Using an explicit identity target removed that
+confounder. At 32 Hz, zero external forces, one iteration and anchors
+at ±1 X, give the final link of a three-body chain a +1 X impulse.
+Repopulate both joints on one side. Equal unit masses gave equal next
+velocities but different incremental impulses. With middle mass 3,
+fixed-point rounding changed the velocities too, in both dimensions.
+The old authoritative hash missed this distinction. Matched warm and
+matched cold controls now agree separately.
+
+**Contract.** [Body tests](../../tests/Gravitas.Tests/Serialization/BodyCheckpointContinuationTests.cs)
+exercise legacy defaults, reused shells, pending transitions, speed-cap
+rounding and contradictory motion, including an unrepresentable diagonal
+length. Compare the halved vector and speed when the outward length
+overflows. The component and limit rounding each cost at most one extra
+raw unit in that comparison. Valid motion survives a subsequently lowered
+limit until the next update.
+
+[Constraint tests](../../tests/Gravitas.Tests/Constraints/ConstraintContinuityTests.cs)
+separate live endpoint order from command identity. Hash ordered links,
+owned joints, policies, issuance and signed warm impulses in both modes.
+Diagnostic solve metrics stay extended. Restore roles and sleep with the
+body, enabled counts and filters with the joint, then validate ragdoll
+activation against those roles. Neither joint nor ragdoll load wakes
+endpoints. Verify stale handles and typed links against current lifetimes.
+The settings saver accepts the prior eleven-member MemoryPack record and
+defaults missing pooling policy to enabled.
+
+[Dynamic history](../../tests/Gravitas.Tests/Determinism/DynamicHistoryReplayTests.cs)
+is a host precondition. Reversing retirements preserves the current hash
+but changes the next issued slot. A command addressed by the new handle
+still reaches the intended body. Reproduce retirement order for numeric
+identity. Repeated all four suspension transitions with canonical joint
+endpoints. A separate counter exhaustion probe exposed GRV-Issue-202 on
+the baseline. It affects registration before support selection can run.
+
+[Support tests](../../tests/Gravitas.Tests/Determinism/SupportOrderReplayTests.cs)
+cover probes, planar contacts, bounded and ordinary planar support queries,
+with and without earlier hash reads. Live registration order breaks physical
+ties within a preference tier. Geometry queries retain ID order.
+The [restore guide](../site/guides/SERIALIZATION.md#replay-workflow) and
+[migration notes](../MIGRATION.md#rebuild-checkpoint-and-replay-baselines)
+cover defaults, rejected loads and incompatible hashes.
+
+**Validation.** Windows x64 source builds used the flags above, SDK
+10.0.405, .NET 10.0.16, FixedMathSharp `5bd231eb`, SwiftCollections
+`bf4613b9`, GridForge `9c7c8035` and Chronicler `c3158ce9`. Both targets
+built without warnings in each profile. Fresh raw line, branch and
+executable-method coverage reached 100% in each column.
+
+| Profile | Focused | Full | Lines | Branches | Executable methods |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Release | 1,178 | 9,479 | 56,793 | 23,885 | 6,118 |
+| ReleaseLean | 1,052 | 9,343 | 56,786 | 23,881 | 6,115 |
+
+Before changing the 70 earlier frame expectations, compared the raw
+observations. Only hashes changed. Three Both fixtures add nine frames
+covering the true/false/false grounding transition, positive support
+normal X after slot reuse and coupled warm impulses. The native comparator
+matched all 79 frames in 14 fixtures across both local profiles and against
+expectations. Windows ARM64 and Linux x64 and ARM64 remain pending in
+both profiles. Captures name the baseline plus local dependencies. The
+separate unstaged source snapshot includes the new fixtures and comparator.
+
+DocFX passed with warnings as errors. The assembled site check covered
+551 pages and 27 required files. Independent reviews covered graph
+identity, load order, extreme speeds, transports, public support ordering
+and the final motion change. The change adds 136 net runtime lines and
+2,455 net test lines including fixture JSON. See the
+[complexity register](../complexity-exceptions.md) for retained decisions.
+
+#### Checkpoint costs
+
+A disposable Windows x64 Release probe used separately built baseline and
+candidate DLLs with matching loaded dependencies. Run baseline, candidate,
+candidate, baseline in fresh processes with tiering off. Reverse workload
+order for the last two. Time individual operations after 40 warmups with
+`Stopwatch` and calling-thread allocation deltas. Check restored hashes
+against the source before resuming and terminal hashes across launches
+within each revision.
+
+Use a pure world at 4 Hz with zero gravity, air density and damping. Give
+one unit-mass radius-½ circle or sphere a +1 X impulse and step once.
+Use manual spatial grounding. Record the same source 512 times, populate
+a matching existing shell 512 times, then hash its fixed state 1,024 times.
+For each of 512 resumed frames reload outside timing, then time both step
+phases. The clock advances between samples. This isolates the first step
+after population, not a timeline rewind.
+
+Each cell gives the range of process medians in µs from baseline to
+candidate. Final column gives median bytes for save/load.
+
+| Case | Record | Populate | First step | Steady hash | B |
+| --- | --- | --- | --- | --- | --- |
+| 2D-JSON | 7.9–8.3 → 8.0–8.7 | 16.8–17.0 → 16.2–17.2 | 5.4–5.6 → 5.3–5.5 | 2.8–2.9 → 2.8–2.9 | 4088/3040 |
+| 2D-MP | 1.0–1.1 → 1.1–1.2 | 5.2 → 5.2–5.4 | 4.9–5.0 → 4.9–5.0 | 2.9 → 2.9 | 2136/3160 |
+| 3D-JSON | 22.7–23.5 → 21.9–27.6 | 48.6–52.5 → 47.5–53.4 | 15.2 → 15.5–15.8 | 3.7–3.8 → 3.8–3.9 | 14712/7288 |
+| 3D-MP | 2.4–2.5 → 2.5–2.6 | 14.8–17.4 → 15.3–18.2 | 14.1–14.4 → 14.3–14.6 | 3.7–3.8 → 3.8–3.9 | 4136/5304 |
+
+The initial motion grouping added 24 B to the compact 3D JSON save.
+Replaying the same properties through the JSON writer reproduced that
+difference by order alone. Recording position before velocity and
+publishing only after both channels validate restored the baseline median.
+MP means MemoryPack. All four ordinary record and load byte medians
+match the baseline. The largest body load p90 was 54.5 µs on the
+baseline and 55.9 µs on the candidate. First-use costs include runtime
+and serializer startup. In reverse order the first 3D JSON save cost
+93.1 ms and 284,760 B before, 92.2 ms and 309,112 B after. No claim
+of faster startup follows from these samples.
+
+Two further candidate launches used manual set then clear before recording.
+A negative linear speed edit timed rejection including the catch. Restore
+valid data before resuming. A separate JSON joint control used stationary
+unit masses at X = 0 and 2 with anchors ±1 X, a pin or ball socket and
+linked suppression. These cases describe different payloads and work.
+
+| Case | Record | Populate | Reject | First step | Steady hash | Median B record/load/reject |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2D-JSON | 12.1–15.6 | 23.1–23.6 | 13.1–13.6 | 4.4–4.7 | 2.9 | 10440/4200/2488 |
+| 2D-MP | 1.4–1.7 | 5.8–6.2 | 6.0–8.5 | 4.0–4.1 | 2.8–3.0 | 2760/3960/4728 |
+| 3D-JSON | 24.1–29.4 | 51.4–52.5 | 29.3–29.6 | 15.0–15.1 | 3.8–3.9 | 15688/7352/6888 |
+| 3D-MP | 2.7–3.0 | 15.2 | 8.8–9.0 | 14.2–14.5 | 3.8–3.9 | 4840/5936/6704 |
+| joint2 | 4.8–4.9 | 5.3 | — | 5.4–5.5 | 5.2–5.3 | 3424/2528/— |
+| joint3 | 15.0 | 11.8–11.9 | — | 7.6–7.9 | 7.4 | 10672/5640/— |
+
+#### Sparse replay costs
+
+Use the GRV-Benchmark-050 lattice and verify zero live native and Mixed
+pairs. After one complete step measure 96 samples per operation after the
+same warmup. Time both hash modes separately on fixed state, then step
+alone and step plus authoritative hash on the advancing world. Before any
+schema edit, Mixed authoritative medians were 130, 832 and 2,411 µs at
+64, 256 and 512 per dimension. The paired reruns below use the same
+process order as the body probe. Each range spans the two medians in µs.
+
+| Mode and count | Authoritative | Extended | Step | Step + hash |
+| --- | --- | --- | --- | --- |
+| Both-64 | 106.6–109.0 → 107.0–111.3 | 154.5–154.7 → 151.3–158.3 | 68.9–70.5 → 68.7–74.6 | 176.7–180.5 → 176.7–185.0 |
+| Both-256 | 524.5–532.1 → 526.1–542.0 | 702.0–711.5 → 700.8–705.5 | 274.8–278.9 → 275.0–279.6 | 790.0–833.2 → 797.8–807.6 |
+| Both-512 | 1278.4–1300.0 → 1335.1–1340.3 | 1670.4–1683.5 → 1637.8–1732.6 | 554.4–561.4 → 553.4–557.8 | 1853.7–1858.4 → 1856.7–1900.7 |
+| Mixed-64 | 123.5–123.8 → 123.8–124.1 | 169.2–169.7 → 169.8–172.9 | 73.8–74.0 → 74.1–76.3 | 198.9–199.4 → 198.8–203.0 |
+| Mixed-256 | 740.7–744.2 → 743.4–761.8 | 923.8–935.3 → 920.5–940.4 | 285.5–288.1 → 284.2–287.0 | 1046.8–1055.2 → 1034.7–1039.2 |
+| Mixed-512 | 2203.0–2218.0 → 2188.2–2206.6 | 2584.1–2606.6 → 2603.7–2645.0 | 565.4–581.8 → 569.5–575.3 | 2814.9–2834.7 → 2775.5–2821.8 |
+
+Warm hash samples allocated zero bytes. At 512 per dimension, Mixed
+authoritative p90 reached 2,321 µs before and 2,332 µs after. Both
+authoritative medians rose at 512 in the first comparison. A separate
+candidate/baseline/baseline/candidate repeat with only the 512 Both
+lattice and the four ordinary body cases gave 1,348–1,361 µs baseline
+and 1,330–1,341 µs candidate. Some site checking overlapped the start
+of the repeat. The direction did not hold. The quadratic pair scans
+remain open under GRV-Benchmark-050.
+
+Median resumed allocations were zero. Reverse-order 3D MemoryPack resumes
+peaked at 7,888 B baseline and 6,136 B candidate. The pending 2D MemoryPack
+case peaked at 24,624 B. The repeat sampled 2,048 first steps per ordinary
+case per process with no measured allocations. The spike source is
+unresolved. These local samples establish neither a universal zero-allocation
+guarantee nor a throughput improvement.
 
 <a id="phase-5"></a>
 

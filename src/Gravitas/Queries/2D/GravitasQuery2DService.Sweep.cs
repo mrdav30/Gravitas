@@ -102,7 +102,7 @@ public sealed partial class GravitasQuery2DService
                 // contribute a later part just because that part has a support normal.
                 if (!IsEligibleSweepCandidate(collider, excludedCollider, includeTriggers)
                     || !QueryDetection2D.TrySweepCircle(start, end, segment, segmentLength, radius, collider, out Physics2DHit candidate)
-                    || !PhysicsHitSelectionPolicy.ShouldReplace(candidate, found, closest)
+                    || !PhysicsHitSelectionPolicy.ShouldReplace(candidate, found, closest, groundingBody is not null)
                     || (groundingBody is not null && !groundingBody.IsValidGroundHit(candidate)))
                 {
                     continue;

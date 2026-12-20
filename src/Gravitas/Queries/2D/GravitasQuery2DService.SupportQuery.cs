@@ -13,7 +13,7 @@ namespace Gravitas.Queries;
 /// <content>Finds planar support for a registered collider under the physical collision filtering rules.</content>
 public sealed partial class GravitasQuery2DService
 {
-    /// <summary>Selects physical support by normal preference, distance and collider ID at a stable between-frame boundary.</summary>
+    /// <summary>Selects physical support by normal preference, distance and live registration order at a stable between-frame boundary.</summary>
     /// <remarks>
     /// Excludes triggers, dynamic carriers, and pairs disabled by physical filters.
     /// Ranks compound parts individually, preserving authored order for ties. Candidate storage may grow;

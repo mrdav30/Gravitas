@@ -46,7 +46,7 @@ public sealed partial class SolidBody2D
     private bool _hasGroundContactCandidate;
     private Fixed64 _groundContactCandidateUpDot;
     private Fixed64 _groundContactCandidateDepth;
-    private int _groundContactCandidateColliderId;
+    private int _groundContactCandidateOrder;
     private ulong _groundContactCandidateId;
     private Vector2d _groundContactCandidateNormal;
     private bool _groundContactCandidateHasPoint;
@@ -344,13 +344,13 @@ public sealed partial class SolidBody2D
         bool hasPoint = ownColliderIsA
             ? contact.TryGetPointA(out point)
             : contact.TryGetPointB(out point);
-        int otherId = otherCollider.Id;
+        int otherOrder = ((IPhysicsColliderRegistryItem)otherCollider).ReplayOrder;
         if (_hasGroundContactCandidate)
         {
             int compare = CompareGroundContactCandidate(
                 upDot,
                 contact.Depth,
-                otherId,
+                otherOrder,
                 contact.ContactId);
             if (compare >= 0)
                 return;
@@ -359,7 +359,7 @@ public sealed partial class SolidBody2D
         _hasGroundContactCandidate = true;
         _groundContactCandidateUpDot = upDot;
         _groundContactCandidateDepth = contact.Depth;
-        _groundContactCandidateColliderId = otherId;
+        _groundContactCandidateOrder = otherOrder;
         _groundContactCandidateId = contact.ContactId;
         _groundContactCandidateNormal = normal;
         _groundContactCandidateHasPoint = hasPoint;
@@ -729,7 +729,7 @@ public sealed partial class SolidBody2D
         _hasGroundContactCandidate = false;
         _groundContactCandidateUpDot = Fixed64.Zero;
         _groundContactCandidateDepth = Fixed64.Zero;
-        _groundContactCandidateColliderId = int.MaxValue;
+        _groundContactCandidateOrder = int.MaxValue;
         _groundContactCandidateId = ulong.MaxValue;
         _groundContactCandidateNormal = Vector2d.Zero;
         _groundContactCandidateHasPoint = false;
@@ -740,7 +740,7 @@ public sealed partial class SolidBody2D
     private int CompareGroundContactCandidate(
         Fixed64 upDot,
         Fixed64 depth,
-        int colliderId,
+        int colliderOrder,
         ulong contactId)
     {
         if (upDot != _groundContactCandidateUpDot)
@@ -749,8 +749,8 @@ public sealed partial class SolidBody2D
         if (depth != _groundContactCandidateDepth)
             return depth > _groundContactCandidateDepth ? -1 : 1;
 
-        if (colliderId != _groundContactCandidateColliderId)
-            return colliderId < _groundContactCandidateColliderId ? -1 : 1;
+        if (colliderOrder != _groundContactCandidateOrder)
+            return colliderOrder < _groundContactCandidateOrder ? -1 : 1;
 
         if (contactId != _groundContactCandidateId)
             return contactId < _groundContactCandidateId ? -1 : 1;

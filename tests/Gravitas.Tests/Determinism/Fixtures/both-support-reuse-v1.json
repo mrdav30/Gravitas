@@ -1,0 +1,244 @@
+{
+  "Version": 1,
+  "Name": "both-support-reuse-v1",
+  "RuntimeMode": "Both",
+  "FrameCount": 3,
+  "FrameRate": 32,
+  "SolverIterations": 1,
+  "MaxSpeedRaw": 128849018880,
+  "Actors": [
+    {
+      "Id": 10,
+      "Dimension": "2D",
+      "Shape": "Sphere",
+      "PositionRaw": [
+        0,
+        0,
+        8589934592
+      ],
+      "MassRaw": 4294967296,
+      "MotionType": "Dynamic"
+    },
+    {
+      "Id": 20,
+      "Dimension": "3D",
+      "Shape": "Sphere",
+      "PositionRaw": [
+        0,
+        8589934592,
+        0
+      ],
+      "MassRaw": 4294967296,
+      "MotionType": "Dynamic"
+    }
+  ],
+  "Commands": [
+    {
+      "Frame": 0,
+      "Operation": "SupportPair",
+      "Actor": 10
+    },
+    {
+      "Frame": 0,
+      "Operation": "SupportPair",
+      "Actor": 20
+    }
+  ],
+  "Expected": [
+    {
+      "FrameCount": 1,
+      "LateToken": 1,
+      "Authoritative": "fe47423fd0ff7e7a9ff875c66f984c2e",
+      "SolverCaches": "dd145910e5064b366590eff7eda15993",
+      "Bodies": [
+        {
+          "Actor": 10,
+          "PositionRaw": [
+            0,
+            8589934592
+          ],
+          "RotationRaw": [
+            0
+          ],
+          "VelocityRaw": [
+            0,
+            0
+          ],
+          "AngularVelocityRaw": [
+            0
+          ],
+          "Sleeping": false,
+          "ToiIterations": 0,
+          "GroundNormalRaw": [
+            1431655765,
+            4049334000
+          ]
+        },
+        {
+          "Actor": 20,
+          "PositionRaw": [
+            0,
+            3947631357,
+            0
+          ],
+          "RotationRaw": [
+            0,
+            0,
+            0,
+            4294967296
+          ],
+          "VelocityRaw": [
+            0,
+            0,
+            0
+          ],
+          "AngularVelocityRaw": [
+            0,
+            0,
+            0
+          ],
+          "Sleeping": false,
+          "ToiIterations": 0,
+          "GroundNormalRaw": [
+            2147483648,
+            3719550787,
+            0
+          ]
+        }
+      ],
+      "Events": [
+        "ground:20:True",
+        "ground:10:True"
+      ],
+      "Queries": []
+    },
+    {
+      "FrameCount": 2,
+      "LateToken": 2,
+      "Authoritative": "2aa3dc38795b57e242173f3fd4d61da6",
+      "SolverCaches": "4b3fa52e286d534c4ceef08bf07fd6fb",
+      "Bodies": [
+        {
+          "Actor": 10,
+          "PositionRaw": [
+            0,
+            8589934592
+          ],
+          "RotationRaw": [
+            0
+          ],
+          "VelocityRaw": [
+            0,
+            0
+          ],
+          "AngularVelocityRaw": [
+            0
+          ],
+          "Sleeping": false,
+          "ToiIterations": 0,
+          "GroundNormalRaw": [
+            1431655765,
+            4049334000
+          ]
+        },
+        {
+          "Actor": 20,
+          "PositionRaw": [
+            0,
+            3947631357,
+            0
+          ],
+          "RotationRaw": [
+            0,
+            0,
+            0,
+            4294967296
+          ],
+          "VelocityRaw": [
+            0,
+            0,
+            0
+          ],
+          "AngularVelocityRaw": [
+            0,
+            0,
+            0
+          ],
+          "Sleeping": false,
+          "ToiIterations": 0,
+          "GroundNormalRaw": [
+            2147483648,
+            3719550787,
+            0
+          ]
+        }
+      ],
+      "Events": [],
+      "Queries": []
+    },
+    {
+      "FrameCount": 3,
+      "LateToken": 3,
+      "Authoritative": "f65b77dd4e15d4f81bf789d8c50ab6d3",
+      "SolverCaches": "67fa32d4ff6c83fa4a1c10e2b29337a3",
+      "Bodies": [
+        {
+          "Actor": 10,
+          "PositionRaw": [
+            0,
+            8589934592
+          ],
+          "RotationRaw": [
+            0
+          ],
+          "VelocityRaw": [
+            0,
+            0
+          ],
+          "AngularVelocityRaw": [
+            0
+          ],
+          "Sleeping": false,
+          "ToiIterations": 0,
+          "GroundNormalRaw": [
+            1431655765,
+            4049334000
+          ]
+        },
+        {
+          "Actor": 20,
+          "PositionRaw": [
+            0,
+            3947631357,
+            0
+          ],
+          "RotationRaw": [
+            0,
+            0,
+            0,
+            4294967296
+          ],
+          "VelocityRaw": [
+            0,
+            0,
+            0
+          ],
+          "AngularVelocityRaw": [
+            0,
+            0,
+            0
+          ],
+          "Sleeping": false,
+          "ToiIterations": 0,
+          "GroundNormalRaw": [
+            2147483648,
+            3719550787,
+            0
+          ]
+        }
+      ],
+      "Events": [],
+      "Queries": []
+    }
+  ]
+}

@@ -442,7 +442,7 @@
     {
       "FrameCount": 1,
       "LateToken": 1,
-      "Authoritative": "b392a51a3f74937ed64ec3ac2e14e91a",
+      "Authoritative": "cac323b3cb1c024555632babcdb3b979",
       "SolverCaches": null,
       "Bodies": [
         {
@@ -604,7 +604,7 @@
     {
       "FrameCount": 2,
       "LateToken": 2,
-      "Authoritative": "7076edd02afcd01214b7653921a4625c",
+      "Authoritative": "ebb8a2159d181aac668d49e8c7a773b1",
       "SolverCaches": null,
       "Bodies": [
         {
@@ -758,7 +758,7 @@
     {
       "FrameCount": 3,
       "LateToken": 3,
-      "Authoritative": "9eb6d435fa07977487a2980a5a56bcee",
+      "Authoritative": "bc1a308d5717111397972069e82cb223",
       "SolverCaches": null,
       "Bodies": [
         {
@@ -912,7 +912,7 @@
     {
       "FrameCount": 4,
       "LateToken": 4,
-      "Authoritative": "7b7f6cea8bd33e91634dc39cd454deb5",
+      "Authoritative": "df22db2c6e6415e86c098499106666e4",
       "SolverCaches": null,
       "Bodies": [
         {
@@ -1066,7 +1066,7 @@
     {
       "FrameCount": 5,
       "LateToken": 5,
-      "Authoritative": "7ad65842deab6b624926bc2481fff6c1",
+      "Authoritative": "8530a359c7041b8f90bfb50913998e2d",
       "SolverCaches": null,
       "Bodies": [
         {
@@ -1216,7 +1216,7 @@
     {
       "FrameCount": 6,
       "LateToken": 6,
-      "Authoritative": "35df9aaf937704d8fe78e6be97537975",
+      "Authoritative": "c0acce04bb318382ecd6fe9749417645",
       "SolverCaches": null,
       "Bodies": [
         {
@@ -1366,7 +1366,7 @@
     {
       "FrameCount": 7,
       "LateToken": 7,
-      "Authoritative": "03796089836a730101ac2480641d0196",
+      "Authoritative": "e6a0fc21a2e8da498780ae0254f5a21c",
       "SolverCaches": null,
       "Bodies": [
         {
@@ -1516,7 +1516,7 @@
     {
       "FrameCount": 8,
       "LateToken": 8,
-      "Authoritative": "fc47d5355817f5351ee82ea567a38323",
+      "Authoritative": "63d68ca829ec692a0c055d248e15f4a3",
       "SolverCaches": null,
       "Bodies": [
         {
@@ -1666,7 +1666,7 @@
     {
       "FrameCount": 9,
       "LateToken": 9,
-      "Authoritative": "948c0d8904f9d4bb5a13e9c65a75bc93",
+      "Authoritative": "626ee786c24818319a76241d8122638e",
       "SolverCaches": null,
       "Bodies": [
         {
@@ -1816,7 +1816,7 @@
     {
       "FrameCount": 10,
       "LateToken": 10,
-      "Authoritative": "c9428ad0e2ce6f9ebb6ddb11d20087c6",
+      "Authoritative": "9e8d430918eea609ef83a487acb95b17",
       "SolverCaches": null,
       "Bodies": [
         {
@@ -1966,7 +1966,7 @@
     {
       "FrameCount": 11,
       "LateToken": 11,
-      "Authoritative": "ffc8e3106461e97b3f2b43be5a20220b",
+      "Authoritative": "ec5e5ae30c1a08e621f98d581fe63194",
       "SolverCaches": null,
       "Bodies": [
         {
@@ -2116,7 +2116,7 @@
     {
       "FrameCount": 12,
       "LateToken": 12,
-      "Authoritative": "a58d9b6943fb3c272408cd49dc3a942a",
+      "Authoritative": "aa6b3378cc88f533afa129451978611e",
       "SolverCaches": null,
       "Bodies": [
         {

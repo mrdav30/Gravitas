@@ -117,10 +117,7 @@ public sealed class Joint3D : IRecordable
             if (_isEnabled == value)
                 return;
 
-            bool oldValue = _isEnabled;
-            Service.UpdateJointEnabledState(this, oldValue, value);
-            _isEnabled = value;
-            ClearSolverCache();
+            ApplyEnabledState(value);
             WakeBodies();
         }
     }
@@ -168,6 +165,15 @@ public sealed class Joint3D : IRecordable
 
     internal void SetCachedImpulse(int rowIndex, Fixed64 impulse) => _accumulatedImpulses[rowIndex] = impulse;
 
+    // A live command additionally wakes the endpoints. Population must
+    // retain the sleep state restored by each body, even on a reused shell.
+    private void ApplyEnabledState(bool enabled)
+    {
+        Service.UpdateJointEnabledState(this, _isEnabled, enabled);
+        _isEnabled = enabled;
+        ClearSolverCache();
+    }
+
     internal void ClearSolverCache()
     {
         for (int i = 0; i < _accumulatedImpulses.Length; i++)
@@ -202,12 +208,10 @@ public sealed class Joint3D : IRecordable
         ref ChronicleHashWriter writer,
         GravitasReplayHashMode mode)
     {
-        writer.WriteSection("joint.3d", 1);
+        writer.WriteSection("joint.3d", 2);
         writer.WriteInt32(Id);
-        writer.WriteInt32(BodyA.DynamicId);
-        writer.WriteInt32(BodyB.DynamicId);
-        writer.WriteInt32(BodyA.Collider.Id);
-        writer.WriteInt32(BodyB.Collider.Id);
+        writer.WriteInt32(BodyA.Collider.ReplayOrdinal);
+        writer.WriteInt32(BodyB.Collider.ReplayOrdinal);
         writer.WriteBool(IsActive);
         writer.WriteBool(IsEnabled);
         writer.WriteEnum(Type);
@@ -225,10 +229,14 @@ public sealed class Joint3D : IRecordable
         writer.WriteVector3d(LocalFrameB.Position);
         writer.WriteQuaternion(LocalFrameB.Rotation);
 
+        // Signed warm impulses enter the next solve. Metrics below only describe the previous one.
+        for (int i = 0; i < _accumulatedImpulses.Length; i++)
+            writer.WriteFixed64(_accumulatedImpulses[i]);
+
         if (mode != GravitasReplayHashMode.AuthoritativeWithSolverCaches)
             return;
 
-        writer.WriteSection("joint.3d.caches", 1);
+        writer.WriteSection("joint.3d.caches", 2);
         writer.WriteInt32(LastSolvedRowCount);
         writer.WriteFixed64(AccumulatedImpulseMagnitude);
         writer.WriteInt32(LastSolveMetrics.PreparedRowCount);
@@ -239,12 +247,10 @@ public sealed class Joint3D : IRecordable
         writer.WriteFixed64(LastSolveMetrics.MotorImpulseMagnitude);
         writer.WriteFixed64(LastSolveMetrics.MotorErrorMagnitude);
         writer.WriteInt32(LastSolveMetrics.ClampedRowCount);
-        for (int i = 0; i < _accumulatedImpulses.Length; i++)
-            writer.WriteFixed64(_accumulatedImpulses[i]);
     }
 
     /// <summary>
-    /// Records mutable joint state into a Chronicler pass.
+    /// Records mutable joint state. Loading clears warm impulses and preserves endpoint sleep.
     /// </summary>
     /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
     /// <exception cref="System.ArgumentException">Unsupported 3D joint type. Unsupported joint limit kind. Unsupported joint collision policy.</exception>
@@ -304,7 +310,12 @@ public sealed class Joint3D : IRecordable
             JointLimitKind3D.ConeTwist => JointLimit3D.ConeTwist(maxConeAngle, maxTwistAngle),
             _ => JointLimit3D.Unrestricted
         };
-        JointMotor3D motor = new(motorTarget, motorStrength, motorDamping, maxMotorImpulse);
+        // Disabled is the all-zero payload. Normalizing its sentinel would
+        // silently replace the recorded target with the identity rotation.
+        JointMotor3D motor = motorTarget == FixedQuaternion.Zero && motorStrength == Fixed64.Zero
+            && motorDamping == Fixed64.Zero && maxMotorImpulse == Fixed64.Zero
+            ? JointMotor3D.Disabled
+            : new JointMotor3D(motorTarget, motorStrength, motorDamping, maxMotorImpulse);
         ValidatePayload(type, limits);
 
         Type = type;
@@ -313,10 +324,7 @@ public sealed class Joint3D : IRecordable
         SetCollisionPolicyFromRecord(collisionPolicy);
         LocalFrameA = new JointFrame3D(frameAPosition, frameARotation);
         LocalFrameB = new JointFrame3D(frameBPosition, frameBRotation);
-        if (_isEnabled == isEnabled)
-            ClearSolverCache();
-        else
-            IsEnabled = isEnabled;
+        ApplyEnabledState(isEnabled);
     }
 
     internal static bool IsSupportedType(JointType3D type) =>

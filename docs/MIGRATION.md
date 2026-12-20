@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+### Rebuild checkpoint and replay baselines
+
+Start a new comparison set for all peers together. The replay root stays
+at v3, but spatial and planar body sections advance from v9/v6 to v10/v7.
+Both dimensions advance constraint, joint and extended joint cache sections
+from v1 to v2. Earlier hashes are incomparable. Compare resumed chains with
+equally cold controls because joint warm impulses now affect both hashes.
+
+Follow the [restore order](site/guides/SERIALIZATION.md#replay-workflow).
+Prepare matching registration and retirement histories. Load joint records
+after bodies and before ragdolls. Ensure active links are dynamic and
+inactive links kinematic. Ragdoll population no longer activates links or
+resets disabled joints. Repair contradictory motion or role data at the
+source and reload the complete checkpoint. For an older checkpoint taken
+during manual grounding, replay the command from a prior boundary to recover
+the pending transition. Older records assume no pending capture.
+
+Copy `PoolingEnabled` into the settings saver. Omission still enables pooling.
+Standard readers accept the previous MemoryPack layout. Upgrade writers and
+readers together before relying on a disabled policy.
+
+Automatic support in both dimensions and planar `QuerySupport` now prefer
+the earliest live registration at equal distance within the same normal
+preference tier. Recheck expectations that
+picked the lowest recycled collider ID. Ordinary geometry queries keep
+their existing ID tie break.
+
 ### Register complete articulations between steps
 
 Move `RegisterRagdoll` calls outside the `Simulate()` to `LateSimulate()`

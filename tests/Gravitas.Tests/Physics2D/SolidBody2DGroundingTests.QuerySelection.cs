@@ -309,7 +309,7 @@ public sealed partial class SolidBody2DGroundingTests
     [Theory]
     [InlineData(GroundProbeMode2D.Ray)]
     [InlineData(GroundProbeMode2D.SweptCircle)]
-    public void QueryProbe_WithEqualDistanceSupports_ShouldKeepLowerOwnerIdAndDiagnosticWitness(GroundProbeMode2D mode)
+    public void QueryProbe_WithEqualDistanceSupports_ShouldKeepFirstOwnerAndDiagnosticWitness(GroundProbeMode2D mode)
     {
         using GravitasWorldContext context = CreateContext();
         SolidBody2D body = CreateSelectionProbe(context, mode, Vector2d.Forward);

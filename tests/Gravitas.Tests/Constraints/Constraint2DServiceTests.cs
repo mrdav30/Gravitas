@@ -1625,7 +1625,7 @@ public sealed class Constraint2DServiceTests
 
     [Theory]
     [MemberData(nameof(Transports))]
-    public void RagdollRecordData_ShouldApplyInactiveStateToActiveRuntime(GravitasSerializationTransport transport)
+    public void RagdollRecordData_ShouldAcceptMatchingRestoredBodiesAndJoints(GravitasSerializationTransport transport)
     {
         using GravitasWorldContext sourceContext = CreateConstraintContext();
         SolidBody2D sourceRoot = CreateBody(sourceContext, Vector2d.Zero);
@@ -1641,6 +1641,13 @@ public sealed class Constraint2DServiceTests
         RagdollRuntime2D target = targetContext.Constraints2D.RegisterRagdoll(CreateTwoLinkRagdoll(targetRoot, targetChild));
         target.IsActive.Should().BeTrue();
 
+        for (int i = 0; i < target.LinkCount; i++)
+        {
+            var link = GravitasSerializationHarness.Serialize(source.GetLink(i), transport);
+            GravitasSerializationHarness.Populate(target.GetLink(i), link, transport);
+        }
+        var joint = GravitasSerializationHarness.Serialize(source.GetJoint(0), transport);
+        GravitasSerializationHarness.Populate(target.GetJoint(0), joint, transport);
         GravitasSerializationHarness.Populate(target, payload, transport);
 
         target.IsActive.Should().BeFalse();

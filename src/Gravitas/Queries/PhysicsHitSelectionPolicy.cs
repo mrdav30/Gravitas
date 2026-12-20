@@ -7,6 +7,7 @@
 
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
+using Gravitas.Colliders;
 
 namespace Gravitas.Queries;
 
@@ -16,8 +17,16 @@ namespace Gravitas.Queries;
 internal static class PhysicsHitSelectionPolicy
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool ShouldReplace(Physics2DHit candidate, bool found, Physics2DHit current) =>
-        !found || Physics2DHitSorter.ComesBefore(candidate, current);
+    internal static bool ShouldReplace(Physics2DHit candidate, bool found, Physics2DHit current, bool grounding = false) =>
+        !found || (grounding ? SupportComesBefore(candidate, current) : Physics2DHitSorter.ComesBefore(candidate, current));
+
+    // Physical support must agree after temporary colliders have recycled their IDs.
+    // Ordinary geometry queries still use the public collider ID tie break.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool SupportComesBefore(Physics2DHit candidate, Physics2DHit current) =>
+        candidate.Distance != current.Distance
+            ? candidate.Distance < current.Distance
+            : default(ReplayOrderComparer<LSCollider2D>).Compare(candidate.Collider, current.Collider) < 0;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool ShouldReplace(Physics3DHit candidate, bool found, Physics3DHit current) =>

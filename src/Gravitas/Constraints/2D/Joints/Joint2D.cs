@@ -115,10 +115,7 @@ public sealed class Joint2D : IRecordable
             if (_isEnabled == value)
                 return;
 
-            bool oldValue = _isEnabled;
-            Service.UpdateJointEnabledState(this, oldValue, value);
-            _isEnabled = value;
-            ClearSolverCache();
+            ApplyEnabledState(value);
             WakeBodies();
         }
     }
@@ -168,6 +165,15 @@ public sealed class Joint2D : IRecordable
 
     internal void SetCachedImpulse(int rowIndex, Fixed64 impulse) => _accumulatedImpulses[rowIndex] = impulse;
 
+    // A live command additionally wakes the endpoints. Population must
+    // retain the sleep state restored by each body, even on a reused shell.
+    private void ApplyEnabledState(bool enabled)
+    {
+        Service.UpdateJointEnabledState(this, _isEnabled, enabled);
+        _isEnabled = enabled;
+        ClearSolverCache();
+    }
+
     internal void ClearSolverCache()
     {
         for (int i = 0; i < _accumulatedImpulses.Length; i++)
@@ -202,12 +208,10 @@ public sealed class Joint2D : IRecordable
         ref ChronicleHashWriter writer,
         GravitasReplayHashMode mode)
     {
-        writer.WriteSection("joint.2d", 1);
+        writer.WriteSection("joint.2d", 2);
         writer.WriteInt32(Id);
-        writer.WriteInt32(BodyA.DynamicId);
-        writer.WriteInt32(BodyB.DynamicId);
-        writer.WriteInt32(BodyA.Collider.Id);
-        writer.WriteInt32(BodyB.Collider.Id);
+        writer.WriteInt32(BodyA.Collider.ReplayOrdinal);
+        writer.WriteInt32(BodyB.Collider.ReplayOrdinal);
         writer.WriteBool(IsActive);
         writer.WriteBool(IsEnabled);
         writer.WriteEnum(Type);
@@ -228,10 +232,14 @@ public sealed class Joint2D : IRecordable
         writer.WriteVector2d(LocalFrameB.Anchor);
         writer.WriteFixed64(LocalFrameB.Angle);
 
+        // Signed warm impulses enter the next solve. Metrics below only describe the previous one.
+        for (int i = 0; i < _accumulatedImpulses.Length; i++)
+            writer.WriteFixed64(_accumulatedImpulses[i]);
+
         if (mode != GravitasReplayHashMode.AuthoritativeWithSolverCaches)
             return;
 
-        writer.WriteSection("joint.2d.caches", 1);
+        writer.WriteSection("joint.2d.caches", 2);
         writer.WriteInt32(LastSolvedRowCount);
         writer.WriteFixed64(AccumulatedImpulseMagnitude);
         writer.WriteInt32(LastSolveMetrics.PreparedRowCount);
@@ -243,12 +251,10 @@ public sealed class Joint2D : IRecordable
         writer.WriteFixed64(LastSolveMetrics.MotorImpulseMagnitude);
         writer.WriteFixed64(LastSolveMetrics.MotorErrorMagnitude);
         writer.WriteInt32(LastSolveMetrics.ClampedRowCount);
-        for (int i = 0; i < _accumulatedImpulses.Length; i++)
-            writer.WriteFixed64(_accumulatedImpulses[i]);
     }
 
     /// <summary>
-    /// Records mutable joint state into a Chronicler pass.
+    /// Records mutable joint state. Loading clears warm impulses and preserves endpoint sleep.
     /// </summary>
     /// <param name="chronicler">Active recording pass. A reading pass populates the existing instance.</param>
     /// <exception cref="System.ArgumentException">Unsupported 2D joint type. Unsupported 2D joint limit kind. Unsupported 2D joint motor kind. Unsupported joint collision policy.</exception>
@@ -335,10 +341,7 @@ public sealed class Joint2D : IRecordable
         SetCollisionPolicyFromRecord(collisionPolicy);
         LocalFrameA = localFrameA;
         LocalFrameB = localFrameB;
-        if (_isEnabled == isEnabled)
-            ClearSolverCache();
-        else
-            IsEnabled = isEnabled;
+        ApplyEnabledState(isEnabled);
     }
 
     internal static bool IsSupportedType(JointType2D type) =>

@@ -87,6 +87,12 @@ public sealed partial class PhysicsSettingsSaver : DefaultSaver
     [JsonInclude]
     public Fixed64? Mixed2DHalfThickness;
 
+    /// <summary>
+    /// Optional pooling policy. Earlier records omit it and use the enabled default.
+    /// </summary>
+    [JsonInclude]
+    public bool? PoolingEnabled;
+
     [NonSerialized]
     [MemoryPackIgnore]
     private GravitasWorldContext? _context;
@@ -150,6 +156,9 @@ public sealed partial class PhysicsSettingsSaver : DefaultSaver
             settings.RuntimeMode = RuntimeMode.Value;
         if (Mixed2DHalfThickness.HasValue)
             settings.Mixed2DHalfThickness = Mixed2DHalfThickness.Value;
+
+        if (PoolingEnabled.HasValue)
+            settings.PoolingEnabled = PoolingEnabled.Value;
 
         return settings;
     }
