@@ -170,8 +170,7 @@ public partial class SolidBody
 
                 Position3d = sourceSegmentStart;
                 target.Position3d = targetStart;
-                target.Rotation = target.SampleContinuousCollisionRotation(
-                    overlapStart);
+                target.Rotation = segment.StartRotation;
                 Collider.RebuildRuntimeShapeOnly(refreshMassProperties: false);
                 target.Collider.RebuildRuntimeShapeOnly(refreshMassProperties: false);
 
@@ -532,8 +531,8 @@ public partial class SolidBody
                 continue;
             }
 
-            FixedQuaternion sourceStartRotation =
-                SampleContinuousCollisionRotation(overlapStart);
+            // The segment endpoints are virtual origins at the sweep orientation.
+            FixedQuaternion sourceStartRotation = Rotation;
             FixedQuaternion sourceEndRotation =
                 SampleContinuousCollisionRotation(overlapEnd);
             Fixed64 angularDistance =

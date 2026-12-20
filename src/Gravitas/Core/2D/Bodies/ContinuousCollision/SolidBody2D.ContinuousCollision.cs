@@ -69,7 +69,7 @@ public sealed partial class SolidBody2D
                 ContinuousCollisionMotionSegment2D segment =
                     _continuousCollisionTrajectory[i];
                 if (segment.Displacement.MagnitudeSquared > Fixed64.Epsilon
-                    || segment.AngularDistance > Fixed64.Epsilon)
+                    || HasContinuousCollisionTurn(segment.AngularDistance))
                 {
                     return true;
                 }
@@ -107,13 +107,19 @@ public sealed partial class SolidBody2D
                 proxyRadius);
     }
 
+    // A sub-epsilon turn can sweep a significant arc around an offset
+    // pivot. Keep the angle until the arbiter checks the physical reach.
+    private bool HasContinuousCollisionTurn(Fixed64 angularDistance) =>
+        angularDistance > Fixed64.Epsilon
+        || (angularDistance != Fixed64.Zero && MotionPivot != Vector2d.Zero);
+
     internal bool HasContinuousCollisionRotationalMotion
     {
         get
         {
             for (int i = 0; i < _continuousCollisionTrajectory.Count; i++)
             {
-                if (_continuousCollisionTrajectory[i].AngularDistance > Fixed64.Epsilon)
+                if (HasContinuousCollisionTurn(_continuousCollisionTrajectory[i].AngularDistance))
                     return true;
             }
 
@@ -121,10 +127,18 @@ public sealed partial class SolidBody2D
         }
     }
 
-    internal Vector2d SampleContinuousCollisionPosition(Fixed64 frameFraction) =>
-        _continuousCollisionTrajectory.Count == 0
-            ? _position
-            : ResolveContinuousCollisionSegment(frameFraction).SamplePosition(frameFraction);
+    internal Vector2d SampleContinuousCollisionPosition(Fixed64 frameFraction)
+    {
+        if (_continuousCollisionTrajectory.Count == 0)
+            return _position;
+
+        var segment = ResolveContinuousCollisionSegment(frameFraction);
+        if (MotionPivot == Vector2d.Zero || segment.AngularDelta == Fixed64.Zero)
+            return segment.SamplePosition(frameFraction);
+
+        return ResolveMotionPosition(segment.StartPosition, segment.SampleDisplacement(frameFraction),
+            segment.StartRotation, segment.SampleRotation(frameFraction));
+    }
 
     internal Fixed64 SampleContinuousCollisionRotation(Fixed64 frameFraction) =>
         _continuousCollisionTrajectory.Count == 0
@@ -205,9 +219,9 @@ public sealed partial class SolidBody2D
         {
             PrepareMovableContinuousCollisionMotion();
             displacement = ProjectLinearMotion(_linearVelocity) * Context.DeltaTime;
-            endPosition = AddPositionDisplacement(startPosition, displacement);
             angularVelocity = _angularVelocity;
             angularDelta = angularVelocity * Context.DeltaTime;
+            endPosition = ResolveMotionPosition(startPosition, displacement, startRotation, startRotation + angularDelta);
         }
 
         _continuousCollisionFrameToken = token;
@@ -281,8 +295,10 @@ public sealed partial class SolidBody2D
     {
         Fixed64 startFraction = FixedMath.Clamp01(elapsedTime / Context.DeltaTime);
         Fixed64 rotationAtElapsedTime = SampleContinuousCollisionRotation(startFraction);
+        // Translational sweeps hold the orientation fixed. Convert their
+        // virtual impact origin to the rotating pose for the new segment.
         AppendContinuousCollisionFrameSegment(
-            positionAtElapsedTime,
+            ResolveMotionPosition(positionAtElapsedTime, Vector2d.Zero, _rotation, rotationAtElapsedTime),
             rotationAtElapsedTime,
             velocity,
             _angularVelocity,
@@ -300,7 +316,8 @@ public sealed partial class SolidBody2D
         Fixed64 startFraction = FixedMath.Clamp01(elapsedTime / deltaTime);
         Fixed64 remainingTime = FixedMath.Max(Fixed64.Zero, deltaTime - elapsedTime);
         Vector2d displacement = ProjectLinearMotion(velocity) * remainingTime;
-        Vector2d endPosition = AddPositionDisplacement(positionAtElapsedTime, displacement);
+        Vector2d endPosition = ResolveMotionPosition(positionAtElapsedTime, displacement,
+            rotationAtElapsedTime, rotationAtElapsedTime + angularVelocity * remainingTime);
         _continuousCollisionFrameToken = Context.LateSimulateToken;
         RemoveSupersededContinuousCollisionFrameSegments(
             startFraction,
@@ -319,13 +336,37 @@ public sealed partial class SolidBody2D
             angularVelocity));
     }
 
-    // Step durations are at most one; keep the existing product rounding before checking the final coordinate.
     internal void ValidateContinuousCollisionPosition(Vector2d position, Vector2d velocity, Fixed64 remainingTime)
     {
+        // A fixed-orientation sweep needs both its virtual endpoint and
+        // the rotating origin stored in the post-impact trajectory.
+        Vector2d travel = ResolveCommittedLinearVelocity(velocity) * remainingTime;
+        _ = AddPositionDisplacement(position, travel);
+        if (MotionPivot == Vector2d.Zero || _angularVelocity == Fixed64.Zero)
+            return;
+
+        Fixed64 rotation = SampleContinuousCollisionRotation(
+            ResolveContinuousCollisionFrameFraction(Context.DeltaTime - remainingTime));
+        Vector2d origin = ResolveMotionPosition(position, Vector2d.Zero, _rotation, rotation);
+        _ = ResolveMotionPosition(origin, travel, rotation, rotation + _angularVelocity * remainingTime);
+    }
+
+    private Vector2d ResolveCommittedLinearVelocity(Vector2d velocity)
+    {
         velocity = ProjectLinearMotion(velocity);
-        if (velocity != _linearVelocity)
-            velocity = ResolveLinearVelocity(velocity, out _);
-        _ = AddPositionDisplacement(position, velocity * remainingTime);
+        return velocity == _linearVelocity ? velocity : ResolveLinearVelocity(velocity, out _);
+    }
+
+    // Step durations are at most one; keep the existing product rounding before checking the final coordinate.
+    private void ValidateContinuousCollisionPosition(
+        Vector2d position, Vector2d velocity, Fixed64 remainingTime,
+        Fixed64 rotation, Fixed64 angularVelocity)
+    {
+        velocity = ResolveCommittedLinearVelocity(velocity);
+        if (angularVelocity != _angularVelocity)
+            angularVelocity = ResolveAngularVelocity(angularVelocity, out _);
+        _ = ResolveMotionPosition(position, velocity * remainingTime,
+            rotation, rotation + angularVelocity * remainingTime);
     }
 
     internal bool CanAppendContinuousCollisionFrameSegment(Fixed64 elapsedTime)
@@ -419,7 +460,9 @@ public sealed partial class SolidBody2D
                 startFraction,
                 predecessor.StartPosition,
                 positionAtElapsedTime,
-                positionAtElapsedTime - predecessor.StartPosition,
+                MotionPivot == Vector2d.Zero
+                    ? positionAtElapsedTime - predecessor.StartPosition
+                    : predecessor.Displacement * localFraction,
                 predecessor.StartRotation,
                 predecessor.AngularDelta * localFraction,
                 predecessor.AngularVelocity);

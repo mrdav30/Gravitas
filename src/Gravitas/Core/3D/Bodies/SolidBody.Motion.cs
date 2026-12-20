@@ -8,6 +8,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
+using FixedMathSharp.Geometry;
 
 namespace Gravitas;
 
@@ -341,6 +342,30 @@ public partial class SolidBody
         Collider.Simulate(skipUnchangedMassProperties: true);
         if (Context.Settings.RuntimeMode.RunsMixedContacts())
             Context.MixedCollisions.Refresh3DColliderPartition(Collider);
+    }
+
+    // Dynamic velocity advances the mass center. Convert back to the authored
+    // origin only after rotating the arm. Neither absolute COM need fit Q32.32.
+    private Vector3d ResolveMotionPosition(Vector3d start, Vector3d displacement,
+        FixedQuaternion startRotation, FixedQuaternion endRotation)
+    {
+        Vector3d pivot = MotionPivot;
+        if (pivot == Vector3d.Zero || startRotation == endRotation)
+            return AddPositionDisplacement(start, displacement);
+
+        // Subtracting the second anchor adds travel without rounding either arm.
+        // A MinValue travel component has no positive counterpart. Its
+        // saturated negative leaves exactly one negative raw unit to carry.
+        if (!Vector3d.TrySubtract(Vector3d.Zero, displacement, out Vector3d negativeTravel))
+        {
+            negativeTravel = -displacement;
+            start = AddPositionDisplacement(start, displacement + negativeTravel);
+        }
+        var initial = new FixedPointAnchor(start, startRotation, pivot);
+        var final = new FixedPointAnchor(negativeTravel, endRotation, pivot);
+        if (!initial.TryGetOffsetFrom(final, out Vector3d origin))
+            throw new OverflowException("The rotating body's origin is outside the representable coordinate domain.");
+        return origin;
     }
 
     // Callers project frozen axes first; numeric exhaustion is not a physical wall.
@@ -849,29 +874,21 @@ public partial class SolidBody
 
     private void NonKinematicUpdate(Vector3d angularVelocityStateStart)
     {
-        Vector3d rotationalCcdStartPosition = Position3d;
-        Vector3d rotationalCcdProposedPosition = AddPositionDisplacement(
-            rotationalCcdStartPosition, ProjectLinearMotion(_linearVelocity) * Context.DeltaTime);
-        FixedQuaternion rotationalCcdStartRotation = Rotation;
-        FixedQuaternion rotationalCcdProposedRotation = IntegrateAngularRotation(
-            rotationalCcdStartRotation,
-            Context.DeltaTime);
-        if (TryResolveRotationalContinuousCollision(
-                rotationalCcdStartPosition,
-                ref rotationalCcdProposedPosition,
-                rotationalCcdStartRotation,
-                ref rotationalCcdProposedRotation))
+        Vector3d start = Position3d;
+        // An earlier movement callback or a sub-threshold handoff can
+        // change the pose or velocity after frame preparation.
+        FixedQuaternion rotation = IntegrateAngularRotation(Rotation, Context.DeltaTime);
+        Vector3d position = ResolveMotionPosition(start, ProjectLinearMotion(_linearVelocity) * Context.DeltaTime,
+            Rotation, rotation);
+        bool rotationalSweep = TryResolveRotationalContinuousCollision(start, ref position, Rotation, ref rotation);
+        if (!rotationalSweep)
+            ResolveTranslationalMotion(start, ref position, ref rotation, Context.DeltaTime, Fixed64.Zero, false);
+
+        ApplyResolvedPosition(position);
+        if (rotationalSweep || rotation != Rotation)
         {
-            ApplyResolvedPosition(rotationalCcdStartPosition, rotationalCcdProposedPosition);
-            Rotation = rotationalCcdProposedRotation;
+            Rotation = rotation;
             Collider.RebuildRuntimeShapeOnly();
-        }
-        else
-        {
-            PositionBasedOnForce();
-            rotationalCcdProposedPosition = Position3d;
-            if (CanRotate && _angularSpeed > Fixed64.Zero)
-                RotationBasedOnTorque(rotationalCcdStartPosition, rotationalCcdProposedPosition);
         }
 
         CheckGroundForSimulation();
@@ -885,44 +902,15 @@ public partial class SolidBody
         ApplyGyroscopicPrecession(angularVelocityStateStart);
     }
 
-    private void PositionBasedOnForce()
+    private void ApplyResolvedPosition(Vector3d position)
     {
-        Vector3d startPosition = Position3d;
-        Vector3d velocityVector = AddPositionDisplacement(
-            startPosition, ProjectLinearMotion(_linearVelocity) * Context.DeltaTime);
-        TryResolveContinuousCollision(startPosition, ref velocityVector);
-        ApplyResolvedPosition(startPosition, velocityVector);
-    }
-
-    private void ApplyResolvedPosition(Vector3d startPosition, Vector3d velocityVector)
-    {
-        velocityVector = ProjectLinearEndpoint(startPosition, velocityVector);
-
-        Vector2d velocityAxis = velocityVector.ToVector2d();
-
-        // Find out how much we need to push towards the ground to avoid loosing grounding
-        // when walking down a step or over a sharp change in slope.
-        if (HasCurrentGroundSupport && (_freezeAxes & BodyFreezeAxes3D.PositionY) != BodyFreezeAxes3D.PositionY)
-        {
-            velocityVector.Y -= FixedMath.Max(StepOffset, velocityVector.Magnitude);
+        // Linear locks have already projected COM travel. Projecting the
+        // recovered origin again would constrain the rotating arm instead.
+        if (HasCurrentGroundSupport && (_freezeAxes & BodyFreezeAxes3D.PositionY) == BodyFreezeAxes3D.None)
             _lastGroundedPosition = Position3d;
-        }
-        else if ((_freezeAxes & BodyFreezeAxes3D.PositionY) != BodyFreezeAxes3D.PositionY)
-            HeightPos = velocityVector.Y;
-
-        //  Apply the force
-        SetPosition2d(velocityAxis);
-    }
-
-
-    private void RotationBasedOnTorque(Vector3d startPosition, Vector3d proposedPosition)
-    {
-        FixedQuaternion startRotation = Rotation;
-        FixedQuaternion proposedRotation = IntegrateAngularRotation(startRotation, Context.DeltaTime);
-        TryResolveRotationalContinuousCollision(startPosition, ref proposedPosition, startRotation, ref proposedRotation);
-        Position3d = proposedPosition;
-        Rotation = proposedRotation;
-        Collider.RebuildRuntimeShapeOnly();
+        else
+            HeightPos = position.Y;
+        SetPosition2d(position.ToVector2d());
     }
 
     //  gyroscopic precession is a correction to the object's angular velocity based on its rotation

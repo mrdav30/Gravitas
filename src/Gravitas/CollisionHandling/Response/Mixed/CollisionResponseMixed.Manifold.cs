@@ -41,10 +41,10 @@ public static partial class CollisionResponseMixed
             ? ContactAnchor.FromWorldPoint(position2D)
             : new ContactAnchor(new Vector3d(body2D.Position.X, position2D.Y, body2D.Position.Y),
                 FixedQuaternion.FromAxisAngle(Vector3d.Up, -body2D.Rotation),
-                ExactContactLever2D.ToSpatial(body2D.LocalCenterOfMassOffset));
+                ExactContactLever2D.ToSpatial(body2D.MotionPivot));
         // Every row keeps the incoming motion and lever frame, even after another row corrects position.
         pair.ResponseSnapshot = new ContactResponseSnapshot(position3D, position2D,
-            body3D?.GetCenterOfMassAnchor() ?? ContactAnchor.FromWorldPoint(position3D), center2D,
+            body3D?.GetMotionAnchor() ?? ContactAnchor.FromWorldPoint(position3D), center2D,
             body3D == null ? Vector3d.Zero : ResolveLinearVelocity(body3D),
             body3D == null ? Vector3d.Zero : ResolveAngularVelocity(body3D),
             body2D == null ? Vector3d.Zero : ExactContactLever2D.ToSpatial(ResolveLinearVelocity(body2D)),

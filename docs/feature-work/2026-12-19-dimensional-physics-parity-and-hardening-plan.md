@@ -1,6 +1,6 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · Phases 1–4 implemented · Six native replay lanes pending**
+**2026-12-19 · Phases 1–5 implemented · Six native replay lanes pending**
 
 The audit established that a world can lose collisions after reattachment,
 independent simulations can change each other's motion and matching replay
@@ -835,6 +835,136 @@ edit plus first-step cost and cache rebuilds. Update Host Integration,
 Dimensions, Collision Pipeline, Serialization and Migration.
 
 Suggested commit — `fix(motion)!: integrate free bodies about their center of mass`
+
+### Phase 5 evidence — 2026-12-19
+
+**Reproduction.** All 20 initial cases failed on `7dcab6ad` before
+runtime edits. Four free-spin cases used mass-one round shapes offset
++1 X at 4 Hz with gravity and dissipation disabled. With zero linear
+velocity the first turn moved COM to (0.968912, 0.247404) in X/Z and
+(0.822064, 0, −0.569395) in 3D. Translation added the same error to
+the expected quarter-unit step. Eight pure and Mixed mover or target
+cases missed the intermediate arc. Eight edit cases exposed early
+publication on failed inertia preparation, retained caches or missed
+wake transitions. See [182](issue-tracker.md#grv-issue-182) and
+[192](issue-tracker.md#grv-issue-192).
+
+**Motion.** Each dynamic segment advances COM and recovers the authored
+origin from the difference of the rotated arms. A locked linear axis
+absorbs that component of reaction at COM. Other axes and angular
+response remain available. A kinematic command and its point velocities
+use the host origin. Dynamic tests check the represented arm difference
+before rounding, including minimum travel and unrepresentable endpoints.
+Allow half a raw unit per origin rounding and half for the exposed COM.
+Repeated turns, partial locks on compounds and restored spins check
+physical pose and continuation. An earlier movement callback changed a
+later spinning body's expected COM from X = 1 to X = 4. Using live pose
+and velocity also preserves a new angular impulse after frame preparation.
+
+**Sweeps.** In Mixed, two radius-1/8 shapes meet along a quarter turn
+from (−3, 0) to (0, 3) about zero. The witness at (−3, 3)/√2 is more
+than 0.8 units from the chord. Test both source directions and both
+spinner roles, then switch to a shape centered on the mass pivot and
+require a miss. Box overlap alone exhausted refinement on diagonal
+approach. The sphere-to-cylinder bound uses radial and cap clearance
+and a round shape's angular bound uses its center's orbit. A linear
+cast keeps the initial orientation, then reconstructs the true pose at
+impact. A Mixed search previously leaked its last sample into that
+calculation. Tests require impulse transfer to a compound in each
+direction and spin only over the remaining time.
+
+At the TOI limit, a stationary tail represents the stopped pose.
+When the trajectory is full, replace the last segment at its start.
+A planar handoff against a wall previously committed X = 0.327 while
+later queries sampled X = 2.444. Tests compare both endpoint and
+orientation. Reviews also caught a separating spatial proxy masking a
+closing sphere, loss of small turns with long mass arms and overflow
+at a hypothetical zero-travel pose. The existing zero-pivot angular
+threshold still applies to distant geometry. See the
+[turn contract](../site/guides/CONTINUOUS_COLLISION_DETECTION.md#when-a-turn-needs-a-sweep).
+
+**Edits.** Both owners now use mass preflight and publication rules.
+Keep host identity, pose, accepted motion and geometry. Prepare inertia
+before publishing the offset or its ownership. Actual changes clear
+warm contacts, joints and CCD state and synchronize awake membership.
+Taking explicit ownership is a change even at identical coordinates.
+Repeating an explicit value and resetting a derived value preserve sleep.
+There are no new checkpoint fields, replay sections or fixture changes.
+
+#### Motion and edit costs
+
+Windows x64 .NET 10 Release, local siblings as in Phase 4, tiering off.
+Run the same disposable `dotnet Gravitas.Benchmarks.dll` against baseline
+and candidate payloads in ABBA order, reversing case order for the last
+two processes. Use 16 mass-one dynamic circles or spheres at five-unit
+X spacing, radius 1/2, angular speed one about yaw or Y, 32 Hz, no
+gravity, air, damping or sleep. Warm 40 calls, then sample 256 complete
+steps or 512 batches of 16 edits with Stopwatch and calling-thread GC
+counters. Entries are the two process medians in µs per batch, rounded.
+Run order and concurrent validation produced noisy tails.
+
+| Work | 2D baseline | 2D candidate | 3D baseline | 3D candidate |
+| --- | ---: | ---: | ---: | ---: |
+| Centered discrete spin | 50 / 50 | 50 / 50 | 168 / 162 | 161 / 168 |
+| Shape offset +X, discrete | 109 / 124 | 100 / 105 | 408 / 355 | 357 / 403 |
+| Shape offset +X, explicit zero COM, continuous | 178 / 177 | 177 / 177 | 646 / 687 | 601 / 636 |
+| Shape offset +X, derived COM, continuous | 179 / 177 | 105 / 104 | 710 / 722 | 378 / 399 |
+| Centered shape, COM +X, continuous | 55 / 54 | 318 / 331 | 175 / 172 | 1,586 / 1,851 |
+| Alternate explicit +X and +Z | 11 / 11 | 28 / 27 | 43 / 43 | 99 / 98 |
+| First step after edit | 53 / 51 | 90 / 90 | 174 / 172 | 377 / 373 |
+| Edit and first step together | 64 / 63 | 114 / 116 | 213 / 211 | 492 / 483 |
+| First step after editing eight linked pairs | 165 / 167 | 201 / 209 | 553 / 532 | 700 / 732 |
+
+Centered and explicit-zero controls matched terminal replay hashes.
+Spatial explicit-zero p90 ranged from 1,949 to 13,110 µs baseline and
+1,189 to 1,497 µs candidate. These samples cannot establish a speedup.
+The derived-offset case no longer sweeps an orbit, while the explicit
+offset case now performs the missing sweep. See
+[053](benchmark-signal-hardening-backlog.md#grv-benchmark-053) for a
+pair of equivalent physical orbits with different origin placement.
+
+Repeated identical explicit edits took at most 0.1 µs at p90. With a
+fixed +X override and no edit, candidate steps took 90 µs planar and
+383–394 µs spatial in a second series. The edit path also pays for
+transform validation, wake and cache invalidation. For the joint case
+co-locate eight pairs with collision suppressed, connect pin or ball
+socket joints and seed row zero with one before each edit. The baseline
+retained one and the candidate cleared it. Repeated candidate frames
+without the request took 155–162 and 451–478 µs with seeded rows.
+First observed joint frames including startup took 41–171 ms and
+8,056–14,608 B on the candidate. Warm joint frames measured zero bytes.
+
+An open-step edit was incorrectly accepted on the baseline. The candidate
+rejected all 13,568 attempts per dimension per launch, taking 35–36 µs
+and 7,424 B median per 16 caught exceptions. The following step measured
+50–51 µs planar and 157–166 µs spatial with zero bytes. Accepted warm
+cases had zero median allocation. Two centered planar controls showed
+isolated 2,312 and 3,528 B peaks. Four repeat launches of 2,048 centered
+steps per dimension observed no allocations. The spikes remain unexplained.
+
+#### Phase 5 validation
+
+Both netstandard2.1 and net10.0 built without warnings against the local
+stack on Windows x64 with SDK 10.0.405 and .NET 10.0.16. Each full suite
+passed the raw 100% line, branch and executable-method gate.
+
+| Profile | Focused | Full | Lines | Branches | Executable methods |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Release | 196 | 9,564 | 56,968 | 24,029 | 6,140 |
+| ReleaseLean | 191 | 9,426 | 56,961 | 24,025 | 6,137 |
+
+The native comparator matched all 79 frames in 14 fixtures across both
+local profiles and against the reviewed expectations. Windows ARM64,
+Linux x64 and Linux ARM64 remain pending in both profiles. Captures
+identify the committed baseline and local dependencies. The separate
+source snapshot records the unstaged runtime and tests.
+
+DocFX passed with warnings as errors. The assembled site check covered
+551 rendered pages and 27 required files. Independent review covered
+mutation atomicity, clipped motion, contact arms, numeric thresholds
+and live callbacks. The final change adds 397
+net runtime lines and 1,476 net test lines. See the
+[complexity register](../complexity-exceptions.md) for retained decisions.
 
 <a id="phase-6"></a>
 

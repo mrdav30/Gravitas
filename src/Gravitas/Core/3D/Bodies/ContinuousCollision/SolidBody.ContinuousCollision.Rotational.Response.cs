@@ -32,17 +32,14 @@ public partial class SolidBody
         Fixed64 consumedTime = remainingTime * localContactTime;
         Fixed64 impactElapsedTime = elapsedTime + consumedTime;
         Fixed64 remainingAfterImpact = remainingTime - consumedTime;
-        Vector3d sourcePosition = sourceSegmentStart
-            + sourceDisplacement * localContactTime;
         FixedQuaternion sourceRotation = sourceIsKinematic
             ? FixedQuaternion.Slerp(
                 sourceSegmentStartRotation,
                 ContinuousCollisionFrameTargetRotation,
                 localContactTime).Normalized
-            : IntegrateAngularRotation(
-                sourceSegmentStartRotation,
-                _angularVelocity,
-                consumedTime);
+            : ResolveDynamicSampleRotation(sourceSegmentStartRotation, elapsedTime, consumedTime);
+        Vector3d sourcePosition = ResolveMotionPosition(sourceSegmentStart, sourceDisplacement * localContactTime,
+            sourceSegmentStartRotation, sourceRotation);
         Vector3d sourceLinearVelocity = sourceIsKinematic
             ? SampleContinuousCollisionLinearVelocity(frameFraction)
             : _linearVelocity;
@@ -74,13 +71,13 @@ public partial class SolidBody
             new ContactAnchor(
                 positionA,
                 rotationA,
-                bodyA._localCenterOfMassOffset));
+                bodyA.MotionPivot));
         ContactLever3D contactArmB = ContactLever3D.Create(
             contact.AnchorB,
             new ContactAnchor(
                 positionB,
                 rotationB,
-                bodyB._localCenterOfMassOffset));
+                bodyB.MotionPivot));
 
         Fixed64 restitution = PhysicsMaterial.CombineRestitution(
             Collider.Material,
@@ -212,9 +209,10 @@ public partial class SolidBody
         }
 
         if (sourceNeedsRefresh)
-            ValidateContinuousCollisionPosition(sourcePosition, postSourceLinearVelocity, Context.DeltaTime - impactElapsedTime);
+            ValidateContinuousCollisionHandoffPosition(sourcePosition, postSourceLinearVelocity,
+                postSourceAngularVelocity, Context.DeltaTime - impactElapsedTime, sourceRotation);
         if (targetNeedsRefresh)
-            target.ValidateContinuousCollisionHandoffPosition(resolvedTargetPosition, resolvedTargetLinearVelocity, resolvedTargetAngularVelocity, remainingAfterImpact);
+            target.ValidateContinuousCollisionHandoffPosition(resolvedTargetPosition, resolvedTargetLinearVelocity, resolvedTargetAngularVelocity, remainingAfterImpact, targetRotation);
 
         if (sourceNeedsRefresh && targetNeedsRefresh)
             _ = Context.Physics.TryReserveContinuousCollisionCandidateRefresh(this, target);
@@ -271,11 +269,11 @@ public partial class SolidBody
         var centerA = new ContactAnchor(
             positionA,
             rotationA,
-            bodyA._localCenterOfMassOffset);
+            bodyA.MotionPivot);
         var centerB = new ContactAnchor(
             positionB,
             rotationB,
-            bodyB._localCenterOfMassOffset);
+            bodyB.MotionPivot);
         ExactLever3D exactA =
             contact.AnchorA.GetLeverFrom(centerA);
         ExactLever3D exactB =

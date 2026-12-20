@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Gravitas.Tests.Core;
 
-public sealed class SolidBodyMassMutationBoundaryTests
+public sealed partial class SolidBodyMassMutationBoundaryTests
 {
     public static TheoryData<GravitasSerializationTransport> Transports => GravitasSerializationTransportCases.All();
 

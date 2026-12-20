@@ -102,6 +102,27 @@ public sealed partial class MixedNarrowPhaseTests
         calculated.Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RotationalSeparationGap_SphereToCircleSlabBoundsRimClearance(bool beyondRange)
+    {
+        using var context = CreateMixedContext();
+        var disk = new LSCircleCollider2D(Fixed64.Half);
+        CreateBody2D(context, disk, Vector2d.Zero);
+        var center = beyondRange
+            ? new Vector3d(Fixed64.MaxValue, Fixed64.Zero, Fixed64.MaxValue)
+            : new Vector3d((Fixed64)3 + disk.ScaledRadius, (Fixed64)4 + disk.MixedHalfThickness, Fixed64.Zero);
+        var sphere = CreateSphere3D(context, center).Collider;
+
+        Assert.True(CollisionDetectionMixed.TryGetRotationalSeparationGap(sphere, disk, out var gap, out var supported));
+        Assert.True(supported);
+        // The ordinary case is a 3-4-5 triangle at the rim. Each length
+        // rounds inward by at most one raw unit.
+        var upper = (beyondRange ? Fixed64.MaxValue - disk.ScaledRadius : (Fixed64)5) - sphere.ScaledRadius;
+        Assert.InRange((upper - gap).m_rawValue, 0L, 2L);
+    }
+
     [Fact]
     public void RotationalSeparationGap_ForYawCuboidShouldHonorRotationAndVerticalSlabDistance()
     {
@@ -172,7 +193,7 @@ public sealed partial class MixedNarrowPhaseTests
     }
 
     [Fact]
-    public void RotationalSeparationGap_ForTiltedCuboidShouldRemainExactWhileUnsupportedPairDeclinesOwnership()
+    public void RotationalSeparationGap_ForTiltedCuboidAndSphereShouldRecognizeOverlappingCircleSlab()
     {
         using GravitasWorldContext context = CreateMixedContext();
         ScenarioBody<LSCuboidCollider> tilted = CreateCuboid3D(
@@ -197,14 +218,15 @@ public sealed partial class MixedNarrowPhaseTests
         CollisionDetectionMixed.TryGetRotationalSeparationGap(
                 sphere.Collider,
                 circle.Collider,
-                out _,
+                out Fixed64 sphereGap,
                 out bool pairSupported)
             .Should()
-            .BeFalse();
+            .BeTrue();
+        sphereGap.Should().Be(Fixed64.Zero);
 
         tiltedSupported.Should().BeTrue();
         tiltedGap.Should().Be(Fixed64.Zero);
-        pairSupported.Should().BeFalse();
+        pairSupported.Should().BeTrue();
     }
 
     [Theory]

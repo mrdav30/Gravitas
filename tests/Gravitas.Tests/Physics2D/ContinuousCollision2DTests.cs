@@ -368,6 +368,7 @@ public sealed partial class ContinuousCollision2DTests
         mover.LastContinuousCollisionToiIterationLimitReached.Should().BeTrue();
         mover.Position.Y.Should().BeLessThan(Fixed64.FromFraction(49, 20));
         mover.LinearVelocity.Y.Should().Be((Fixed64)4);
+        mover.SampleContinuousCollisionPosition(Fixed64.One).Should().Be(mover.Position);
     }
 
     [Fact]
@@ -1872,7 +1873,7 @@ public sealed partial class ContinuousCollision2DTests
     }
 
     [Fact]
-    public void ContinuousMode_WithDynamicEpsilonProxyAndOffsetCenterOfMass_ShouldSkipRotationalCcd()
+    public void ContinuousMode_WithDynamicEpsilonProxyAndOffsetCenterOfMass_ShouldSweepOrbitalArc()
     {
         using GravitasWorldContext context = CreateContext(frameRate: 1);
         SolidBody2D source = CreateBody(
@@ -1891,9 +1892,10 @@ public sealed partial class ContinuousCollision2DTests
 
         context.LateSimulate();
 
-        source.Rotation.Should().Be(appliedAngularVelocity);
-        source.AngularVelocity.Should().BeGreaterThan(Fixed64.Zero);
-        source.LastContinuousCollisionToiIterationCount.Should().Be(0);
+        // A tiny shape can still sweep a unit-radius arm. This overlap
+        // must arrest the orbit rather than admitting the full quarter turn.
+        source.Rotation.Should().BeLessThan(appliedAngularVelocity);
+        source.LastContinuousCollisionToiIterationCount.Should().BeGreaterThan(0);
     }
 
     [Fact]
@@ -1909,7 +1911,9 @@ public sealed partial class ContinuousCollision2DTests
             },
             Vector2d.Zero,
             immovable: false);
-        source.LocalCenterOfMassOffset = Vector2d.Right;
+        // The conservative angular reach includes twice the COM arm.
+        // Keep the actual orbit below epsilon at this angular speed.
+        source.LocalCenterOfMassOffset = Vector2d.Right * Fixed64.FromFraction(1, 8);
         source.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
         _ = CreateBody(context, new LSCircleCollider2D(Fixed64.One), Vector2d.Zero, immovable: true);
         Fixed64 requestedAngularVelocity = Fixed64.Epsilon + Fixed64.Epsilon;
@@ -2309,6 +2313,8 @@ public sealed partial class ContinuousCollision2DTests
 
         void SimulateRotationalCcd()
         {
+            // Reset impact velocity so each iteration sweeps the same quarter turn.
+            blade.Sleep();
             blade.SetPosition(Vector2d.Zero);
             blade.SetRotation(Fixed64.Zero);
             blade.AddAngularImpulse(angularImpulse);

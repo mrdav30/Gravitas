@@ -70,7 +70,27 @@ public partial class SolidBody
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal Fixed64 ResolveContinuousCollisionProxyRadius() => Collider.CanonicalPivotProxyRadius;
+    internal Fixed64 ResolveContinuousCollisionProxyRadius()
+    {
+        Fixed64 radius = Collider.CanonicalPivotProxyRadius;
+        Vector3d pivot = MotionPivot;
+        if (pivot == Vector3d.Zero || HasRotationInvariantCollider || !HasContinuousCollisionRotationalMotion)
+            return radius;
+
+        // Candidate casts start on the authored origin. The orbit of that
+        // origin contributes at most the diameter of the COM arm.
+        Fixed64 orbit = ColliderGeometryPolicy.RotatedReach(ColliderGeometryPolicy.Magnitude(pivot), planar: false);
+        return ColliderGeometryPolicy.Add(radius, ColliderGeometryPolicy.Add(orbit, orbit));
+    }
+
+    // A sphere's orientation cannot change its occupied volume. Bound
+    // angular motion by the center's orbit, independently of query padding.
+    internal Fixed64 ResolveAngularMotionRadius(Fixed64 proxyRadius) =>
+        Collider is LSSphereCollider
+            && HasContinuousCollisionRotationalMotion
+            && Vector3d.TrySubtract(Collider.ScaledOffset, MotionPivot, out Vector3d arm)
+            ? ColliderGeometryPolicy.Magnitude(arm)
+            : proxyRadius;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsClosingContinuousCollisionHit(Vector3d displacement, Vector3d normal) =>

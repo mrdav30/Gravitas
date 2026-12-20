@@ -17,7 +17,7 @@ public partial class SolidBody
 {
     /// <summary>Gets whether body rotation leaves this collider's occupied geometry unchanged.</summary>
     internal bool HasRotationInvariantCollider =>
-        Collider is LSSphereCollider && Collider.LocalOffset == Vector3d.Zero;
+        Collider is LSSphereCollider && Collider.ScaledOffset == MotionPivot;
 
     private bool TryResolveRotationalContinuousCollision(
         Vector3d startPosition,
@@ -47,18 +47,19 @@ public partial class SolidBody
             return false;
 
         Fixed64 pivotRadius = ResolveContinuousCollisionProxyRadius();
-        Vector3d initialDisplacement = proposedPosition - startPosition;
+        Vector3d initialDisplacement = ProjectLinearMotion(_linearVelocity) * initialRemainingTime;
         // A centered sphere turns without sweeping new geometry. Keep target
         // rotation admission below: another body's rotation can still hit it.
         Fixed64 angularDistance = HasRotationInvariantCollider
             ? Fixed64.Zero
             : _angularVelocity.Magnitude * initialRemainingTime;
-        bool targetRequiresRotationalSampling = angularDistance <= Fixed64.Epsilon
+        bool sourceRotates = HasAngularMotion(angularDistance);
+        bool targetRequiresRotationalSampling = !sourceRotates
             && HasNearbyRotationalContinuousCollisionTarget(
                 startPosition,
                 initialDisplacement,
                 pivotRadius);
-        if (angularDistance <= Fixed64.Epsilon && !targetRequiresRotationalSampling)
+        if (!sourceRotates && !targetRequiresRotationalSampling)
             return false;
 
         Fixed64 angularArcLength = angularDistance * pivotRadius;
@@ -67,11 +68,11 @@ public partial class SolidBody
                 && angularArcLength <= Fixed64.Epsilon)
             || (!targetRequiresRotationalSampling
                 && mode == ContinuousCollisionMode.Auto
-                && angularArcLength <= pivotRadius
+                && angularArcLength <= Collider.CanonicalPivotProxyRadius
                 && ContinuousCollisionMath.IsWithinProxyRadius(
                     initialDisplacement,
                     initialDisplacement.MagnitudeSquared,
-                    pivotRadius)))
+                    Collider.CanonicalPivotProxyRadius)))
         {
             return false;
         }
@@ -102,9 +103,7 @@ public partial class SolidBody
             {
                 Fixed64 segmentEndElapsedTime = elapsedTime + remainingTime;
                 Fixed64 segmentElapsedTime = segmentEndElapsedTime - motionSegmentStartElapsedTime;
-                Vector3d segmentEnd = AddPositionDisplacement(
-                    motionSegmentStartPosition, ProjectLinearMotion(motionSegmentLinearVelocity) * segmentElapsedTime);
-                Vector3d displacement = segmentEnd - currentPosition;
+                Vector3d displacement = motionSegmentLinearVelocity * remainingTime;
                 FixedQuaternion targetRotation = IntegrateAngularRotation(
                     motionSegmentStartRotation,
                     motionSegmentAngularVelocity,
@@ -115,7 +114,7 @@ public partial class SolidBody
                 if (!reuseCandidates)
                     GatherRotationalContinuousCollisionCandidates(
                         currentPosition,
-                        segmentEnd,
+                        currentPosition + displacement,
                         displacement,
                         pivotRadius);
                 bool foundSameDimension = TryFindEarliestRotationalContinuousCollision(
@@ -154,7 +153,8 @@ public partial class SolidBody
                     & (!foundSameDimension | mixedHit.SafeTime <= safeTime);
                 if (!foundSameDimension && !foundMixed)
                 {
-                    currentPosition = segmentEnd;
+                    currentPosition = ResolveMotionPosition(motionSegmentStartPosition,
+                        motionSegmentLinearVelocity * segmentElapsedTime, motionSegmentStartRotation, targetRotation);
                     currentRotation = targetRotation;
                     break;
                 }
@@ -203,12 +203,12 @@ public partial class SolidBody
                 Fixed64 impactElapsedTime = elapsedTime + consumedTime;
                 Fixed64 impactSegmentElapsedTime = impactElapsedTime
                     - motionSegmentStartElapsedTime;
-                Vector3d impactPosition = motionSegmentStartPosition
-                    + motionSegmentLinearVelocity * impactSegmentElapsedTime;
                 FixedQuaternion impactRotation = IntegrateAngularRotation(
                     motionSegmentStartRotation,
                     motionSegmentAngularVelocity,
                     impactSegmentElapsedTime);
+                Vector3d impactPosition = ResolveMotionPosition(motionSegmentStartPosition,
+                    motionSegmentLinearVelocity * impactSegmentElapsedTime, motionSegmentStartRotation, impactRotation);
                 if (appliedResponse)
                 {
                     elapsedTime = impactElapsedTime;
@@ -220,6 +220,7 @@ public partial class SolidBody
                     motionSegmentStartElapsedTime = elapsedTime;
                     motionSegmentLinearVelocity = ProjectLinearMotion(_linearVelocity);
                     motionSegmentAngularVelocity = _angularVelocity;
+                    pivotRadius = ResolveContinuousCollisionProxyRadius();
                     LastContinuousCollisionToiIterationCount++;
                     if (useMixed)
                     {
@@ -231,11 +232,7 @@ public partial class SolidBody
                         ignoredTarget = target;
                         _continuousCollisionHandoffIgnoredCollider2D = null;
                     }
-                    Fixed64 remainingMotionSquared = FixedMath.Max(
-                        _linearVelocity.MagnitudeSquared,
-                        _angularVelocity.MagnitudeSquared);
-                    if (remainingTime <= Fixed64.Epsilon
-                        || remainingMotionSquared <= Fixed64.Epsilon)
+                    if (!HasRemainingHandoffMotion(_linearVelocity, _angularVelocity, remainingTime))
                     {
                         break;
                     }
@@ -243,6 +240,7 @@ public partial class SolidBody
                     if (LastContinuousCollisionToiIterationCount >= maxIterations)
                     {
                         LastContinuousCollisionToiIterationLimitReached = true;
+                        ClampRotationalTrajectory(currentPosition, currentRotation, elapsedTime);
                         break;
                     }
 
@@ -281,21 +279,17 @@ public partial class SolidBody
                             ? -mixedHit.Contact.Normal3DTo2D
                             : ResolveSourceOutwardContactNormal(target!, contact));
                 }
-                if (CanAppendContinuousCollisionSegment(impactElapsedTime))
+                if (!CanAppendContinuousCollisionSegment(impactElapsedTime))
                 {
-                    _ = Context.Physics.TryReserveContinuousCollisionCandidateRefresh(this);
-                    AppendContinuousCollisionSegment(
-                        currentPosition,
-                        currentRotation,
-                        Vector3d.Zero,
-                        Vector3d.Zero,
-                        impactElapsedTime);
-                    Context.Physics.RefreshContinuousCollisionCandidate(this);
-                }
-                else
-                {
+                    // This tail cannot be split again. Replace it with a stop
+                    // at the last representable cut, as for straight casts.
+                    currentPosition = motionSegmentStartPosition;
+                    currentRotation = motionSegmentStartRotation;
+                    impactElapsedTime = motionSegmentStartElapsedTime;
                     LastContinuousCollisionToiIterationLimitReached = true;
                 }
+                _ = Context.Physics.TryReserveContinuousCollisionCandidateRefresh(this);
+                ClampRotationalTrajectory(currentPosition, currentRotation, impactElapsedTime);
                 break;
             }
 
@@ -312,6 +306,13 @@ public partial class SolidBody
             _rotationMutated = originalRotationMutated;
             _continuousCollisionHandoffIgnoredCollider2D = originalIgnoredMixedTarget;
         }
+    }
+
+    // Other sweeps must observe a stationary tail without erasing live momentum.
+    private void ClampRotationalTrajectory(Vector3d position, FixedQuaternion rotation, Fixed64 elapsedTime)
+    {
+        AppendContinuousCollisionSegment(position, rotation, Vector3d.Zero, Vector3d.Zero, elapsedTime);
+        Context.Physics.RefreshContinuousCollisionCandidate(this);
     }
 
     private bool TryResolveKinematicRotationalContinuousCollision(
@@ -643,12 +644,29 @@ public partial class SolidBody
         Vector3d startPosition,
         Vector3d displacement,
         FixedQuaternion startRotation,
+        Fixed64 elapsedTime,
         Fixed64 remainingTime,
         Fixed64 sampleTime)
     {
-        Position3d = startPosition + displacement * sampleTime;
-        Rotation = IntegrateAngularRotation(startRotation, remainingTime * sampleTime);
+        Rotation = ResolveDynamicSampleRotation(startRotation, elapsedTime, remainingTime * sampleTime);
+        Position3d = ResolveMotionPosition(startPosition, displacement * sampleTime, startRotation, Rotation);
         Collider.RebuildRuntimeShapeOnly(refreshMassProperties: false);
+    }
+
+    private FixedQuaternion ResolveDynamicSampleRotation(FixedQuaternion startRotation,
+        Fixed64 elapsedTime, Fixed64 sampleDuration)
+    {
+        // Normalized Euler does not compose over split intervals. A conservative
+        // refinement keeps the initial spin until an impulse starts a new segment.
+        if (elapsedTime > Fixed64.Zero && _continuousCollisionTrajectory.Count > 0)
+        {
+            var segment = _continuousCollisionTrajectory[_continuousCollisionTrajectory.Count - 1];
+            Fixed64 sinceStart = elapsedTime - segment.StartFraction * Context.DeltaTime;
+            if (sinceStart > Fixed64.Zero)
+                return IntegrateAngularRotation(segment.StartRotation, sinceStart + sampleDuration);
+        }
+
+        return IntegrateAngularRotation(startRotation, sampleDuration);
     }
 
     private void SampleKinematicRotationalContinuousPose(
@@ -713,12 +731,11 @@ public partial class SolidBody
             ? SampleContinuousCollisionLinearVelocity(frameFraction) : _linearVelocity;
         Vector3d sourceAngular = IsKinematic
             ? SampleContinuousCollisionAngularVelocity(frameFraction) : _angularVelocity;
-        var sourceCenter = new ContactAnchor(Position3d, Rotation, _localCenterOfMassOffset);
+        var sourceCenter = GetMotionAnchor();
         SolidBody? targetBody = target.Body;
         var targetCenter = targetBody == null
             ? ContactAnchor.FromWorldPoint(Vector3d.Zero)
-            : new ContactAnchor(targetBody.Position3d, targetBody.Rotation,
-                targetBody._localCenterOfMassOffset);
+            : targetBody.GetMotionAnchor();
         Vector3d targetLinear = Vector3d.Zero;
         Vector3d targetAngular = Vector3d.Zero;
         if (targetBody != null && !targetBody.IsStatic)

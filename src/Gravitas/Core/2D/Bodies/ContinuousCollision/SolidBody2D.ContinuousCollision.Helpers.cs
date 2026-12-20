@@ -73,7 +73,27 @@ public sealed partial class SolidBody2D
             : mode;
     }
 
-    internal Fixed64 ResolveContinuousCollisionProxyRadius() => Collider.CanonicalPivotProxyRadius;
+    internal Fixed64 ResolveContinuousCollisionProxyRadius()
+    {
+        Fixed64 radius = Collider.CanonicalPivotProxyRadius;
+        Vector2d pivot = MotionPivot;
+        if (pivot == Vector2d.Zero || HasRotationInvariantCollider || !HasContinuousCollisionRotationalMotion)
+            return radius;
+
+        // Indexing and source queries use authored origin endpoints. The
+        // rotated offset can depart from its endpoint chord by up to two
+        // pivot lengths. Include the planar sin/cos and rounding envelope.
+        Fixed64 orbit = ColliderGeometryPolicy.RotatedReach(ColliderGeometryPolicy.Magnitude(pivot), planar: true);
+        return ColliderGeometryPolicy.Add(radius, ColliderGeometryPolicy.Add(orbit, orbit));
+    }
+
+    // A circle sweeps only its center. The intrinsic radius contributes
+    // to broad-phase admission but not to angular closing speed.
+    internal Fixed64 ResolveAngularMotionRadius(Fixed64 proxyRadius) =>
+        HasContinuousCollisionRotationalMotion && Collider is LSCircleCollider2D circle
+            && Vector2d.TrySubtract(circle.ScaledLocalOffset, MotionPivot, out Vector2d arm)
+            ? ColliderGeometryPolicy.Magnitude(arm)
+            : proxyRadius;
 
     internal Fixed64 ResolveMixedContinuousCollisionProxyRadius() =>
         ColliderGeometryPolicy.Mixed(ResolveContinuousCollisionProxyRadius(), Collider.MixedHalfThickness);

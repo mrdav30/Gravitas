@@ -51,10 +51,17 @@ internal readonly struct ContinuousCollisionMotionSegment3D
     public Fixed64 AngularDistance { get; }
     public ContinuousCollisionRotationPath3D RotationPath { get; }
 
+    internal Vector3d SampleDisplacement(Fixed64 frameFraction) =>
+        Displacement * ResolveLocalFraction(frameFraction);
+
+    // Translational sweeps hold the collider at StartRotation. The body's
+    // rotation-aware sampler recovers its actual authored origin separately.
     public Vector3d SamplePosition(Fixed64 frameFraction)
     {
         Fixed64 localFraction = ResolveLocalFraction(frameFraction);
-        return Vector3d.Lerp(StartPosition, EndPosition, localFraction);
+        return AngularVelocity == Vector3d.Zero || RotationPath == ContinuousCollisionRotationPath3D.KinematicSlerp
+            ? Vector3d.Lerp(StartPosition, EndPosition, localFraction)
+            : StartPosition + Displacement * localFraction;
     }
 
     public FixedQuaternion SampleRotation(Fixed64 frameFraction, Fixed64 frameDeltaTime)
@@ -88,7 +95,7 @@ internal readonly struct ContinuousCollisionMotionSegment3D
         }
 
         return ContinuousCollisionMath.TryResolveRotationalIntervalMotionBound(
-            exactDisplacement,
+            RotationPath == ContinuousCollisionRotationPath3D.KinematicSlerp ? exactDisplacement : Displacement,
             AngularDistance,
             pivotRadius,
             localSpan,

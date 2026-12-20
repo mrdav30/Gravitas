@@ -48,13 +48,13 @@ public static partial class CollisionResponseMixed
 
         Vector2d relative2D = default;
         bool resolved3D = body3D != null
-            ? body3D.TryGetOffsetFromCenterOfMass(contact.Anchor3D, out Vector3d relative3D)
+            ? contact.Anchor3D.TryGetOffsetFrom(body3D.GetMotionAnchor(), out Vector3d relative3D)
             : contact.Anchor3D.TryGetOffsetFrom(pair.Collider3D.Center, out relative3D);
         bool resolved2D = body2D == null
             || contact.TryGetPlanarOffset2DFrom(
                 body2D.Position,
                 body2D.Rotation,
-                body2D.LocalCenterOfMassOffset,
+                body2D.MotionPivot,
                 out relative2D);
         if (body2D == null)
             relative2D = Vector2d.Zero;
@@ -226,7 +226,7 @@ public static partial class CollisionResponseMixed
                 ? ContactAnchor.FromWorldPoint(MixedEmbedded2DGeometry.GetCenter3D(collider2D))
                 : new ContactAnchor(new Vector3d(body2D.Position.X, collider2D.MixedSlabCenterY, body2D.Position.Y),
                     FixedQuaternion.FromAxisAngle(Vector3d.Up, -body2D.Rotation),
-                    ExactContactLever2D.ToSpatial(body2D.LocalCenterOfMassOffset));
+                    ExactContactLever2D.ToSpatial(body2D.MotionPivot));
             normalAnchor2D = ExactContactLever2D.GetDetectedNormalAnchor(collider2D,
                 featureNamespace2D, center2D, contact.Anchor2D);
             hasCompact2D = normalAnchor2D.TryGetOffsetFrom(center2D, out Vector3d normalLever2D);
@@ -284,11 +284,11 @@ public static partial class CollisionResponseMixed
         }
         else
         {
-            exact3D = contact.Anchor3D.GetLeverFrom(body3D?.GetCenterOfMassAnchor()
+            exact3D = contact.Anchor3D.GetLeverFrom(body3D?.GetMotionAnchor()
                 ?? ContactAnchor.FromWorldPoint(collider3D.Center));
             exact2D = detected ? normalAnchor2D.GetLeverFrom(center2D) : body2D == null
                 ? contact.GetPlanarXZLeverFrom(collider2D.Center, Fixed64.Zero, Vector2d.Zero)
-                : contact.GetPlanarXZLeverFrom(body2D.Position, body2D.Rotation, body2D.LocalCenterOfMassOffset);
+                : contact.GetPlanarXZLeverFrom(body2D.Position, body2D.Rotation, body2D.MotionPivot);
         }
         return ContactNormalImpulseMixed.TryCalculateAccumulatedDeltaExact(
             body3D,
@@ -961,7 +961,7 @@ public static partial class CollisionResponseMixed
         out ExactLever3D exact3D,
         out ExactLever3D exact2D)
     {
-        ContactAnchor center3D = body3D?.GetCenterOfMassAnchor()
+        ContactAnchor center3D = body3D?.GetMotionAnchor()
             ?? ContactAnchor.FromWorldPoint(pair.Collider3D.Center);
         exact3D = contact.Anchor3D.GetLeverFrom(center3D);
         exact2D = body2D == null
@@ -972,7 +972,7 @@ public static partial class CollisionResponseMixed
             : contact.GetPlanarXZLeverFrom(
                 body2D.Position,
                 body2D.Rotation,
-                body2D.LocalCenterOfMassOffset);
+                body2D.MotionPivot);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

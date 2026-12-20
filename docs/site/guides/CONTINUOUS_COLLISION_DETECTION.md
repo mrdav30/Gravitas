@@ -48,7 +48,7 @@ to choose the fallback for a context.
 | --- | --- |
 | `Discrete` | Advances using discrete collision without a CCD sweep. |
 | `Continuous` | Enables CCD for eligible motion. |
-| `Auto` | Applies a motion threshold. For translation, the intended displacement must exceed the body's proxy radius, measured from the pivot to enclose the collider. |
+| `Auto` | Applies a motion threshold. For translation, the intended displacement must exceed the body's proxy radius, measured from the authored origin to enclose the collider. |
 | `Inherit` | Uses the top parent body's explicit mode if present, then the context default. A context default of `Inherit` resolves to `Discrete`. |
 
 Body and settings assignments and settings or replay population reject
@@ -130,9 +130,11 @@ kinematic body was processed earlier in service order.
 Before frame preparation, body-owned colliders publish pending geometry through
 the normal shape transaction. Candidate bounds, inertia and mixed slab thickness
 therefore use the same committed geometry as subsequent motion samples. The
-published body proxy encloses the entire sampled rotation about the body's pose
-origin, including rounded attachments and compound leaves. This physical
-enclosure is separate from the supported geometry admission budget.
+shape proxy encloses the collider about its authored origin, including
+rounded attachments and compound leaves. A rotating mass offset can move
+that origin off the straight path between its endpoints. The candidate
+volume accounts for this motion separately from the geometry admission
+budget.
 
 Moving-pair CCD uses immutable frame-start candidate indices plus bounded dirty
 overlays for bodies whose same-frame handoff changes their remaining swept
@@ -217,12 +219,23 @@ proxy candidates used by dynamic CCD paths.
 
 ### When a Turn Needs a Sweep
 
-A sphere or planar circle with an exactly zero collider-local offset occupies
-the same geometry while turning. Gravitas still applies its requested rotation
-and preserves angular state, but does not charge that turn as a geometric sweep.
-An offset round collider still sweeps about its body pivot. Nearby rotating
-obstacles can require rotational sampling even when the source is centered or
+A sphere or planar circle can skip the geometric turn when its effective
+center coincides with the motion pivot. This is the mass center for a
+dynamic body and the authored origin for a kinematic body. Spin still
+advances orientation. A centered primitive with an off-center mass override
+can sweep an arc clear of the chord between its endpoints. An offset round
+shape centered on its mass pivot can translate without an orbital sweep.
+Mixed sphere and circle searches combine radial and cap clearance to the
+finite slab when bounding separation during a turn.
+
+Nearby rotating obstacles can require rotational sampling even when the source is centered or
 stationary, including opposite-dimensional obstacles in Mixed mode.
+
+Tiny rotations remain subject to fixed-point motion thresholds. An offset
+dynamic mass pivot can make even an epsilon-sized rotation significant.
+For a zero pivot or a host-driven turn, the ordinary angular threshold
+still applies. Avoid relying on sub-threshold angles to sweep distant
+parts of a collider.
 
 For a centered round source already touching a supported convex primitive,
 tangential or separating motion does not become a rotational blocker merely
@@ -312,12 +325,20 @@ pair update, Gravitas conservatively clamps before mutating either body and
 reports the CCD iteration limit. Linear-only handoffs preserve unrelated angular
 acceleration, and angular-only handoffs preserve unrelated linear acceleration.
 
+When an impact consumes the last iteration, a dynamic source can retain
+post-impact velocity for the next step while publishing a stationary
+remainder for the current step. If no segment slot remains for another
+cut, motion stops at the start of the last representable segment.
+Subsequent sweeps use that same stopped pose.
+
 ### Choose Rotational Candidates
 
-Rotational broad-phase radii are measured from each body's actual rotation
-pivot, not merely from the collider center, so local offsets and remote compound
-parts remain inside the candidate volume. Unsupported collision pairs are
-skipped explicitly. If the required pivot radius exceeds the scalar domain,
+For a dynamic turn that can change occupied geometry, the broad phase
+adds up to two mass-arm lengths to the origin-based shape radius. This
+bounds the departure from the endpoint chord even for a full turn.
+For a sphere or circle the interval search can use the distance between
+the effective shape center and the motion pivot to bound angular travel.
+Unsupported collision pairs are skipped explicitly. If the required pivot radius exceeds the scalar domain,
 candidate admission scans the bounded context registry instead of issuing an
 effectively unbounded GridForge query. Dynamic and kinematic moving targets use
 their prepared piecewise trajectories; mixed candidates are admitted only in

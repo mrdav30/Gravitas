@@ -31,8 +31,8 @@ public static partial class CollisionResponse2D
             || !TryCreateBodyPair(pair, out ResponseBody2D bodyA, out ResponseBody2D bodyB)) return;
         pair.RetainWarmStart();
         GroupedSolveState state = pair.ResponseState ??= new GroupedSolveState();
-        state.CenterA = bodyA.Body?.GetCenterOfMassAnchor() ?? default;
-        state.CenterB = bodyB.Body?.GetCenterOfMassAnchor() ?? default;
+        state.CenterA = bodyA.Body?.GetMotionAnchor() ?? default;
+        state.CenterB = bodyB.Body?.GetMotionAnchor() ?? default;
         state.Impact = new ContactResponseSnapshot(
             ExactContactLever2D.ToSpatial(bodyA.Body?.Position ?? Vector2d.Zero),
             ExactContactLever2D.ToSpatial(bodyB.Body?.Position ?? Vector2d.Zero), default, default,
@@ -64,8 +64,8 @@ public static partial class CollisionResponse2D
         {
             pair.RetainWarmStart();
             ResolveGroup(pair, bodyA, bodyB, 0, applyCachedImpulse, applyPositionCorrection,
-                bodyA.Body?.GetCenterOfMassAnchor() ?? default,
-                bodyB.Body?.GetCenterOfMassAnchor() ?? default,
+                bodyA.Body?.GetMotionAnchor() ?? default,
+                bodyB.Body?.GetMotionAnchor() ?? default,
                 bodyA.Body?.Position ?? Vector2d.Zero,
                 bodyB.Body?.Position ?? Vector2d.Zero, default);
             return;
@@ -1074,14 +1074,14 @@ public static partial class CollisionResponse2D
                 new ContactAnchor2D(
                     responsePositionA,
                     contact.A.Body.Rotation,
-                    contact.A.Body.LocalCenterOfMassOffset));
+                    contact.A.Body.MotionPivot));
         exactB = contact.B.Body == null
             ? zero.GetXZLeverFrom(zero)
             : manifoldContact.AnchorB.GetXZLeverFrom(
                 new ContactAnchor2D(
                     responsePositionB,
                     contact.B.Body.Rotation,
-                    contact.B.Body.LocalCenterOfMassOffset));
+                    contact.B.Body.MotionPivot));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

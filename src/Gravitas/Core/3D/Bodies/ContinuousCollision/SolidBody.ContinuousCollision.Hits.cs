@@ -358,9 +358,11 @@ public partial class SolidBody
         if (!UsesMixedStaticManifold(target)
             || !_rotationalMixedEarliestManifold.HasContact)
             return false;
+        FixedQuaternion rotation = SampleContinuousCollisionRotation(ResolveContinuousCollisionFrameFraction(elapsedTime));
+        Vector3d origin = ResolveMotionPosition(position, Vector3d.Zero, Rotation, rotation);
         return TryApplyMixedRotationalContinuousCollisionResponse(target,
             MixedContact.FromManifoldContact(_rotationalMixedEarliestManifold.PrimaryContact),
-            Fixed64.Zero, position, Vector3d.Zero, Rotation, Rotation, elapsedTime, remainingTime,
+            Fixed64.Zero, origin, Vector3d.Zero, rotation, rotation, elapsedTime, remainingTime,
             IsKinematic, _rotationalMixedEarliestManifold);
     }
 

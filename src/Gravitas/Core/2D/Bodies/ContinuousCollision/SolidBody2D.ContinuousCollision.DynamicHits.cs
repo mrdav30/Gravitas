@@ -159,8 +159,7 @@ public sealed partial class SolidBody2D
                 }
                 _position = sourceSegmentStart;
                 target._position = targetStart;
-                target._rotation = target.SampleContinuousCollisionRotation(
-                    overlapStart);
+                target._rotation = segment.StartRotation;
                 Collider.RebuildRuntimeShapeOnly();
                 target.Collider.RebuildRuntimeShapeOnly();
 
@@ -432,8 +431,7 @@ public sealed partial class SolidBody2D
                 continue;
             }
 
-            Fixed64 sourceStartRotation =
-                SampleContinuousCollisionRotation(overlapStart);
+            Fixed64 sourceStartRotation = _rotation;
             Fixed64 sourceEndRotation =
                 SampleContinuousCollisionRotation(overlapEnd);
             Fixed64 angularDelta = CanonicalizeRotation(

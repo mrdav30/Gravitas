@@ -115,6 +115,36 @@ public sealed class SolidBodyContinuousCollisionHitTests
         source.LastContinuousCollisionToiIterationCount.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SpatialCenterOfMass_UsesLivePoseAndVelocityAfterEarlierBodyMoves(bool alreadyTurning)
+    {
+        using var context = CreateContext();
+        context.Environment.DampingFactor = Fixed64.Zero;
+        var mover = CreateBody3D(context, Vector3d.Forward * (Fixed64)8, new LSSphereCollider());
+        var receiver = CreateBody3D(context, Vector3d.Zero, new LSSphereCollider { LocalOffset = Vector3d.Right });
+        receiver.UseManualGrounding();
+        receiver.ContinuousCollisionMode = ContinuousCollisionMode.Discrete;
+        if (alreadyTurning)
+            receiver.AddAngularImpulse(Vector3d.Up);
+        mover.OnMoved += () =>
+        {
+            receiver.SetPosition(Vector3d.Right * (Fixed64)2);
+            receiver.AddLinearImpulse(Vector3d.Right);
+            if (!alreadyTurning)
+                receiver.AddAngularImpulse(Vector3d.Up);
+        };
+        mover.AddForce(Vector3d.Right);
+
+        context.LateSimulate();
+
+        // Host moves the origin to 2. The pivot starts one unit to its
+        // right and travels one more unit during the one-second step.
+        Assert.Equal(Vector3d.Right * (Fixed64)4, receiver.WorldCenterOfMass);
+        Assert.NotEqual(FixedQuaternion.Identity, receiver.Rotation);
+    }
+
     private static GravitasWorldContext CreateContext(
         PhysicsRuntimeMode runtimeMode = PhysicsRuntimeMode.ThreeD)
     {

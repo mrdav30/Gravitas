@@ -21,7 +21,7 @@ public sealed partial class SolidBody2D
 {
     /// <summary>Gets whether body rotation leaves this collider's occupied geometry unchanged.</summary>
     internal bool HasRotationInvariantCollider =>
-        Collider is LSCircleCollider2D && Collider.LocalOffset == Vector2d.Zero;
+        Collider is LSCircleCollider2D circle && circle.ScaledLocalOffset == MotionPivot;
 
     /// <summary>Reports whether the conservative source sweep admits a rotating target owned by this source.</summary>
     internal bool HasNearbyRotationalContinuousCollisionTarget(
@@ -108,12 +108,13 @@ public sealed partial class SolidBody2D
         Fixed64 angularDistance = HasRotationInvariantCollider
             ? Fixed64.Zero
             : (proposedRotation - startRotation).Abs();
-        bool targetRequiresRotationalSampling = angularDistance <= Fixed64.Epsilon
+        bool sourceTurns = HasContinuousCollisionTurn(angularDistance);
+        bool targetRequiresRotationalSampling = !sourceTurns
             && HasNearbyRotationalContinuousCollisionTarget(
                 startPosition,
                 displacement,
                 pivotRadius);
-        if (angularDistance <= Fixed64.Epsilon && !targetRequiresRotationalSampling)
+        if (!sourceTurns && !targetRequiresRotationalSampling)
             return false;
 
         Fixed64 angularArcLength = angularDistance * pivotRadius;
@@ -126,11 +127,12 @@ public sealed partial class SolidBody2D
         if (mode != ContinuousCollisionMode.Auto)
             return true;
 
-        return angularArcLength > pivotRadius
+        Fixed64 geometryRadius = Collider.CanonicalPivotProxyRadius;
+        return angularArcLength > geometryRadius
             || !ContinuousCollisionMath.IsWithinProxyRadius(
                 displacement,
                 displacement.MagnitudeSquared,
-                pivotRadius);
+                geometryRadius);
     }
 
     private bool TryResolveRotationalContinuousCollision(
@@ -188,16 +190,17 @@ public sealed partial class SolidBody2D
                 Fixed64 segmentEndElapsedTime = elapsedTime + remainingTime;
                 Fixed64 segmentElapsedTime = segmentEndElapsedTime
                     - motionSegmentStartElapsedTime;
-                Vector2d segmentEnd = AddPositionDisplacement(
-                    motionSegmentStartPosition, ProjectLinearMotion(motionSegmentLinearVelocity) * segmentElapsedTime);
                 Fixed64 segmentEndRotation = CanonicalizeRotation(
                     motionSegmentStartRotation
                     + motionSegmentAngularVelocity * segmentElapsedTime);
-                Vector2d displacement = segmentEnd - currentPosition;
-                Fixed64 angularDelta = CanonicalizeRotation(
-                    segmentEndRotation - currentRotation);
+                Vector2d segmentEnd = ResolveMotionPosition(motionSegmentStartPosition,
+                    motionSegmentLinearVelocity * segmentElapsedTime, motionSegmentStartRotation, segmentEndRotation);
+                Vector2d displacement = MotionPivot == Vector2d.Zero
+                    ? segmentEnd - currentPosition
+                    : motionSegmentLinearVelocity * remainingTime;
+                Fixed64 angularDelta = motionSegmentAngularVelocity * remainingTime;
                 Fixed64 angularDistance = angularDelta.Abs();
-                if (angularDistance <= Fixed64.Epsilon)
+                if (!HasContinuousCollisionTurn(angularDistance))
                 {
                     angularDelta = Fixed64.Zero;
                     angularDistance = Fixed64.Zero;
@@ -292,20 +295,26 @@ public sealed partial class SolidBody2D
                 Fixed64 impactElapsedTime = elapsedTime + consumedTime;
                 if (!canResolveMovingPair
                     && !deferUnresolvedWitness
-                    && (!CanAppendContinuousCollisionFrameSegment(impactElapsedTime)
-                        || !Context.Physics2D.TryReserveContinuousCollisionCandidateRefresh(this)))
+                    && !CanAppendContinuousCollisionFrameSegment(impactElapsedTime))
                 {
+                    // No room for a new cut. Replace the last stored segment
+                    // at its start, discarding any provisional refinement.
                     LastContinuousCollisionToiIterationLimitReached = true;
+                    currentPosition = motionSegmentStartPosition;
+                    currentRotation = motionSegmentStartRotation;
+                    AppendContinuousCollisionFrameSegment(currentPosition, currentRotation,
+                        Vector2d.Zero, Fixed64.Zero, motionSegmentStartElapsedTime);
+                    Context.Physics2D.RefreshContinuousCollisionCandidate(this);
                     break;
                 }
 
                 Fixed64 impactSegmentElapsedTime = impactElapsedTime
                     - motionSegmentStartElapsedTime;
-                currentPosition = motionSegmentStartPosition
-                    + motionSegmentLinearVelocity * impactSegmentElapsedTime;
                 currentRotation = CanonicalizeRotation(
                     motionSegmentStartRotation
                     + motionSegmentAngularVelocity * impactSegmentElapsedTime);
+                currentPosition = ResolveMotionPosition(motionSegmentStartPosition,
+                    motionSegmentLinearVelocity * impactSegmentElapsedTime, motionSegmentStartRotation, currentRotation);
                 resolved = true;
 
                 Fixed64 remainingAfterImpact = remainingTime - consumedTime;
@@ -353,11 +362,14 @@ public sealed partial class SolidBody2D
 
                 if (!IsKinematic)
                 {
+                    // At the iteration limit the committed pose stops at
+                    // impact. Later sources must see that same stationary tail.
+                    bool clamped = LastContinuousCollisionToiIterationCount >= maxToiIterations;
                     AppendContinuousCollisionFrameSegment(
                         currentPosition,
                         currentRotation,
-                        _linearVelocity,
-                        _angularVelocity,
+                        clamped ? Vector2d.Zero : _linearVelocity,
+                        clamped ? Fixed64.Zero : _angularVelocity,
                         impactElapsedTime);
                     Context.Physics2D.RefreshContinuousCollisionCandidate(this);
                     motionSegmentStartPosition = currentPosition;
@@ -365,6 +377,7 @@ public sealed partial class SolidBody2D
                     motionSegmentStartElapsedTime = impactElapsedTime;
                     motionSegmentLinearVelocity = ProjectLinearMotion(_linearVelocity);
                     motionSegmentAngularVelocity = _angularVelocity;
+                    pivotRadius = ResolveContinuousCollisionProxyRadius();
                 }
 
                 if (useMixed)
@@ -624,8 +637,13 @@ public sealed partial class SolidBody2D
             && IsMovingRotationalContinuousCollisionTarget(targetBody);
         Vector2d originalTargetPosition = targetBody?._position ?? Vector2d.Zero;
         Fixed64 originalTargetRotation = targetBody?._rotation ?? Fixed64.Zero;
+        Fixed64 sourceRadius = ResolveAngularMotionRadius(pivotRadius);
+        Fixed64 targetRadius = Fixed64.Zero;
         if (samplesTargetMotion)
+        {
             targetBody!.EnsureContinuousCollisionFramePrepared(Context.LateSimulateToken);
+            targetRadius = targetBody.ResolveAngularMotionRadius(targetBody.ResolveContinuousCollisionProxyRadius());
+        }
 
         try
         {
@@ -665,7 +683,7 @@ public sealed partial class SolidBody2D
                 bool hasMotionBound = ContinuousCollisionMath.TryResolveRotationalIntervalMotionBound(
                     displacement,
                     angularDistance,
-                    pivotRadius,
+                    sourceRadius,
                     intervalSpan,
                     out Fixed64 motionBound);
                 if (hasMotionBound && samplesTargetMotion)
@@ -678,8 +696,7 @@ public sealed partial class SolidBody2D
                         elapsedTime,
                         remainingTime,
                         interval.UpperTime);
-                    Fixed64 targetRadius = targetBody!.ResolveContinuousCollisionProxyRadius();
-                    bool targetBoundResolved = targetBody.TryResolveContinuousCollisionMotionBound(
+                    bool targetBoundResolved = targetBody!.TryResolveContinuousCollisionMotionBound(
                         lowerFrameFraction,
                         upperFrameFraction,
                         targetRadius,
@@ -763,6 +780,7 @@ public sealed partial class SolidBody2D
 
     private bool CanExcludeInvariantTangentialContact(Physics2DHit hit, Vector2d displacement) =>
         HasRotationInvariantCollider
+        && MotionPivot == Vector2d.Zero
         && hit.Collider is LSAABBoxCollider2D or LSCircleCollider2D or LSCapsuleCollider2D or LSPolygonCollider2D
         && hit.Normal != Vector2d.Zero
         && !IsClosingContinuousCollisionHit(displacement, hit.Normal);
@@ -852,8 +870,8 @@ public sealed partial class SolidBody2D
         Fixed64 targetFrameFraction,
         bool samplesTargetMotion)
     {
-        _position = startPosition + displacement * sampleTime;
-        _rotation = startRotation + angularDelta * sampleTime;
+        _rotation = CanonicalizeRotation(startRotation + angularDelta * sampleTime);
+        _position = ResolveMotionPosition(startPosition, displacement * sampleTime, startRotation, _rotation);
         Collider.RebuildRuntimeShapeOnly();
 
         if (!samplesTargetMotion)

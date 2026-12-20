@@ -764,11 +764,11 @@ public static partial class CollisionResponse
         exactA = contact.A.Body == null
             ? ExactLever3D.Zero
             : manifoldContact.AnchorA.GetLeverFrom(new ContactAnchor(responsePositionA,
-                contact.A.Body.Rotation, contact.A.Body.LocalCenterOfMassOffset));
+                contact.A.Body.Rotation, contact.A.Body.MotionPivot));
         exactB = contact.B.Body == null
             ? ExactLever3D.Zero
             : manifoldContact.AnchorB.GetLeverFrom(new ContactAnchor(responsePositionB,
-                contact.B.Body.Rotation, contact.B.Body.LocalCenterOfMassOffset));
+                contact.B.Body.Rotation, contact.B.Body.MotionPivot));
     }
 
     private static void RejectResponse(CollisionPair pair, SolverContact3D contact)

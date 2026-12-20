@@ -419,6 +419,35 @@ repeated disposal is harmless. Context reset or disposal invalidates every owned
 surface handle. Create a new handle for the new context lifetime. Restore uses
 [host-created handles and typed collider links](SERIALIZATION.md#static-surface-membership).
 
+### Center of mass and motion
+
+For dynamic bodies, `LinearVelocity` moves the center of mass (COM).
+`Position` in 2D and `Position3d` in 3D still locate the authored origin.
+A circle mounted one unit to the right of its origin can spin in place
+while that origin travels around it. Read `WorldCenterOfMass` to track the
+mass center, or use `TryGetWorldCenterOfMass` near coordinate limits.
+
+Linear locks constrain COM travel along the locked axes. They remove the
+corresponding linear response. A contact can still turn the body around an
+unlocked angular axis and move its origin along a locked translation axis.
+Kinematic commands specify the host origin and rotation. Gravitas samples
+kinematic point velocity about that origin.
+
+Set `LocalCenterOfMassOffset` between complete steps to choose a pivot.
+Call `ResetCenterOfMassFromCollider()` to use the committed shape again.
+Both operations preserve the origin, orientation, host transform, collider,
+motion and queued accelerations. Moving the pivot can change world COM,
+point velocities and angular momentum immediately. Gravitas derives inertia
+before publishing the change, then clears contact, joint and CCD caches and
+wakes the body under the [mass rules](#runtime-mass-changes) below.
+
+Assigning the derived value takes explicit ownership, even if the numbers
+match. A repeated explicit value or a reset while already deriving is a
+no-op. A failed preflight or inertia calculation preserves ownership and
+sleep. If integration throws `OverflowException` because the next origin
+cannot be represented, recover the failed step from a good checkpoint
+before advancing again.
+
 ### Runtime mass changes
 
 Assign `SolidBody.Mass` or `SolidBody2D.Mass` between complete fixed steps. An

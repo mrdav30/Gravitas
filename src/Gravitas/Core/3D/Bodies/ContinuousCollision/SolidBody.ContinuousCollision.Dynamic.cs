@@ -52,7 +52,7 @@ public partial class SolidBody
                 out Vector3d resolvedPosition))
             return false;
 
-        ValidateContinuousCollisionHandoffPosition(resolvedPosition, postLinearVelocity, postAngularVelocity, remainingTime);
+        ValidateContinuousCollisionHandoffPosition(resolvedPosition, postLinearVelocity, postAngularVelocity, remainingTime, rotationAtImpact);
         _ = Context.Physics.TryReserveContinuousCollisionCandidateRefresh(this);
 
         ApplyContinuousCollisionHandoffReserved(
@@ -104,19 +104,23 @@ public partial class SolidBody
     }
 
     internal void ValidateContinuousCollisionHandoffPosition(
-        Vector3d position, Vector3d linearVelocity, Vector3d angularVelocity, Fixed64 remainingTime)
+        Vector3d position, Vector3d linearVelocity, Vector3d angularVelocity, Fixed64 remainingTime,
+        FixedQuaternion rotationAtImpact)
     {
         linearVelocity = ResolveCommittedLinearVelocity(linearVelocity);
         angularVelocity = ProjectAngularMotion(angularVelocity);
         if (angularVelocity != _angularVelocity)
             angularVelocity = ResolveLimitedVelocity(angularVelocity, angularVelocity.Magnitude, out _);
         if (HasRemainingHandoffMotion(linearVelocity, angularVelocity, remainingTime))
-            _ = AddPositionDisplacement(position, linearVelocity * remainingTime);
+            _ = ResolveMotionPosition(position, linearVelocity * remainingTime, rotationAtImpact,
+                IntegrateAngularRotation(rotationAtImpact, angularVelocity, remainingTime));
     }
 
-    private static bool HasRemainingHandoffMotion(Vector3d linearVelocity, Vector3d angularVelocity, Fixed64 remainingTime) =>
+    private bool HasRemainingHandoffMotion(Vector3d linearVelocity, Vector3d angularVelocity, Fixed64 remainingTime) =>
         remainingTime > Fixed64.Epsilon
-        && (linearVelocity.MagnitudeSquared > Fixed64.Epsilon || angularVelocity.MagnitudeSquared > Fixed64.Epsilon);
+        // Angular travel is first order in speed, and even a small turn can
+        // sweep a long arm. Use the rotational search's angular threshold.
+        && (linearVelocity.MagnitudeSquared > Fixed64.Epsilon || HasAngularMotion(angularVelocity.Magnitude));
 
     internal bool CanApplyContinuousCollisionHandoff(
         Vector3d positionAtImpact,
@@ -127,12 +131,13 @@ public partial class SolidBody
         bool hasMobility = CanTranslate | CanRotate;
         bool hasTrajectoryCapacity = CanAppendContinuousCollisionSegment(
             Context.DeltaTime - remainingTime);
-        bool positionDeltaResolved = Vector3d.TrySubtract(
-            positionAtImpact,
-            Position3d,
-            out Vector3d positionDelta);
+        // The sampled origin includes rotation about the constrained mass center.
+        Vector3d pivotStart = (_freezeAxes & BodyFreezeAxes3D.Position) != BodyFreezeAxes3D.None
+            ? ResolveMotionPosition(Position3d, Vector3d.Zero, Rotation, rotationAtImpact)
+            : Position3d;
+        bool positionDeltaResolved = Vector3d.TrySubtract(positionAtImpact, pivotStart, out Vector3d positionDelta);
         bool positionResolved = Vector3d.TryAdd(
-            Position3d,
+            pivotStart,
             ProjectLinearMotion(positionDelta),
             out resolvedPosition);
         if (!(hasMobility
@@ -179,7 +184,7 @@ public partial class SolidBody
         _continuousCollisionHandoffPending = false;
         _continuousCollisionHandoffRemainingTime = Fixed64.Zero;
         if ((!CanTranslate || _linearVelocity.MagnitudeSquared <= Fixed64.Epsilon)
-            && (!CanRotate || _angularVelocity.MagnitudeSquared <= Fixed64.Epsilon))
+            && (!CanRotate || !HasAngularMotion(_angularVelocity.Magnitude)))
         {
             _continuousCollisionHandoffIgnoredCollider3D = null;
             _continuousCollisionHandoffIgnoredCollider2D = null;
@@ -189,8 +194,7 @@ public partial class SolidBody
         }
 
         Vector3d startPosition = Position3d;
-        Vector3d proposedPosition = AddPositionDisplacement(
-            startPosition, ProjectLinearMotion(_linearVelocity) * remainingTime);
+        Vector3d proposedPosition = ContinuousCollisionFrameEnd;
         FixedQuaternion startRotation = Rotation;
         FixedQuaternion proposedRotation = IntegrateAngularRotation(
             startRotation,
@@ -208,9 +212,10 @@ public partial class SolidBody
                     elapsedTime,
                     forceContinuous: true))
             {
-                TryResolveContinuousCollision(
+                ResolveTranslationalMotion(
                     startPosition,
                     ref proposedPosition,
+                    ref proposedRotation,
                     remainingTime,
                     elapsedTime,
                     forceContinuous: true);
@@ -257,17 +262,10 @@ public partial class SolidBody
         _continuousCollisionHandoffIgnoredCollider2D = null;
     }
 
-    private bool TryResolveContinuousCollision(Vector3d startPosition, ref Vector3d proposedPosition) =>
-        TryResolveContinuousCollision(
-            startPosition,
-            ref proposedPosition,
-            Context.DeltaTime,
-            Fixed64.Zero,
-            forceContinuous: false);
-
-    private bool TryResolveContinuousCollision(
+    private void ResolveTranslationalMotion(
         Vector3d startPosition,
         ref Vector3d proposedPosition,
+        ref FixedQuaternion proposedRotation,
         Fixed64 initialRemainingTime,
         Fixed64 initialElapsedTime,
         bool forceContinuous)
@@ -277,25 +275,23 @@ public partial class SolidBody
 
         ContinuousCollisionMode mode = ContinuousCollisionMode.Continuous;
         if (!forceContinuous && !ShouldUseContinuousCollision(out mode))
-            return false;
+            return;
 
-        Vector3d requestedDisplacement = _linearVelocity * initialRemainingTime;
-        Vector3d displacement = ContinuousCollisionSweepRange.ValidateEndpoint(
-            startPosition,
-            proposedPosition,
-            requestedDisplacement,
-            out _);
+        // Shape casts hold the initial rotation throughout their linear sweep.
+        Vector3d displacement = ProjectLinearMotion(_linearVelocity) * initialRemainingTime;
+        _ = ContinuousCollisionSweepRange.ValidateEndpoint(
+            startPosition, AddPositionDisplacement(startPosition, displacement), displacement, out _);
 
         Fixed64 displacementMagnitudeSquared = displacement.MagnitudeSquared;
         if (displacementMagnitudeSquared <= Fixed64.Epsilon)
-            return false;
+            return;
 
         Fixed64 proxyRadius = ResolveContinuousCollisionProxyRadius();
         if (proxyRadius <= Fixed64.Epsilon
             || (mode == ContinuousCollisionMode.Auto
                 && ContinuousCollisionMath.IsWithinProxyRadius(displacement, displacementMagnitudeSquared, proxyRadius)))
         {
-            return false;
+            return;
         }
 
         bool resolved = false;
@@ -380,12 +376,13 @@ public partial class SolidBody
                     ContinuousCollisionMotionSegment3D activeSegment =
                         ResolveContinuousCollisionSegment(
                             ResolveContinuousCollisionFrameFraction(hitElapsedTime));
-                    currentPosition = activeSegment.StartPosition;
+                    currentPosition = ResolveMotionPosition(
+                        activeSegment.StartPosition, Vector3d.Zero, activeSegment.StartRotation, Rotation);
                     elapsedTime = activeSegment.StartFraction * Context.DeltaTime;
                     RemoveClosingContinuousCollisionVelocity(hitNormal);
                     UpdateContinuousCollisionFrameTrajectory(
                         currentPosition,
-                        _linearVelocity,
+                        Vector3d.Zero,
                         elapsedTime);
                     Context.Physics.RefreshContinuousCollisionCandidate(this);
                     LastContinuousCollisionToiIterationCount++;
@@ -395,6 +392,7 @@ public partial class SolidBody
                     break;
                 }
 
+                Vector3d previousAngularVelocity = _angularVelocity;
                 bool appliedResponse = TryApplyContinuousCollisionDynamicResponse(
                         hitNormal,
                         targetKind,
@@ -424,12 +422,25 @@ public partial class SolidBody
 
                 remainingTime = remainingAfterHit;
                 elapsedTime = hitElapsedTime;
+                if (remainingTime > Fixed64.Epsilon && _angularVelocity != previousAngularVelocity
+                    && !HasRotationInvariantCollider)
+                {
+                    // A mixed manifold can impart spin during a straight cast.
+                    // Sweep the remaining arc under the original frame budget.
+                    _continuousCollisionHandoffIgnoredCollider2D = target2D;
+                    ContinueRotatingAfterImpact(ref proposedPosition, ref proposedRotation,
+                        elapsedTime, remainingTime);
+                    return;
+                }
+
                 if (remainingTime <= Fixed64.Epsilon || _linearVelocity.MagnitudeSquared <= Fixed64.Epsilon)
                     break;
 
                 if (LastContinuousCollisionToiIterationCount >= maxToiIterations)
                 {
                     LastContinuousCollisionToiIterationLimitReached = true;
+                    UpdateContinuousCollisionFrameTrajectory(currentPosition, Vector3d.Zero, elapsedTime);
+                    Context.Physics.RefreshContinuousCollisionCandidate(this);
                     break;
                 }
 
@@ -437,14 +448,36 @@ public partial class SolidBody
                     break;
             }
 
-            proposedPosition = currentPosition;
-            return resolved;
+            if (resolved)
+            {
+                proposedRotation = ContinuousCollisionFrameTargetRotation;
+                proposedPosition = ResolveMotionPosition(currentPosition, Vector3d.Zero, Rotation, proposedRotation);
+            }
         }
         finally
         {
             _continuousCollisionHandoffIgnoredCollider3D = originalIgnoredCollider3D;
             _continuousCollisionHandoffIgnoredCollider2D = originalIgnoredCollider2D;
         }
+    }
+
+    private void ContinueRotatingAfterImpact(ref Vector3d position, ref FixedQuaternion rotation,
+        Fixed64 elapsedTime, Fixed64 remainingTime)
+    {
+        var tail = _continuousCollisionTrajectory[_continuousCollisionTrajectory.Count - 1];
+        if (LastContinuousCollisionToiIterationCount >= Context.Settings.ContinuousCollisionMaxToiIterations)
+        {
+            LastContinuousCollisionToiIterationLimitReached = true;
+            position = tail.StartPosition;
+            rotation = tail.StartRotation;
+            ClampRotationalTrajectory(position, rotation, elapsedTime);
+            return;
+        }
+
+        position = tail.EndPosition;
+        rotation = tail.TargetRotation;
+        TryResolveRotationalContinuousCollision(tail.StartPosition, ref position, tail.StartRotation,
+            ref rotation, remainingTime, elapsedTime, forceContinuous: true);
     }
 
     private bool TryApplyContinuousCollisionDynamicResponse(
@@ -599,7 +632,7 @@ public partial class SolidBody
 
         ValidateContinuousCollisionPosition(sourcePositionAtImpact, sourcePostLinearVelocity, Context.DeltaTime - hitElapsedTime);
         if (target.CanTranslate)
-            target.ValidateContinuousCollisionHandoffPosition(targetResolvedPosition, targetPostLinearVelocity, targetAngularVelocity, remainingTime);
+            target.ValidateContinuousCollisionHandoffPosition(targetResolvedPosition, targetPostLinearVelocity, targetAngularVelocity, remainingTime, targetRotationAtImpact);
 
         _ = target.CanTranslate
             ? Context.Physics.TryReserveContinuousCollisionCandidateRefresh(this, target)
@@ -732,7 +765,7 @@ public partial class SolidBody
 
         ValidateContinuousCollisionPosition(sourcePositionAtImpact, sourcePostLinearVelocity, Context.DeltaTime - hitElapsedTime);
         if (targetParticipates)
-            target.ValidateContinuousCollisionHandoffPosition(targetResolvedPosition, targetPostLinearVelocity, targetAngularVelocity, remainingTime);
+            target.ValidateContinuousCollisionHandoffPosition(targetResolvedPosition, targetPostLinearVelocity, targetAngularVelocity, remainingTime, targetRotationAtImpact);
 
         _ = Context.Physics.TryReserveContinuousCollisionCandidateRefresh(this);
         if (targetParticipates)

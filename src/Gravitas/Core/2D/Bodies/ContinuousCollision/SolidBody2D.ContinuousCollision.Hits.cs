@@ -280,9 +280,11 @@ public sealed partial class SolidBody2D
         if (!UsesMixedStaticManifold(target)
             || !_rotationalMixedEarliestManifold.HasContact)
             return false;
+        Fixed64 rotationAtImpact = SampleContinuousCollisionRotation(ResolveContinuousCollisionFrameFraction(elapsedTime));
+        Vector2d originAtImpact = ResolveMotionPosition(position, Vector2d.Zero, Rotation, rotationAtImpact);
         if (!TryApplyMixedRotationalContinuousCollisionResponse(target,
                 MixedContact.FromManifoldContact(_rotationalMixedEarliestManifold.PrimaryContact),
-                Fixed64.Zero, position, Vector2d.Zero, Rotation, Fixed64.Zero, elapsedTime, remainingTime,
+                Fixed64.Zero, originAtImpact, Vector2d.Zero, rotationAtImpact, Fixed64.Zero, elapsedTime, remainingTime,
                 _rotationalMixedEarliestManifold))
             return false;
         UpdateContinuousCollisionFrameTrajectory(position, _linearVelocity, elapsedTime);

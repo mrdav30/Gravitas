@@ -336,8 +336,44 @@ public sealed partial class SolidBody2D
             Context.MixedCollisions.Refresh2DColliderPartition(Collider, rebuildShape: false);
     }
 
+    // Linear locks constrain the pivot. The authored origin still follows
+    // its arm when turning, even when both translation axes are locked.
+    private Vector2d ResolveMotionPosition(
+        Vector2d origin, Vector2d travel, Fixed64 startRotation, Fixed64 endRotation)
+    {
+        Vector2d pivot = MotionPivot;
+        endRotation = CanonicalizeRotation(endRotation);
+        if (pivot == Vector2d.Zero || startRotation == endRotation)
+            return AddPositionDisplacement(origin, travel);
+
+        // Origin + travel + (R(start) - R(end)) * pivot. Combining the
+        // matrix terms keeps the arm exact even if travel is MinValue or
+        // the world COM cannot be represented. Round the final origin once.
+        Fixed64 cos = FixedMath.Cos(startRotation) - FixedMath.Cos(endRotation);
+        Fixed64 sin = FixedMath.Sin(startRotation) - FixedMath.Sin(endRotation);
+        return new Vector2d(
+            Coordinate(origin.X, travel.X, cos, -sin),
+            Coordinate(origin.Y, travel.Y, sin, cos));
+
+        Fixed64 Coordinate(Fixed64 position, Fixed64 displacement, Fixed64 x, Fixed64 y)
+        {
+            // Q64 numerator. Each trig difference is at most two, so
+            // both products and both translations sum to under 2^99 raw.
+            Signed192 translation = WideArithmetic.AddSigned192(
+                Fixed64.GetExactRawProduct(position, Fixed64.One),
+                Fixed64.GetExactRawProduct(displacement, Fixed64.One));
+            Signed192 arm = WideArithmetic.AddSigned192(
+                Fixed64.GetExactRawProduct(pivot.X, x),
+                Fixed64.GetExactRawProduct(pivot.Y, y));
+            if (!Fixed64.TryGetSignedRawRatio(WideArithmetic.AddSigned192(translation, arm),
+                    Signed192.Raw(Fixed64.One), out Fixed64 result))
+                throw new OverflowException("The rotating body's origin is outside the representable coordinate domain.");
+            return result;
+        }
+    }
+
     // Callers project frozen axes first; numeric exhaustion is not a physical wall.
-    private static Vector2d AddPositionDisplacement(Vector2d start, Vector2d displacement)
+    internal static Vector2d AddPositionDisplacement(Vector2d start, Vector2d displacement)
     {
         if (!Vector2d.TryAdd(start, displacement, out Vector2d position))
             throw new OverflowException("The requested body position is outside the representable coordinate domain.");
@@ -458,13 +494,13 @@ public sealed partial class SolidBody2D
         if (!_centerOfMassOffsetExplicit)
             _localCenterOfMassOffset = Collider.CalculateLocalCenterOfMassOffset();
 
-        RefreshMomentOfInertia(_mass);
+        RefreshMomentOfInertia(_mass, _localCenterOfMassOffset);
     }
 
-    private void RefreshMomentOfInertia(Fixed64 mass)
+    private void RefreshMomentOfInertia(Fixed64 mass, Vector2d centerOfMass)
     {
         Fixed64 inertia = mass > Fixed64.Zero
-            ? Collider.CalculateMomentOfInertia(mass, _localCenterOfMassOffset)
+            ? Collider.CalculateMomentOfInertia(mass, centerOfMass)
             : Fixed64.Zero;
         Fixed64 inverseInertia = inertia > Fixed64.Zero
             ? Fixed64.One / inertia

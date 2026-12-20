@@ -412,6 +412,22 @@ scaled vertices retain their existing validation. A rotated box should use a
 convex polygon; `LSAABBoxCollider2D` remains axis-aligned by design. Triangle
 authoring helpers materialize as three-vertex convex polygons.
 
+## Dynamic rotation about the mass center
+
+For a free dynamic segment of duration `dt`, local COM offset `r` and
+rotations `R0` and `R1`, the authored origin advances by
+`v * dt + R0(r) - R1(r)`. Here `v` is the accepted linear velocity after
+axis constraints. The planar solver rotates the X/Z arm by scalar yaw and
+uses scalar inertia. The spatial solver uses quaternion rotation and a
+tensor. Mixed contacts keep these respective degrees of freedom. The
+planar host height stays independent of yaw.
+
+The solver combines the two arm contributions before rounding the new
+origin. The mass center can be outside the range of a world coordinate
+even when this relative motion fits. See
+[center of mass and motion](HOST_INTEGRATION.md#center-of-mass-and-motion)
+for overrides, locks and host-driven rotation.
+
 ## Shape Definitions And Mass Properties
 
 Shape definitions are data-only authoring/import surfaces. Runtime collider

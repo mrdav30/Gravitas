@@ -317,19 +317,28 @@ public sealed partial class SolidBody2D : IRecordable
                 return;
             }
 
-            ThrowIfRuntimeRegistrationMissing();
-            Context.ThrowIfFixedStepMutationNotAllowed();
-            Collider.ValidateCurrentRuntimeTransform();
-            // Calculate before publishing mass: custom collider math may throw.
-            RefreshMomentOfInertia(value);
+            PreflightMassPropertyChange();
+            RefreshMomentOfInertia(value, _localCenterOfMassOffset);
             _mass = value;
-            InvalidateMassDependentSolverState();
-            InvalidateContinuousCollisionFrame();
-            _sleepFrameCount = 0;
-            _isSleeping = false;
-            // Wake alone cannot synchronize an already-awake zero-mass body.
-            RefreshPartitionAwakeState();
+            CompleteMassPropertyChange();
         }
+    }
+
+    private void PreflightMassPropertyChange()
+    {
+        ThrowIfRuntimeRegistrationMissing();
+        Context.ThrowIfFixedStepMutationNotAllowed();
+        Collider.ValidateCurrentRuntimeTransform();
+    }
+
+    private void CompleteMassPropertyChange()
+    {
+        InvalidateMassDependentSolverState();
+        InvalidateContinuousCollisionFrame();
+        _sleepFrameCount = 0;
+        _isSleeping = false;
+        // Wake alone cannot synchronize an already-awake zero-mass body.
+        RefreshPartitionAwakeState();
     }
 
     private void InvalidateMassDependentSolverState()
@@ -791,8 +800,10 @@ public sealed partial class SolidBody2D : IRecordable
             Fixed64 proposedRotation = startRotation + _angularVelocity * Context.DeltaTime;
 
             Vector2d startPosition = _position;
-            Vector2d proposedPosition = AddPositionDisplacement(
-                startPosition, ProjectLinearMotion(_linearVelocity) * Context.DeltaTime);
+            // A subthreshold handoff may update velocity without queuing a
+            // tail. Use the current motion, not a cached stationary endpoint.
+            Vector2d proposedPosition = ResolveMotionPosition(startPosition,
+                ProjectLinearMotion(_linearVelocity) * Context.DeltaTime, startRotation, proposedRotation);
             if (ShouldUseRotationalContinuousCollisionArbiter(
                     startPosition,
                     proposedPosition,
@@ -808,9 +819,8 @@ public sealed partial class SolidBody2D : IRecordable
             }
             else
             {
-                TryResolveContinuousCollision(startPosition, ref proposedPosition);
+                TryResolveContinuousCollision(startPosition, ref proposedPosition, ref proposedRotation);
             }
-            proposedPosition = ProjectLinearEndpoint(startPosition, proposedPosition);
             _position = proposedPosition;
             _rotation = CanonicalizeRotation(proposedRotation);
             if (updateColliderState)

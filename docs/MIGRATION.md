@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Recheck spinning bodies and live mass edits
+
+Upgrade simulation peers together and regenerate affected trajectories.
+Dynamic linear velocity and translation locks now apply at the center of
+mass. An offset origin moves during free spin. Remove host compensation
+that previously moved the origin to keep COM fixed. Kinematic poses still
+specify the host origin. Contact timing, impulses, events and subsequent
+hashes can change without a record format change.
+
+Move COM overrides and resets to closed step boundaries. A change of
+ownership refreshes inertia, wakes the body and invalidates cached
+responses even at the same numeric offset. Preserve the recorded ownership
+when loading a checkpoint. See the
+[host contract](site/guides/HOST_INTEGRATION.md#center-of-mass-and-motion).
+
 ### Rebuild checkpoint and replay baselines
 
 Start a new comparison set for all peers together. The replay root stays

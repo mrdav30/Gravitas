@@ -225,7 +225,8 @@ perimeter edges and corners have separate groups, with support directions
 admitted by the actual incident filled fan and the region's selected exit
 hemisphere. Covered triangulation edges in trusted coplanar domains never become
 constraints. A sphere follows the same path with a zero-length capsule core.
-Body rotation does not change sphere or zero-core capsule contact geometry.
+Orientation alone leaves sphere and zero-core capsule geometry unchanged.
+An offset center can still move as the body rotates.
 Two-sided coplanar domains can contain mixed authored winding: preparation
 certifies opposite geometric interiors and orients their boundary chain
 consistently without changing the authored triangles.
@@ -515,6 +516,13 @@ Sphere/cuboid time of impact uses the exact spherical dilation of the oriented
 cuboid. The local-space reducer distinguishes planar faces from rounded edges
 and corners, then reconstructs contact from the original authored world chord
 without normalized-direction loss.
+
+Each swept segment advances a dynamic body's mass center and reconstructs
+the authored origin at the sampled rotation. Kinematic segments follow
+the host origin. Sources and moving targets use the same convention in
+pure and Mixed searches. A response that changes spin starts a new turn
+at impact for the time left. If the iteration budget clips the source,
+later searches see the stopped pose for the rest of the step.
 
 The CCD reference explains exact reducer paths, conservative proxy boundaries,
 TOI ordering, and service counters:

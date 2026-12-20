@@ -11,12 +11,16 @@ namespace Gravitas.Tests.CollisionHandlingTests;
 public sealed class SolidBodyMassMutationContinuousCollisionTests
 {
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void MassAssignment3D_ShouldPreserveCcdForNoOpsAndDiscardOldTrajectoryCandidatesAndHandoffForChanges(
-        bool mixed, bool noOp)
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, true)]
+    public void MassPropertyAssignment3D_ShouldPreserveCcdForNoOpsAndDiscardOldTrajectoryCandidatesAndHandoffForChanges(
+        bool mixed, bool noOp, bool centerEdit)
     {
         using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
         GravitasWorldContext context = scenario.Context;
@@ -27,6 +31,8 @@ public sealed class SolidBodyMassMutationContinuousCollisionTests
         body.UseManualGrounding();
         body.LinearDragCoefficient = Fixed64.Zero;
         body.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+        if (centerEdit)
+            body.LocalCenterOfMassOffset = Vector3d.Right;
         body.AddLinearImpulse(Vector3d.Right * (Fixed64)4);
         context.Physics.PrepareContinuousCollisionFrame();
 
@@ -41,7 +47,12 @@ public sealed class SolidBodyMassMutationContinuousCollisionTests
         context.Physics.QueryContinuousCollisionCandidates(oldBounds)
             .Should().ContainSingle().Which.Should().Be(body.DynamicId);
 
-        body.Mass = noOp ? Fixed64.One : Fixed64.Two;
+        if (!centerEdit)
+            body.Mass = noOp ? Fixed64.One : Fixed64.Two;
+        else if (noOp)
+            body.LocalCenterOfMassOffset = Vector3d.Right;
+        else
+            body.ResetCenterOfMassFromCollider();
 
         body.Position3d.Should().Be(impactPosition);
         body.LinearVelocity.Should().Be(Vector3d.Right * (Fixed64)4);
@@ -71,12 +82,16 @@ public sealed class SolidBodyMassMutationContinuousCollisionTests
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void MassAssignment2D_ShouldPreserveCcdForNoOpsAndDiscardOldPlanarMixedCandidatesAndHandoffForChanges(
-        bool mixed, bool noOp)
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, true)]
+    public void MassPropertyAssignment2D_ShouldPreserveCcdForNoOpsAndDiscardOldPlanarMixedCandidatesAndHandoffForChanges(
+        bool mixed, bool noOp, bool centerEdit)
     {
         using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
         GravitasWorldContext context = scenario.Context;
@@ -90,6 +105,8 @@ public sealed class SolidBodyMassMutationContinuousCollisionTests
         };
         body.Initialize(Vector2d.Zero);
         body.UseManualGrounding();
+        if (centerEdit)
+            body.LocalCenterOfMassOffset = Vector2d.Right;
         body.AddLinearImpulse(Vector2d.Right * (Fixed64)4);
         context.Physics2D.PrepareContinuousCollisionFrame();
 
@@ -109,7 +126,12 @@ public sealed class SolidBodyMassMutationContinuousCollisionTests
             context.Physics2D.QueryMixedContinuousCollisionCandidates(oldMixedBounds)
                 .Should().ContainSingle().Which.Should().Be(body.DynamicId);
 
-        body.Mass = noOp ? Fixed64.One : Fixed64.Two;
+        if (!centerEdit)
+            body.Mass = noOp ? Fixed64.One : Fixed64.Two;
+        else if (noOp)
+            body.LocalCenterOfMassOffset = Vector2d.Right;
+        else
+            body.ResetCenterOfMassFromCollider();
 
         body.Position.Should().Be(impactPosition);
         body.LinearVelocity.Should().Be(Vector2d.Right * (Fixed64)4);

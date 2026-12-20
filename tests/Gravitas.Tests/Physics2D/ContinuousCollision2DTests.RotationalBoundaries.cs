@@ -53,6 +53,8 @@ public sealed partial class ContinuousCollision2DTests
             .BeTrue();
 
         blade.LastContinuousCollisionToiIterationLimitReached.Should().BeTrue();
+        blade.SampleContinuousCollisionPosition(Fixed64.One).Should().Be(blade.Position);
+        blade.SampleContinuousCollisionRotation(Fixed64.One).Should().Be(blade.Rotation);
         target.Position.Should().Be(targetPosition);
         target.LinearVelocity.Should().Be(Vector2d.Zero);
         target.AngularVelocity.Should().Be(Fixed64.Zero);

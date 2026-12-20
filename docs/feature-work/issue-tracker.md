@@ -221,7 +221,7 @@ the disabled 3D motor's zero target, previously changed to identity on load.
 
 ### GRV-Issue-182 — Free rotation translates an offset center of mass
 
-**P1 · Reproduced** · [Phase 5](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-5)
+**P1 · Fixed locally 2026-12-19, native verification pending** · [Phase 5](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-5)
 
 At 4 Hz use a unit circle and sphere of mass one, each offset +1 X,
 with no drive, gravity or drag. Apply angular impulse equal to the planar
@@ -230,6 +230,14 @@ but world COM moved from +X to approximately (0.968912, 0.247404) and
 (0.822064, 0, −0.569395). Advance the free COM and derive the authored
 origin throughout discrete and swept rotation. Assert stationary COM to
 the justified fixed-point rounding bound.
+
+**Verification against `7dcab6ad`.**
+In free spin the dynamic mass center now stays fixed to the rounding
+bound. Translation, repeated turns, locks and restored spins use the
+same pivot. Centered shapes with an offset mass hit intermediate arc
+obstacles as movers and targets in pure and Mixed paths. Offset round
+shapes that spin in place miss those obstacles. Kinematic commands
+continue to move the host origin.
 
 <a id="grv-issue-183"></a>
 
@@ -473,15 +481,22 @@ ineffective operation with a legacy read policy and migration guidance.
 
 ### GRV-Issue-192 — COM edits bypass mass-property publication safeguards
 
-**P2 · Source risk** · [Phase 5](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-5)
+**P2 · Fixed locally 2026-12-19, native verification pending** · [Phase 5](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-5)
 
-In both CenterOfMass partials the explicit setter assigns the offset
-and wakes before inertia refresh. ResetCenterOfMassFromCollider changes
+On the baseline the explicit setter assigned the offset in both dimensions
+and woke the body before inertia refresh. ResetCenterOfMassFromCollider changed
 the override without the matching wake path. Compare change and reset
 on a sleeping constrained body, including failed inertia preparation.
 Apply the mass mutation boundary to both operations. Check rejected edits
-leave inertia, pose, wake state and caches intact. Failure impact still
-needs a runtime regression.
+leave inertia, pose, wake state and caches intact.
+
+**Verification against `7dcab6ad`.**
+Throwing inertia calculations exposed changed offsets after failed
+assignment and reset in both dimensions. Both operations now prepare
+inertia before publishing ownership, invalidate contact, joint and CCD
+state, then wake and synchronize membership. Tests cover rejected edits,
+sleeping changes, repeated explicit values, retained pose and registration
+and checkpoint ownership.
 
 <a id="grv-issue-193"></a>
 

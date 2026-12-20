@@ -38,14 +38,23 @@ internal readonly struct ContinuousCollisionMotionSegment2D
     public Fixed64 EndFraction { get; }
     public Vector2d StartPosition { get; }
     public Vector2d EndPosition { get; }
+    // Positions are authored origins. Displacement follows the pivot,
+    // which is the dynamic center of mass or the kinematic host origin.
     public Vector2d Displacement { get; }
     public Fixed64 StartRotation { get; }
     public Fixed64 AngularDelta { get; }
     public Fixed64 AngularVelocity { get; }
     public Fixed64 AngularDistance => AngularDelta.Abs();
 
+    internal Vector2d SampleDisplacement(Fixed64 frameFraction) =>
+        Displacement * ResolveLocalFraction(frameFraction);
+
+    // The analytic sweep holds the collider at its segment start rotation.
+    // Body sampling restores the actual pose for contact and response.
     public Vector2d SamplePosition(Fixed64 frameFraction) =>
-        Vector2d.Lerp(StartPosition, EndPosition, ResolveLocalFraction(frameFraction));
+        AngularDelta == Fixed64.Zero
+            ? Vector2d.Lerp(StartPosition, EndPosition, ResolveLocalFraction(frameFraction))
+            : SolidBody2D.AddPositionDisplacement(StartPosition, SampleDisplacement(frameFraction));
 
     public Fixed64 SampleRotation(Fixed64 frameFraction) =>
         StartRotation + AngularDelta * ResolveLocalFraction(frameFraction);
@@ -58,7 +67,9 @@ internal readonly struct ContinuousCollisionMotionSegment2D
     {
         Fixed64 segmentSpan = EndFraction - StartFraction;
         Fixed64 localSpan = (upperFraction - lowerFraction) / segmentSpan;
-        if (!Vector2d.TrySubtract(EndPosition, StartPosition, out Vector2d exactDisplacement))
+        Vector2d exactDisplacement = Displacement;
+        if (AngularDelta == Fixed64.Zero
+            && !Vector2d.TrySubtract(EndPosition, StartPosition, out exactDisplacement))
         {
             motionBound = default;
             return false;

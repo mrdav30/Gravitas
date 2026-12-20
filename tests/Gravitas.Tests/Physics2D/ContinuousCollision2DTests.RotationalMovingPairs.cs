@@ -244,8 +244,10 @@ public sealed partial class ContinuousCollision2DTests
         Vector2d negativeOffsetVelocity = RunRotationalMovingPairWithCenterOfMassOffset(-Fixed64.One);
 
         positiveOffsetVelocity.MagnitudeSquared.Should().BeGreaterThan(Fixed64.Zero);
-        negativeOffsetVelocity.MagnitudeSquared.Should().BeGreaterThan(Fixed64.Zero);
-        positiveOffsetVelocity.Should().NotBe(negativeOffsetVelocity);
+        // With pivot (0,-1), the 45-degree target at radius 3.2 lies
+        // over 3.9 units from the pivot. The farthest blade corner is
+        // sqrt(3^2 + 1.1^2) away, well short even with the 1/4-unit target.
+        negativeOffsetVelocity.Should().Be(Vector2d.Zero);
     }
 
     [Fact]

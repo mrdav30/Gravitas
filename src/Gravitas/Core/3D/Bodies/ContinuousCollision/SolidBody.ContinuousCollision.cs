@@ -56,6 +56,12 @@ public partial class SolidBody
         int index) =>
         _continuousCollisionTrajectory[index];
 
+    // Preserve the centered angular threshold. A smaller turn can still
+    // translate an offset origin far enough to require continuous sampling.
+    private bool HasAngularMotion(Fixed64 angle) =>
+        angle > Fixed64.Epsilon || (angle > Fixed64.Zero
+            && angle * ColliderGeometryPolicy.Magnitude(MotionPivot) > Fixed64.Epsilon);
+
     internal bool HasContinuousCollisionMotion
     {
         get
@@ -65,7 +71,7 @@ public partial class SolidBody
                 ContinuousCollisionMotionSegment3D segment =
                     _continuousCollisionTrajectory[i];
                 if (segment.Displacement.MagnitudeSquared > Fixed64.Epsilon
-                    || segment.AngularDistance > Fixed64.Epsilon)
+                    || HasAngularMotion(segment.AngularDistance))
                 {
                     return true;
                 }
@@ -108,7 +114,7 @@ public partial class SolidBody
         {
             for (int i = 0; i < _continuousCollisionTrajectory.Count; i++)
             {
-                if (_continuousCollisionTrajectory[i].AngularDistance > Fixed64.Epsilon)
+                if (HasAngularMotion(_continuousCollisionTrajectory[i].AngularDistance))
                     return true;
             }
 
@@ -116,10 +122,18 @@ public partial class SolidBody
         }
     }
 
-    internal Vector3d SampleContinuousCollisionPosition(Fixed64 frameFraction) =>
-        _continuousCollisionTrajectory.Count == 0
-            ? Position3d
-            : ResolveContinuousCollisionSegment(frameFraction).SamplePosition(frameFraction);
+    internal Vector3d SampleContinuousCollisionPosition(Fixed64 frameFraction)
+    {
+        if (_continuousCollisionTrajectory.Count == 0)
+            return Position3d;
+
+        var segment = ResolveContinuousCollisionSegment(frameFraction);
+        if (MotionPivot == Vector3d.Zero || segment.AngularVelocity == Vector3d.Zero)
+            return segment.SamplePosition(frameFraction);
+
+        return ResolveMotionPosition(segment.StartPosition, segment.SampleDisplacement(frameFraction),
+            segment.StartRotation, segment.SampleRotation(frameFraction, Context.DeltaTime));
+    }
 
     internal FixedQuaternion SampleContinuousCollisionRotation(Fixed64 frameFraction) =>
         _continuousCollisionTrajectory.Count == 0
@@ -228,12 +242,12 @@ public partial class SolidBody
             }
 
             displacement = ProjectLinearMotion(_linearVelocity) * Context.DeltaTime;
-            endPosition = AddPositionDisplacement(startPosition, displacement);
             angularVelocity = _angularVelocity;
             targetRotation = IntegrateAngularRotation(
                 startRotation,
                 angularVelocity,
                 Context.DeltaTime);
+            endPosition = ResolveMotionPosition(startPosition, displacement, startRotation, targetRotation);
             angularDistance = angularVelocity.Magnitude * Context.DeltaTime;
             rotationPath = ContinuousCollisionRotationPath3D.IntegratedAngularVelocity;
         }
@@ -275,7 +289,7 @@ public partial class SolidBody
         Fixed64 startFraction = FixedMath.Clamp01(elapsedTime / Context.DeltaTime);
         FixedQuaternion startRotation = SampleContinuousCollisionRotation(startFraction);
         AppendContinuousCollisionSegment(
-            positionAtElapsedTime,
+            ResolveMotionPosition(positionAtElapsedTime, Vector3d.Zero, Rotation, startRotation),
             startRotation,
             velocity,
             _angularVelocity,
@@ -297,7 +311,7 @@ public partial class SolidBody
             rotationAtElapsedTime,
             angularVelocity,
             remainingTime);
-        Vector3d endPosition = AddPositionDisplacement(positionAtElapsedTime, displacement);
+        Vector3d endPosition = ResolveMotionPosition(positionAtElapsedTime, displacement, rotationAtElapsedTime, targetRotation);
         _continuousCollisionFrameToken = Context.LateSimulateToken;
         RemoveSupersededContinuousCollisionSegments(
             startFraction,
@@ -319,9 +333,21 @@ public partial class SolidBody
             ContinuousCollisionRotationPath3D.IntegratedAngularVelocity));
     }
 
-    // Step durations are at most one; keep the existing product rounding before checking the final coordinate.
-    internal void ValidateContinuousCollisionPosition(Vector3d position, Vector3d velocity, Fixed64 remainingTime) =>
-        _ = AddPositionDisplacement(position, ResolveCommittedLinearVelocity(velocity) * remainingTime);
+    private void ValidateContinuousCollisionPosition(Vector3d position, Vector3d velocity, Fixed64 remainingTime)
+    {
+        Vector3d displacement = ResolveCommittedLinearVelocity(velocity) * remainingTime;
+        _ = AddPositionDisplacement(position, displacement);
+        if (MotionPivot == Vector3d.Zero || _angularVelocity == Vector3d.Zero)
+            return;
+
+        // A straight cast holds the shape at the initial rotation. Validate
+        // both actual poses before publishing the response or its trajectory.
+        Fixed64 fraction = ResolveContinuousCollisionFrameFraction(Context.DeltaTime - remainingTime);
+        FixedQuaternion impactRotation = SampleContinuousCollisionRotation(fraction);
+        Vector3d impactPosition = ResolveMotionPosition(position, Vector3d.Zero, Rotation, impactRotation);
+        _ = ResolveMotionPosition(impactPosition, displacement, impactRotation,
+            IntegrateAngularRotation(impactRotation, remainingTime));
+    }
 
     private Vector3d ResolveCommittedLinearVelocity(Vector3d velocity)
     {
@@ -416,7 +442,9 @@ public partial class SolidBody
                 startFraction,
                 predecessor.StartPosition,
                 positionAtElapsedTime,
-                positionAtElapsedTime - predecessor.StartPosition,
+                MotionPivot == Vector3d.Zero
+                    ? positionAtElapsedTime - predecessor.StartPosition
+                    : predecessor.Displacement * localFraction,
                 predecessor.StartRotation,
                 predecessor.AngularVelocity,
                 rotationAtElapsedTime,

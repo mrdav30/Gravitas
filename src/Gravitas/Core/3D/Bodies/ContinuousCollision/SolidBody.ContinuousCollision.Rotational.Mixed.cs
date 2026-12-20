@@ -317,6 +317,8 @@ public partial class SolidBody
         SolidBody2D? targetBody = target.Body;
         bool samplesTargetMotion = targetBody != null
             && IsMovingMixedRotationalContinuousCollisionTarget(targetBody);
+        Vector3d originalSourcePosition = Position3d;
+        FixedQuaternion originalSourceRotation = Rotation;
         Vector2d originalTargetPosition = targetBody?.Position ?? Vector2d.Zero;
         Fixed64 originalTargetRotation = targetBody?.Rotation ?? Fixed64.Zero;
         if (samplesTargetMotion)
@@ -358,6 +360,10 @@ public partial class SolidBody
                 searchEnd,
                 depth: 0);
 
+            Fixed64 sourceRadius = ResolveAngularMotionRadius(pivotRadius);
+            Fixed64 targetRadius = samplesTargetMotion
+                ? targetBody!.ResolveAngularMotionRadius(targetBody.ResolveContinuousCollisionProxyRadius())
+                : Fixed64.Zero;
             while (intervalCount > 0)
             {
                 RotationalInterval interval = intervals[--intervalCount];
@@ -381,7 +387,7 @@ public partial class SolidBody
                     ContinuousCollisionMath.TryResolveRotationalIntervalMotionBound(
                         displacement,
                         angularDistance,
-                        pivotRadius,
+                        sourceRadius,
                         intervalSpan,
                         out Fixed64 motionBound);
                 if (hasMotionBound && samplesTargetMotion)
@@ -394,8 +400,7 @@ public partial class SolidBody
                         elapsedTime,
                         remainingTime,
                         interval.UpperTime);
-                    Fixed64 targetRadius = targetBody!.ResolveContinuousCollisionProxyRadius();
-                    bool targetBoundResolved = targetBody.TryResolveContinuousCollisionMotionBound(
+                    bool targetBoundResolved = targetBody!.TryResolveContinuousCollisionMotionBound(
                         lowerFraction,
                         upperFraction,
                         targetRadius,
@@ -494,6 +499,9 @@ public partial class SolidBody
         }
         finally
         {
+            // Translational fallback may visit another candidate or rebuild
+            // the impact manifold. Neither can inherit a sampled orientation.
+            SetMixedContinuousCollisionSamplePose(originalSourcePosition, originalSourceRotation);
             if (targetBody != null)
                 targetBody.SetMixedContinuousCollisionSamplePose(
                     originalTargetPosition,
@@ -513,14 +521,11 @@ public partial class SolidBody
         SolidBody2D? targetBody,
         bool samplesTargetMotion)
     {
-        Position3d = startPosition + displacement * sampleTime;
-        Rotation = sourceIsKinematic
+        FixedQuaternion rotation = sourceIsKinematic
             ? FixedQuaternion.Slerp(startRotation, targetRotation, sampleTime).Normalized
-            : IntegrateAngularRotation(
-                startRotation,
-                _angularVelocity,
-                remainingTime * sampleTime);
-        Collider.RebuildRuntimeShapeOnly(refreshMassProperties: false);
+            : ResolveDynamicSampleRotation(startRotation, elapsedTime, remainingTime * sampleTime);
+        SetMixedContinuousCollisionSamplePose(
+            ResolveMotionPosition(startPosition, displacement * sampleTime, startRotation, rotation), rotation);
 
         if (!samplesTargetMotion)
             return;
@@ -560,9 +565,9 @@ public partial class SolidBody
         if (Collider is not LSSphereCollider sphere
             || target.Collider is not LSCircleCollider2D circle
             || (targetSegment.AngularDistance != Fixed64.Zero
-                && circle.ScaledLocalOffset != Vector2d.Zero)
+                && !target.HasRotationInvariantCollider)
             || (sourceAngularDistance != Fixed64.Zero
-                && sphere.ScaledOffset != Vector3d.Zero))
+                && !HasRotationInvariantCollider))
         {
             return false;
         }
@@ -701,8 +706,8 @@ public partial class SolidBody
             ? ContactAnchor.FromWorldPoint(MixedEmbedded2DGeometry.GetCenter3D(target))
             : new ContactAnchor(new Vector3d(other.Position.X, target.MixedSlabCenterY, other.Position.Y),
                 FixedQuaternion.FromAxisAngle(Vector3d.Up, -other.Rotation),
-                ExactContactLever2D.ToSpatial(other.LocalCenterOfMassOffset));
-        contactIsClosing = MixedContact.TrySelectClosingContact(manifold, GetCenterOfMassAnchor(),
+                ExactContactLever2D.ToSpatial(other.MotionPivot));
+        contactIsClosing = MixedContact.TrySelectClosingContact(manifold, GetMotionAnchor(),
             IsKinematic ? SampleContinuousCollisionLinearVelocity(frameFraction) : _linearVelocity,
             IsKinematic ? SampleContinuousCollisionAngularVelocity(frameFraction) : _angularVelocity,
             center2D, other?.SampleContinuousCollisionLinearVelocity(frameFraction) ?? Vector2d.Zero,
@@ -740,12 +745,15 @@ public partial class SolidBody
         Fixed64 targetRotation = target.SampleContinuousCollisionRotation(fraction);
         Vector3d originalSourcePosition = Position3d;
         FixedQuaternion originalSourceRotation = Rotation;
+        // The linear sweep holds orientation fixed. Sample the actual origin at impact.
+        Vector3d sampledPosition = ResolveMotionPosition(sourcePosition, Vector3d.Zero,
+            originalSourceRotation, sourceRotation);
         Vector2d originalTargetPosition = target.Position;
         Fixed64 originalTargetRotation = target.Rotation;
         try
         {
             // Sample geometry only; velocity and trajectory changes remain atomic after the pure solve.
-            SetMixedContinuousCollisionSamplePose(sourcePosition, sourceRotation);
+            SetMixedContinuousCollisionSamplePose(sampledPosition, sourceRotation);
             target.SetMixedContinuousCollisionSamplePose(targetPosition, targetRotation);
             if (!CollisionDetectionMixed.TryBuildManifold(Collider, target.Collider, _rotationalMixedKnownManifold))
                 return false;
@@ -757,7 +765,7 @@ public partial class SolidBody
         }
         return TryApplyMixedRotationalContinuousCollisionResponse(target.Collider,
             MixedContact.FromManifoldContact(_rotationalMixedKnownManifold.PrimaryContact), Fixed64.Zero,
-            sourcePosition, Vector3d.Zero, sourceRotation, sourceRotation, elapsedTime, remainingTime,
+            sampledPosition, Vector3d.Zero, sourceRotation, sourceRotation, elapsedTime, remainingTime,
             IsKinematic, _rotationalMixedKnownManifold);
     }
 
@@ -781,17 +789,14 @@ public partial class SolidBody
         Fixed64 consumedTime = remainingTime * localContactTime;
         Fixed64 impactElapsedTime = elapsedTime + consumedTime;
         Fixed64 remainingAfterImpact = remainingTime - consumedTime;
-        Vector3d sourcePosition = sourceSegmentStart
-            + sourceDisplacement * localContactTime;
         FixedQuaternion sourceRotation = sourceIsKinematic
             ? FixedQuaternion.Slerp(
                 sourceSegmentStartRotation,
                 sourceSegmentTargetRotation,
                 localContactTime).Normalized
-            : IntegrateAngularRotation(
-                sourceSegmentStartRotation,
-                _angularVelocity,
-                consumedTime);
+            : ResolveDynamicSampleRotation(sourceSegmentStartRotation, elapsedTime, consumedTime);
+        Vector3d sourcePosition = ResolveMotionPosition(sourceSegmentStart,
+            sourceDisplacement * localContactTime, sourceSegmentStartRotation, sourceRotation);
         Vector3d sourceLinearVelocity = sourceIsKinematic
             ? SampleContinuousCollisionLinearVelocity(frameFraction)
             : _linearVelocity;
@@ -808,15 +813,15 @@ public partial class SolidBody
             ?? Vector2d.Zero;
         Fixed64 targetAngularVelocity = target?.SampleContinuousCollisionAngularVelocity(frameFraction)
             ?? Fixed64.Zero;
-        Vector2d targetLocalCenterOfMassOffset =
-            target?.LocalCenterOfMassOffset ?? Vector2d.Zero;
+        Vector2d targetMotionPivot =
+            target?.MotionPivot ?? Vector2d.Zero;
         SolidBody? sourceResponseBody = HasSolverMobility ? this : null;
         SolidBody2D? targetResponseBody = target?.HasSolverMobility == true ? target : null;
-        var sourceCenter = new ContactAnchor(sourcePosition, sourceRotation, LocalCenterOfMassOffset);
+        var sourceCenter = new ContactAnchor(sourcePosition, sourceRotation, MotionPivot);
         Vector3d targetPosition3D = new(targetPosition.X, targetCollider.MixedSlabCenterY, targetPosition.Y);
         var targetCenter = new ContactAnchor(targetPosition3D,
             FixedQuaternion.FromAxisAngle(Vector3d.Up, -targetRotation),
-            ExactContactLever2D.ToSpatial(targetLocalCenterOfMassOffset));
+            ExactContactLever2D.ToSpatial(targetMotionPivot));
         if (manifold == null)
         {
             // Direct one-row callers retain the same response contract without publishing a runtime pair.
@@ -848,9 +853,11 @@ public partial class SolidBody
         }
 
         if (sourceResponseBody != null)
-            ValidateContinuousCollisionPosition(sourcePosition, postSourceLinearVelocity, Context.DeltaTime - impactElapsedTime);
+            ValidateContinuousCollisionHandoffPosition(sourcePosition, postSourceLinearVelocity,
+                postSourceAngularVelocity, Context.DeltaTime - impactElapsedTime, sourceRotation);
         if (targetResponseBody != null)
-            targetResponseBody.ValidateContinuousCollisionHandoffPosition(targetPosition, postTargetLinearVelocity, postTargetAngularVelocity, remainingAfterImpact);
+            targetResponseBody.ValidateContinuousCollisionHandoffPosition(targetPosition, postTargetLinearVelocity,
+                postTargetAngularVelocity, remainingAfterImpact, targetRotation);
 
         if (sourceResponseBody != null)
             _ = Context.Physics.TryReserveContinuousCollisionCandidateRefresh(this);

@@ -85,7 +85,7 @@ public static partial class CollisionResponse2D
     {
         ResponseBody2D a = ResponseBody2D.Create(pair.ColliderA), b = ResponseBody2D.Create(pair.ColliderB);
         SolverContactBuffer2D contacts = BuildContactBuffer(pair, a, b,
-            a.Body?.GetCenterOfMassAnchor() ?? default, b.Body?.GetCenterOfMassAnchor() ?? default, 0);
+            a.Body?.GetMotionAnchor() ?? default, b.Body?.GetMotionAnchor() ?? default, 0);
         ApplyPositionCorrections(ref contacts, Fixed64.One / (Fixed64)Math.Max(1, contacts.Count));
     }
 
@@ -166,8 +166,8 @@ public static partial class CollisionResponse2D
     private static bool TryReadSupportRows(CollisionPair2D pair, SolidBody2D lower, Span<SupportNormal> rows)
     {
         ResponseBody2D a = ResponseBody2D.Create(pair.ColliderA), b = ResponseBody2D.Create(pair.ColliderB);
-        ContactAnchor2D centerA = a.Body?.GetCenterOfMassAnchor() ?? default;
-        ContactAnchor2D centerB = b.Body?.GetCenterOfMassAnchor() ?? default;
+        ContactAnchor2D centerA = a.Body?.GetMotionAnchor() ?? default;
+        ContactAnchor2D centerB = b.Body?.GetMotionAnchor() ?? default;
         bool lowerIsA = a.Body == lower;
         for (int i = 0; i < rows.Length; i++)
         {

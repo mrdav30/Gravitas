@@ -269,7 +269,7 @@ public partial class SolidBody
 
         // Keep the existing centered-sphere rule: these primitive normals are
         // global convex supporting planes even for an initially overlapping cast.
-        if (HasRotationInvariantCollider
+        if (HasRotationInvariantCollider && MotionPivot == Vector3d.Zero
             && hit.Collider is (LSCuboidCollider or LSSphereCollider or LSCapsuleCollider
                 or LSCylinderCollider or LSConeCollider))
             return !IsClosingContinuousCollisionHit(displacement, ResolveShapeExactContinuousClosingNormal(hit));
@@ -408,6 +408,10 @@ public partial class SolidBody
 
         try
         {
+            Fixed64 sourceRadius = ResolveAngularMotionRadius(pivotRadius);
+            Fixed64 targetRadius = samplesTargetMotion
+                ? targetBody!.ResolveAngularMotionRadius(targetBody.ResolveContinuousCollisionProxyRadius())
+                : Fixed64.Zero;
             Span<RotationalInterval> intervals =
                 stackalloc RotationalInterval[
                     ContinuousCollisionMath.RotationalIntervalMaxDepth + 2];
@@ -435,7 +439,7 @@ public partial class SolidBody
                 bool hasMotionBound = ContinuousCollisionMath.TryResolveRotationalIntervalMotionBound(
                     displacement,
                     angularDistance,
-                    pivotRadius,
+                    sourceRadius,
                     intervalSpan,
                     out Fixed64 motionBound);
                 if (hasMotionBound && samplesTargetMotion)
@@ -448,8 +452,7 @@ public partial class SolidBody
                         elapsedTime,
                         remainingTime,
                         interval.UpperTime);
-                    Fixed64 targetRadius = targetBody!.ResolveContinuousCollisionProxyRadius();
-                    bool targetBoundResolved = targetBody.TryResolveContinuousCollisionMotionBound(
+                    bool targetBoundResolved = targetBody!.TryResolveContinuousCollisionMotionBound(
                         lowerFrameFraction,
                         upperFrameFraction,
                         targetRadius,
@@ -553,7 +556,7 @@ public partial class SolidBody
         if (isKinematic)
             SampleKinematicRotationalContinuousPose(startPosition, displacement, startRotation, targetRotation, time);
         else
-            SampleDynamicRotationalContinuousPose(startPosition, displacement, startRotation, remainingTime, time);
+            SampleDynamicRotationalContinuousPose(startPosition, displacement, startRotation, elapsedTime, remainingTime, time);
         Fixed64 frameFraction = ResolveRotationalFrameFraction(elapsedTime, remainingTime, time);
         if (samplesTargetMotion)
         {

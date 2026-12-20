@@ -37,19 +37,28 @@ public partial class SolidBody
                 return;
             }
 
-            ThrowIfRuntimeRegistrationMissing();
-            Context.ThrowIfFixedStepMutationNotAllowed();
-            Collider.ValidateCurrentRuntimeTransform();
-            // Calculate before publishing mass: custom collider math may throw.
+            PreflightMassPropertyChange();
             RefreshInertiaTensor(value);
             _mass = value;
-            InvalidateMassDependentSolverState();
-            InvalidateContinuousCollisionTrajectory();
-            _sleepFrameCount = 0;
-            _isSleeping = false;
-            // A zero-mass body can already be awake; Wake alone cannot add it back.
-            RefreshPartitionAwakeState();
+            CompleteMassPropertyChange();
         }
+    }
+
+    private void PreflightMassPropertyChange()
+    {
+        ThrowIfRuntimeRegistrationMissing();
+        Context.ThrowIfFixedStepMutationNotAllowed();
+        Collider.ValidateCurrentRuntimeTransform();
+    }
+
+    private void CompleteMassPropertyChange()
+    {
+        InvalidateMassDependentSolverState();
+        InvalidateContinuousCollisionTrajectory();
+        _sleepFrameCount = 0;
+        _isSleeping = false;
+        // A zero-mass body can already be awake; Wake alone cannot add it back.
+        RefreshPartitionAwakeState();
     }
 
     private void InvalidateMassDependentSolverState()

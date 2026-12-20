@@ -148,7 +148,7 @@ public sealed partial class MixedQueryCcdTests
     }
 
     [Fact]
-    public void MixedMode_Kinematic3DRotation_WithUnrepresentableSourceContactArm_ShouldRejectResponseAtomically()
+    public void MixedMode_Kinematic3DRotation_WithDistantMassCenter_ShouldUseTheHostPivot()
     {
         using GravitasWorldContext context = CreateMixedContext(frameRate: 1);
         ScenarioBody<LSCuboidCollider> blade = CreateRotationalMixedBlade3D(context);
@@ -159,8 +159,12 @@ public sealed partial class MixedQueryCcdTests
         blade.Body.Agent.Transform.LocalRotation = RotationalMixedQuarterTurn3D;
         context.LateSimulate();
 
-        target.IsSleeping.Should().BeTrue();
-        target.LinearVelocity.Should().Be(Vector2d.Zero);
+        // A kinematic sweep is prescribed at the host origin. Its mass
+        // center cannot change the contact velocity or the resulting push.
+        target.IsSleeping.Should().BeFalse();
+        target.LinearVelocity.Should().Be(new Vector2d(
+            (Fixed64)0.45798352430574596,
+            (Fixed64)(-2.9263750046957284)));
         target.AngularVelocity.Should().Be(Fixed64.Zero);
     }
 

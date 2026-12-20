@@ -231,6 +231,13 @@ Collider geometry can derive default COM/mass properties for new shells, but
 populated snapshots restore body-owned COM state directly where that state is
 authoritative.
 
+Both body records retain the authored origin, rotation, linear and angular
+motion, local COM offset and explicit override flag. Load these together.
+Reapplying a public COM setter after load can change ownership and wake a
+sleeping body. The next dynamic step advances the restored mass center
+and recovers the origin from the rotated arm. Capture at a closed step
+boundary. In-flight CCD segments are transient.
+
 A successful `SolidBody.TryReconfigureCollider(...)` becomes ordinary
 authoritative body/collider state: the published body root, local offset, and
 primitive geometry are recorded by the existing serialization paths. The

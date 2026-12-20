@@ -200,6 +200,7 @@ public sealed partial class ContinuousCollisionDetectionTests
             Fixed64.Half, Fixed64.Zero), FixedQuaternion.Identity).Body;
         body.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
         body.UseManualGrounding();
+        var center = body.WorldCenterOfMass;
         body.ApplyCollisionAngularVelocityDelta(Vector3d.Forward * (Fixed64)(-2));
 
         scene.Context.Simulate();
@@ -208,7 +209,7 @@ public sealed partial class ContinuousCollisionDetectionTests
         // The same-dimensional static-target contract stops rotation at a closing witness.
         body.AngularVelocity.Should().Be(Vector3d.Zero);
         body.LinearVelocity.Should().Be(Vector3d.Zero);
-        body.Position3d.Y.Should().Be(Fixed64.Half);
+        body.WorldCenterOfMass.Should().Be(center);
         body.LastContinuousCollisionToiIterationCount.Should().Be(1);
         body.LastContinuousCollisionToiIterationLimitReached.Should().BeFalse();
         CollisionDetection.DoCollisionCheck(scene.CreatePair(mesh, cone)).Should().BeTrue();

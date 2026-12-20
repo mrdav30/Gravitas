@@ -29,9 +29,10 @@ public partial class SolidBody2D
             elapsedTime,
             remainingTime,
             contactTime);
-        Vector2d sourcePositionAtImpact = startPosition + displacement * contactTime;
         Fixed64 sourceRotationAtImpact = CanonicalizeRotation(
             startRotation + angularDelta * contactTime);
+        Vector2d sourcePositionAtImpact = ResolveMotionPosition(
+            startPosition, displacement * contactTime, startRotation, sourceRotationAtImpact);
         Vector2d targetPositionAtImpact = target.SampleContinuousCollisionPosition(frameFraction);
         Fixed64 targetRotationAtImpact = target.SampleContinuousCollisionRotation(frameFraction);
         Vector2d sourceLinearVelocity = IsKinematic
@@ -50,11 +51,11 @@ public partial class SolidBody2D
         var sourceCenter = new ContactAnchor2D(
             sourcePositionAtImpact,
             sourceRotationAtImpact,
-            _localCenterOfMassOffset);
+            MotionPivot);
         var targetCenter = new ContactAnchor2D(
             targetPositionAtImpact,
             targetRotationAtImpact,
-            target._localCenterOfMassOffset);
+            target.MotionPivot);
         ContactLever2D sourceContactArm =
             ContactLever2D.Create(contact.AnchorA, sourceCenter);
         ContactLever2D targetContactArm =
@@ -157,10 +158,12 @@ public partial class SolidBody2D
         {
             // Velocity admission above proved this addition before endpoint preflight.
             Vector2d.TryAdd(_linearVelocity, ProjectLinearMotion(response.LinearVelocityDeltaA), out Vector2d postSourceVelocity);
-            ValidateContinuousCollisionPosition(sourcePositionAtImpact, postSourceVelocity, Context.DeltaTime - impactElapsedTime);
+            ValidateContinuousCollisionPosition(sourcePositionAtImpact, postSourceVelocity,
+                Context.DeltaTime - impactElapsedTime, sourceRotationAtImpact,
+                _angularVelocity + response.AngularVelocityDeltaA);
         }
         if (targetResponseBody != null)
-            target.ValidateContinuousCollisionHandoffPosition(targetResolvedPosition, targetPostLinearVelocity, targetPostAngularVelocity, remainingAfterImpact);
+            target.ValidateContinuousCollisionHandoffPosition(targetResolvedPosition, targetPostLinearVelocity, targetPostAngularVelocity, remainingAfterImpact, targetRotationAtImpact);
 
         if (sourceResponseBody != null)
         {

@@ -1153,11 +1153,12 @@ public sealed partial class ContinuousCollisionDetectionTests
         source.Body.LateSimulate();
 
         source.Body.AngularVelocity.Y.Should().Be(angularVelocity);
+        source.Body.HasContinuousCollisionRotationalMotion.Should().BeFalse();
         source.Body.LastContinuousCollisionToiIterationCount.Should().Be(0);
     }
 
     [Fact]
-    public void ContinuousMode_WithEpsilonRadiusAndOffsetInertia_ShouldPreserveAngularMotion()
+    public void ContinuousMode_WithEpsilonRadiusAndOffsetInertia_ShouldSweepFullOrbit()
     {
         using PhysicsScenarioBuilder scenario = CreateCcdScenario();
         scenario.Context.Environment.DampingFactor = Fixed64.Zero;
@@ -1182,11 +1183,13 @@ public sealed partial class ContinuousCollisionDetectionTests
 
         source.Body.AngularVelocity.Y.Should().Be(angularVelocity);
         source.Body.Rotation.Should().NotBe(FixedQuaternion.Identity);
-        source.Body.LastContinuousCollisionToiIterationCount.Should().Be(0);
+        // Although tiny about the authored origin, the sphere orbits a
+        // center one unit away and starts inside the static witness.
+        source.Body.LastContinuousCollisionToiIterationCount.Should().Be(1);
     }
 
     [Fact]
-    public void ContinuousMode_WithSubEpsilonDynamicRotationalArc_ShouldPreserveAngularMotion()
+    public void ContinuousMode_WithSubEpsilonShapeArc_ShouldStillSweepOffsetCenter()
     {
         using PhysicsScenarioBuilder scenario = CreateCcdScenario();
         scenario.Context.Environment.DampingFactor = Fixed64.Zero;
@@ -1214,7 +1217,9 @@ public sealed partial class ContinuousCollisionDetectionTests
 
         source.Body.AngularVelocity.Y.Should().Be(angularVelocity);
         source.Body.Rotation.Should().NotBe(FixedQuaternion.Identity);
-        source.Body.LastContinuousCollisionToiIterationCount.Should().Be(0);
+        // Although tiny about the authored origin, the sphere orbits a
+        // center one unit away and starts inside the static witness.
+        source.Body.LastContinuousCollisionToiIterationCount.Should().Be(1);
     }
 
     [Fact]

@@ -15,7 +15,7 @@ internal readonly struct ContactResponseSnapshot
     internal ContactResponseSnapshot(SolidBody? first, SolidBody? second,
         Vector3d linearA, Vector3d angularA, Vector3d linearB, Vector3d angularB)
         : this(first?.Position3d ?? Vector3d.Zero, second?.Position3d ?? Vector3d.Zero,
-            first?.GetCenterOfMassAnchor() ?? default, second?.GetCenterOfMassAnchor() ?? default,
+            first?.GetMotionAnchor() ?? default, second?.GetMotionAnchor() ?? default,
             linearA, angularA, linearB, angularB)
     {
     }

@@ -18,6 +18,12 @@ public sealed partial class SolidBody2D
     /// <summary>
     /// Gets or sets the authoritative body-local center-of-mass offset in the X/Z simulation plane.
     /// </summary>
+    /// <remarks>
+    /// Edit between fixed steps. Changing the offset or taking explicit ownership keeps the
+    /// authored pose and velocities, refreshes inertia, clears solver and CCD caches and wakes
+    /// the body. Repeating the same explicit value is a no-op.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">A live edit requires current registration and a closed fixed step.</exception>
     public Vector2d LocalCenterOfMassOffset
     {
         get => _localCenterOfMassOffset;
@@ -26,13 +32,7 @@ public sealed partial class SolidBody2D
             if (_localCenterOfMassOffset == value && _centerOfMassOffsetExplicit)
                 return;
 
-            _localCenterOfMassOffset = value;
-            _centerOfMassOffsetExplicit = true;
-            if (!Active)
-                return;
-
-            Wake();
-            RefreshMassPropertiesFromColliderShape();
+            ChangeCenterOfMass(value);
         }
     }
 
@@ -69,6 +69,12 @@ public sealed partial class SolidBody2D
             _rotation,
             out center);
 
+    // Kinematic velocity follows the authored host origin, even when the
+    // collider would place a dynamic body's mass center elsewhere.
+    internal Vector2d MotionPivot => IsKinematic ? Vector2d.Zero : _localCenterOfMassOffset;
+
+    internal ContactAnchor2D GetMotionAnchor() => new(_position, _rotation, MotionPivot);
+
     internal bool TryGetOffsetFromCenterOfMass(
         ContactAnchor2D anchor,
         out Vector2d offset)
@@ -84,9 +90,31 @@ public sealed partial class SolidBody2D
     /// <summary>
     /// Clears an explicit center-of-mass override and derives the offset from the bound collider again.
     /// </summary>
+    /// <remarks>
+    /// Uses the same mutation boundary as <see cref="LocalCenterOfMassOffset"/>.
+    /// Already derived offsets are unchanged.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">A live edit requires current registration and a closed fixed step.</exception>
     public void ResetCenterOfMassFromCollider()
     {
-        _centerOfMassOffsetExplicit = false;
-        RefreshMassPropertiesFromColliderShape();
+        if (_centerOfMassOffsetExplicit)
+            ChangeCenterOfMass(null);
+    }
+
+    private void ChangeCenterOfMass(Vector2d? explicitOffset)
+    {
+        if (Active)
+            PreflightMassPropertyChange();
+
+        // Custom collider calculations can throw. Keep the old offset and its
+        // ownership until both the proposed center and inertia are ready.
+        Vector2d center = explicitOffset ?? Collider.CalculateLocalCenterOfMassOffset();
+        if (Active)
+            RefreshMomentOfInertia(_mass, center);
+
+        _localCenterOfMassOffset = center;
+        _centerOfMassOffsetExplicit = explicitOffset.HasValue;
+        if (Active)
+            CompleteMassPropertyChange();
     }
 }

@@ -216,7 +216,9 @@ coupled state cannot be prepared within the numeric limits.
 
 ### Torque Arms and Friction Precision
 
-3D response torque arms are measured from `SolidBody.WorldCenterOfMass`.
+Dynamic response measures torque arms from the mass center in each
+dimension. Kinematic contact velocity uses the arm from the host origin,
+which follows the commanded pose even with a mass override.
 Collider centers remain collision-geometry references for narrow phase, culling,
 and normal fallback; they are not implicit body COM.
 

@@ -7,7 +7,7 @@ outside active feature plans. Report correctness defects in the
 ## Intake Rules
 
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
-  `GRV-Benchmark-053`. Keep IDs and anchors through promotion and closure.
+  `GRV-Benchmark-054`. Keep IDs and anchors through promotion and closure.
 - Require a benchmark, profiler trace, allocation guard, or repeated validation
   run. Record the revision, profile, command, affected workload, measurements,
   impact, and smallest experiment that could change the decision.
@@ -155,6 +155,27 @@ with equal active counts before changing them. Check the first opposite
 registration and retirement as well as steady sleep.
 
 ### Experimental Signals
+
+<a id="grv-benchmark-053"></a>
+
+#### GRV-Benchmark-053 — Swept orbit cost depends on origin placement
+
+On 2026-12-19, use the [Phase 5 cost recipe](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#motion-and-edit-costs)
+on Windows x64 Release, `7dcab6ad` plus the Phase 5 motion changes.
+Run the disposable driver with tiering off and reverse the order in
+the second candidate process. For 16 continuously spinning bodies
+compare a centered primitive with a +X mass override against an origin
+moved +X, shape offset −X and explicit zero COM. The physical centers
+follow the same unit orbit. Final centers agreed exactly in 2D and
+within five raw units per component in 3D after 297 steps.
+
+Median complete steps took 334–351 vs 182–187 µs planar and 1,589–1,842
+vs 613–614 µs spatial, with zero measured warm bytes. The baseline skipped
+the first orbit. Hosts with distant pivots could pay for excess candidates.
+Count candidate cells, returned pairs and interval work before attributing
+the difference. Compare the current full-diameter bound against a proven
+short-arc enclosure across turn sizes, full turns and clipped segments.
+Require identical accepted contacts, order and replay for each representation.
 
 <a id="grv-benchmark-052"></a>
 
