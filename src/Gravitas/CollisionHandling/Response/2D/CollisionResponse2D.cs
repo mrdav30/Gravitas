@@ -22,318 +22,169 @@ public static partial class CollisionResponse2D
     /// <summary>Fraction of excess penetration corrected by the solver.</summary>
     public static readonly Fixed64 PenetrationCorrectionPercent = Fixed64.One;
 
-
-
-    internal static void PrepareSolve(CollisionPair2D pair)
+    internal static ContactSolveState2D CaptureIncoming(CollisionPair2D pair)
     {
-        pair.ClearResponseSnapshot();
-        if (pair.Manifold.GroupCount <= 1
-            || !TryCreateBodyPair(pair, out ResponseBody2D bodyA, out ResponseBody2D bodyB)) return;
         pair.RetainWarmStart();
-        GroupedSolveState state = pair.ResponseState ??= new GroupedSolveState();
-        state.CenterA = bodyA.Body?.GetMotionAnchor() ?? default;
-        state.CenterB = bodyB.Body?.GetMotionAnchor() ?? default;
-        state.Impact = new ContactResponseSnapshot(
-            ExactContactLever2D.ToSpatial(bodyA.Body?.Position ?? Vector2d.Zero),
-            ExactContactLever2D.ToSpatial(bodyB.Body?.Position ?? Vector2d.Zero), default, default,
-            ExactContactLever2D.ToSpatial(ResolveLinearVelocity(bodyA.Body)), Vector3d.Zero,
-            ExactContactLever2D.ToSpatial(ResolveLinearVelocity(bodyB.Body)), Vector3d.Zero,
-            planarAngularB: ResolveAngularVelocity(bodyB.Body),
-            planarAngularA: ResolveAngularVelocity(bodyA.Body));
+        SolidBody2D? a = pair.ColliderA.Body, b = pair.ColliderB.Body;
+        return new ContactSolveState2D(a?.GetMotionAnchor() ?? default, b?.GetMotionAnchor() ?? default,
+            ReadContactMotion(a), ReadContactMotion(b));
     }
 
-    internal static void Resolve(CollisionPair2D pair)
+    private static Vector3d ReadContactMotion(SolidBody2D? body)
     {
-        bool grouped = pair.Manifold.GroupCount > 1;
-        if (grouped) PrepareSolve(pair);
-        Resolve(pair, applyCachedImpulse: true, applyPositionCorrection: true, iterateGroups: true);
-        if (grouped) pair.ClearResponseSnapshot();
+        Vector2d velocity = ResolveLinearVelocity(body);
+        return new Vector3d(velocity.X, velocity.Y, ResolveAngularVelocity(body));
     }
+
+    internal static void Resolve(CollisionPair2D pair) =>
+        ResolvePrepared(pair, CaptureIncoming(pair), applyCachedImpulse: true,
+            applyPositionCorrection: true, standalone: true);
 
     internal static void Resolve(CollisionPair2D pair, bool applyCachedImpulse, bool applyPositionCorrection) =>
-        Resolve(pair, applyCachedImpulse, applyPositionCorrection, iterateGroups: false);
+        ResolvePrepared(pair, CaptureIncoming(pair), applyCachedImpulse, applyPositionCorrection);
 
-    private static void Resolve(CollisionPair2D pair, bool applyCachedImpulse,
-        bool applyPositionCorrection, bool iterateGroups)
+    internal static void ResolvePrepared(CollisionPair2D pair, in ContactSolveState2D incoming,
+        bool applyCachedImpulse, bool applyPositionCorrection, bool standalone = false)
     {
         if (applyPositionCorrection) pair.ApplyRecovery();
-        if (!TryCreateBodyPair(pair, out ResponseBody2D bodyA, out ResponseBody2D bodyB))
+        if (!TryCreateBodyPair(pair, out ResponseBody2D a, out ResponseBody2D b))
             return;
 
-        if (pair.Manifold.GroupCount == 1)
-        {
-            pair.RetainWarmStart();
-            ResolveGroup(pair, bodyA, bodyB, 0, applyCachedImpulse, applyPositionCorrection,
-                bodyA.Body?.GetMotionAnchor() ?? default,
-                bodyB.Body?.GetMotionAnchor() ?? default,
-                bodyA.Body?.Position ?? Vector2d.Zero,
-                bodyB.Body?.Position ?? Vector2d.Zero, default);
-            return;
-        }
-        ResolveGroups(pair, bodyA, bodyB, applyCachedImpulse, applyPositionCorrection, iterateGroups);
-    }
-
-    private static void ResolveGroups(CollisionPair2D pair, ResponseBody2D bodyA, ResponseBody2D bodyB,
-        bool applyCachedImpulse, bool applyPositionCorrection, bool iterateGroups)
-    {
-        // Standalone and island owners prepare the grouped incoming state
-        // before any row or joint changes a participating body's velocity.
-        GroupedSolveState state = pair.ResponseState!;
-        ContactAnchor2D centerA = state.CenterA, centerB = state.CenterB;
-        ref readonly ContactResponseSnapshot impact = ref state.Impact;
-        Vector2d positionA = ExactContactLever2D.ToPlanar(impact.PositionA);
-        Vector2d positionB = ExactContactLever2D.ToPlanar(impact.PositionB);
-        if (applyCachedImpulse || applyPositionCorrection)
-        {
-            // Warm all groups before solving any row: later warm starts must
-            // not overwrite the state against which an earlier group was solved.
-            for (int g = 0; g < pair.Manifold.GroupCount; g++)
-            {
-                ref ContactGroup2D group = ref pair.Manifold.GetGroup(g);
-                for (int point = 0; point < group.Count; point++)
-                {
-                    if (!TryCreateContact(pair, bodyA, bodyB, centerA, centerB,
-                            g, point, out SolverContact2D contact)) continue;
-                    if (applyPositionCorrection && IsCorrectionOwner(pair, contact))
-                        ApplyPositionCorrection(contact, Fixed64.One);
-                    if (applyCachedImpulse && !TryApplyCachedImpulse(pair, contact, positionA, positionB))
-                        pair.RemoveWarmStartImpulse(contact.Group, contact.ContactId);
-                }
-            }
-        }
-        int iterations = iterateGroups
+        int groups = pair.Manifold.GroupCount;
+        int iterations = standalone && pair.Manifold.Count > 1
             ? pair.ColliderA.Context.Settings.DiscreteSolverIterations : 1;
+
+        // All groups must be warmed before any row changes their solution.
+        // A single group can consume its prepared contacts immediately.
+        if (groups > 1 && (applyCachedImpulse || applyPositionCorrection))
+        {
+            for (int g = 0; g < groups; g++)
+                PrepareGroup(pair, a, b, incoming, g, applyCachedImpulse, applyPositionCorrection);
+        }
+
         for (int iteration = 0; iteration < iterations; iteration++)
         {
-            for (int group = 0; group < pair.Manifold.GroupCount; group++)
+            for (int g = 0; g < groups; g++)
             {
-                ResolveGroup(pair, bodyA, bodyB, group,
-                    applyCachedImpulse: false, applyPositionCorrection: false,
-                    centerA, centerB, positionA, positionB, impact);
+                bool prepare = groups == 1 && iteration == 0;
+                SolverContactBuffer2D contacts = PrepareGroup(pair, a, b, incoming, g,
+                    prepare && applyCachedImpulse, prepare && applyPositionCorrection);
+                if (contacts.Count == 2 && TrySolveFace(pair, contacts, incoming, out bool frictionChanged))
+                {
+                    if (groups == 1 && !frictionChanged)
+                        return;
+                    continue;
+                }
+                for (int i = 0; i < contacts.Count; i++)
+                    ResolveRow(pair, contacts.GetContact(i), incoming, contacts.Count == 2);
             }
         }
     }
 
-    private static void ResolveGroup(
-        CollisionPair2D pair,
-        ResponseBody2D bodyA,
-        ResponseBody2D bodyB,
-        int groupIndex,
-        bool applyCachedImpulse,
-        bool applyPositionCorrection,
-        in ContactAnchor2D responseCenterA,
-        in ContactAnchor2D responseCenterB,
-        Vector2d responsePositionA,
-        Vector2d responsePositionB,
-        in ContactResponseSnapshot impact)
+    private static SolverContactBuffer2D PrepareGroup(CollisionPair2D pair, ResponseBody2D a,
+        ResponseBody2D b, in ContactSolveState2D incoming, int groupIndex, bool warm, bool correct)
     {
-        SolverContactBuffer2D contacts = BuildContactBuffer(
-            pair,
-            bodyA,
-            bodyB,
-            responseCenterA,
-            responseCenterB, groupIndex);
-        if (contacts.Count == 0)
-            return;
+        SolverContactBuffer2D contacts = BuildContactBuffer(pair, a, b, incoming.CenterA, incoming.CenterB, groupIndex);
+        if (!(warm || correct)) return contacts;
 
-        byte failedResponseMask = 0;
-        Fixed64 contactShare = impact.IsValid ? Fixed64.One : Fixed64.One / (Fixed64)contacts.Count;
-        if (applyPositionCorrection)
-            ApplyPositionCorrections(ref contacts, contactShare);
-
-        if (applyCachedImpulse)
+        bool rebuild = false;
+        for (int i = 0; i < contacts.Count; i++)
         {
-            bool rebuildContacts = false;
-            for (int i = 0; i < contacts.Count; i++)
+            SolverContact2D contact = contacts.GetContact(i);
+            if (correct && (pair.Manifold.Count == 1 || IsCorrectionOwner(pair, contact)))
+                ApplyPositionCorrection(contact);
+            if (warm && !TryApplyCachedImpulse(pair, contact, incoming.CenterA.Origin, incoming.CenterB.Origin))
             {
-                SolverContact2D contact = contacts.GetContact(i);
-                if (TryApplyCachedImpulse(
-                        pair,
-                        contact,
-                        responsePositionA,
-                        responsePositionB))
-                {
-                    continue;
-                }
-
                 pair.RemoveWarmStartImpulse(contact.Group, contact.ContactId);
-                rebuildContacts = true;
-            }
-
-            if (rebuildContacts)
-            {
-                contacts = BuildContactBuffer(
-                    pair,
-                    bodyA,
-                    bodyB,
-                    responseCenterA,
-                    responseCenterB, groupIndex);
+                rebuild = true;
             }
         }
+        return rebuild ? BuildContactBuffer(pair, a, b, incoming.CenterA, incoming.CenterB, groupIndex) : contacts;
+    }
 
-        Vector2d normalLinearVelocityA =
-            ResolveLinearVelocity(bodyA.Body);
-        Fixed64 normalAngularVelocityA =
-            ResolveAngularVelocity(bodyA.Body);
-        Vector2d normalLinearVelocityB =
-            ResolveLinearVelocity(bodyB.Body);
-        Fixed64 normalAngularVelocityB =
-            ResolveAngularVelocity(bodyB.Body);
-        Fixed64 restitutionVelocityThreshold = pair.ColliderA.Context.Settings.RestitutionVelocityThreshold;
-        for (int i = 0; i < contacts.Count; i++)
+    private static void ResolveRow(CollisionPair2D pair, SolverContact2D contact,
+        in ContactSolveState2D incoming, bool exactFallback)
+    {
+        Vector2d linearA = ResolveLinearVelocity(contact.A.Body), linearB = ResolveLinearVelocity(contact.B.Body);
+        Fixed64 angularA = ResolveAngularVelocity(contact.A.Body), angularB = ResolveAngularVelocity(contact.B.Body);
+        Fixed64 threshold = pair.ColliderA.Context.Settings.RestitutionVelocityThreshold;
+        Vector2d positionA = incoming.CenterA.Origin, positionB = incoming.CenterB.Origin;
+        ContactNormalImpulseResult2D normal = default;
+        bool resolved = !exactFallback && !contact.RelativeA.IsExact && !contact.RelativeB.IsExact
+            && CanUseCompactAxisResponse(contact, contact.Normal)
+            && (TryGetBounceTarget(contact, incoming, threshold, out Fixed64 target)
+                & ContactNormalImpulse2D.TryCalculateAccumulatedDelta(
+                    contact.A.Body, linearA, angularA, contact.RelativeA.Vector,
+                    contact.B.Body, linearB, angularB, contact.RelativeB.Vector,
+                    contact.Normal, target, contact.CachedNormalImpulse, Fixed64.One, Fixed64.One, out normal));
+        if (!resolved)
+            resolved = TryCalculateExactNormalResult(pair, contact, positionA, positionB,
+                linearA, angularA, linearB, angularB, threshold, out normal, incoming.Impact);
+
+        if (!resolved || !TryApplyNormalImpulse(contact, normal))
         {
-            SolverContact2D contact = contacts.GetContact(i);
-            if (impact.IsValid)
-            {
-                normalLinearVelocityA = ResolveLinearVelocity(bodyA.Body);
-                normalAngularVelocityA = ResolveAngularVelocity(bodyA.Body);
-                normalLinearVelocityB = ResolveLinearVelocity(bodyB.Body);
-                normalAngularVelocityB = ResolveAngularVelocity(bodyB.Body);
-            }
-            SolidBody2D? contactBodyA = contact.A.Body;
-            SolidBody2D? contactBodyB = contact.B.Body;
-            bool normalResolved;
-            ContactNormalImpulseResult2D normalResult = default;
-            if (contact.RelativeA.IsExact || contact.RelativeB.IsExact
-                || impact.IsValid && contact.Restitution != Fixed64.Zero)
-            {
-                normalResolved = TryCalculateExactNormalResult(
-                    pair,
-                    contact,
-                    responsePositionA,
-                    responsePositionB,
-                    normalLinearVelocityA,
-                    normalAngularVelocityA,
-                    normalLinearVelocityB,
-                    normalAngularVelocityB,
-                    restitutionVelocityThreshold,
-                    contactShare,
-                    out normalResult, impact);
-            }
-            else
-            {
-                normalResolved = CanUseCompactAxisResponse(
-                        contact,
-                        contact.Normal)
-                    && ContactNormalImpulse2D.TryCalculateAccumulatedDelta(
-                        contactBodyA,
-                        normalLinearVelocityA,
-                        normalAngularVelocityA,
-                        contact.RelativeA.Vector,
-                        contactBodyB,
-                        normalLinearVelocityB,
-                        normalAngularVelocityB,
-                        contact.RelativeB.Vector,
-                        contact.Normal,
-                        contact.Restitution,
-                        restitutionVelocityThreshold,
-                        contact.CachedNormalImpulse,
-                        contactShare,
-                        contactShare,
-                        out normalResult);
-                if (!normalResolved)
-                {
-                    normalResolved = TryCalculateExactNormalResult(
-                        pair,
-                        contact,
-                        responsePositionA,
-                        responsePositionB,
-                        normalLinearVelocityA,
-                        normalAngularVelocityA,
-                        normalLinearVelocityB,
-                        normalAngularVelocityB,
-                        restitutionVelocityThreshold,
-                        contactShare,
-                        out normalResult, impact);
-                }
-            }
-            if (!normalResolved)
-            {
-                RejectResponse(pair, contact, i, ref failedResponseMask);
-                continue;
-            }
-            if (impact.IsValid && !TryApplyNormalImpulse(contact, normalResult))
-            {
-                RejectResponse(pair, contact, i, ref failedResponseMask);
-                continue;
-            }
-            Fixed64 normalImpulse = contact.CachedNormalImpulse + normalResult.ImpulseScalar;
-            contacts.SetNormalImpulse(
-                i,
-                normalImpulse,
-                normalResult);
-            if (impact.IsValid)
-            {
-                if (!TrySolveFrictionImpulse(pair, contact, responsePositionA, responsePositionB,
-                        normalLinearVelocityA, normalAngularVelocityA, normalLinearVelocityB,
-                        normalAngularVelocityB, restitutionVelocityThreshold, Fixed64.One,
-                        normalResult, normalImpulse, out Fixed64 tangentImpulse, impact))
-                {
-                    RejectResponse(pair, contact, i, ref failedResponseMask);
-                    continue;
-                }
-                pair.StoreWarmStartImpulse(contact.Group, contact.ContactId, normalImpulse, tangentImpulse);
-            }
+            RejectResponse(pair, contact);
+            return;
         }
-        if (impact.IsValid) return;
+        Fixed64 load = contact.CachedNormalImpulse + normal.ImpulseScalar;
+        ResolveFriction(pair, contact, incoming, load, normal.HasRepresentableAccumulatedImpulse,
+            linearA, angularA, linearB, angularB);
+    }
 
-        for (int i = 0; i < contacts.Count; i++)
+    private static bool TryGetBounceTarget(in SolverContact2D contact, in ContactSolveState2D incoming,
+        Fixed64 threshold, out Fixed64 target)
+    {
+        target = Fixed64.Zero;
+        if (contact.Restitution == Fixed64.Zero)
+            return true;
+
+        // Round once across both bodies. Two half-unit yaw contributions
+        // can together put a contact strictly over the bounce threshold.
+        Vector2d normal = contact.Normal;
+        Vector3d a = incoming.MotionA, b = incoming.MotionB;
+        bool valid;
+        Fixed64 approach;
+        if (a.Z == Fixed64.Zero & b.Z == Fixed64.Zero)
         {
-            if (HasFailedResponse(failedResponseMask, i))
-                continue;
-
-            if (!TryApplyNormalImpulse(
-                    contacts.GetContact(i),
-                    contacts.GetNormalResult(i)))
-            {
-                RejectResponse(
-                    pair,
-                    contacts.GetContact(i),
-                    i,
-                    ref failedResponseMask);
-            }
+            valid = Fixed64.TrySubtract(b.X, a.X, out Fixed64 x)
+                & Fixed64.TrySubtract(b.Y, a.Y, out Fixed64 y)
+                & Fixed64.TryAddProducts(x, normal.X, y, normal.Y, out approach);
         }
+        else
+            valid = TryProjectSpinningImpact(contact, a, b, out approach);
+        Fixed64 restitution = approach < -threshold ? contact.Restitution : Fixed64.Zero;
+        return valid & Fixed64.TryMultiplyDivide(approach, -restitution, Fixed64.One, out target);
+    }
 
-        for (int i = 0; i < contacts.Count; i++)
+    private static bool TryProjectSpinningImpact(in SolverContact2D contact, Vector3d a, Vector3d b,
+        out Fixed64 approach)
+    {
+        Vector2d normal = contact.Normal;
+        bool valid = Fixed64.TrySubtractProducts(contact.RelativeA.Vector.X, normal.Y,
+                contact.RelativeA.Vector.Y, normal.X, out Fixed64 torqueA)
+            & Fixed64.TrySubtractProducts(contact.RelativeB.Vector.X, normal.Y,
+                contact.RelativeB.Vector.Y, normal.X, out Fixed64 torqueB);
+        Signed192 speed = WideArithmetic.AddSigned192(
+            WideArithmetic.AddSigned192(ProductDifference(b.X, normal.X, a.X, normal.X),
+                ProductDifference(b.Y, normal.Y, a.Y, normal.Y)),
+            ProductDifference(b.Z, torqueB, a.Z, torqueA));
+        return valid & Fixed64.TryGetSignedRawRatio(speed, Signed192.Raw(Fixed64.One), out approach);
+    }
+
+    private static bool ResolveFriction(CollisionPair2D pair, SolverContact2D contact,
+        in ContactSolveState2D incoming, Fixed64 load, bool representableLoad,
+        Vector2d linearA = default, Fixed64 angularA = default,
+        Vector2d linearB = default, Fixed64 angularB = default, bool coupled = false)
+    {
+        if (!TrySolveFrictionImpulse(pair, contact, incoming.CenterA.Origin, incoming.CenterB.Origin,
+                linearA, angularA, linearB, angularB, pair.ColliderA.Context.Settings.RestitutionVelocityThreshold,
+                representableLoad, load, out Fixed64 tangent, coupled ? default : incoming))
         {
-            if (HasFailedResponse(failedResponseMask, i))
-                continue;
-
-            SolverContact2D contact = contacts.GetContact(i);
-            if (!TrySolveFrictionImpulse(
-                    pair,
-                    contact,
-                    responsePositionA,
-                    responsePositionB,
-                    normalLinearVelocityA,
-                    normalAngularVelocityA,
-                    normalLinearVelocityB,
-                    normalAngularVelocityB,
-                    restitutionVelocityThreshold,
-                    contactShare,
-                    contacts.GetNormalResult(i),
-                    contacts.GetNormalImpulse(i),
-                    out Fixed64 tangentImpulse))
-            {
-                RejectResponse(pair, contact, i, ref failedResponseMask);
-                continue;
-            }
-            contacts.SetTangentImpulse(
-                i,
-                tangentImpulse);
+            RejectResponse(pair, contact);
+            return false;
         }
-
-        for (int i = 0; i < contacts.Count; i++)
-        {
-            if (HasFailedResponse(failedResponseMask, i))
-                continue;
-
-            SolverContact2D contact = contacts.GetContact(i);
-            pair.StoreWarmStartImpulse(
-                contact.Group, contact.ContactId,
-                contacts.GetNormalImpulse(i),
-                contacts.GetTangentImpulse(i));
-        }
+        pair.StoreWarmStartImpulse(contact.Group, contact.ContactId, load, tangent);
+        return tangent != contact.CachedTangentImpulse;
     }
 
     private static bool IsCorrectionOwner(CollisionPair2D pair, SolverContact2D contact)
@@ -465,9 +316,8 @@ public static partial class CollisionResponse2D
         Vector2d linearVelocityB,
         Fixed64 angularVelocityB,
         Fixed64 restitutionVelocityThreshold,
-        Fixed64 contactShare,
         out ContactNormalImpulseResult2D result,
-        in ContactResponseSnapshot impact = default)
+        in ContactResponseSnapshot impact)
     {
         GetExactLevers(
             pair,
@@ -489,18 +339,12 @@ public static partial class CollisionResponse2D
             contact.Restitution,
             restitutionVelocityThreshold,
             contact.CachedNormalImpulse,
-            contactShare,
-            contactShare,
+            Fixed64.One,
+            Fixed64.One,
             out result, impact);
     }
 
-    private static void ApplyPositionCorrections(ref SolverContactBuffer2D contacts, Fixed64 contactShare)
-    {
-        for (int i = 0; i < contacts.Count; i++)
-            ApplyPositionCorrection(contacts.GetContact(i), contactShare);
-    }
-
-    private static void ApplyPositionCorrection(SolverContact2D contact, Fixed64 contactShare)
+    private static void ApplyPositionCorrection(SolverContact2D contact)
     {
         Fixed64 correctionDepth = contact.Depth - PenetrationSlop;
         if (correctionDepth <= Fixed64.Zero)
@@ -512,7 +356,7 @@ public static partial class CollisionResponse2D
         if (totalInverseMass <= Fixed64.Zero)
             return;
 
-        Fixed64 weightedDepth = correctionDepth * PenetrationCorrectionPercent * contactShare;
+        Fixed64 weightedDepth = correctionDepth * PenetrationCorrectionPercent;
         Vector2d correctionA, correctionB;
         if (CollisionPositionCorrection.TryGetCompactScale(
                 weightedDepth, inverseMassA, inverseMassB, out Fixed64 scale))
@@ -552,7 +396,7 @@ public static partial class CollisionResponse2D
             contact.Normal,
             contact.CachedNormalImpulse,
             contact.Tangent,
-            contact.CachedTangentImpulse);
+            contact.CachedTangentImpulse, requireUnclipped: true);
     }
 
     private static bool TryApplyNormalImpulse(
@@ -599,16 +443,18 @@ public static partial class CollisionResponse2D
         Vector2d normalLinearVelocityB,
         Fixed64 normalAngularVelocityB,
         Fixed64 restitutionVelocityThreshold,
-        Fixed64 contactShare,
-        ContactNormalImpulseResult2D normalResult,
+        bool representableLoad,
         Fixed64 normalImpulseScalar,
         out Fixed64 accumulated,
-        in ContactResponseSnapshot impact = default)
+        in ContactSolveState2D incoming)
     {
         accumulated = default;
-        if (contact.RelativeA.IsExact
-            || contact.RelativeB.IsExact
-            || !normalResult.HasRepresentableAccumulatedImpulse
+        if (contact.CachedTangentImpulse == Fixed64.Zero && contact.StaticFriction == Fixed64.Zero
+            && contact.DynamicFriction == Fixed64.Zero)
+            return true;
+
+        if (contact.RelativeA.IsExact | contact.RelativeB.IsExact
+            || !representableLoad
             || !CanUseCompactAxisResponse(contact, contact.Tangent)
             || !Fixed64.TryMultiplyDivide(
                 normalImpulseScalar,
@@ -631,8 +477,8 @@ public static partial class CollisionResponse2D
                 normalLinearVelocityB,
                 normalAngularVelocityB,
                 restitutionVelocityThreshold,
-                contactShare,
-                out accumulated, impact);
+                normalImpulseScalar,
+                out accumulated, incoming);
         }
 
         Fixed64 impulseScalar = Fixed64.Zero;
@@ -683,8 +529,8 @@ public static partial class CollisionResponse2D
                     normalLinearVelocityB,
                     normalAngularVelocityB,
                     restitutionVelocityThreshold,
-                    contactShare,
-                    out accumulated, impact);
+                    normalImpulseScalar,
+                    out accumulated, incoming);
             }
             if (tangentVelocity.Abs() > Fixed64.Epsilon
                 && denominator > Fixed64.Zero
@@ -704,8 +550,8 @@ public static partial class CollisionResponse2D
                     normalLinearVelocityB,
                     normalAngularVelocityB,
                     restitutionVelocityThreshold,
-                    contactShare,
-                    out accumulated, impact);
+                    normalImpulseScalar,
+                    out accumulated, incoming);
             }
         }
 
@@ -724,8 +570,8 @@ public static partial class CollisionResponse2D
                 normalLinearVelocityB,
                 normalAngularVelocityB,
                 restitutionVelocityThreshold,
-                contactShare,
-                out accumulated, impact);
+                normalImpulseScalar,
+                out accumulated, incoming);
         }
         accumulated = desiredAccumulated >= -staticFrictionLimit
             && desiredAccumulated <= staticFrictionLimit
@@ -749,8 +595,8 @@ public static partial class CollisionResponse2D
                 normalLinearVelocityB,
                 normalAngularVelocityB,
                 restitutionVelocityThreshold,
-                contactShare,
-                out accumulated, impact);
+                normalImpulseScalar,
+                out accumulated, incoming);
         }
         return impulseScalar == Fixed64.Zero
             || TryApplyContactImpulseCombination(
@@ -775,10 +621,11 @@ public static partial class CollisionResponse2D
         Vector2d normalLinearVelocityB,
         Fixed64 normalAngularVelocityB,
         Fixed64 restitutionVelocityThreshold,
-        Fixed64 contactShare,
+        Fixed64 normalImpulseScalar,
         out Fixed64 accumulated,
-        in ContactResponseSnapshot impact = default)
+        in ContactSolveState2D incoming)
     {
+        ContactResponseSnapshot impact = incoming.IsValid ? incoming.Impact : default;
         accumulated = default;
         GetExactLevers(
             pair,
@@ -805,9 +652,11 @@ public static partial class CollisionResponse2D
             spatialNormal,
             contact.Restitution,
             restitutionVelocityThreshold,
-            contact.CachedNormalImpulse,
-            contactShare,
-            contactShare);
+            // A coupled face supplies the completed normal load. Do not
+            // recompute an independent row when friction needs wide math.
+            impact.IsValid ? contact.CachedNormalImpulse : normalImpulseScalar,
+            impact.IsValid ? Fixed64.One : Fixed64.Zero,
+            impact.IsValid ? Fixed64.One : Fixed64.Zero);
         Vector3d spatialTangent =
             ExactContactLever2D.ToSpatial(contact.Tangent);
         if (!ExactContactResponseKernel.TryGetCoulombLineResponse(
@@ -853,7 +702,8 @@ public static partial class CollisionResponse2D
     private static bool CanUseCompactAxisResponse(
         SolverContact2D contact,
         Vector2d axis) =>
-        ExactContactLever2D.CanUseCompactResponse(
+        !(HasPartialProjection(contact.A, axis) | HasPartialProjection(contact.B, axis))
+        && ExactContactLever2D.CanUseCompactResponse(
             contact.A.Body,
             ResolveLinearVelocity(contact.A.Body),
             ResolveAngularVelocity(contact.A.Body),
@@ -872,7 +722,7 @@ public static partial class CollisionResponse2D
         Vector2d firstAxis,
         Fixed64 firstScale,
         Vector2d secondAxis,
-        Fixed64 secondScale)
+        Fixed64 secondScale, bool requireUnclipped = false)
     {
         if (!contact.RelativeA.IsExact
             && !contact.RelativeB.IsExact
@@ -886,7 +736,7 @@ public static partial class CollisionResponse2D
                 out Vector3d spatialImpulse)
             && TryApplyCompactImpulse(
                 contact,
-                ExactContactLever2D.ToPlanar(spatialImpulse)))
+                ExactContactLever2D.ToPlanar(spatialImpulse), requireUnclipped))
         {
             return true;
         }
@@ -916,12 +766,12 @@ public static partial class CollisionResponse2D
                 linearA,
                 angularA,
                 linearB,
-                angularB);
+                angularB, requireUnclipped);
     }
 
     private static bool TryApplyCompactImpulse(
         SolverContact2D contact,
-        Vector2d impulseB)
+        Vector2d impulseB, bool requireUnclipped)
     {
         Vector2d impulseA = -impulseB;
         bool linearAResolved = TryGetLinearVelocityDelta(
@@ -951,7 +801,7 @@ public static partial class CollisionResponse2D
                 linearA,
                 angularA,
                 linearB,
-                angularB);
+                angularB, requireUnclipped);
     }
 
     private static bool TryGetLinearVelocityDelta(
@@ -994,13 +844,24 @@ public static partial class CollisionResponse2D
                 out velocityDelta);
     }
 
+    private static bool FitsSpeedLimit(ResponseBody2D endpoint, Vector2d linear, Fixed64 angular)
+    {
+        SolidBody2D? body = endpoint.Body;
+        return body == null || TryPreparePublishedSupportMotion(ReadMotion(body),
+            new Vector3d(linear.X, linear.Y, angular), body.Context.Environment.MaxSpeed, out _);
+    }
+
     private static bool TryApplyVelocityDeltas(
         SolverContact2D contact,
         Vector2d linearA,
         Fixed64 angularA,
         Vector2d linearB,
-        Fixed64 angularB)
+        Fixed64 angularB, bool requireUnclipped = false)
     {
+        // A clamped warm start would leave unapplied impulse in the cache.
+        if (requireUnclipped && !(FitsSpeedLimit(contact.A, linearA, angularA)
+            & FitsSpeedLimit(contact.B, linearB, angularB)))
+            return false;
         bool firstFits = contact.A.Body?.CanApplyCollisionVelocityDeltas(
                 linearA,
                 angularA)
@@ -1084,19 +945,8 @@ public static partial class CollisionResponse2D
                     contact.B.Body.MotionPivot));
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool HasFailedResponse(
-        byte failedResponseMask,
-        int contactIndex) =>
-        (failedResponseMask & (1 << contactIndex)) != 0;
-
-    private static void RejectResponse(
-        CollisionPair2D pair,
-        SolverContact2D contact,
-        int contactIndex,
-        ref byte failedResponseMask)
+    private static void RejectResponse(CollisionPair2D pair, SolverContact2D contact)
     {
-        failedResponseMask |= (byte)(1 << contactIndex);
         pair.RemoveWarmStartImpulse(contact.Group, contact.ContactId);
         GravitasLogger.Channel.Error(
             $"2D contact response is outside the representable velocity domain.");

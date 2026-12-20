@@ -117,8 +117,8 @@ Fully sleeping islands are skipped. If an island contains an awake participant,
 connected sleeping dynamic bodies are woken in deterministic order. Contact-only
 single-row 3D scenes stay on a direct response path when no active joints exist.
 A lone 3D pair with multiple points uses the configured iteration budget, as
-does the public `CollisionResponse.CalculateImpulse` entry point. The 2D owner
-keeps its own dimensional scheduling policy.
+does the public `CollisionResponse.CalculateImpulse` entry point. A lone
+planar pair with multiple samples can also use the full budget.
 
 ### Iteration Budget and Joint Repair
 
@@ -250,6 +250,40 @@ non-positive-mass states contribute neither applicable solver value while raw
 mass and scalar moment stay inspectable. 2D contact response applies planar
 linear velocity deltas and scalar angular velocity deltas from COM-relative
 normal and tangent friction impulses.
+
+### Incoming motion and face loads
+
+Before a discrete island applies a warm start, support impulse, correction
+or joint impulse, each planar pair saves both motion anchors and both
+linear and yaw velocities. An isolated pair takes the same snapshot.
+For an incoming relative normal speed `v` below the negative bounce
+threshold the target separating speed is `-restitution * v`. At equality
+and above, the target is zero. Later sweeps use live velocity to measure
+the remaining error against that same target. A cached impulse that
+would exceed the speed limit is discarded before solving its row.
+
+Two samples with the same normal in one group share a normal solve.
+The two rows include translation along free axes and torque about each
+mass center. The solver removes the previous normal contributions from
+the current speeds and tests whether neither, one or both ends should
+carry load. Each load must be nonnegative. A loaded end must reach its
+target and an unloaded end may separate faster. Both velocity changes
+are checked together before either is applied. Different normals use
+sequential rows, as do faces whose arms, system, loads or resulting
+motion cannot be resolved reliably in fixed point. Translation locks
+that partially project a contact axis use exact arithmetic. A speed
+limit applies to the combined face response. A clipped load cannot
+warm the next solve.
+
+The deepest sample along each equal normal owns the pair's translation
+beyond penetration slop. Each sample keeps its own torque arm, material
+and scalar friction limit. Friction and other constraints can redistribute
+load on later sweeps, up to `DiscreteSolverIterations`. An isolated face
+can finish as soon as its tangential impulses stop changing. This finite
+iteration budget does not guarantee simultaneous separation of every
+constraint in a stack or a sliding compound.
+
+### Scalar friction
 
 Ordinary 2D friction uses the compact scalar tangent solve only while point
 velocity, effective mass, friction limits, cache accumulation/removal, and final

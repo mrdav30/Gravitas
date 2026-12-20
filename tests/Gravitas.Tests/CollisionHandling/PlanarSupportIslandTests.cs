@@ -178,15 +178,18 @@ public sealed class PlanarSupportIslandTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    public void CoupledSeed_ShouldResolveBothIncomingNormalSpeeds(int floorLever)
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    public void CoupledSeed_ShouldResolveBothIncomingNormalSpeeds(int floorLever, bool lowerLeads)
     {
         using GravitasWorldContext context = Physics2DTestWorld.CreateContext();
         PhysicsMaterial material = PhysicsMaterial.Frictionless;
-        var floor = CreateFloor(context, material);
+        LSAABBoxCollider2D? floor = lowerLeads ? null : CreateFloor(context, material);
         SolidBody2D lower = CreateBox(context, Vector2d.Forward * Fixed64.Half, 1, material);
         SolidBody2D upper = CreateBox(context, Vector2d.Forward * Fixed64.FromFraction(3, 2), 2, material);
+        floor ??= CreateFloor(context, material);
         var support = Contact(floor, lower.Collider, Vector2d.Right * (Fixed64)floorLever);
         var load = Contact(lower.Collider, upper.Collider, Vector2d.Forward);
         lower.ApplyCollisionLinearVelocityDelta(-Vector2d.Forward);

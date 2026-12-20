@@ -125,8 +125,7 @@ internal static class ContactNormalImpulse2D
         Fixed64 angularVelocityB,
         Vector2d relativeContactPointB,
         Vector2d normal,
-        Fixed64 restitution,
-        Fixed64 restitutionVelocityThreshold,
+        Fixed64 targetSpeed,
         Fixed64 accumulatedImpulse,
         Fixed64 positiveImpulseScale,
         Fixed64 negativeImpulseScale,
@@ -139,7 +138,7 @@ internal static class ContactNormalImpulse2D
             & negativeImpulseScale >= Fixed64.Zero;
         if (!inputsValid)
             return false;
-        if (!TryComputeNormalVelocity(
+        if (!(TryComputeNormalVelocity(
                 linearVelocityA,
                 angularVelocityA,
                 relativeContactPointA,
@@ -148,6 +147,7 @@ internal static class ContactNormalImpulse2D
                 relativeContactPointB,
                 normal,
                 out Fixed64 normalVelocity)
+            & Fixed64.TrySubtract(normalVelocity, targetSpeed, out Fixed64 residual))
             || !TryComputeDenominator(
                 bodyA,
                 relativeContactPointA,
@@ -164,22 +164,18 @@ internal static class ContactNormalImpulse2D
             return true;
         }
 
-        Fixed64 appliedRestitution = normalVelocity < -restitutionVelocityThreshold
-            ? restitution
-            : Fixed64.Zero;
-        Fixed64 responseFactor = -(Fixed64.One + appliedRestitution);
-        Fixed64 impulseScale = normalVelocity < Fixed64.Zero
+        Fixed64 impulseScale = residual < Fixed64.Zero
             ? positiveImpulseScale
             : negativeImpulseScale;
         Fixed64 impulseScalar;
         if (!Fixed64.TryMultiplyDivide(
-                normalVelocity,
-                responseFactor,
+                residual,
+                -Fixed64.One,
                 impulseScale,
                 denominator,
                 out Fixed64 scaledImpulse))
         {
-            if (normalVelocity < Fixed64.Zero)
+            if (residual < Fixed64.Zero)
                 return false;
             impulseScalar = -accumulatedImpulse;
         }

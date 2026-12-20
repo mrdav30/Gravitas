@@ -5,6 +5,7 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using Gravitas.CollisionHandling;
 using Gravitas.Constraints;
 
@@ -244,6 +245,11 @@ public sealed partial class GravitasPhysics2DService
     private bool WakeIslandBodies(int rootKey) =>
         IslandGraphUtility.WakeBodies(_discreteIslandNodes, rootKey);
 
+    // Keep up to 6.25 KiB of incoming motion local. Larger islands reuse
+    // one context buffer. These value-only rows are overwritten before use.
+    private const int StackContactCapacity = 32;
+    private ContactSolveState2D[] _largeIslandMotion = Array.Empty<ContactSolveState2D>();
+
     private void SolveDiscreteIslandRange(int start, int end)
     {
         if (end - start == 1 && _discreteIslandConstraints[start].Kind == DiscreteIslandConstraint2DKind.Contact)
@@ -252,15 +258,32 @@ public sealed partial class GravitasPhysics2DService
             return;
         }
 
-        // Capture every grouped contact before another contact or joint changes
-        // a shared body's incoming restitution target.
+        int capacity = Math.Min(end - start, _discreteResponsePairs.Count);
+        Span<ContactSolveState2D> incoming = capacity <= StackContactCapacity
+            ? stackalloc ContactSolveState2D[capacity]
+            : GetLargeIslandMotion(capacity);
+
+        // Snapshot contact rows in sweep order before any joint or contact
+        // changes the incoming motion. Joints consume no snapshot slots.
+        int count = 0;
         for (int i = start; i < end; i++)
         {
             DiscreteIslandConstraint2D constraint = _discreteIslandConstraints[i];
-            if (constraint.Kind == DiscreteIslandConstraint2DKind.Contact && constraint.Pair.Manifold.GroupCount > 1)
-                CollisionResponse2D.PrepareSolve(constraint.Pair);
+            if (constraint.Kind == DiscreteIslandConstraint2DKind.Contact)
+                incoming[count++] = CollisionResponse2D.CaptureIncoming(constraint.Pair);
         }
+        SolvePreparedIslandRange(start, end, incoming[..count]);
+    }
 
+    private Span<ContactSolveState2D> GetLargeIslandMotion(int capacity)
+    {
+        if (capacity > _largeIslandMotion.Length)
+            _largeIslandMotion = new ContactSolveState2D[Math.Max(capacity, _largeIslandMotion.Length * 2)];
+        return _largeIslandMotion;
+    }
+
+    private void SolvePreparedIslandRange(int start, int end, ReadOnlySpan<ContactSolveState2D> incoming)
+    {
         bool seededNormals = end - start == 2
             && _discreteIslandConstraints[start].Kind == DiscreteIslandConstraint2DKind.Contact
             && _discreteIslandConstraints[start + 1].Kind == DiscreteIslandConstraint2DKind.Contact
@@ -269,14 +292,15 @@ public sealed partial class GravitasPhysics2DService
         int iterations = _context.Settings.DiscreteSolverIterations;
         for (int iteration = 0; iteration < iterations; iteration++)
         {
+            int contact = 0;
             bool prepare = iteration == 0 && !seededNormals;
             for (int i = start; i < end; i++)
             {
                 DiscreteIslandConstraint2D constraint = _discreteIslandConstraints[i];
                 if (constraint.Kind == DiscreteIslandConstraint2DKind.Contact)
                 {
-                    CollisionResponse2D.Resolve(
-                        constraint.Pair,
+                    CollisionResponse2D.ResolvePrepared(
+                        constraint.Pair, incoming[contact++],
                         applyCachedImpulse: prepare,
                         applyPositionCorrection: prepare);
                 }
@@ -288,12 +312,5 @@ public sealed partial class GravitasPhysics2DService
         if (seededNormals)
             CollisionResponse2D.CorrectSeededSupportPositions(
                 _discreteIslandConstraints[start].Pair, _discreteIslandConstraints[start + 1].Pair);
-        for (int i = start; i < end; i++)
-        {
-            DiscreteIslandConstraint2D constraint = _discreteIslandConstraints[i];
-            if (constraint.Kind == DiscreteIslandConstraint2DKind.Contact && constraint.Pair.Manifold.GroupCount > 1)
-                constraint.Pair.ClearResponseSnapshot();
-        }
     }
-
 }

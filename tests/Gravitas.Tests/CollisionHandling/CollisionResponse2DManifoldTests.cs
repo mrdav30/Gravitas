@@ -218,7 +218,6 @@ public sealed partial class CollisionResponse2DManifoldTests
                 errorCount++;
                 error = message;
             };
-            CollisionResponse2D.PrepareSolve(pair);
             CollisionResponse2D.Resolve(
                 pair,
                 applyCachedImpulse: false,
@@ -309,19 +308,44 @@ public sealed partial class CollisionResponse2DManifoldTests
         errorCount.Should().Be(diagnosticsEnabled ? 1 : 0);
     }
 
-    [Fact]
-    public void Resolve_WithSymmetricFaceContacts_ShouldNotIntroduceAngularVelocity()
+    [Theory]
+    [InlineData(0, false, false)]
+    [InlineData(1, false, false)]
+    [InlineData(0, false, true)]
+    [InlineData(1, false, true)]
+    [InlineData(0, true, false)]
+    [InlineData(1, true, false)]
+    [InlineData(0, true, true)]
+    [InlineData(1, true, true)]
+    public void PlanarFace_SymmetricImpactSeparatesWithoutSpin(int restitution, bool lockYaw, bool fullStep)
     {
         using GravitasWorldContext context = Physics2DTestWorld.CreateContext();
+        context.Environment.Gravity = Fixed64.Zero;
+        context.Environment.AirDensity = Fixed64.Zero;
+        context.Environment.DampingFactor = Fixed64.Zero;
+        context.Settings.RestitutionVelocityThreshold = Fixed64.Zero;
         SolidBody2D moving = CreateBox(context, Vector2d.Zero);
-        SolidBody2D wall = CreateBox(context, new Vector2d((Fixed64)2, Fixed64.Zero), immovable: true);
-        var pair = new CollisionPair2D(moving.Collider, wall.Collider);
-        moving.ApplyCollisionLinearVelocityDelta(new Vector2d((Fixed64)4, Fixed64.Zero));
-        AddFaceContacts(pair, depth: Fixed64.Half);
+        SolidBody2D wall = CreateBox(context, Vector2d.Right * (Fixed64)(fullStep ? 3 : 2), immovable: true);
+        moving.Collider.Material = wall.Collider.Material =
+            PhysicsMaterialTestHelper.WithFrictionAndRestitution(Fixed64.Zero, (Fixed64)restitution);
+        if (lockYaw)
+            moving.FreezeAxes = BodyFreezeAxes2D.Rotation;
 
-        pair.MarkColliding(context.FrameCount);
+        if (fullStep)
+        {
+            moving.AddForce(Vector2d.Right * (Fixed64)16);
+            context.Simulate();
+            context.LateSimulate();
+        }
+        else
+        {
+            var pair = new CollisionPair2D(moving.Collider, wall.Collider);
+            moving.ApplyCollisionLinearVelocityDelta(Vector2d.Right * (Fixed64)4);
+            AddFaceContacts(pair, depth: Fixed64.Zero);
+            pair.MarkColliding(context.FrameCount);
+        }
 
-        moving.LinearVelocity.X.Should().BeLessThan((Fixed64)4);
+        moving.LinearVelocity.Should().Be(Vector2d.Left * (Fixed64)(4 * restitution));
         moving.AngularVelocity.Should().Be(Fixed64.Zero);
     }
 
@@ -614,12 +638,17 @@ public sealed partial class CollisionResponse2DManifoldTests
         moving.Position.Should().Be(new Vector2d(-expectedCorrection, Fixed64.Zero));
     }
 
-    [Fact]
-    public void Resolve_WithTwoFrictionContacts_ShouldOpposeTangentialMotionAndCacheBothContacts()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Resolve_WithTwoFrictionContacts_ShouldOpposeTangentialMotionAndCacheBothContacts(bool highFriction)
     {
         using GravitasWorldContext context = Physics2DTestWorld.CreateContext();
         SolidBody2D moving = CreateBox(context, Vector2d.Zero);
         SolidBody2D wall = CreateBox(context, new Vector2d((Fixed64)2, Fixed64.Zero), immovable: true);
+        Fixed64 friction = highFriction ? Fixed64.One : Fixed64.Quarter;
+        moving.Collider.Material = wall.Collider.Material =
+            PhysicsMaterialTestHelper.WithFrictionAndRestitution(friction, Fixed64.Half);
         var pair = new CollisionPair2D(moving.Collider, wall.Collider);
         moving.ApplyCollisionLinearVelocityDelta(new Vector2d((Fixed64)4, (Fixed64)20));
         Fixed64 tangentialSpeed = moving.LinearVelocity.Y.Abs();
@@ -630,7 +659,14 @@ public sealed partial class CollisionResponse2DManifoldTests
         moving.LinearVelocity.Y.Abs().Should().BeLessThan(tangentialSpeed);
         pair.TryGetWarmStartImpulse(default, pair.Manifold[0].ContactId, out ContactWarmStartImpulse first).Should().BeTrue();
         pair.TryGetWarmStartImpulse(default, pair.Manifold[1].ContactId, out ContactWarmStartImpulse second).Should().BeTrue();
-        first.TangentImpulse.Abs().Should().BeGreaterThan(Fixed64.Zero);
+        // At unit friction the center of pressure reaches the upper end.
+        // A smaller coefficient keeps both ends loaded.
+        if (highFriction)
+            first.NormalImpulse.Should().Be(Fixed64.Zero);
+        else
+            first.TangentImpulse.Abs().Should().BeGreaterThan(Fixed64.Zero);
+        first.TangentImpulse.Abs().Should().Be(first.NormalImpulse * friction);
+        second.TangentImpulse.Abs().Should().Be(second.NormalImpulse * friction);
         second.TangentImpulse.Abs().Should().BeGreaterThan(Fixed64.Zero);
     }
 
@@ -1273,7 +1309,6 @@ public sealed partial class CollisionResponse2DManifoldTests
                 if (level == DiagnosticLevel.Error)
                     errorCount++;
             };
-            CollisionResponse2D.PrepareSolve(pair);
             CollisionResponse2D.Resolve(
                 pair,
                 applyCachedImpulse: false,
@@ -1386,7 +1421,6 @@ public sealed partial class CollisionResponse2DManifoldTests
             Fixed64.Zero,
             Fixed64.Zero);
 
-        CollisionResponse2D.PrepareSolve(pair);
         CollisionResponse2D.Resolve(
             pair,
             applyCachedImpulse: true,

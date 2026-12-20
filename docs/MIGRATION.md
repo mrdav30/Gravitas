@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Recheck planar impacts and stacks
+
+Upgrade lockstep peers together and regenerate affected trajectory and
+replay expectations. Planar faces now distribute normal load across both
+endpoints and preserve incoming restitution across solver iterations.
+Remove extra rebound impulses or per-sample penetration compensation.
+Check sliding, stacking and later contact events as well as the first
+impact. The public API, checkpoint format and hash schema are unchanged
+by this correction. Saved motion and cached impulses can still lead to
+different subsequent frames under the new solver.
+
 ### Recheck spinning bodies and live mass edits
 
 Upgrade simulation peers together and regenerate affected trajectories.

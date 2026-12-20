@@ -33,7 +33,6 @@ public sealed partial class CollisionResponse2DManifoldTests
                     hasMaterialOverride: true, materialA: material, materialB: material));
         }
 
-        CollisionResponse2D.PrepareSolve(pair);
         CollisionResponse2D.Resolve(pair, applyCachedImpulse: false, applyPositionCorrection: false);
 
         moving.LinearVelocity.X.Abs().Should().BeLessThan(Fixed64.FromRaw(4));
@@ -77,7 +76,6 @@ public sealed partial class CollisionResponse2DManifoldTests
 
         moving.LinearVelocity.Should().Be(Vector2d.Zero);
         moving.AngularVelocity.Should().Be(Fixed64.Zero);
-        pair.ResponseState!.Impact.IsValid.Should().BeFalse();
     }
 
     [Fact]
@@ -152,7 +150,6 @@ public sealed partial class CollisionResponse2DManifoldTests
                     group == 0 ? Vector2d.Right : Vector2d.Forward,
                     hasMaterialOverride: true, materialA: PhysicsMaterial.Frictionless,
                     materialB: PhysicsMaterial.Frictionless));
-        CollisionResponse2D.PrepareSolve(pair);
 
         CollisionResponse2D.Resolve(pair, applyCachedImpulse: false, applyPositionCorrection: true);
 
@@ -612,7 +609,6 @@ public sealed partial class CollisionResponse2DManifoldTests
                 BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(context.Physics2D, null);
         }
         else CollisionResponse2D.Resolve(pair);
-        pair.ResponseState!.Impact.IsValid.Should().BeFalse();
 
         Fixed64 outgoing = -Vector2d.Dot(moving.LinearVelocity, oblique);
         (outgoing - Vector2d.Dot(Vector2d.One, oblique)).Abs()

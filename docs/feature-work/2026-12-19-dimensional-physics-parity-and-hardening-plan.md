@@ -1,6 +1,6 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · Phases 1–5 implemented · Six native replay lanes pending**
+**2026-12-19 · Phases 1–6 implemented · Six native replay lanes pending**
 
 The audit established that a world can lose collisions after reattachment,
 independent simulations can change each other's motion and matching replay
@@ -990,6 +990,146 @@ Explain restitution timing, correction and fallback in Collision Response,
 Dimensions and Migration.
 
 Suggested commit — `fix(response)!: preserve incoming restitution and couple planar face loads`
+
+### Phase 6 evidence — 2026-12-20
+
+Reproduced [183](issue-tracker.md#grv-issue-183) and
+[184](issue-tracker.md#grv-issue-184) before editing runtime source.
+The test host and disposable probes loaded the same Release assembly
+built from Gravitas `8f59937b` with local FixedMathSharp `5bd231eb`,
+SwiftCollections `bf4613b9`, GridForge `9c7c8035` and Chronicler `c3158ce9`.
+Eight of the fourteen original square and corner cases failed.
+
+| Frictionless impact at 4 Hz | Committed | Revised |
+| --- | --- | --- |
+| Free-yaw square at +4, restitution 0 / 1, direct and full frame | +2.4 / +0.8 | 0 / −4 |
+| Locked-yaw control, same inputs | 0 / −4 | 0 / −4 |
+| Elastic circle at (+4,+4), either wall order, one iteration | (−4,−4) | (−4,−4) |
+| Same corner, two or six iterations | (0,0) | (−4,−4) |
+
+Averaging independent point impulses included rotational compliance
+even when the two torques canceled. The two-row solve now selects the
+loaded ends together. A generic support solve tolerated tiny closing
+speeds and rounded an asymmetric pivot too early. The face solve uses
+exact determinant products after constructing the fixed-point matrix.
+The stack keeps its existing multi-row solve. Both share the checked
+row, matrix and motion preparation. Spatial flat support stays specific
+to its narrower rest conditions. Mixed response is unchanged.
+
+All planar rows share the incoming motion rule, including point contacts
+in larger islands. The live residual changes each iteration. This also
+prevents a later constraint from treating transmitted motion as a new
+impact. Independent review exposed three boundaries verified by tests.
+A stationary floor contributes zero to the upper body's slot in the
+stack system. The two incoming yaw contributions combine before
+threshold rounding. A nearly locked oblique normal can amplify a
+rounded effective mass into an energy gain, so partial projections use
+exact rows even for a single point.
+
+The symmetric outcomes are exact. Tests also check the next corner
+frame, repeated asymmetric loads, one-end lift, unequal mass momentum
+and energy, locked motion, speed-limited warm starts, scalar sliding,
+joined compound contacts and top-heavy stacks. The face checks the
+proposed speeds to eight raw units before publication. Long levers
+can require exact fallback, where one raw unit of published yaw spans
+the arm length in raw point-speed units. Independent normals, conflicting
+rotation-only targets and friction still have a finite iteration budget.
+A capped symmetric impact applies the cap after the combined load and
+drops the clipped cache. See [Collision Response](../site/guides/COLLISION_RESPONSE.md#incoming-motion-and-face-loads)
+and [Migration](../MIGRATION.md#recheck-planar-impacts-and-stacks).
+
+#### Response storage and measurements
+
+An intermediate implementation kept motion anchors and incoming speeds
+on every pair. Four batches of 4,096 new circle pairs on Windows x64
+measured 952 B per pair on the baseline, 1,144 B with embedded snapshots
+and **944 B** in the final design. The probe preallocated the reference
+array and counted calling-thread bytes for construction only. An isolated
+pair now uses local state. Up to 32 snapshots fit in 6.25 KiB of stack
+space. Larger islands grow a reusable context buffer. Every sweep reads
+only the contacts captured in the current island. A 40-body test changes
+the incoming speeds between frames and checks momentum, first-row
+exchange, the tail response and every body's final pose.
+
+Disposable Release probes ran the same host against the two assemblies
+in baseline, candidate, candidate, baseline order. Reverse the case order
+for the second launch of each build. Disable tiering, gravity, air drag,
+damping and sleep. Use 4 Hz, six iterations, zero bounce threshold,
+speed limit 12 and a fixed wall. Reset poses and velocities outside the
+timer. An isolated body starts at X = 0 and reaches a wall at X = 3
+at speed 4. Use unit circles and side-two boxes. The compound has unit
+circles at offsets ±2. A declared wall surface gives two groups. For
+the stack drive masses 2 and 1 at 8 and 4 into fixed support. For a
+chain, successive speeds differ by 1/8 with a 1/32 gap. All interfaces
+touch at the end of integration. Cold rows explicitly clear the cache.
+
+Time both simulation phases together, or resolve a retained manifold
+for direct rows. Discard 40 warmups, then measure 256 frames, 128 for
+the stack, 64 for chains and 1,024 direct calls per launch. Record
+median and p90 time, calling-thread allocation and terminal replay hash.
+These are matched input probes. Different loads, rebound and later
+motion change the work and prevent a general speedup claim.
+
+| Workload | Baseline median µs | Revised median µs | Revised p90 µs |
+| --- | ---: | ---: | ---: |
+| Frictionless point | 10.9–11.1 | 10.8–10.9 | 10.9–11.0 |
+| Frictionless face | 41.3–41.4 | 41.8–42.0 | 43.2–50.4 |
+| Same face, cold | 40.8–41.1 | 40.6–41.1 | 44.7–48.4 |
+| Direct warm face | 4.6 | 5.0–5.1 | 5.1–5.5 |
+| Direct cold face | 4.4–4.5 | 4.1 | 4.1–4.4 |
+| Compound, one group | 48.8–48.9 | 48.7–49.0 | 49.8–55.9 |
+| Joined, two groups | 91.7–92.1 | 91.7–92.1 | 98.9–101.5 |
+| Joined, cold | 94.4–94.5 | 93.8–93.9 | 99.6–105.6 |
+| Two-interface stack | 126.1–126.5 | 126.9–127.0 | 131.6–137.2 |
+| 24-box chain | 1,643–1,692 | 1,482–1,505 | 1,624–2,040 |
+| 40-box chain | 2,739–2,879 | 2,451–2,511 | 2,715–2,997 |
+| Spatial sphere control | 45.8–48.1 | 44.9–45.7 | 46.7–46.8 |
+| Mixed circle/sphere control | 21.0–21.1 | 20.5–21.2 | 22.6–22.8 |
+| Default material point | 10.9–11.5 | 11.4–12.5 | 11.5–12.7 |
+| Default material face | 42.1 | 43.2–44.0 | 43.8–51.0 |
+| Default direct warm face | 5.1 | 5.8–5.9 | 6.0–6.4 |
+| Default sliding face, tangential speed 2 | 42.5–43.3 | 43.6–44.0 | 44.3–45.5 |
+| Default 24-circle chain | 619–639 | 620–623 | 672–840 |
+
+Direct warm faces pay for verifying and applying a combined solution.
+Reusing the cache on all 256 frames masked the baseline square's
+inelastic closing speed. Clearing it reproduced +2.4. The revised case
+gave zero in both runs. With default materials the warm point and face
+now leave at −2 instead of zero. Routing all nonzero restitution through
+the exact solver cost about 1,800 µs for the default circle chain. The
+compact path now accepts the saved target directly. The refined chain's
+p90 still ranged above the baseline's 646–736 µs. Both launches of each
+build agreed on terminal hashes. The frictionless point, joined groups,
+stack, 3D and Mixed controls also matched across builds.
+
+All final measured warm samples and cache-cleared samples allocated
+zero calling-thread bytes. First use includes startup and capacity
+growth. First face allocation went from 4,952 to 4,944 B. The 40-box
+chain first step went from 125,288 to 132,848 B with context scratch
+growth, taking 254–256 ms on the revised build including startup.
+The 24-box first step used 68,592 B versus 68,784 B in forward order.
+Revisit snapshot capacity if repeated growth or direct warm face cost
+dominates a host workload.
+
+#### Phase 6 validation
+
+Windows x64, SDK 10.0.405 and .NET 10.0.16 with local dependencies.
+Both netstandard2.1 and net10.0 built without warnings. The raw gate
+reported 100% coverage in all three categories for both profiles.
+
+| Profile | Focused | Full | Lines | Branches | Executable methods |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Release | 234 | 9,615 | 56,933 | 24,023 | 6,152 |
+| ReleaseLean | 234 | 9,477 | 56,926 | 24,019 | 6,149 |
+
+All 79 frames in 14 fixtures agreed across both local lanes and with
+reviewed expectations. The captures identify the committed baseline
+and dependency revisions. The local source archive covers the unstaged
+runtime and tests. Both profiles on Windows ARM64, Linux x64 and Linux
+ARM64 remain pending. DocFX passed with warnings as errors. The site
+check verified 552 pages and 27 required files. The diff removes seven
+net runtime lines and adds 646 net test lines. See the
+[complexity register](../complexity-exceptions.md) for retained decisions.
 
 <a id="phase-7"></a>
 

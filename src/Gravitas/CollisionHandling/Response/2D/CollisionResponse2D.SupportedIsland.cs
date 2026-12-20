@@ -84,9 +84,7 @@ public static partial class CollisionResponse2D
     private static void CorrectSeededSupportPosition(CollisionPair2D pair)
     {
         ResponseBody2D a = ResponseBody2D.Create(pair.ColliderA), b = ResponseBody2D.Create(pair.ColliderB);
-        SolverContactBuffer2D contacts = BuildContactBuffer(pair, a, b,
-            a.Body?.GetMotionAnchor() ?? default, b.Body?.GetMotionAnchor() ?? default, 0);
-        ApplyPositionCorrections(ref contacts, Fixed64.One / (Fixed64)Math.Max(1, contacts.Count));
+        PrepareGroup(pair, a, b, CaptureIncoming(pair), 0, warm: false, correct: true);
     }
 
     internal static bool TrySeedSupportedIslandNormals(CollisionPair2D first, CollisionPair2D second)
@@ -108,10 +106,29 @@ public static partial class CollisionResponse2D
         Span<Fixed64> speeds = stackalloc Fixed64[MaxSupportRows];
         Span<Fixed64> impulses = stackalloc Fixed64[MaxSupportRows];
         Vector3d lowerMotion = ReadMotion(lower), upperMotion = ReadMotion(upper);
+        if (!TryBuildNormalSystem(rows, lowerMotion, upperMotion, matrix, speeds))
+            return false;
+
+        if (!SmallContactNormalSolver.TrySolve(count, matrix, speeds, impulses)
+            || !TryPrepareSupportVelocities(rows, impulses, lowerMotion, upperMotion, lower.Context.Environment.MaxSpeed,
+                out Vector3d lowerDelta, out Vector3d upperDelta))
+            return false;
+
+        StoreSupportNormals(first, impulses[..firstCount]);
+        StoreSupportNormals(second, impulses[firstCount..count]);
+        ApplySupportDelta(lower, lowerDelta);
+        ApplySupportDelta(upper, upperDelta);
+        return true;
+    }
+
+    private static bool TryBuildNormalSystem(ReadOnlySpan<SupportNormal> rows,
+        Vector3d motionA, Vector3d motionB, Span<Fixed64> matrix, Span<Fixed64> speeds)
+    {
+        int count = rows.Length;
         for (int i = 0; i < count; i++)
         {
-            ref SupportNormal row = ref rows[i];
-            bool prepared = TryProjectSupportSpeed(row, lowerMotion, upperMotion, out speeds[i]);
+            ref readonly SupportNormal row = ref rows[i];
+            bool prepared = TryProjectSupportSpeed(row, motionA, motionB, out speeds[i]);
             for (int j = 0; j <= i; j++)
             {
                 bool terms = Vector3d.TryDot(rows[j].Lower, row.LowerResponse, out Fixed64 low)
@@ -123,15 +140,6 @@ public static partial class CollisionResponse2D
                 return false;
         }
 
-        if (!SmallContactNormalSolver.TrySolve(count, matrix, speeds, impulses)
-            || !TryPrepareSupportVelocities(rows, impulses, lowerMotion, upperMotion, lower.Context.Environment.MaxSpeed,
-                out Vector3d lowerDelta, out Vector3d upperDelta))
-            return false;
-
-        StoreSupportNormals(first, impulses[..firstCount]);
-        StoreSupportNormals(second, impulses[firstCount..count]);
-        ApplySupportDelta(lower, lowerDelta);
-        ApplySupportDelta(upper, upperDelta);
         return true;
     }
 
@@ -172,30 +180,40 @@ public static partial class CollisionResponse2D
         for (int i = 0; i < rows.Length; i++)
         {
             bool read = TryCreateContact(pair, a, b, centerA, centerB, 0, i, out SolverContact2D contact);
-            if (!(read & !contact.RelativeA.IsExact & !contact.RelativeB.IsExact & (contact.Restitution == Fixed64.Zero)))
+            if (!(read & (contact.Restitution == Fixed64.Zero) & TryReadNormalRow(contact, out SupportNormal row)))
                 return false;
 
-            bool prepared = TryReadSupportJacobian(contact.RelativeA.Vector, -contact.Normal, a, out Vector3d rowA, out Vector3d responseA)
-                & TryReadSupportJacobian(contact.RelativeB.Vector, contact.Normal, b, out Vector3d rowB, out Vector3d responseB);
-            if (!prepared)
-                return false;
-            rows[i] = lowerIsA ? new SupportNormal(rowA, rowB, responseA, responseB)
-                : new SupportNormal(rowB, rowA, responseB, responseA);
+            rows[i] = lowerIsA ? row : new SupportNormal(row.Upper, row.Lower, row.UpperResponse, row.LowerResponse);
         }
         return true;
+    }
+
+    private static bool TryReadNormalRow(in SolverContact2D contact, out SupportNormal row)
+    {
+        bool prepared = !contact.RelativeA.IsExact & !contact.RelativeB.IsExact
+            & TryReadSupportJacobian(contact.RelativeA.Vector, -contact.Normal, contact.A,
+                out Vector3d axisA, out Vector3d responseA)
+            & TryReadSupportJacobian(contact.RelativeB.Vector, contact.Normal, contact.B,
+                out Vector3d axisB, out Vector3d responseB);
+        row = new SupportNormal(axisA, axisB, responseA, responseB);
+        return prepared;
     }
 
     private static bool TryReadSupportJacobian(Vector2d lever, Vector2d direction, ResponseBody2D body,
         out Vector3d row, out Vector3d response)
     {
-        if (body.InverseMass == Fixed64.Zero)
+        // A fixed support occupies the other dynamic body's slot in
+        // the stack matrix. It contributes neither motion nor response.
+        if (body.Body == null || body.Body.IsStatic)
         {
             row = response = default;
             return true;
         }
-
         bool valid = Fixed64.TrySubtractProducts(lever.X, direction.Y, lever.Y, direction.X, out Fixed64 torque);
         row = new Vector3d(direction.X, direction.Y, torque);
+        // Measure the full point speed, including prescribed kinematic
+        // motion. Only the impulse response is projected onto free axes.
+        direction = body.Body.ProjectLinearMotion(direction);
         valid &= Fixed64.TryMultiplyDivide(direction.X, body.InverseMass, Fixed64.One, out Fixed64 x)
             & Fixed64.TryMultiplyDivide(direction.Y, body.InverseMass, Fixed64.One, out Fixed64 y)
             & Fixed64.TryMultiplyDivide(torque, body.InverseMoment, Fixed64.One, out Fixed64 angular);
@@ -225,7 +243,13 @@ public static partial class CollisionResponse2D
         return valid;
     }
 
-    private static bool TryPreparePublishedSupportMotion(Vector3d motion, Vector3d delta, Fixed64 limit, out Vector3d state)
+    private static bool TryPreparePublishedSupportMotion(Vector3d motion, Vector3d delta, Fixed64 limit, out Vector3d state) =>
+        TryPrepareContactMotion(motion, delta, out state) & FitsMotionLimit(state, limit);
+
+    private static bool FitsMotionLimit(Vector3d state, Fixed64 limit) =>
+        !SolidBody2D.ExceedsSpeedLimit(new Vector2d(state.X, state.Y), limit) & (state.Z.Abs() <= limit);
+
+    private static bool TryPrepareContactMotion(Vector3d motion, Vector3d delta, out Vector3d state)
     {
         bool fits = Vector3d.TryAdd(motion, delta, out state);
         // Applying a nonzero delta refreshes the corresponding body's motion deadband.
@@ -235,8 +259,7 @@ public static partial class CollisionResponse2D
             linear = Vector2d.Zero;
         Fixed64 angular = delta.Z != Fixed64.Zero && state.Z.Abs() <= Fixed64.Epsilon ? Fixed64.Zero : state.Z;
         state = new Vector3d(linear.X, linear.Y, angular);
-        // A capped endpoint would invalidate the solved row impulses. Fall back to ordinary sweeps.
-        return fits & !SolidBody2D.ExceedsSpeedLimit(linear, limit) & (angular.Abs() <= limit);
+        return fits;
     }
 
     private static bool TryProjectSupportSpeed(in SupportNormal row, Vector3d lower, Vector3d upper, out Fixed64 speed)

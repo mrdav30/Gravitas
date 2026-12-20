@@ -551,7 +551,11 @@ The two-contact 3D cuboid seed can also carry a lighter or equal load through tw
 flat patches with a shared support axis when both bodies can come to rest
 and both position corrections are representable.
 
-In pure 2D, a two-contact convex island can solve its normal load together
+Pure 2D uses [incoming motion and face loads](COLLISION_RESPONSE.md#incoming-motion-and-face-loads)
+even for an isolated pair. Equal-normal endpoints in one group can solve
+their normal loads together during each sweep.
+
+Separately, a two-contact planar convex island can solve its normal load together
 when a freely moving body carries a heavier one over a fixed support.
 The unilateral solve includes each contact's linear and angular response
 and requires inelastic rows and representable body velocities. The ordinary

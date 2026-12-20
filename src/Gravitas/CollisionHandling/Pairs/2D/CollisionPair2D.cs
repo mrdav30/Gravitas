@@ -19,7 +19,6 @@ internal sealed partial class CollisionPair2D
 {
     private bool _isColliding;
     private ContactWarmStartCache2D _warmStart;
-    internal GroupedSolveState? ResponseState;
     private bool _notificationInProgress;
     private bool _separationPending;
     private bool _colliderANotified;
@@ -97,7 +96,7 @@ internal sealed partial class CollisionPair2D
             Vector2d? recovery = HasRecovery ? _recoveryPosition : null;
             if (!previous.Before.HasSameContacts(target) || previous.Recovery != recovery)
             {
-                ClearWarmStart(); ClearResponseSnapshot();
+                ClearWarmStart();
                 WakeBodiesForContactChange();
             }
         }
@@ -247,11 +246,6 @@ internal sealed partial class CollisionPair2D
 
     internal void RetainWarmStart() => _warmStart.Retain(Manifold);
 
-    internal void ClearResponseSnapshot()
-    {
-        if (ResponseState != null) ResponseState.Impact = default;
-    }
-
     internal void ClearWarmStart() => _warmStart.Clear();
 
     internal void InvalidateSurfaceContact(LSCollider2D member, SwiftHashSet<int> suppliers)
@@ -259,7 +253,6 @@ internal sealed partial class CollisionPair2D
         if (!Manifold.ReferencesSuppliers(suppliers, ColliderA == member, member.Id + 1)) return;
         _surfaceContactChanged = true;
         ClearWarmStart();
-        ClearResponseSnapshot();
         if (_isColliding && !_wasTriggerPair) WakeBodiesForContactChange();
     }
 
@@ -275,7 +268,6 @@ internal sealed partial class CollisionPair2D
     private void ResetCollisionState()
     {
         ClearRecovery();
-        ClearResponseSnapshot();
         _isColliding = false;
         _lastColliderAContactDependencyVersion = 0;
         _lastColliderBContactDependencyVersion = 0;

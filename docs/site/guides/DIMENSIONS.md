@@ -391,6 +391,14 @@ Inspect `GroupCount`, `GetGroupStartIndex` and `GetGroupContactCount` when group
 boundaries matter. Ordinary convex/convex face contacts use one group;
 circle/circle and circle/convex contacts ordinarily retain one sample.
 
+Pure 2D captures incoming point motion for restitution before the first
+island impulse. A two-sample face with one normal solves the endpoint
+loads together when representable. Each sample retains its own scalar
+friction impulse. Equal normals share the deepest positional correction.
+See [planar response](COLLISION_RESPONSE.md#incoming-motion-and-face-loads)
+for sequential fallback and iteration limits. Spatial friction uses a
+two-axis disk.
+
 Pure 2D and mixed 2D bodies obtain friction from physical contact impulses.
 Manual or query-only grounding does not add the 3D body's empirical friction
 torque or tangential deceleration term.

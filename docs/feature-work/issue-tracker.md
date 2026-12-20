@@ -243,28 +243,36 @@ continue to move the host origin.
 
 ### GRV-Issue-183 — Symmetric planar face collision leaves closing velocity
 
-**P1 · Reproduced** · [Phase 6](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-6)
+**P1 · Fixed locally 2026-12-20, native verification pending** · [Phase 6](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-6)
 
 At 4 Hz use side-two squares at X = 0 and 3, the second static.
 Set mass one, free yaw, zero friction and bounce threshold, then apply
 +16 X force. Incoming speed 4 became +2.4 for restitution zero and +0.8
 for unit restitution, both with zero spin. Rotation-locked controls gave
-the expected 0 and −4. Resolve coupled normal loads for the single-group
-face in CollisionResponse2D. Require post-impact separation speed as well
-as symmetry in Resolve_WithSymmetricFaceContacts_ShouldNotIntroduceAngularVelocity.
+the expected 0 and −4.
+
+Reproduced on `8f59937b` through direct response and full frames. The
+coupled solve now returns 0 and −4 with zero spin for both yaw settings.
+Regression coverage includes asymmetric loads, one-end lift, repeated
+impacts, constrained motion and scalar friction. See
+[Phase 6 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-6-evidence--2026-12-20).
 
 <a id="grv-issue-184"></a>
 
 ### GRV-Issue-184 — Planar island iterations erase elastic rebound
 
-**P1 · Reproduced** · [Phase 6](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-6)
+**P1 · Fixed locally 2026-12-20, native verification pending** · [Phase 6](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-6)
 
 At 4 Hz drive a unit circle of mass one from the origin with force
 (16,16) into static side-two boxes at (3,1) and (1,3). Set restitution
 one, friction and threshold zero. One iteration returned (−4,−4).
-Two and six returned (0,0). Capture incoming restitution targets before
-any warm start or row changes velocity, including single-group pairs.
-Verify both wall orders and conservation across iteration counts.
+Two and six returned (0,0).
+
+Reproduced on `8f59937b` with both wall orders. All planar pairs now
+capture motion and arms before island warm starts, support seeding and
+joints. Both orders return (−4,−4) at one, two and six iterations and
+separate on the next frame. See
+[Phase 6 evidence](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-6-evidence--2026-12-20).
 
 <a id="grv-issue-185"></a>
 
