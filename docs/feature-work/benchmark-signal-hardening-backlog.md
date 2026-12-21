@@ -168,6 +168,16 @@ Physics allocated 0, 490,120 and 722,384 B in total across the respective
 Keep [first wake and sustained load](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-3)
 separate. This run cannot establish capacity for 1,024 active combatants.
 
+**2026-12-21 · Phase 1 repeat on `7d4f90b0`.** With the same local stack and command,
+30 of 32 crowded physics steps exceeded 16.67 ms (20.767 ms median).
+Two runs with the strategy scene fix exceeded it 23 and 26 times
+(19.377 and 18.148 ms medians). All three spatial traces matched the
+earlier run that recorded no misses. A separate package-backed Release
+run matched the trace and had no misses (15.358 ms median). These
+short runs cannot isolate a dependency effect.
+Repeat fresh and warmed runs in [Capacity Phase 3](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-3)
+before attributing the difference to a setting or revision.
+
 <a id="grv-benchmark-055"></a>
 
 #### GRV-Benchmark-055 — Spatial step cost with many off-center rotating bodies

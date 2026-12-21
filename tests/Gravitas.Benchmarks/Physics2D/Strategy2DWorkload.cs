@@ -30,6 +30,7 @@ internal static class Strategy2DWorkload
             BenchmarkPhysicsScene.CreatePlanarContext(new Vector2d(-16, -32),
                 new Vector2d(176 + extent, 160 + extent), cellSize: 8);
         Configure(context);
+        context.Environment.MaxSpeed = StrategyMaxSpeed;
         var regions = new Region[regionCount];
         for (int i = 0; i < regions.Length; i++)
             regions[i] = CreateRegion(context, RegionOrigin(i));
@@ -223,8 +224,10 @@ internal static class Strategy2DWorkload
                 SolidBody2D projectile = actors[slot];
                 Fixed64 contactX = region.Origin.X + WallX - Fixed64.Half;
                 Require(projectile.LastContinuousCollisionToiIterationCount > 0 &&
-                    (projectile.Position.X - contactX).Abs() <= Fixed64.Epsilon,
-                    frame, $"projectile {slot} stopped at {projectile.Position.X}, expected {contactX}");
+                    (projectile.Position.X - contactX).Abs() <= Fixed64.Epsilon &&
+                    projectile.LinearVelocity.X == Fixed64.Zero,
+                    frame, $"projectile {slot} missed its wall stop at X {contactX} " +
+                           $"(position {projectile.Position}, velocity {projectile.LinearVelocity})");
             }
 
         var chain = ObserveChain(actors, static (first, second) =>

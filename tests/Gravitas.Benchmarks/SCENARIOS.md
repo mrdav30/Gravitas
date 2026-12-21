@@ -255,6 +255,12 @@ Timing and current-thread physics-step bytes come from the measured replay.
 The awake, pair, chain-contact, TOI and query-frame columns come from the
 matching frame of the untimed replay.
 
+Both strategy scenes set `PhysicsEnvironment.MaxSpeed` to 1,024 units/s
+so the unit-mass actors receive the full projectile and encounter speeds
+(900 and up to 69 units/s respectively). At 60 Hz the projectile would
+travel 15 units in a clear step. The verifier checks that it can cross
+the wall before stepping and that CCD stops it at the near face.
+
 ### Opt-in evolving 3D strategy workload
 
 ```bash

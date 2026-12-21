@@ -21,31 +21,7 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-<a id="grv-issue-205"></a>
-
-### GRV-Issue-205 — Planar strategy verifier stops before the projectile step
-
-**P2 · Open 2026-12-21** · [Capacity Phase 1](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-1)
-
-On `1fb4fbd4`, Windows x64 Release with the [local-stack build](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
-run `dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll verify-strategy-2d 1024`.
-On frame 44, `Strategy2DWorkload.ApplyCommands` reports “projectile would
-not cross the wall without collision response”. The launch check aborts
-before simulation. This blocks validated planar capacity results. It
-does not demonstrate a missed collision.
-
-The unit-mass projectile receives a +X impulse of 900. At 60 Hz the
-unobstructed step should pass the wall at 7.75 units and the extra unit
-of clearance. The [planar setup](../../tests/Gravitas.Benchmarks/Physics2D/Strategy2DWorkload.cs)
-appears to inherit the default 7 units/s limit. [Impulse handling](../../src/Gravitas/Core/2D/Bodies/SolidBody2D.Motion.cs)
-refreshes the speed immediately, which would allow only 7/60 units.
-The spatial scene sets 1,024 units/s explicitly.
-
-Confirm the effective limit and velocity on the committed baseline.
-Vary only the scene limit, then check actual wall impact, later encounter
-impulses, contact chains and replay at 256 and 1,024 actors. Keep the
-launch check and runtime policy intact. Track any independently reproduced
-physics defect separately.
+No active issues.
 
 ## Resolved Issues
 
@@ -57,6 +33,34 @@ are historical, not a claim of a fresh rerun or package release.
 **Closeout** links point to maintained completion records or pin pre-compaction
 entries in committed Git history, preserving reproducers, root causes,
 validation, tradeoffs and links to focused records.
+
+<a id="grv-issue-205"></a>
+
+### GRV-Issue-205 — Planar strategy verifier stops before the projectile step
+
+**P2 · Fixed locally 2026-12-21** · [Capacity Phase 1](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-1)
+
+First seen on `1fb4fbd4`. Reproduced on clean `7d4f90b0` in Windows x64
+Release with the [local-stack build](benchmark-signal-hardening-backlog.md#grv-benchmark-055).
+Run `dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll verify-strategy-2d 1024`.
+Both the 256- and 1,024-actor verifier and soak runs stopped at the frame
+44 launch check. Free travel would not clear the wall.
+
+After [173](#grv-issue-173), [planar impulses](../../src/Gravitas/Core/2D/Bodies/SolidBody2D.Motion.cs)
+honor the environment speed limit immediately. The planar scene inherited
+7 units/s. A disposable probe measured 7 units/s after the unit-mass
+projectile received +900 along X. At 60 Hz that allowed 0.117 units
+against the required travel of more than 8.75. Changing only the scene
+limit to 1,024 restored 900 units/s and about 15 units of free travel.
+Both projectiles stopped at local X = 7.25 with zero X velocity in one
+time-of-impact iteration each. All encounter impulses from +69 to −69
+produced the intended velocities.
+
+The [two strategy scenes](../../tests/Gravitas.Benchmarks/SCENARIOS.md#opt-in-evolving-2d-strategy-workload)
+now share their speed limit. The common configuration used by other
+workloads and the runtime defaults are unchanged. Both dimensions passed
+verification and recovery at 256 and 1,024 actors. Recheck free travel,
+wall stops and encounter timing if the rate, impulse or speed policy changes.
 
 <a id="grv-issue-204"></a>
 

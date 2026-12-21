@@ -37,7 +37,7 @@ internal static class Strategy3DWorkload
         context.Settings.RuntimeMode = PhysicsRuntimeMode.ThreeD;
         Configure(context);
         context.Environment.Gravity = Fixed64.FromFraction(49, 5);
-        context.Environment.MaxSpeed = (Fixed64)1024;
+        context.Environment.MaxSpeed = StrategyMaxSpeed;
         int extent = regionCount == 1 ? 0 : RegionStride;
         Require(context.World.TryAddGrid(new GridConfiguration(
             new Vector3d(-16, -4, -32), new Vector3d(176 + extent, 12, 160 + extent),

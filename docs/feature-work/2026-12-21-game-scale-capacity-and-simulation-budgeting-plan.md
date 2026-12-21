@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-21 · Planned · Implementation has not started**
+**2026-12-21 · Phase 1 verified locally · Phase 2 next**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -9,7 +9,7 @@ answer for a named scene, machine, tick rate and quality level. Report
 the largest passing population tested, the first observed limit and the
 work responsible for it. Leave room for the rest of the game.
 
-Start with [Phase 1](#phase-1). Each phase is independently reviewable.
+Continue with [Phase 2](#phase-2). Each phase is independently reviewable.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -25,7 +25,7 @@ workload and identity.
 
 | Evidence from `1fb4fbd4` | What it establishes | Next decision |
 | --- | --- | --- |
-| [205](issue-tracker.md#grv-issue-205) | Planar strategy verification stops before frame 44 simulation. | Restore the workload before trusting planar timings. |
+| [205](issue-tracker.md#grv-issue-205) | Planar strategy verification stops before frame 44 simulation. | Restored in [Phase 1](#phase-1). |
 | [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033) | The short 1,024-actor spatial run peaked at 128 awake. Crowded physics alone took 14.55 ms median at 60 Hz. | Measure first wake, sustained movement and concentrated contact separately. |
 | [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055) | 1,024 spinning off-center spheres took 25.58–25.83 ms even in discrete mode at 32 Hz. | Isolate the cost with matched discrete controls. |
 | [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053) | Origin placement changes rotational candidate counts. A smaller query lost conservative stops. | Revisit only if representative gameplay misses its budget and profiling implicates this search. |
@@ -133,23 +133,49 @@ tiers pass after a miss, investigate the reversal before reporting a limit.
 
 ### Phase 1 — Restore the strategy reference
 
-Reproduce [205](issue-tracker.md#grv-issue-205) before editing. Use the
-[benchmark build and runner](../../tests/Gravitas.Benchmarks/SCENARIOS.md#running)
-with `verify-strategy-2d` and `verify-strategy-3d` at 256 (omit the
-count) and 1,024 actors. Keep the 8-unit spatial reference. Inspect
-the effective speed cap, launch velocity and intended free travel before
-the first collision. Compare a scene-only speed change against the original.
+**Verified locally 2026-12-21.** The baseline was clean `7d4f90b0`
+on Windows x64 Release with the [055 local stack](benchmark-signal-hardening-backlog.md#grv-benchmark-055)
+and tiering off. Both planar sizes failed at frame 44 in the verifier
+and the soak. Both spatial sizes passed. A disposable [launch probe](issue-tracker.md#grv-issue-205)
+isolated the planar scene limit. Both strategy scenes now use the
+existing spatial limit of 1,024 units/s. The v1 schedule, 8-unit spatial
+reference and original launch checks are unchanged. The planar wall check
+now also requires zero residual X velocity.
 
-Recovery starts on frame 97, outside the verifier. Repeat both tiers
-using [the strategy soak](../../tests/Gravitas.Benchmarks/SCENARIOS.md#opt-in-evolving-strategy-soak)
-with `soak-strategy-2d` and `soak-strategy-3d`. Set
-`GRAVITAS_STRATEGY_SOAK_CYCLES=1` for this smoke check only.
+Run the [strategy verifiers](../../tests/Gravitas.Benchmarks/SCENARIOS.md#opt-in-evolving-2d-strategy-workload)
+with `verify-strategy-2d` and `verify-strategy-3d`, omitting the count
+for 256 or passing `1024` (spatial `1024 8`). For each row repeat with
+[the corresponding soak](../../tests/Gravitas.Benchmarks/SCENARIOS.md#opt-in-evolving-strategy-soak)
+in fresh processes. Set `GRAVITAS_STRATEGY_SOAK_CYCLES=1` and run
+`GRAVITAS_STRATEGY_SOAK_HEAP=0` and `1` separately.
 
-**Exit.** Both dimensions complete the 96-frame schedule at both sizes.
-Verify projectile wall stops, query results, retirement and replacement,
-encounter chains, repeatable replay and a recovery cycle. Preserve the
-launch assertion and runtime defaults. Record any changed trace and why.
-Close 205 only on its own evidence.
+| Scene | 96-frame trace | Soak milestone hash |
+| --- | --- | --- |
+| 2D 256 | `f36089d5fa3e29e9d0748165d36ae751` | `d91c5e273e4ada69fa1ee2014c531a87` |
+| 2D 1,024 | `095ef9482ac5958a96df459340e741d0` | `6d69e8cad498ca0cf21dacd8a9c02d94` |
+| 3D 256 | `836177598065f92d36597fe577d4ac8a` | `e61cd61721de39bd1cacb3839eea0f7c` |
+| 3D 1,024 | `facd1c55f121632a513acadd5598a919` | `b4390e7e961db90803456d098f121c05` |
+
+Each verifier matched both fresh replays, ordered query results and
+the measured terminal observation. Each region retired two actors on
+frame 40, fired two projectiles on 44, retired them on 57 and refilled
+the slots on 65. Both projectiles stopped at local X = 7.25. Each stage
+reported eight queries and twelve hits per region. All 23 contacts per
+region first connected on frame 67, including 92 across four regions.
+
+Recovery begins on frame 97. Timed and heap passes matched ordered
+query and terminal hashes over 640 frames (four warmup cycles plus
+one measured cycle). Repeated heap passes matched the milestone hashes
+above. After retirement and 1,024 cooldown steps, both body counts were zero.
+Spatial verifier traces, ordered queries and terminal hashes matched
+HEAD. The aborted planar baseline had no terminal result. The runtime
+DLL was identical across the local-stack builds. A separate Release
+build using the standard package references reproduced all four
+verifier traces, ordered queries, terminal and milestone hashes.
+
+These smoke runs restore the reference. The [crowded spatial misses](benchmark-signal-hardening-backlog.md#grv-benchmark-033)
+remain open for Phase 3. Capacity and sustained tails require the
+later workloads.
 
 <a id="phase-2"></a>
 

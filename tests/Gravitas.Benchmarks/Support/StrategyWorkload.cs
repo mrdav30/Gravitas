@@ -23,6 +23,8 @@ internal static class StrategyWorkload
     internal const int FireFrame = 44;
     internal const int RetireProjectilesFrame = 57;
     internal const int ProjectileSpeed = 900;
+    // Both strategy scenes need the full projectile and encounter impulses.
+    internal static readonly Fixed64 StrategyMaxSpeed = (Fixed64)1024;
     internal static readonly Fixed64 WallX = Fixed64.FromFraction(31, 4);
 
     internal const int FrameCount = 3 * StageFrames;
