@@ -28,6 +28,11 @@ instead of burying it in notes.
 
 ## Active Coordination
 
+- [Game-Scale Capacity and Simulation Budgeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md)
+  — **Planned.** Start by [restoring the planar strategy workload](issue-tracker.md#grv-issue-205).
+  Measure armies moving and fighting in one encounter, projectile bursts
+  and multiplayer arenas against explicit physics and host tick budgets.
+  Keep registered population, simultaneous activity and local density separate.
 - [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
   — **On hold.** The [first eleven phases passed native CI](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification).
   Resume with [Phase 12](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12)

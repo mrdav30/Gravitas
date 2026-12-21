@@ -7,10 +7,15 @@ outside active feature plans. Report correctness defects in the
 ## Intake Rules
 
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
-  `GRV-Benchmark-055`. Keep IDs and anchors through promotion and closure.
+  `GRV-Benchmark-056`. Keep IDs and anchors through promotion and closure.
 - Require a benchmark, profiler trace, allocation guard, or repeated validation
   run. Record the revision, profile, command, affected workload, measurements,
   impact, and smallest experiment that could change the decision.
+- Use **Active Signals** for investigations committed to the work queue
+  or assigned to a specific plan phase. Link the owning phase when applicable.
+  Use **Experimental Signals** when further work depends on evidence of
+  gameplay impact or another stated condition. Record what would justify
+  promotion. A plan reference alone does not change the classification.
 - Order active work by impact on representative workloads. Promote
   cross-subsystem work to a dated plan once the runtime phase and scope are
   reproducible.
@@ -138,6 +143,72 @@ remains closed. It removed impossible distribution. If representative Mixed
 worlds miss budget, isolate retained-index refresh, sleep and cleanup with equal
 active counts before changing them. Check the first opposite registration and
 retirement as well as steady sleep.
+
+<a id="grv-benchmark-033"></a>
+
+#### GRV-Benchmark-033 — 1,024-Actor 3D Partition Cost And First-Wake Spike
+
+A first wake took 21.23–34.68 ms and allocated about 5.48 MB at X/Z cell
+size 16. The warmed crowded p99 was 12.66 ms. If a representative scene misses
+its budget, repeat the alternating fresh-process `verify-strategy-3d 1024 8` and
+`1024 16` runs and collect frame-65 allocation stacks. Use the warmed soak and
+matched replay as controls.
+[Measurements and setup](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#matched-1024-actor-3d-xz-cell-sizes)
+
+**2026-12-21 · Short control.** On the [055 build](#grv-benchmark-055),
+run the compiled benchmark DLL with `verify-strategy-3d 1024 8`. All 96
+frames matched, trace `facd1c55f121632a513acadd5598a919`. All four
+regional chains first completed on frame 67. After eight quiet warmups
+the physics step medians were 1.248 ms quiet, 4.553 ms sparse and
+14.552 ms crowded with 0, 40 and 128 peak awake actors respectively.
+Crowded physics peaked at 16.090 ms. The crowded scenario including
+commands and queries took 14.585 ms median and 16.187 ms maximum.
+Physics allocated 0, 490,120 and 722,384 B in total across the respective
+24, 32 and 32 steps. The short windows make p99 equal to the maximum.
+Keep [first wake and sustained load](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-3)
+separate. This run cannot establish capacity for 1,024 active combatants.
+
+<a id="grv-benchmark-055"></a>
+
+#### GRV-Benchmark-055 — Spatial step cost with many off-center rotating bodies
+
+**2026-12-21 · Open** · [Capacity attribution](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8)
+
+On `1fb4fbd4`, 1,024 separated rotating spheres with an offset mass
+center took over 25 ms per step even with discrete collision. This leaves
+less than 6 ms of a 32 Hz tick for other work. The observation is about
+the whole workload. The cost attributable to the offset remains unknown.
+
+**Recipe.** Windows x64 .NET 10.0.16 Release, `UseLocalLsfStack=true`,
+FixedMathSharp `5bd231eb`, SwiftCollections `bf4613b9`, GridForge `9c7c8035`,
+Chronicler `97384a6a`, Gravitas DLL SHA-256 prefix `575BCDA5F64B`.
+Set `$env:DOTNET_TieredCompilation='0'`. Run the disposable driver as
+`dotnet Gravitas.Benchmarks.dll` and repeat with `reverse` in a fresh
+process. Adapt the [053 orbit workload](#grv-benchmark-053) to 32 columns,
+8 or 32 rows, pitch 5 and grid (−8,−4,−8) to (168,4,168). Use unit mass,
+radius ½, 1 rad/s, 32 Hz, no sleep, gravity, damping, air or static targets,
+and manual spatial grounding. For partial participation, enable continuous
+collision on one source per 4×4 patch, keeping the offset on all bodies.
+
+After one initial step and 16 warmups, time 48 complete steps. Ranges
+span the two upper medians in ms (25th sorted step). Both orders gave
+the same final authoritative hash per case and zero measured warm bytes
+on the calling thread.
+
+| Layout and collision mode | 256 planar | 256 spatial | 1,024 planar | 1,024 spatial |
+| --- | ---: | ---: | ---: | ---: |
+| Centered, continuous | 1.01–1.02 | 2.23–2.59 | 7.67–7.88 | 12.38–12.45 |
+| COM +X, discrete | 1.29–1.30 | 5.53–5.55 | 6.32–6.57 | 25.58–25.83 |
+| COM +X, 1 in 16 continuous | 1.65–1.81 | 5.93–6.19 | 8.37–8.90 | 27.68–27.99 |
+| COM +X, continuous | 5.45–5.57 | 9.41–10.19 | 26.88–27.86 | 41.39–42.01 |
+| Origin +X, continuous | 2.38–2.46 | 6.94–7.00 | 13.31–14.22 | 31.67–32.07 |
+
+**Next check.** The centered control changes both motion and collision
+mode relative to the discrete row. Add centered and shifted-origin
+discrete controls. Compare the two equivalent physical orbits first.
+Measure partition changes, pose publication and integration separately,
+including a stationary control. Confirm the frequency of these motions
+in the host workload before tuning. Keep rotational CCD admission in 053.
 
 ## Experimental Signals
 
@@ -554,17 +625,6 @@ confirmation launches. Further tuning is deferred until a host profile shows
 that a posture burst materially affects its frame budget. Use disjoint and
 no-request controls when revisiting the signal.
 [Batch profile, controls and timings](done/2026-12-06-collider-reconfiguration-runtime-mode-plan.md#batched-posture-partition-refresh)
-
-<a id="grv-benchmark-033"></a>
-
-#### GRV-Benchmark-033 — 1,024-Actor 3D Partition Cost And First-Wake Spike
-
-A first wake took 21.23–34.68 ms and allocated about 5.48 MB at X/Z cell
-size 16. The warmed crowded p99 was 12.66 ms. If a representative scene misses
-its budget, repeat the alternating fresh-process `verify-strategy-3d 1024 8` and
-`1024 16` runs and collect frame-65 allocation stacks. Use the warmed soak and
-matched replay as controls.
-[Measurements and setup](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#matched-1024-actor-3d-xz-cell-sizes)
 
 #### GRV-Benchmark-036 — First Dynamic Membership In A Planar Floor Partition
 

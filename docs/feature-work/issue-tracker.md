@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-205`. Check Git history before correcting the counter and leave
+  `GRV-Issue-206`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -21,7 +21,31 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-No active issues.
+<a id="grv-issue-205"></a>
+
+### GRV-Issue-205 — Planar strategy verifier stops before the projectile step
+
+**P2 · Open 2026-12-21** · [Capacity Phase 1](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-1)
+
+On `1fb4fbd4`, Windows x64 Release with the [local-stack build](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
+run `dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll verify-strategy-2d 1024`.
+On frame 44, `Strategy2DWorkload.ApplyCommands` reports “projectile would
+not cross the wall without collision response”. The launch check aborts
+before simulation. This blocks validated planar capacity results. It
+does not demonstrate a missed collision.
+
+The unit-mass projectile receives a +X impulse of 900. At 60 Hz the
+unobstructed step should pass the wall at 7.75 units and the extra unit
+of clearance. The [planar setup](../../tests/Gravitas.Benchmarks/Physics2D/Strategy2DWorkload.cs)
+appears to inherit the default 7 units/s limit. [Impulse handling](../../src/Gravitas/Core/2D/Bodies/SolidBody2D.Motion.cs)
+refreshes the speed immediately, which would allow only 7/60 units.
+The spatial scene sets 1,024 units/s explicitly.
+
+Confirm the effective limit and velocity on the committed baseline.
+Vary only the scene limit, then check actual wall impact, later encounter
+impulses, contact chains and replay at 256 and 1,024 actors. Keep the
+launch check and runtime policy intact. Track any independently reproduced
+physics defect separately.
 
 ## Resolved Issues
 
