@@ -19,459 +19,498 @@ outside active feature plans. Report correctness defects in the
 
 ## Active Signals
 
-### Dimensional physics audit — 2026-12-19
-
-These are local scaling signals. No
-revision-to-revision regression or frame-budget breach has been established.
-
-**Measurement method.** Windows x64, PowerShell 7.7 hosted on .NET 11.0.0.
-For 049 and 050 an in-memory Roslyn Release-optimized build of `60712f33`
-used the Lean symbol and existing local-stack Lean assemblies. For 051
-the driver invoked the compiled Release benchmark workload. The disposable
-driver ran via `$env:DOTNET_TieredCompilation='0'` and
-`pwsh -NoProfile -NonInteractive -Command` with an in-memory script.
-No executable driver or raw capture was retained. Use the recipes below
-for fresh .NET 10 controls before choosing an optimization.
-
-Per case warm 160 calls, then time three blocks of 256 calls with Stopwatch
-and GC.GetAllocatedBytesForCurrentThread. Repeat in reverse case order
-in the same process. For 050 only the population order reversed. Each
-timed call in these measurements includes Simulate and LateSimulate.
-Exclude scene creation, churn and disposal. All reported blocks measured
-0 B on the calling thread. Times are µs per call, summarized across six
-block means. Earlier tiered runs changed substantially within a process.
-Use separate alternating launches, verify identical work and track retained
-capacity as well as allocation before drawing a performance conclusion.
-
 <a id="grv-benchmark-049"></a>
 
 #### GRV-Benchmark-049 — Planar fixed steps slow with retired joint IDs
 
-[Phase 14](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14) · Joint traversal
+[Phase 14](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14)
+· Joint traversal
 
-At 4 Hz in TwoD use a rectangular grid from (−8,−4,−8) to (16,4,16).
-Use two awake unit-mass circles of radius ½ at X = 0 and 2. Disable
-sleep and environmental forces. Register then remove the
-same origin-anchored distance-two joint with linked collisions suppressed
-N times. Leave one such joint live. Step and consume LastSolvedRowCount.
-One row solved and the two positions stayed fixed in every case.
+At 4 Hz in TwoD use a rectangular grid from (−8,−4,−8) to (16,4,16). Use two
+awake unit-mass circles of radius ½ at X = 0 and 2. Disable sleep and
+environmental forces. Register then remove the same origin-anchored distance-two
+joint with linked collisions suppressed N times. Leave one such joint live. Step
+and consume LastSolvedRowCount. One row solved and the two positions stayed
+fixed in every case.
 
-| Removed joints | Median µs | Range µs |
-| ---: | ---: | ---: |
-| 0 | 11.60 | 11.36–14.74 |
-| 1,024 | 14.76 | 14.61–14.99 |
-| 8,192 | 38.41 | 37.88–39.54 |
+| Removed joints | Median µs |    Range µs |
+| -------------: | --------: | ----------: |
+|              0 |     11.60 | 11.36–14.74 |
+|          1,024 |     14.76 | 14.61–14.99 |
+|          8,192 |     38.41 | 37.88–39.54 |
 
-Both response services scan through PeakJointCount for island and sleep
-work. The earlier tiered Release 8,192 control moved from 200.17 to
-57.82 µs across blocks. Recheck both dimensions with equal live counts,
-no live joints and dense live IDs. Attribute the cost before comparing
-ordered live traversal, including removal and re-registration cost.
-Preserve solve order, events, public IDs and replay. This concerns fixed
-steps, separate from collider hash churn in GRV-Benchmark-009.
+Both response services scan through PeakJointCount for island and sleep work.
+The earlier tiered Release 8,192 control moved from 200.17 to 57.82 µs across
+blocks. Recheck both dimensions with equal live counts, no live joints and dense
+live IDs. Attribute the cost before comparing ordered live traversal, including
+removal and re-registration cost. Preserve solve order, events, public IDs and
+replay. This concerns fixed steps, separate from collider hash churn in
+GRV-Benchmark-009.
 
-**2026-12-20 recheck.** The [Phase 7 measurements](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#joint-workload-measurements)
-repeat the one-live test against `2874ea60` and the joint fixes.
-At 8,192 retired IDs the candidate took 35.6–36.4 µs in 2D and
-52.0–53.1 µs in 3D, up from 9.6–9.9 and 23.0–24.3 µs respectively.
-No-live controls stayed near 3 and 10 µs. Retain the dense-live
-control and profile sleep and island traversal separately in Phase 14.
+**2026-12-20 recheck.** The
+[Phase 7 measurements](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#joint-workload-measurements)
+repeat the one-live test against `2874ea60` and the joint fixes. At 8,192
+retired IDs the candidate took 35.6–36.4 µs in 2D and 52.0–53.1 µs in 3D, up
+from 9.6–9.9 and 23.0–24.3 µs respectively. No-live controls stayed near 3 and
+10 µs. Retain the dense-live control and profile sleep and island traversal
+separately in Phase 14.
 
 <a id="grv-benchmark-050"></a>
 
 #### GRV-Benchmark-050 — Sparse Mixed replay visits the collider cross product
 
-[Phase 14](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14) · Replay scaling
+[Phase 14](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14)
+· Replay scaling
 
-At 4 Hz in Mixed use a rectangular grid from (−8,−4,−8) to (100,4,100).
-For each i from zero through N−1, set X = 3(i mod 32), Z = 3 floor(i/32).
-Register a bodyless sphere at Y = 3 and a bodyless circle at Y = 0, both
-radius ½, with default slab half-thickness. No cross contacts are possible.
-Compare stepping with a frame-count checksum to stepping followed by
-ComputeReplayHash and consuming its hash code.
+At 4 Hz in Mixed use a rectangular grid from (−8,−4,−8) to (100,4,100). For each
+i from zero through N−1, set X = 3(i mod 32), Z = 3 floor(i/32). Register a
+bodyless sphere at Y = 3 and a bodyless circle at Y = 0, both radius ½, with
+default slab half-thickness. No cross contacts are possible. Compare stepping
+with a frame-count checksum to stepping followed by ComputeReplayHash and
+consuming its hash code.
 
 | N per dimension | Step median µs | Step + hash median µs | Step + hash range µs |
-| ---: | ---: | ---: | ---: |
-| 64 | 72.62 | 207.30 | 205.99–212.18 |
-| 256 | 291.06 | 1,161.87 | 1,108.03–1,244.73 |
-| 512 | 623.83 | 3,033.48 | 3,009.58–3,128.91 |
+| --------------: | -------------: | --------------------: | -------------------: |
+|              64 |          72.62 |                207.30 |        205.99–212.18 |
+|             256 |         291.06 |              1,161.87 |    1,108.03–1,244.73 |
+|             512 |         623.83 |              3,033.48 |    3,009.58–3,128.91 |
 
 **Attribution limits.** At each N the step-only blocks always ran first,
-followed by step plus hash on the same advanced world. The difference
-between medians does not isolate hashing. An earlier tiered run at 512
-(96 warmups, three blocks of 96) dropped from 7,267 to 2,757 µs with
-hash. No JIT trace establishes the cause.
+followed by step plus hash on the same advanced world. The difference between
+medians does not isolate hashing. An earlier tiered run at 512 (96 warmups,
+three blocks of 96) dropped from 7,267 to 2,757 µs with hash. No JIT trace
+establishes the cause.
 
-The Mixed writer probes N² cross-dimensional combinations even with zero
-live pairs. Each native writer also scans N(N−1)/2 combinations. At 512
-per dimension that is 262,144 Mixed and 261,632 combined native checks.
-The timings include all three writers.
+The Mixed writer probes N² cross-dimensional combinations even with zero live
+pairs. Each native writer also scans N(N−1)/2 combinations. At 512 per dimension
+that is 262,144 Mixed and 261,632 combined native checks. The timings include
+all three writers.
 
-**2026-12-19 schema comparison.** On Windows x64, source Release
-`13c135c2` versus Phase 4, the same empty-pair lattice gave fixed-state
-Mixed authoritative hash medians of 123.5–123.8, 740.7–744.2 and
-2,203–2,218 µs before and 123.8–124.1, 743.4–761.8 and 2,188–2,207 µs
-after. Each range spans two launches with tiering off, 40 warmups and
-96 samples. Warm hashes allocated zero bytes. At 512, the direction
-of the Both timing difference reversed on repeat. See the
+**2026-12-19 schema comparison.** On Windows x64, source Release `13c135c2`
+versus Phase 4, the same empty-pair lattice gave fixed-state Mixed authoritative
+hash medians of 123.5–123.8, 740.7–744.2 and 2,203–2,218 µs before and
+123.8–124.1, 743.4–761.8 and 2,188–2,207 µs after. Each range spans two launches
+with tiering off, 40 warmups and 96 samples. Warm hashes allocated zero bytes.
+At 512, the direction of the Both timing difference reversed on repeat. See the
 [sparse measurements](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#sparse-replay-costs)
-for both modes and step controls. No traversal change or occupancy
-comparison was attempted. Keep the scaling signal open.
+for both modes and step controls. No traversal change or occupancy comparison
+was attempted. Keep the scaling signal open.
 
 **Next comparison.** Use fresh matched Both and Mixed worlds with N per
-dimension. Alternate workload order across independent launches. Measure
-hash alone on a fixed post-step state, step alone and step plus hash.
-Verify native and Mixed live pair counts after LateSimulate before timing.
-Hold registrations fixed and vary occupancy from zero to sparse and dense,
-including a Mixed control with verified cross contacts. The existing
+dimension. Alternate workload order across independent launches. Measure hash
+alone on a fixed post-step state, step alone and step plus hash. Verify native
+and Mixed live pair counts after LateSimulate before timing. Hold registrations
+fixed and vary occupancy from zero to sparse and dense, including a Mixed
+control with verified cross contacts. The existing
 [ReplayHashBenchmarks](../../tests/Gravitas.Benchmarks/Core/ReplayHashBenchmarks.cs)
 Mixed setup calls only Simulate and checks total collider count. Its
-ColliderCount is the total across dimensions. Complete the frame and
-verify actual pairs before using it as a populated control.
+ColliderCount is the total across dimensions. Complete the frame and verify
+actual pairs before using it as a populated control.
 
-Profile each writer before comparing a zero-pair fast path or canonical
-live traversal. Require identical ordered sections within each runtime
-mode and schema against its own baseline, including the solver-cache mode.
+Profile each writer before comparing a zero-pair fast path or canonical live
+traversal. Require identical ordered sections within each runtime mode and
+schema against its own baseline, including the solver-cache mode.
 
 <a id="grv-benchmark-051"></a>
 
 #### GRV-Benchmark-051 — Residual Mixed step cost with one sleeping population
 
-[Phase 14](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14) · Empty-dimension control
+[Phase 14](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14)
+· Empty-dimension control
 
-**Monitor.** Use the existing local-stack Release assembly from the
-`8a90ecf7` build. Invoke MixedEmptyDimensionBenchmarks.Setup,
-SupportedSleepStep and Cleanup for PlanarPopulation true then false,
-each with MixedRuntime false then true. Repeat in reverse. At 16 Hz each
-case keeps 64 sleeping bodies above query-only floors with no opposite
-population. Cleanup checks sleeping poses, support and absence of contact.
-Include the workload checksum.
+**Monitor.** Use the existing local-stack Release assembly from the `8a90ecf7`
+build. Invoke MixedEmptyDimensionBenchmarks.Setup, SupportedSleepStep and
+Cleanup for PlanarPopulation true then false, each with MixedRuntime false then
+true. Repeat in reverse. At 16 Hz each case keeps 64 sleeping bodies above
+query-only floors with no opposite population. Cleanup checks sleeping poses,
+support and absence of contact. Include the workload checksum.
 
 | Population | Native range µs | Mixed range µs | Native / Mixed medians µs |
-| --- | ---: | ---: | ---: |
-| Planar | 302.39–313.61 | 437.14–845.39 | 309 / 456 |
-| Spatial | 462.19–643.86 | 609.57–716.86 | 512 / 674 |
+| ---------- | --------------: | -------------: | ------------------------: |
+| Planar     |   302.39–313.61 |  437.14–845.39 |                 309 / 456 |
+| Spatial    |   462.19–643.86 |  609.57–716.86 |                 512 / 674 |
 
-The spatial native median of 512.455 µs rounds to 512 µs. The broad
-spread includes a planar Mixed outlier and overlapping spatial
-ranges. Tiered planar native blocks ran from 708 down to 260 µs.
+The spatial native median of 512.455 µs rounds to 512 µs. The broad spread
+includes a planar Mixed outlier and overlapping spatial ranges. Tiered planar
+native blocks ran from 708 down to 260 µs.
 [GRV-Benchmark-028](#grv-benchmark-028--mixed-broad-phase-work-with-an-empty-opposite-dimension)
-remains closed. It removed impossible distribution. If representative
-Mixed worlds miss budget, isolate retained-index refresh, sleep and cleanup
-with equal active counts before changing them. Check the first opposite
-registration and retirement as well as steady sleep.
+remains closed. It removed impossible distribution. If representative Mixed
+worlds miss budget, isolate retained-index refresh, sleep and cleanup with equal
+active counts before changing them. Check the first opposite registration and
+retirement as well as steady sleep.
 
-### Experimental Signals
+## Experimental Signals
 
 <a id="grv-benchmark-053"></a>
 
 #### GRV-Benchmark-053 — Swept orbit cost depends on origin placement
 
-On 2026-12-19, use the [Phase 5 cost recipe](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#motion-and-edit-costs)
-on Windows x64 Release, `7dcab6ad` plus the Phase 5 motion changes.
-Run the disposable driver with tiering off and reverse the order in
-the second candidate process. For 16 continuously spinning bodies
-compare a centered primitive with a +X mass override against an origin
-moved +X, shape offset −X and explicit zero COM. The physical centers
-follow the same unit orbit. Final centers agreed exactly in 2D and
-within five raw units per component in 3D after 297 steps.
+On 2026-12-19, use the
+[Phase 5 cost recipe](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#motion-and-edit-costs)
+on Windows x64 Release, `7dcab6ad` plus the Phase 5 motion changes. Run the
+disposable driver with tiering off and reverse the order in the second candidate
+process. For 16 continuously spinning bodies compare a centered primitive with a
++X mass override against an origin moved +X, shape offset −X and explicit zero
+COM. The physical centers follow the same unit orbit. Final centers agreed
+exactly in 2D and within five raw units per component in 3D after 297 steps.
 
-Median complete steps took 334–351 vs 182–187 µs planar and 1,589–1,842
-vs 613–614 µs spatial, with zero measured warm bytes. The baseline skipped
-the first orbit.
+Median complete steps took 334–351 vs 182–187 µs planar and 1,589–1,842 vs
+613–614 µs spatial, with zero measured warm bytes. The baseline skipped the
+first orbit.
 
-**2026-12-20 · Reproduced on `18403411` · Open.** Use the Phase 5
-recipe above, Windows x64 .NET 10.0.16 Release, local siblings as in
+**2026-12-20 · Reproduced on `18403411` · Open.** Use the Phase 5 recipe above,
+Windows x64 .NET 10.0.16 Release, local siblings as in
 [054](#spatial-free-fall-allocation-evidence). Set
-`$env:DOTNET_TieredCompilation='0'` and run the disposable orbit driver
-with `dotnet Gravitas.Benchmarks.dll`, adding `reverse` for reversed case
-order. Use a rectangular grid from (−8,−4,−8) to (100,4,100) and manual
-3D grounding. After one initial step and 40 warmups, measure 256 complete
-steps. Each cell count below includes repeated visits across sources.
+`$env:DOTNET_TieredCompilation='0'` and run the disposable orbit driver with
+`dotnet Gravitas.Benchmarks.dll`, adding `reverse` for reversed case order. Use
+a rectangular grid from (−8,−4,−8) to (100,4,100) and manual 3D grounding. After
+one initial step and 40 warmups, measure 256 complete steps. Each cell count
+below includes repeated visits across sources.
 
 | 16 bodies at 32 Hz | Median µs/step | Static search voxels/step | Directed dynamic candidates/step | Interval nodes/step |
-| --- | ---: | ---: | ---: | ---: |
-| Circle, COM +X | 326–337 | 784 | 30 | 30 |
-| Circle, origin +X | 172–177 | 400 | 0 | 0 |
-| Sphere, COM +X | 1,251–1,306 | 5,488 | 30 | 30 |
-| Sphere, origin +X | 502–507 | 2,000 | 0 | 0 |
+| ------------------ | -------------: | ------------------------: | -------------------------------: | ------------------: |
+| Circle, COM +X     |        326–337 |                       784 |                               30 |                  30 |
+| Circle, origin +X  |        172–177 |                       400 |                                0 |                   0 |
+| Sphere, COM +X     |    1,251–1,306 |                     5,488 |                               30 |                  30 |
+| Sphere, origin +X  |        502–507 |                     2,000 |                                0 |                   0 |
 
-The two uninstrumented launches allocated 0 B on every measured step.
-Separate counters around native rotational candidate gathering and
-interval traversal showed why the costs differ. The origin-based search
-radii are about 2½ and 1½. At five-unit spacing the wider searches
-admit 15 adjacent pairs in both directions. Each clears in one node.
-Both layouts search for static targets and return none.
+The two uninstrumented launches allocated 0 B on every measured step. Separate
+counters around native rotational candidate gathering and interval traversal
+showed why the costs differ. The origin-based search radii are about 2½ and 1½.
+At five-unit spacing the wider searches admit 15 adjacent pairs in both
+directions. Each clears in one node. Both layouts search for static targets and
+return none.
 
-**Two disposable experiments.** Run committed, unchanged rebuild,
-short arc, empty static search, then reverse process and case order.
-All warm steps allocated 0 B. The two COM +X process medians varied
-with host load, especially in 3D. These ranges do not establish a
-general speedup.
+**Two disposable experiments.** Run committed, unchanged rebuild, short arc,
+empty static search, then reverse process and case order. All warm steps
+allocated 0 B. The two COM +X process medians varied with host load, especially
+in 3D. These ranges do not establish a general speedup.
 
-| Build | Planar µs/step | Spatial µs/step |
-| --- | ---: | ---: |
-| Committed | 333–414 | 1,430–1,525 |
-| Unchanged rebuild | 353–390 | 1,448–1,537 |
-| Short arc | 138–149 | 520–874 |
-| Skip empty static search | 288–319 | 1,029–1,102 |
+| Build                    | Planar µs/step | Spatial µs/step |
+| ------------------------ | -------------: | --------------: |
+| Committed                |        333–414 |     1,430–1,525 |
+| Unchanged rebuild        |        353–390 |     1,448–1,537 |
+| Short arc                |        138–149 |         520–874 |
+| Skip empty static search |        288–319 |     1,029–1,102 |
 
-For the first native gather at zero elapsed time and zero translation,
-cap the diameter padding at twice the existing midpoint motion bound
-for the mass arm over the whole interval. Leave target indexing, mixed
-queries and response unchanged. This removed all 30 candidates and cut
-total voxel visits over 256 steps to 37,968 planar and 114,192 spatial.
-**Reject this version.** It changed five of 144 one-step results, including
-[solid containment](issue-tracker.md#grv-issue-204). Compare both layouts
-at angular speeds 1, 8, 32, 64, 64π and 202 rad/s with MaxSpeed 256.
-Use one source and five scenes per dimension. Leave it alone, surround
-it with a unit ball at zero or a radius-2 ball at +X, or put radius-0.1
-targets at (0,0.61) or (±0.25,0.56) in X/Z. Negate Z for planar spin.
-Add two spatial scenes with a vertical capsule of radius 0.1 and height
-1 at X = Z = 0.43 or 0.5. All obstacles are bodyless.
-The 64π case completes a planar turn. The spatial integrator normalizes
-a quaternion increment and does not complete that same turn.
+For the first native gather at zero elapsed time and zero translation, cap the
+diameter padding at twice the existing midpoint motion bound for the mass arm
+over the whole interval. Leave target indexing, mixed queries and response
+unchanged. This removed all 30 candidates and cut total voxel visits over 256
+steps to 37,968 planar and 114,192 spatial. **Reject this version.** It changed
+five of 144 one-step results, including
+[solid containment](issue-tracker.md#grv-issue-204). Compare both layouts at
+angular speeds 1, 8, 32, 64, 64π and 202 rad/s with MaxSpeed 256. Use one source
+and five scenes per dimension. Leave it alone, surround it with a unit ball at
+zero or a radius-2 ball at +X, or put radius-0.1 targets at (0,0.61) or
+(±0.25,0.56) in X/Z. Negate Z for planar spin. Add two spatial scenes with a
+vertical capsule of radius 0.1 and height 1 at X = Z = 0.43 or 0.5. All
+obstacles are bodyless. The 64π case completes a planar turn. The spatial
+integrator normalizes a quaternion increment and does not complete that same
+turn.
 
-Even a geometrically clear arc can change the [conservative stop](../site/guides/CONTINUOUS_COLLISION_DETECTION.md#stop-safely-when-the-budget-runs-out).
-At speed 1, place a vertical bodyless capsule of radius 0.1 and height 1
-at (½,0,½). In 2D use a centered square of side ½ against the triangle
-(2,0), (2,2), (0,2). With COM +X the baseline hit the CCD limit at the
-start in both cases. The smaller search skipped the targets and advanced.
-With a capsule of radius 0.05 at (−½,0,½), even the two committed layouts
-differed on that limit. Keep these as controls for unresolved intervals.
+Even a geometrically clear arc can change the
+[conservative stop](../site/guides/CONTINUOUS_COLLISION_DETECTION.md#stop-safely-when-the-budget-runs-out).
+At speed 1, place a vertical bodyless capsule of radius 0.1 and height 1 at
+(½,0,½). In 2D use a centered square of side ½ against the triangle (2,0),
+(2,2), (0,2). With COM +X the baseline hit the CCD limit at the start in both
+cases. The smaller search skipped the targets and advanced. With a capsule of
+radius 0.05 at (−½,0,½), even the two committed layouts differed on that limit.
+Keep these as controls for unresolved intervals.
 
-The second experiment kept the diameter and skipped static voxel traversal
-only after verifying that every live collider had a dynamic body. It
-matched all 144 one-step results. Both experiments matched replay hashes
-and ordered contact callbacks on 1,268 frames across the free orbits,
-overlapping pairs and mobility changes. For each layout and dimension
-run 297 free steps, then two fresh ten-step scenes with odd bodies moved
-4.05 units left. In the last scene switch body 1 to kinematic, static,
-dynamic and kinematic before steps 1, 4, 7 and 10. Those matches alone
-would have missed the short-arc failures.
+The second experiment kept the diameter and skipped static voxel traversal only
+after verifying that every live collider had a dynamic body. It matched all 144
+one-step results. Both experiments matched replay hashes and ordered contact
+callbacks on 1,268 frames across the free orbits, overlapping pairs and mobility
+changes. For each layout and dimension run 297 free steps, then two fresh
+ten-step scenes with odd bodies moved 4.05 units left. In the last scene switch
+body 1 to kinematic, static, dynamic and kinematic before steps 1, 4, 7 and 10.
+Those matches alone would have missed the short-arc failures.
 
 **2026-12-21 · Empty static searches optimized · Origin cost still open.**
-Reproduced after the [containment fix](issue-tracker.md#grv-issue-204)
-on `9bbbdfa5`. Each native collision service now counts static and
-kinematic [voxel memberships](../site/guides/COLLISION_BROAD_PHASE.md#mobility-buckets).
-Bodyless colliders use the static bucket. Zero lets static-only planar
-bounds queries and the spatial rotational sphere overlap skip tracing
-after normal refresh and version handling. The count follows successful
-bucket changes and bulk clearing, including pool reuse. Counting during
-frame preparation would expose a partial result to grounding queries.
-Scanning the registry per source could make the empty case quadratic.
+Reproduced after the [containment fix](issue-tracker.md#grv-issue-204) on
+`9bbbdfa5`. Each native collision service now counts static and kinematic
+[voxel memberships](../site/guides/COLLISION_BROAD_PHASE.md#mobility-buckets).
+Bodyless colliders use the static bucket. Zero lets static-only planar bounds
+queries and the spatial rotational sphere overlap skip tracing after normal
+refresh and version handling. The count follows successful bucket changes and
+bulk clearing, including pool reuse. Counting during frame preparation would
+expose a partial result to grounding queries. Scanning the registry per source
+could make the empty case quadratic.
 
 Repeat the Windows x64 .NET 10.0.16 Release recipe above with
-`UseLocalLsfStack=true` and `DisableTransitiveProjectReferences=true`.
-Use FixedMathSharp `5bd231eb`, SwiftCollections `bf4613b9`, GridForge
-`9c7c8035` and Chronicler `71a24e27`. Extend the row to four rows of 16
-at Z = 0, 5, 10 and 15 for 64 bodies. For the distant-target controls
-add one bodyless radius-½ circle or sphere at (96,0,96). Run baseline,
-candidate, candidate, baseline and reverse case order for the last two.
-Check the loaded Gravitas DLL hash in each process.
+`UseLocalLsfStack=true` and `DisableTransitiveProjectReferences=true`. Use
+FixedMathSharp `5bd231eb`, SwiftCollections `bf4613b9`, GridForge `9c7c8035` and
+Chronicler `71a24e27`. Extend the row to four rows of 16 at Z = 0, 5, 10 and 15
+for 64 bodies. For the distant-target controls add one bodyless radius-½ circle
+or sphere at (96,0,96). Run baseline, candidate, candidate, baseline and reverse
+case order for the last two. Check the loaded Gravitas DLL hash in each process.
 
-| All dynamic | Baseline median µs/step | Candidate median µs/step | Static voxels skipped/step | Directed dynamic candidates/step |
-| --- | ---: | ---: | ---: | ---: |
-| 16 circles, COM +X | 329–332 | 260–263 | 784 | 30 |
-| 16 circles, origin +X | 173–176 | 125–127 | 400 | 0 |
-| 16 spheres, COM +X | 1,303–1,312 | 849–852 | 5,488 | 30 |
-| 16 spheres, origin +X | 499–517 | 348–381 | 2,000 | 0 |
-| 64 circles, COM +X | 2,851–2,869 | 2,504–2,565 | 3,136 | 396 |
-| 64 circles, origin +X | 740–748 | 536–543 | 1,600 | 0 |
-| 64 spheres, COM +X | 9,790–9,967 | 7,764–7,843 | 21,952 | 396 |
-| 64 spheres, origin +X | 2,421–2,509 | 1,679–1,690 | 8,000 | 0 |
+| All dynamic           | Baseline median µs/step | Candidate median µs/step | Static voxels skipped/step | Directed dynamic candidates/step |
+| --------------------- | ----------------------: | -----------------------: | -------------------------: | -------------------------------: |
+| 16 circles, COM +X    |                 329–332 |                  260–263 |                        784 |                               30 |
+| 16 circles, origin +X |                 173–176 |                  125–127 |                        400 |                                0 |
+| 16 spheres, COM +X    |             1,303–1,312 |                  849–852 |                      5,488 |                               30 |
+| 16 spheres, origin +X |                 499–517 |                  348–381 |                      2,000 |                                0 |
+| 64 circles, COM +X    |             2,851–2,869 |              2,504–2,565 |                      3,136 |                              396 |
+| 64 circles, origin +X |                 740–748 |                  536–543 |                      1,600 |                                0 |
+| 64 spheres, COM +X    |             9,790–9,967 |              7,764–7,843 |                     21,952 |                              396 |
+| 64 spheres, origin +X |             2,421–2,509 |              1,679–1,690 |                      8,000 |                                0 |
 
-Separate counters over 48 warm steps counted voxel visits only inside
-rotational static gathering. All eight cases now visit zero there.
-Full steps also include planar grounding queries that share the shortcut.
-Directed dynamic candidate counts stayed the same. Every measured step
-allocated zero bytes on the calling thread. An earlier pass had noisier
-baseline medians, including 1,670 µs for 16 spheres with COM +X.
+Separate counters over 48 warm steps counted voxel visits only inside rotational
+static gathering. All eight cases now visit zero there. Full steps also include
+planar grounding queries that share the shortcut. Directed dynamic candidate
+counts stayed the same. Every measured step allocated zero bytes on the calling
+thread. An earlier pass had noisier baseline medians, including 1,670 µs for 16
+spheres with COM +X.
 
-**Controls.** One distant target keeps traversal enabled. Also move 64
-kinematic bodies in the same lattice one unit along X and back on
-alternating steps. Set host transforms before timing 512 complete steps
-after the same warmup. The first four launches measured 230 µs before
-and 235–237 µs after in 2D, 712–728 and 727–746 µs in 3D. The distant
-64-sphere origin +X case moved from 2,462–2,467 to 2,528–2,586 µs.
+**Controls.** One distant target keeps traversal enabled. Also move 64 kinematic
+bodies in the same lattice one unit along X and back on alternating steps. Set
+host transforms before timing 512 complete steps after the same warmup. The
+first four launches measured 230 µs before and 235–237 µs after in 2D, 712–728
+and 727–746 µs in 3D. The distant 64-sphere origin +X case moved from
+2,462–2,467 to 2,528–2,586 µs.
 
-To check run-order effects, load each DLL in a separate assembly load
-context. Alternate which runs first per block, then reverse load order,
-case order and starting build in a second process. Use 16 measured blocks
-per process after three warmup blocks, 16 steps per orbit block and 128
-per kinematic block. Check replay equality after each block.
+To check run-order effects, load each DLL in a separate assembly load context.
+Alternate which runs first per block, then reverse load order, case order and
+starting build in a second process. Use 16 measured blocks per process after
+three warmup blocks, 16 steps per orbit block and 128 per kinematic block. Check
+replay equality after each block.
 
-Across 32 paired blocks per case, median changes in block medians were
-−11% to −34% for all-dynamic orbits and −2.4% to +2.2% with one distant
-target. The distant 64-sphere origin +X shift reversed to −2.4%. Planar
-kinematic steps shifted −0.7% and spatial steps +1.3%. Repeating just
-the spatial kinematic workload with four warmup and 64 measured blocks
-per process gave −0.86% across 128 paired blocks. The controls do not
-establish a repeatable slowdown or a general speedup. All paired blocks
-matched replay hashes and measured zero warm bytes.
+Across 32 paired blocks per case, median changes in block medians were −11% to
+−34% for all-dynamic orbits and −2.4% to +2.2% with one distant target. The
+distant 64-sphere origin +X shift reversed to −2.4%. Planar kinematic steps
+shifted −0.7% and spatial steps +1.3%. Repeating just the spatial kinematic
+workload with four warmup and 64 measured blocks per process gave −0.86% across
+128 paired blocks. The controls do not establish a repeatable slowdown or a
+general speedup. All paired blocks matched replay hashes and measured zero warm
+bytes.
 
-All 1,268 frame hashes and ordered contact logs matched, including 80
-frames with callbacks. Repeat the 144 one-step comparisons above with
-the planar triangle and diagonal radius-0.05 capsule at all six speeds
-and both origins. All 168 centers, iteration counts, limit flags and
-hashes matched the corrected baseline. All 36 enclosing-sphere query
-observations also matched.
+All 1,268 frame hashes and ordered contact logs matched, including 80 frames
+with callbacks. Repeat the 144 one-step comparisons above with the planar
+triangle and diagonal radius-0.05 capsule at all six speeds and both origins.
+All 168 centers, iteration counts, limit flags and hashes matched the corrected
+baseline. All 36 enclosing-sphere query observations also matched.
 
-**Verification.** Windows x64 passed 9,957 Release and 9,818 ReleaseLean
-tests with full reported line, branch and executable method coverage.
-Linux x64 under WSL passed 1,517 and 1,495 focused tests respectively.
-The four x64 lanes agreed on all 14 shared replay fixtures. All 79
-frames matched the committed runtime. ARM64 was outside this comparison.
+**Verification.** Windows x64 passed 9,957 Release and 9,818 ReleaseLean tests
+with full reported line, branch and executable method coverage. Linux x64 under
+WSL passed 1,517 and 1,495 focused tests respectively. The four x64 lanes agreed
+on all 14 shared replay fixtures. All 79 frames matched the committed runtime.
+ARM64 was outside this comparison.
 
-A focused rerun in all four configurations also verified that both
-membership counts return to zero when the last targets become dynamic.
+A focused rerun in all four configurations also verified that both membership
+counts return to zero when the last targets become dynamic.
 
 **2026-12-21 · Dynamic midpoint checks optimized · Origin cost still open.**
 Measured clean `e110cb00` first with the same Release recipe and sibling
-revisions above except Chronicler `97384a6a`. In the 64-body COM +X case
-all 396 directed pairs cleared in one node each. Each node requested
-three shape rebuilds, one per midpoint pose and one to restore the target.
-Separate timing around rebuilds accounted for 38% of the planar step
-and 40% of the spatial step, including work outside the search.
+revisions above except Chronicler `97384a6a`. In the 64-body COM +X case all 396
+directed pairs cleared in one node each. Each node requested three shape
+rebuilds, one per midpoint pose and one to restore the target. Separate timing
+around rebuilds accounted for 38% of the planar step and 40% of the spatial
+step, including work outside the search.
 
 [Root separation](../site/guides/CONTINUOUS_COLLISION_DETECTION.md#prove-that-an-interval-is-clear)
-now uses the prepared trajectory and the existing gap and motion bounds
-before publishing either pose. Computing the source midpoint separately
-for each target left much of the spatial cost in place. Reuse it for one
-candidate pass only. A changed segment, including a clipped remainder,
-starts fresh. Uncertain cases continue through the regular search.
+now uses the prepared trajectory and the existing gap and motion bounds before
+publishing either pose. Computing the source midpoint separately for each target
+left much of the spatial cost in place. Reuse it for one candidate pass only. A
+changed segment, including a clipped remainder, starts fresh. Uncertain cases
+continue through the regular search.
 
-Repeat the two-process paired comparison above on Windows x64. Check the
-loaded DLLs (SHA-256 prefixes `357983007393` and `B035ABBECFAB`).
-Times are medians of all measured steps. Changes are medians of the
-32 paired block ratios. Rebuild calls come from separate instrumented
-runs of the same layouts without static targets.
+Repeat the two-process paired comparison above on Windows x64. Check the loaded
+DLLs (SHA-256 prefixes `357983007393` and `B035ABBECFAB`). Times are medians of
+all measured steps. Changes are medians of the 32 paired block ratios. Rebuild
+calls come from separate instrumented runs of the same layouts without static
+targets.
 
-| COM +X | HEAD µs/step | Candidate µs/step | Paired change | Rebuild calls/step before → after |
-| --- | ---: | ---: | ---: | ---: |
-| 16 circles | 253.4 | 233.5 | −7.0% | 106 → 61 |
-| 16 spheres | 801.6 | 652.4 | −18.6% | 138 → 48 |
-| 64 circles | 2,341.7 | 1,539.9 | −34.2% | 1,252 → 253 |
-| 64 spheres | 6,911.0 | 4,321.5 | −37.8% | 1,380 → 192 |
+| COM +X     | HEAD µs/step | Candidate µs/step | Paired change | Rebuild calls/step before → after |
+| ---------- | -----------: | ----------------: | ------------: | --------------------------------: |
+| 16 circles |        253.4 |             233.5 |         −7.0% |                          106 → 61 |
+| 16 spheres |        801.6 |             652.4 |        −18.6% |                          138 → 48 |
+| 64 circles |      2,341.7 |           1,539.9 |        −34.2% |                       1,252 → 253 |
+| 64 spheres |      6,911.0 |           4,321.5 |        −37.8% |                       1,380 → 192 |
 
-All four COM +X cases improved in every paired block, including the
-repeat with a distant target (−5.5% to −30.7%). Origin +X controls moved
-−1.4% to +0.8% and alternating kinematic steps moved −1.0% planar and
-+0.6% spatial. All paired hashes agreed and every measured warm step allocated
-0 B on the current thread. Candidate and node counts stayed at 30 for
-16 bodies and 396 for 64. In 2D, 63 of the 396 pairs still needed
-ordinary pose sampling to refresh the target.
+All four COM +X cases improved in every paired block, including the repeat with
+a distant target (−5.5% to −30.7%). Origin +X controls moved −1.4% to +0.8% and
+alternating kinematic steps moved −1.0% planar and +0.6% spatial. All paired
+hashes agreed and every measured warm step allocated 0 B on the current thread.
+Candidate and node counts stayed at 30 for 16 bodies and 396 for 64. In 2D, 63
+of the 396 pairs still needed ordinary pose sampling to refresh the target.
 
-**Close pairs.** Time the first step of two fresh COM +X bodies at
-32 Hz with maximum speed 256, excluding setup, disposal and callbacks.
-Use 0.95 spacing at 1 and 64π rad/s, then five-unit spacing at 64π.
-Use five fresh worlds per build per block in the paired recipe. Median
-changes were −3.1%, −3.6% and −8.2% planar, +0.6%, +1.6% and +1.3%
-spatial. The middle block ratios spanned both directions in all six
-cases, so these first steps do not establish a repeatable cost change.
-All 960 pairs of hashes agreed. First-step allocations matched at
-5,176 B planar and 5,776 B spatial for overlap, 2,872 B and 3,720 B
-for free motion.
+**Close pairs.** Time the first step of two fresh COM +X bodies at 32 Hz with
+maximum speed 256, excluding setup, disposal and callbacks. Use 0.95 spacing at
+1 and 64π rad/s, then five-unit spacing at 64π. Use five fresh worlds per build
+per block in the paired recipe. Median changes were −3.1%, −3.6% and −8.2%
+planar, +0.6%, +1.6% and +1.3% spatial. The middle block ratios spanned both
+directions in all six cases, so these first steps do not establish a repeatable
+cost change. All 960 pairs of hashes agreed. First-step allocations matched at
+5,176 B planar and 5,776 B spatial for overlap, 2,872 B and 3,720 B for free
+motion.
 
-**Correctness.** The four new orbit comparisons at two-unit spacing
-published the source shape three times on HEAD versus once with distant
-neighbors. Both layouts now publish once and preserve the same pose.
-All 1,268 frame hashes and ordered callback logs, 168 one-step outcomes
-and 36 enclosing queries matched HEAD. Both enclosing layouts remain
-required by [GRV-Issue-204](issue-tracker.md#grv-issue-204).
+**Correctness.** The four new orbit comparisons at two-unit spacing published
+the source shape three times on HEAD versus once with distant neighbors. Both
+layouts now publish once and preserve the same pose. All 1,268 frame hashes and
+ordered callback logs, 168 one-step outcomes and 36 enclosing queries matched
+HEAD. Both enclosing layouts remain required by
+[GRV-Issue-204](issue-tracker.md#grv-issue-204).
 
-For both dimensions and origins, set maximum speed to 256. Repeat 15
-free steps, ten overlapping steps and ten with role changes. Repeat the
-free and overlap cases for ten steps each at 64π rad/s. All 220
-authoritative hashes and ordered contacts agreed. The cache-inclusive
-hash repeated exactly within the candidate. It differed from HEAD only
-on 30 free COM +X frames. In diagnostic copies of both builds, replacing
-only the runtime shape version in the hash with zero removed all 30
-differences. Production hash writers and fixtures are unchanged.
+For both dimensions and origins, set maximum speed to 256. Repeat 15 free steps,
+ten overlapping steps and ten with role changes. Repeat the free and overlap
+cases for ten steps each at 64π rad/s. All 220 authoritative hashes and ordered
+contacts agreed. The cache-inclusive hash repeated exactly within the candidate.
+It differed from HEAD only on 30 free COM +X frames. In diagnostic copies of
+both builds, replacing only the runtime shape version in the hash with zero
+removed all 30 differences. Production hash writers and fixtures are unchanged.
 
-**Verification.** Windows x64 passed 9,965 Release and 9,826 ReleaseLean
-tests with full reported line, branch and executable method coverage.
-Linux x64 under WSL passed 1,526 and 1,504 focused tests respectively.
-After strengthening the pending-scale assertion, all four configurations
-also passed the nine midpoint and contact-witness cases. All 14 shared
-fixtures agreed across these lanes and all 79 frames matched HEAD.
-ARM64 was outside this comparison.
+**Verification.** Windows x64 passed 9,965 Release and 9,826 ReleaseLean tests
+with full reported line, branch and executable method coverage. Linux x64 under
+WSL passed 1,526 and 1,504 focused tests respectively. After strengthening the
+pending-scale assertion, all four configurations also passed the nine midpoint
+and contact-witness cases. All 14 shared fixtures agreed across these lanes and
+all 79 frames matched HEAD. ARM64 was outside this comparison.
 
-**2026-12-21 · Motion bounds and prepared positions optimized.**
-Measured clean `b97f62c6` first with the previous Windows x64 Release
-recipe and the same four sibling revisions. Local Chronicler `78e6d932`
-requires MemoryPack 1.22.0 and failed restore against 1.21.4 with NU1605.
-Both builds used isolated copies with Chronicler `97384a6a`.
+**2026-12-21 · Motion bounds and prepared positions optimized.** Measured clean
+`b97f62c6` first with the previous Windows x64 Release recipe and the same four
+sibling revisions. Local Chronicler `78e6d932` requires MemoryPack 1.22.0 and
+failed restore against 1.21.4 with NU1605. Both builds used isolated copies with
+Chronicler `97384a6a`.
 
-Instrument 64 steps after 40 warmups separately from the paired runs.
-For 64 bodies with COM +X and no static targets, timing the prepared
-target position, rotation and center validation in the root check
-accounted for about 19% of the planar step and 36% of the spatial step.
-The source radius and root bound together took about 7.5% and 2.9%.
-Resolving the target radius took another 10% and 4%. These approximate
-shares include timer overhead.
+Instrument 64 steps after 40 warmups separately from the paired runs. For 64
+bodies with COM +X and no static targets, timing the prepared target position,
+rotation and center validation in the root check accounted for about 19% of the
+planar step and 36% of the spatial step. The source radius and root bound
+together took about 7.5% and 2.9%. Resolving the target radius took another 10%
+and 4%. These approximate shares include timer overhead.
 
-| Work per 64-body step | Planar before → after | Spatial before → after |
-| --- | ---: | ---: |
-| Directed candidates | 396 → 396 | 396 → 396 |
-| Source root bounds | 396 → 64 | 396 → 64 |
-| Target interval bounds | 396 → 396 | 396 → 396 |
-| Off-center trajectory positions computed | 459 → 64 | 396 → 64 |
+| Work per 64-body step                    | Planar before → after | Spatial before → after |
+| ---------------------------------------- | --------------------: | ---------------------: |
+| Directed candidates                      |             396 → 396 |              396 → 396 |
+| Source root bounds                       |              396 → 64 |               396 → 64 |
+| Target interval bounds                   |             396 → 396 |              396 → 396 |
+| Off-center trajectory positions computed |              459 → 64 |               396 → 64 |
 
-The 459 samples include 63 ordinary planar resamples. Reuse only the
-last [prepared position](../site/guides/CONTINUOUS_COLLISION_DETECTION.md#prove-that-an-interval-is-clear).
-The target still resolves its own interval bound and checks
-current geometry. Rotating round targets avoid computing unused proxy
-padding. Spatial body snapshots with zero offset avoid constructing a
-rotation basis while retaining scale and nonzero quaternion checks.
-FixedMathSharp already handles that case directly in planar math.
+The 459 samples include 63 ordinary planar resamples. Reuse only the last
+[prepared position](../site/guides/CONTINUOUS_COLLISION_DETECTION.md#prove-that-an-interval-is-clear).
+The target still resolves its own interval bound and checks current geometry.
+Rotating round targets avoid computing unused proxy padding. Spatial body
+snapshots with zero offset avoid constructing a rotation basis while retaining
+scale and nonzero quaternion checks. FixedMathSharp already handles that case
+directly in planar math.
 
-**Storage.** Each body now carries one inline sample, including bodies
-that never rotate. Measure construction alone with prebuilt agents and
-colliders, 512 warmups and 2,048 samples per dimension in each of four
-processes (baseline, candidate, candidate, baseline). Median allocations
-rose from 5,648 to 5,688 B planar and 28,352 to 28,416 B spatial on x64.
-The additional 40 B and 64 B per body are fixed. No storage grows with
-the number of candidates.
+**Storage.** Each body now carries one inline sample, including bodies that
+never rotate. Measure construction alone with prebuilt agents and colliders, 512
+warmups and 2,048 samples per dimension in each of four processes (baseline,
+candidate, candidate, baseline). Median allocations rose from 5,648 to 5,688 B
+planar and 28,352 to 28,416 B spatial on x64. The additional 40 B and 64 B per
+body are fixed. No storage grows with the number of candidates.
 
-Repeat the 32 paired blocks above with DLL SHA-256 prefixes
-`9F12244BA467` and `7C2555932C5F`. Times are pooled medians. Percentages
-use paired block medians to reduce sensitivity to other work on the host.
+Repeat the 32 paired blocks above with DLL SHA-256 prefixes `9F12244BA467` and
+`7C2555932C5F`. Times are pooled medians. Percentages use paired block medians
+to reduce sensitivity to other work on the host.
 
-| COM +X | Baseline µs/step | Candidate µs/step | Paired change | With distant target |
-| --- | ---: | ---: | ---: | ---: |
-| 16 circles | 254.4 | 222.0 | −11.7% | −9.2% |
-| 16 spheres | 717.6 | 459.0 | −35.5% | −23.6% |
-| 64 circles | 1,768.6 | 1,282.2 | −27.4% | −23.7% |
-| 64 spheres | 5,114.9 | 2,487.8 | −52.3% | −37.1% |
+| COM +X     | Baseline µs/step | Candidate µs/step | Paired change | With distant target |
+| ---------- | ---------------: | ----------------: | ------------: | ------------------: |
+| 16 circles |            254.4 |             222.0 |        −11.7% |               −9.2% |
+| 16 spheres |            717.6 |             459.0 |        −35.5% |              −23.6% |
+| 64 circles |          1,768.6 |           1,282.2 |        −27.4% |              −23.7% |
+| 64 spheres |          5,114.9 |           2,487.8 |        −52.3% |              −37.1% |
 
-All 64-body COM +X blocks improved. Origin +X controls ranged from
-−1.1% to +1.3% and varied in both directions. Kinematic churn shifted
-−1.3% planar and −19.1% spatial. Every paired hash matched and every
-measured warm step allocated 0 B on the current thread. Repeat the
-close-pair controls above with grid maximum (16,4,16) to reduce setup
-time. All 960 measured first-step hash pairs agreed. Peak allocations
-matched across all 192 paired blocks. Planar overlap timing varied in
-both directions. Spatial medians improved 17–31% across the three cases.
+All 64-body COM +X blocks improved. Origin +X controls ranged from −1.1% to
++1.3% and varied in both directions. Kinematic churn shifted −1.3% planar and
+−19.1% spatial. Every paired hash matched and every measured warm step allocated
+0 B on the current thread. Repeat the close-pair controls above with grid
+maximum (16,4,16) to reduce setup time. All 960 measured first-step hash pairs
+agreed. Peak allocations matched across all 192 paired blocks. Planar overlap
+timing varied in both directions. Spatial medians improved 17–31% across the
+three cases.
 
-The 1,268-frame, 220-frame and 204-observation logs matched byte for
-byte, including ordered contacts and both replay modes where recorded.
-Four new checks passed on both builds for same-token trajectory replacement,
-fraction changes, derived pivot refresh and spatial timestep changes.
+The 1,268-frame, 220-frame and 204-observation logs matched byte for byte,
+including ordered contacts and both replay modes where recorded. Four new checks
+passed on both builds for same-token trajectory replacement, fraction changes,
+derived pivot refresh and spatial timestep changes.
 
-**Verification.** Windows x64 passed 9,969 Release and 9,830 ReleaseLean
-tests with full reported line, branch and executable method coverage.
-Linux x64 under WSL passed 1,530 and 1,508 focused tests respectively.
-All four lanes agreed on all 14 shared replay fixtures and all 79 frames
-matched `b97f62c6`. ARM64 was outside this comparison.
+**Verification.** Windows x64 passed 9,969 Release and 9,830 ReleaseLean tests
+with full reported line, branch and executable method coverage. Linux x64 under
+WSL passed 1,530 and 1,508 focused tests respectively. All four lanes agreed on
+all 14 shared replay fixtures and all 79 frames matched `b97f62c6`. ARM64 was
+outside this comparison.
 
-**Remaining signal.** The shifted-origin controls still admit zero
-dynamic candidates and take 565 µs planar and 1,738 µs spatial at 64
-bodies. Defer further caching. If this gap matters in a host workload,
-compare candidate counts and complete steps across spacings around five
-units. Any tighter admission rule needs a separate containment proof
-including both origins, full turns, clipped paths and shared-voxel query
-stamps. Keep [GRV-Issue-204](issue-tracker.md#grv-issue-204) as a control.
+**2026-12-21 · Controlled spacing sweep on `1fb4fbd4`.** Measured clean HEAD
+first on Windows x64 Release, .NET 10.0.16, tiering off. Used the same local
+stack as the preceding run, with FixedMathSharp `5bd231eb`, SwiftCollections
+`bf4613b9`, GridForge `9c7c8035` and Chronicler `97384a6a`. The
+[rotational-ccd-spacing benchmark](../../tests/Gravitas.Benchmarks/SCENARIOS.md#rotational-ccd-spacing)
+uses that runtime (DLL SHA-256 prefix `575BCDA5F64B`). Set both pitches to the
+same hundredth of a unit. Use four rows of 16, no static targets, one initial
+step, 40 warmups and 96 measured steps per world.
+
+In a separate build, count the dynamic IDs after removing self in each native
+rotational gather and the interval nodes visited. Every ID reached the root and
+none needed children. Both dimensions gave the same totals. The disposable HEAD
+driver reported the upper median in µs per complete step (49th sorted time of
+96). BenchmarkDotNet reports block averages. Each cell lists **COM +X / origin
++X**.
+
+| Spacing | Directed candidates per step |     Planar µs |    Spatial µs |
+| ------: | ---------------------------: | ------------: | ------------: |
+|    2.00 |                    972 / 396 | 1,738 / 2,548 | 2,349 / 3,722 |
+|    3.00 |                    396 / 396 | 1,188 / 3,181 | 2,461 / 3,907 |
+|    3.01 |                      396 / 0 | 1,312 / 1,347 | 2,993 / 2,118 |
+|    5.00 |                      396 / 0 |   1,191 / 578 | 2,274 / 2,286 |
+|    5.01 |                   110.66 / 0 |   1,003 / 621 | 2,289 / 2,860 |
+|    5.03 |                    20.75 / 0 |     819 / 812 | 1,674 / 2,765 |
+|    5.04 |                        0 / 0 |     722 / 698 | 2,748 / 2,406 |
+|    6.00 |                        0 / 0 |     427 / 568 | 1,364 / 1,854 |
+
+Additional samples at 2.95, 3.03, 3.04, 3.10, 4.00, 4.90, 4.99 and 5.10 agreed
+with the adjoining count plateaus. With a COM override, Gravitas pads each
+moving origin by two arm lengths plus uncertainty. Its endpoint motion also
+changes the admitted neighbors over a turn. Shifting the origin puts it at the
+stationary pivot and includes the arm in the shape radius. Even with equal
+counts the work differs, as offset centers require rotation. The counts explain
+where extra work starts. Timings vary too much to assign a fixed cost per
+candidate.
+
+Repeat the eight listed spacings in forward and reverse order with the compiled
+benchmark workload on the same HEAD runtime. Time each 96-step block outside
+setup and divide by 96. At 5.00 the planar means were 1,198 / 562 µs forward and
+1,316 / 570 µs reverse. Spatial means were 2,516 / 1,978 µs and 2,412 / 1,650
+µs. Both orders showed a spatial gap that was absent from the first sample at
+this spacing.
+
+**Admission counterexample.** For dynamic sources without translation, cap the
+extra diameter padding at twice the full interval’s midpoint motion bound for
+the mass arm, only in the dynamic candidate query. Leave the target index and
+static queries intact. Place two radius-½ bodies at X = 0 and X = 1, 1.2, 2,
+3.1, 3.5, 4, 4.5, 5 or 5.1. Use COM +X on the continuous source, both layouts on
+the discrete target, 32 Hz, maximum speed 2²³, source speed 1 and target speeds
+1, 32, 201, 32,768 and 2²¹ rad/s. Across both dimensions, 28 of 180 first steps
+changed authoritative results and another six changed only the cache-inclusive
+hash. At 4.5 units with COM +X on both bodies, HEAD advances at ordinary speed
+but stops at the start at 2²¹ rad/s. The narrower query skips the unresolved
+pair. All four regression cases passed on HEAD. Both extreme cases failed with
+the narrower query while the ordinary cases passed.
+
+**Decision.** Keep the runtime unchanged. Repeat the earlier 32 paired blocks at
+five-unit spacing with 64 COM +X bodies and no static targets. Moving the
+existing root proof ahead of traversal shifted planar and spatial times by −1.0%
+and +3.5%, respectively. Adding an axis shortcut gave −6.41% / −2.05%, but would
+require a proof that the shortcut preserves the rounded distance and uncertainty
+tests near their thresholds. A separate full-frame target bound cache gave −2.6%
+/ −2.2%, with only 17 of 32 spatial blocks faster and 16 extra bytes per body.
+None reduced broad-phase admissions safely.
+
+**Verification.** All 32 benchmark cases reproduced the original counts and
+final authoritative hashes. See [054](#spatial-free-fall-allocation-evidence)
+for first-use partition growth at 2.00. Windows x64 and Linux x64 under WSL each
+passed 1,534 focused Release and 1,512 focused ReleaseLean tests. All four lanes
+agreed on 14 shared replay fixtures and all 79 frames matched HEAD. ARM64 was
+outside this comparison.
+
+**Remaining signal.** Defer further tuning until a host workload at these
+densities exceeds its step budget. Start with the axis test if a conservative
+fixed-point proof is available. Any smaller envelope must preserve unresolved
+stops, full turns, clipped paths, shared-voxel stamps and
+[solid containment](issue-tracker.md#grv-issue-204).
 
 <a id="grv-benchmark-052"></a>
 
@@ -480,14 +519,14 @@ stamps. Keep [GRV-Issue-204](issue-tracker.md#grv-issue-204) as a control.
 On 2026-12-19 a disposable .NET 10 Release probe on Windows x64 ran
 `dotnet Probe.dll 1536` with tiering disabled. Use the
 [Phase 3 burst recipe](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#articulation-costs)
-to rebuild the workload. Four six-link registrations per sample, each
-followed by removal, reached 32,320 issued joint IDs with at most 20 live.
-On `a6a90d00` and the candidate the median and maximum calling-thread
-allocations were 8,480 and 1,581,392 B planar and 10,240 and 1,583,152 B
-spatial. Removals allocated zero. These bursts can matter for hosts that
-continually replace actors. Capture allocation stacks and peak IDs at
-each growth boundary and compare pre-sized storage before changing the
-registration index. Signal 049 measures subsequent fixed steps separately.
+to rebuild the workload. Four six-link registrations per sample, each followed
+by removal, reached 32,320 issued joint IDs with at most 20 live. On `a6a90d00`
+and the candidate the median and maximum calling-thread allocations were 8,480
+and 1,581,392 B planar and 10,240 and 1,583,152 B spatial. Removals allocated
+zero. These bursts can matter for hosts that continually replace actors. Capture
+allocation stacks and peak IDs at each growth boundary and compare pre-sized
+storage before changing the registration index. Signal 049 measures subsequent
+fixed steps separately.
 
 <a id="grv-benchmark-045"></a>
 
@@ -497,23 +536,23 @@ The warm allocation is resolved in the one-trigger workload. The posture call
 went from 448 B to 0 B for planar and from 488 B to 0 B for spatial. The
 following fixed step allocated 0 B in both revisions.
 
-The first exact-axis changes reduced the paired planar trigger cycle
-overhead from 62–64 µs to 28–30 µs. The split follow-up found that most of
-the remaining publication cost was in native and Mixed partition refresh.
-In that session's matched runs, the exact cardinal solve fell from about
-8 µs to about 1 µs. The paired next-step delta fell from 18–19 µs to
-8–10 µs, and the full paired overhead fell from 35–36 µs to 24–27 µs.
-The complete posture request still takes roughly 16 µs. The cycle measured
-0 B of warm allocation and produced identical raw contact and replay outputs.
+The first exact-axis changes reduced the paired planar trigger cycle overhead
+from 62–64 µs to 28–30 µs. The split follow-up found that most of the remaining
+publication cost was in native and Mixed partition refresh. In that session's
+matched runs, the exact cardinal solve fell from about 8 µs to about 1 µs. The
+paired next-step delta fell from 18–19 µs to 8–10 µs, and the full paired
+overhead fell from 35–36 µs to 24–27 µs. The complete posture request still
+takes roughly 16 µs. The cycle measured 0 B of warm allocation and produced
+identical raw contact and replay outputs.
 
-The sixteen-request follow-up measured 393–443 µs in the Mixed trigger
-case, 331–351 µs with disjoint triggers and 124–134 µs for bounded native
-2D requests in `Both`. Warm allocation stayed at 0 B. Partition refresh
-dominated the request profile. Passing the known awake state through
-partition insertion matched replay and work counts, but the timing
-direction varied across confirmation launches. Further tuning is deferred
-until a host profile shows that a posture burst materially affects its frame
-budget. Use disjoint and no-request controls when revisiting the signal.
+The sixteen-request follow-up measured 393–443 µs in the Mixed trigger case,
+331–351 µs with disjoint triggers and 124–134 µs for bounded native 2D requests
+in `Both`. Warm allocation stayed at 0 B. Partition refresh dominated the
+request profile. Passing the known awake state through partition insertion
+matched replay and work counts, but the timing direction varied across
+confirmation launches. Further tuning is deferred until a host profile shows
+that a posture burst materially affects its frame budget. Use disjoint and
+no-request controls when revisiting the signal.
 [Batch profile, controls and timings](done/2026-12-06-collider-reconfiguration-runtime-mode-plan.md#batched-posture-partition-refresh)
 
 <a id="grv-benchmark-033"></a>
@@ -536,9 +575,9 @@ exceed the host budget, compare first and repeated entry before choosing a
 reservation policy.
 [Reproduction and attribution](done/benchmark-signal-evidence.md#grv-benchmark-036--first-dynamic-membership-in-a-planar-floor-partition)
 
-On 2026-12-19 the Windows x64 Release control measured 304 B once per
-planar drop, on frame 40 at 32 Hz and 238 at 60 Hz. The complete strict
-reports matched on `a6a90d00` and the Phase 3 candidate.
+On 2026-12-19 the Windows x64 Release control measured 304 B once per planar
+drop, on frame 40 at 32 Hz and 238 at 60 Hz. The complete strict reports matched
+on `a6a90d00` and the Phase 3 candidate.
 
 <a id="grv-benchmark-039"></a>
 
@@ -550,25 +589,26 @@ exceed the host budget, capture allocation stacks on frame 156 at 32 Hz and
 frame 289 at 60 Hz and compare with repeat visits.
 [Duration record](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#duration-quality-at-2612-passes)
 
-On 2026-12-19 the same spatial workload allocated 2,592 B once at each
-of those frames on Windows x64 Release. Planar chains allocated zero.
-The duration reports matched exactly across `a6a90d00` and the
+On 2026-12-19 the same spatial workload allocated 2,592 B once at each of those
+frames on Windows x64 Release. Planar chains allocated zero. The duration
+reports matched exactly across `a6a90d00` and the
 [Phase 3 candidate](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-3).
 
 #### GRV-Benchmark-024 — Curved-Contact Workload Frequency And Step Cost
 
-The original synthetic curved contacts cost up to 1.997 ms for one forced-contact warm reset
-and step at 0 B/op. The 1,024-actor strategy scene performed zero work in the
-instrumented curved paths. Use `verify-curved-workload` as a geometry control
-and profile representative pair frequency and full-step tails before selecting
-an optimization.
+The original synthetic curved contacts cost up to 1.997 ms for one
+forced-contact warm reset and step at 0 B/op. The 1,024-actor strategy scene
+performed zero work in the instrumented curved paths. Use
+`verify-curved-workload` as a geometry control and profile representative pair
+frequency and full-step tails before selecting an optimization.
 [Workloads and retained measurements](done/benchmark-signal-evidence.md#grv-benchmark-024--curved-contact-workload-frequency-and-step-cost)
 
-The [Phase 10 comparison](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-10-measurements)
-on 2026-12-20 retained all 16 traces with zero warm physics allocations.
-The oblique cone had the highest mean step cost at 2.212 ms on
-`4bda373c` and 2.017 ms with the correction. These forced contacts
-still leave representative frequency open.
+The
+[Phase 10 comparison](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-10-measurements)
+on 2026-12-20 retained all 16 traces with zero warm physics allocations. The
+oblique cone had the highest mean step cost at 2.212 ms on `4bda373c` and 2.017
+ms with the correction. These forced contacts still leave representative
+frequency open.
 
 #### GRV-Benchmark-014 — Exact Triangle-Pair Contacts Regress Dense Concave-Mesh Throughput
 
@@ -579,10 +619,11 @@ reducing complete exact SAT evaluations through topology or exact
 classification.
 [Throughput experiments and original baseline](done/benchmark-signal-evidence.md#grv-benchmark-014--exact-triangle-pair-contacts-regress-dense-concave-mesh-throughput)
 
-The [Phase 10 comparison](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-10-measurements)
-on 2026-12-20 repeated the dense and contact-heavy 64-pair methods
-against `4bda373c`. Both returned 64 contacts with no warm allocation.
-The exact-versus-scalar cost question remains open.
+The
+[Phase 10 comparison](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-10-measurements)
+on 2026-12-20 repeated the dense and contact-heavy 64-pair methods against
+`4bda373c`. Both returned 64 contacts with no warm allocation. The
+exact-versus-scalar cost question remains open.
 
 <a id="grv-benchmark-040"></a>
 
@@ -592,8 +633,8 @@ At 128 bodies the selected BVH was 4.3% slower in the measured full
 relocation/query frame. Freeze one evolved scene from the documented
 lane-permutation workload and compare refitted and rebuilt trees if persistent
 queries materialize as a host bottleneck. Check ordered hits, witnesses,
-allocations, and total rebuild cost.
-The [Phase 11 control](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-11-measurements)
+allocations, and total rebuild cost. The
+[Phase 11 control](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-11-measurements)
 retained the 1,224 B relocation peak on both builds.
 [Reproduction and measurements](done/benchmark-signal-evidence.md#grv-benchmark-040)
 
@@ -604,12 +645,12 @@ retained the 1,224 B relocation peak on both builds.
 Sorting cost is an open attribution question. Start with the six
 `planar-ccd-frame` controls and profile a real many-hit consumer. If repeated
 bounds lookup is material, compare sorting IDs with resolving bounds once per
-candidate and verify ordering, warm allocation and retained memory.
-The [Phase 11 controls](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-11-measurements)
-preserved outputs and warm allocation across all six planar scenes.
-The paired 32-body medians increased, while a separate repeat overlapped
-baseline and 128 uniform moved in the other direction. Profile the 32-body
-case under controlled load before attributing the difference to sorting.
+candidate and verify ordering, warm allocation and retained memory. The
+[Phase 11 controls](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-11-measurements)
+preserved outputs and warm allocation across all six planar scenes. The paired
+32-body medians increased, while a separate repeat overlapped baseline and 128
+uniform moved in the other direction. Profile the 32-body case under controlled
+load before attributing the difference to sorting.
 [Reproduction and decision gate](done/benchmark-signal-evidence.md#grv-benchmark-041)
 
 <a id="closed-signals"></a>
@@ -625,94 +666,101 @@ commands and reopening criteria in the owning plans or
 [archived records](done/2026-10-31-benchmark-signal-closeouts.md). Existing
 signal anchors remain on the rows below.
 
-| Signal                                                                                                                                                                                                    | Closed     | Outcome                                                                                                                                                                                    | Evidence                                                                                                                                 |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="grv-benchmark-054"></a>GRV-Benchmark-054 — Spatial free fall allocates on step 240 | 2026-12-20 | First-use partition and trace storage grew once. Warming an interior pose moved both costs to setup. | [Attribution and reopening criteria](#spatial-free-fall-allocation-evidence) |
-| <a id="grv-benchmark-048"></a>GRV-Benchmark-048 — Compound edit mass properties and clearance | 2026-12-14 | Reusing mass scratch cut warm allocations by 32–36% at 32 retained parts. Transferring evaluated geometry narrowed the planar first-contact gap, and early bounds checks reduced blocked 64-edit batches. | [Controls, costs and reopening criteria](done/2026-12-09-runtime-compound-editing-plan.md#closeout-measurements) |
-| <a id="grv-benchmark-047"></a>GRV-Benchmark-047 — Planar speed limiting | 2026-12-14 | Established a baseline for corrected motion. Driving all 64 circles above the limit changed median step time from 391.0 to 412.5 µs with 0 B median warm allocation. Recheck for sustained saturation at larger counts. | [Controls, inputs and measurements](issue-tracker.md#grv-issue-173) |
-| <a id="grv-benchmark-046"></a>GRV-Benchmark-046 — Mixed capsule slab clearance against a closed mesh | 2026-12-14 | Exact edge crossings reduced 16 blocked appends from 3.51–3.56 ms to 208–219 µs. Unclipped bounds at touch reduced 16 accepted appends from 1.87–1.90 ms to 548–562 µs. Work charges and allocations were unchanged. | [Pair checks, batches and reopening criteria](done/2026-12-09-runtime-compound-editing-plan.md#mesh-clearance-follow-up) |
-| <a id="grv-benchmark-044"></a>GRV-Benchmark-044 — Accepted spatial posture publication allocation | 2026-12-07 | Skipping empty native snapshots removes the measured 40 B per accepted spatial call. The warmed no-pair controls measured 0 B in ThreeD, Both, and Mixed. | [Allocation follow-up](done/2026-12-06-collider-reconfiguration-runtime-mode-plan.md#mixed-pair-retirement-follow-up) |
-| <a id="grv-benchmark-043"></a>GRV-Benchmark-043 — Opt-in quadratic drag step cost | 2026-12-07 | Warm 64-body steps cost +5.09% for 3D spheres, +1.58% for 3D cuboids, +5.84% for pure 2D cargo and +3.46% for Mixed cargo versus empirical drag. Measured warmed allocation was 0 B/op. | [Measurements and reopening criteria](done/2026-12-06-mass-dependent-linear-drag-plan.md#grv-benchmark-043-disposition) |
-| <a id="grv-benchmark-042"></a>GRV-Benchmark-042 — Opt-in planar dissipation step cost | 2026-12-07 | Enabling dissipation at 64 bodies added about 98 µs per pure 2D step and 121 µs per Mixed step at Phase 2. Phase 3 found no repeatable regression in retained 3D or default-disabled planar cases. Warm allocation was 0 B/op. | [Baseline and reopening criteria](done/2026-10-16-body-dissipation-parity-and-configuration-plan.md#grv-benchmark-042-disposition) |
-| <a id="grv-benchmark-037"></a><a id="grv-benchmark-037--finite-duration-of-legacy-constraint-contact-benchmarks"></a>GRV-Benchmark-037 — Finite duration of legacy constraint contact benchmarks          | 2026-11-11 | Documented the legacy rows as finite, strained-anchor controls and established the checked duration fixtures as the supported workload reference.                                          | [Disposition](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#grv-benchmark-037-disposition)                            |
-| <a id="grv-benchmark-038"></a><a id="grv-benchmark-038--supported-ragdoll-full-step-tails-at-60-hz"></a>GRV-Benchmark-038 — Supported ragdoll full-step tails at 60 Hz                                    | 2026-11-11 | Factored, bounded exact rounding removes the recurring spatial ragdoll overruns at 32/60 Hz in the matched host runs. Rounding, replay and warm allocations match.                         | [Closeout](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#grv-benchmark-038-closeout)                                  |
-| <a id="grv-benchmark-035"></a>GRV-Benchmark-035 — Warm pair growth in rotated cuboid stacks                                                                                                               | 2026-11-09 | Rejects all 20 disjoint acquisitions in the mixed-load stack capture and cuts warm allocation from 66,032 B to 7,752 B.                                                                    | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-035)                                                              |
-| <a id="grv-benchmark-034"></a><a id="grv-benchmark-034--rotated-cuboid-support-step-cost"></a>GRV-Benchmark-034 — Rotated cuboid support step cost                                                        | 2026-11-09 | Shared-frame exact levers reduce step cost with matching replay and allocations. The dense stress case remains above the 60 Hz interval.                                                   | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-034)                                                              |
-| <a id="grv-benchmark-031--ordinary-open-mesh-mixed-full-step-cost"></a>GRV-Benchmark-031 — Ordinary open-mesh mixed full step                                                                             | 2026-11-01 | Certified patch/prism contacts reduce the ordinary step from 4.52 ms to 115 us at zero warm allocation; exit/group selection and small-control limits retained.                            | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-031--ordinary-open-mesh-mixed-full-step-cost)                     |
-| <a id="grv-benchmark-030--pure-2d-bodyless-static-population-refresh-cost"></a>GRV-Benchmark-030 — Pure 2D static population refresh                                                                      | 2026-11-01 | Exact unit-basis sampling cuts 64-static 2D full-step time by 46–52% at zero warm allocation; transform freshness and small-control limits retained.                                       | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-030--pure-2d-bodyless-static-population-refresh-cost)             |
-| <a id="grv-benchmark-029--dense-mesh-sweep-cost-after-exact-contact-hardening"></a>GRV-Benchmark-029 — Dense mesh sweep cost                                                                              | 2026-10-31 | Certified patches/carriers and duplicate reuse cut query time by 96.6–99.9% at 2,048 triangles, with zero warm allocation; finite geometry and small-control limits retained.              | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-029--dense-mesh-sweep-cost-after-exact-contact-hardening)         |
-| <a id="grv-benchmark-028--mixed-broad-phase-work-with-an-empty-opposite-dimension"></a>GRV-Benchmark-028 — Mixed broad phase with an empty opposite dimension                                             | 2026-10-31 | Skipped impossible distribution while preserving index refresh and cleanup; measured empty-population steps improve 30–42% at zero warm allocation.                                        | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-028--mixed-broad-phase-work-with-an-empty-opposite-dimension)     |
-| <a id="grv-benchmark-027--nonconvex-rotational-ccd-step-cost"></a>GRV-Benchmark-027 — Nonconvex rotational CCD step cost                                                                                  | 2026-10-31 | Deferred exact contact materialization cuts measured cone steps by 59–64% and the pressed-capsule episode by 65%, at zero warm allocation; conservative progress limits remain documented. | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-027--nonconvex-rotational-ccd-step-cost)                          |
-| <a id="grv-benchmark-032--first-isolated-2d-pair-owner-deactivation-allocation"></a>GRV-Benchmark-032 — First isolated 2D pair-owner deactivation allocation                                              | 2026-10-30 | Removed first-lookup boxing in SwiftCollections; cold collection queries and unchanged 2D teardown allocate zero bytes.                                                                    | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-032--first-isolated-2d-pair-owner-deactivation-allocation)        |
-| <a id="grv-benchmark-026--initial-generic-convex-mesh-contact-resolution-cost"></a>GRV-Benchmark-026 — Initial generic convex mesh contact cost                                                           | 2026-10-30 | Deferred GJK witnesses and certified whole-patch sweeps reduce measured contact costs while retaining query tolerances and zero warm allocation.                                           | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-026--initial-generic-convex-mesh-contact-resolution-cost)         |
-| <a id="grv-benchmark-025--debug-ragdoll-steady-state-allocations"></a>GRV-Benchmark-025 — Debug ragdoll steady-state allocations                                                                          | 2026-10-30 | Restored the warmed ragdoll guard; current runs allocate zero, while the historical 4.3 MB signal remains unattributed.                                                                    | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-025--debug-ragdoll-steady-state-allocations)                      |
-| <a id="grv-benchmark-018--complete-trianglecylinder-contact-cost"></a>GRV-Benchmark-018 — Complete triangle/cylinder contact cost                                                                         | 2026-10-06 | Reduced exact triangle/cylinder costs through reciprocal-chart and opposite-direction reuse; warm allocation remains zero.                                                                 | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-018--complete-trianglecylinder-contact-cost)                      |
-| <a id="grv-benchmark-019--complete-trianglecone-contact-cost"></a>GRV-Benchmark-019 — Complete triangle/cone contact cost                                                                                 | 2026-10-06 | Reduced complete triangle/cone costs through measured exact-geometry refinements; scene-capacity evidence remains experimental.                                                            | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-019--complete-trianglecone-contact-cost)                          |
-| <a id="grv-benchmark-020--complete-capsulecircle-slab-contact-cost"></a><a id="capsule-rim-cost-relationship-grv-benchmark-020-and-021"></a>GRV-Benchmark-020 — Complete capsule/circle-slab contact cost | 2026-10-05 | Reduced exact capsule/circle-slab costs through shared root and output refinements; warm allocation remains zero.                                                                          | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-020--complete-capsulecircle-slab-contact-cost)                    |
-| <a id="grv-benchmark-021--complete-capsulestadium-slab-curved-contact-cost"></a>GRV-Benchmark-021 — Complete capsule/stadium-slab curved contact cost                                                     | 2026-10-05 | Reduced exact capsule/stadium-slab costs with root isolation and certified-sign refinements; warm allocation remains zero.                                                                 | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-021--complete-capsulestadium-slab-curved-contact-cost)            |
-| <a id="grv-benchmark-023--circle-workload-partition-and-grounding-scaling"></a>GRV-Benchmark-023 — Circle workload partition and grounding scaling                                                        | 2026-10-04 | Retained partition, grounding and 2D gathering improvements; published scaling costs support the no-further-change decision.                                                               | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-023--circle-workload-partition-and-grounding-scaling)             |
-| <a id="grv-benchmark-022--exact-pure-2d-circle-contact-cost"></a>GRV-Benchmark-022 — Exact pure-2D circle contact cost                                                                                    | 2026-10-02 | Retained the exact 2D circle contact owner after shared normalization improvements; partition and grounding scaling has a separate closeout.                                               | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-022--exact-pure-2d-circle-contact-cost)                           |
-| <a id="grv-benchmark-012--mixed-discrete-broad-phase-allocation-at-32-pairs"></a>GRV-Benchmark-012 — Mixed discrete broad-phase allocation at 32 pairs                                                    | 2026-08-04 | Corrected benchmark lifecycle and layout; independent rotational and broad-phase controls reproduce zero warm allocation.                                                                  | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-012--mixed-discrete-broad-phase-allocation-at-32-pairs)           |
-| <a id="grv-benchmark-017--mixed-public-sweep-traversal-on-extreme-sparse-grid-spans"></a>GRV-Benchmark-017 — Mixed public sweep traversal on extreme sparse-grid spans                                    | 2026-08-04 | Adopted GridForge's two-tier active-grid index, removing extreme sparse-span traversal cost while retaining deterministic query order.                                                     | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-017--mixed-public-sweep-traversal-on-extreme-sparse-grid-spans)   |
-| <a id="grv-benchmark-013--mesh-scale-rebuild-allocation"></a>GRV-Benchmark-013 — Mesh scale rebuild allocation                                                                                            | 2026-08-03 | Builds convex support topology once and refits mesh scaling transactionally; measured subdivision allocation falls to zero.                                                                | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-013--mesh-scale-rebuild-allocation)                               |
-| <a id="grv-benchmark-015--exact-3d-contact-response-ordinary-throughput"></a>GRV-Benchmark-015 — Exact 3D contact-response ordinary throughput                                                            | 2026-08-03 | Improved exact 3D contact-response throughput with aligned-frame anchors, retaining zero warm allocation.                                                                                  | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-015--exact-3d-contact-response-ordinary-throughput)               |
-| <a id="grv-benchmark-016--exact-canonical-obb-ordinary-throughput"></a>GRV-Benchmark-016 — Exact canonical OBB ordinary throughput                                                                        | 2026-08-03 | Improved canonical OBB throughput by reusing one exact relative-frame kernel per relation.                                                                                                 | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-016--exact-canonical-obb-ordinary-throughput)                     |
-| <a id="grv-benchmark-011--physics-material-combine-numeric-hardening"></a>GRV-Benchmark-011 — Physics-material combine numeric hardening                                                                  | 2026-07-13 | Hardened material averaging and geometric-mean edge cases without a credible measured response regression.                                                                                 | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-011--physics-material-combine-numeric-hardening)                  |
-| <a id="grv-benchmark-010--checked-mesh-scale-and-thin-shell-cache-cost"></a>GRV-Benchmark-010 — Checked mesh scale and thin-shell cache cost                                                              | 2026-07-12 | Retained checked linear-time mesh rebuilding and cached validated shell/volume properties; repeated reads allocate zero.                                                                   | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-010--checked-mesh-scale-and-thin-shell-cache-cost)                |
-| <a id="grv-benchmark-009--replay-hash-collider-id-churn-scaling"></a>GRV-Benchmark-009 — Replay hash collider-ID churn scaling                                                                            | 2026-07-05 | Replaced ID-peak replay scans with reusable collider slots, dense live traversal and canonical replay ordinals.                                                                            | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-009--replay-hash-collider-id-churn-scaling)                       |
-| <a id="grv-benchmark-008--pure-2d-response-position-correction-repartition-allocation"></a>GRV-Benchmark-008 — Pure 2D response position-correction repartition allocation                                | 2026-06-28 | Reuses retained partitions and GridForge's inline partition storage for allocation-free response repartitioning.                                                                           | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-008--pure-2d-response-position-correction-repartition-allocation) |
-| <a id="grv-benchmark-005--swiftcollections-sort-hot-path-allocation"></a>GRV-Benchmark-005 — SwiftCollections sort hot-path allocation                                                                    | 2026-06-24 | Adopted SwiftCollections allocation-free sorting and sorted-key APIs; removed Gravitas's sorting workaround.                                                                               | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-005--swiftcollections-sort-hot-path-allocation)                   |
-| <a id="grv-benchmark-006--mixed-mesh-finite-slab-triangle-scaling-signal"></a>GRV-Benchmark-006 — Mixed mesh finite-slab triangle scaling signal                                                          | 2026-06-24 | Added mesh candidate diagnostics and scaling controls; ordered lower-bound candidates improve convex-source mesh sweeps.                                                                   | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-006--mixed-mesh-finite-slab-triangle-scaling-signal)              |
-| <a id="grv-benchmark-001--pure-2d-dynamic-ccd-candidate-asymmetry"></a>GRV-Benchmark-001 — Pure 2D dynamic CCD candidate asymmetry                                                                        | 2026-06-23 | Introduced planar CCD candidate indexing and avoided mixed indexing in pure 2D mode.                                                                                                       | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-001--pure-2d-dynamic-ccd-candidate-asymmetry)                     |
-| <a id="grv-benchmark-002--3d-shape-exact-false-positive-cost"></a>GRV-Benchmark-002 — 3D shape-exact false-positive cost                                                                                  | 2026-06-23 | Uses exact-source sweeps before conservative sphere fallback for non-sphere static CCD movers.                                                                                             | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-002--3d-shape-exact-false-positive-cost)                          |
-| <a id="grv-benchmark-007--3d-dynamic-shape-exact-bdn-allocation-signal"></a>GRV-Benchmark-007 — 3D dynamic shape-exact BDN allocation signal                                                              | 2026-06-23 | Added exact-sweep bounds rejection to remove the dynamic false-positive allocation/time scaling signal.                                                                                    | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-007--3d-dynamic-shape-exact-bdn-allocation-signal)                |
-| <a id="grv-benchmark-003--3d-full-runtime-ccd-allocation"></a>GRV-Benchmark-003 — 3D full-runtime CCD allocation                                                                                          | 2026-06-23 | Adopted GridForge's caller-owned, allocation-free line tracing for full-runtime CCD.                                                                                                       | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-003--3d-full-runtime-ccd-allocation)                              |
-| <a id="grv-benchmark-004--grounding-raycast-probe-allocation"></a>GRV-Benchmark-004 — Grounding raycast probe allocation                                                                                  | 2026-06-23 | Applied the same tracing fix to eliminate automatic grounding-ray allocation.                                                                                                              | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-004--grounding-raycast-probe-allocation)                          |
+| Signal                                                                                                                                                                                                    | Closed     | Outcome                                                                                                                                                                                                                        | Evidence                                                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="grv-benchmark-054"></a>GRV-Benchmark-054 — Spatial free fall allocates on step 240                                                                                                                 | 2026-12-20 | First-use partition and trace storage grew once. Warming an interior pose moved both costs to setup.                                                                                                                           | [Attribution and reopening criteria](#spatial-free-fall-allocation-evidence)                                                             |
+| <a id="grv-benchmark-048"></a>GRV-Benchmark-048 — Compound edit mass properties and clearance                                                                                                             | 2026-12-14 | Reusing mass scratch cut warm allocations by 32–36% at 32 retained parts. Transferring evaluated geometry narrowed the planar first-contact gap, and early bounds checks reduced blocked 64-edit batches.                      | [Controls, costs and reopening criteria](done/2026-12-09-runtime-compound-editing-plan.md#closeout-measurements)                         |
+| <a id="grv-benchmark-047"></a>GRV-Benchmark-047 — Planar speed limiting                                                                                                                                   | 2026-12-14 | Established a baseline for corrected motion. Driving all 64 circles above the limit changed median step time from 391.0 to 412.5 µs with 0 B median warm allocation. Recheck for sustained saturation at larger counts.        | [Controls, inputs and measurements](issue-tracker.md#grv-issue-173)                                                                      |
+| <a id="grv-benchmark-046"></a>GRV-Benchmark-046 — Mixed capsule slab clearance against a closed mesh                                                                                                      | 2026-12-14 | Exact edge crossings reduced 16 blocked appends from 3.51–3.56 ms to 208–219 µs. Unclipped bounds at touch reduced 16 accepted appends from 1.87–1.90 ms to 548–562 µs. Work charges and allocations were unchanged.           | [Pair checks, batches and reopening criteria](done/2026-12-09-runtime-compound-editing-plan.md#mesh-clearance-follow-up)                 |
+| <a id="grv-benchmark-044"></a>GRV-Benchmark-044 — Accepted spatial posture publication allocation                                                                                                         | 2026-12-07 | Skipping empty native snapshots removes the measured 40 B per accepted spatial call. The warmed no-pair controls measured 0 B in ThreeD, Both, and Mixed.                                                                      | [Allocation follow-up](done/2026-12-06-collider-reconfiguration-runtime-mode-plan.md#mixed-pair-retirement-follow-up)                    |
+| <a id="grv-benchmark-043"></a>GRV-Benchmark-043 — Opt-in quadratic drag step cost                                                                                                                         | 2026-12-07 | Warm 64-body steps cost +5.09% for 3D spheres, +1.58% for 3D cuboids, +5.84% for pure 2D cargo and +3.46% for Mixed cargo versus empirical drag. Measured warmed allocation was 0 B/op.                                        | [Measurements and reopening criteria](done/2026-12-06-mass-dependent-linear-drag-plan.md#grv-benchmark-043-disposition)                  |
+| <a id="grv-benchmark-042"></a>GRV-Benchmark-042 — Opt-in planar dissipation step cost                                                                                                                     | 2026-12-07 | Enabling dissipation at 64 bodies added about 98 µs per pure 2D step and 121 µs per Mixed step at Phase 2. Phase 3 found no repeatable regression in retained 3D or default-disabled planar cases. Warm allocation was 0 B/op. | [Baseline and reopening criteria](done/2026-10-16-body-dissipation-parity-and-configuration-plan.md#grv-benchmark-042-disposition)       |
+| <a id="grv-benchmark-037"></a><a id="grv-benchmark-037--finite-duration-of-legacy-constraint-contact-benchmarks"></a>GRV-Benchmark-037 — Finite duration of legacy constraint contact benchmarks          | 2026-11-11 | Documented the legacy rows as finite, strained-anchor controls and established the checked duration fixtures as the supported workload reference.                                                                              | [Disposition](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#grv-benchmark-037-disposition)                            |
+| <a id="grv-benchmark-038"></a><a id="grv-benchmark-038--supported-ragdoll-full-step-tails-at-60-hz"></a>GRV-Benchmark-038 — Supported ragdoll full-step tails at 60 Hz                                    | 2026-11-11 | Factored, bounded exact rounding removes the recurring spatial ragdoll overruns at 32/60 Hz in the matched host runs. Rounding, replay and warm allocations match.                                                             | [Closeout](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#grv-benchmark-038-closeout)                                  |
+| <a id="grv-benchmark-035"></a>GRV-Benchmark-035 — Warm pair growth in rotated cuboid stacks                                                                                                               | 2026-11-09 | Rejects all 20 disjoint acquisitions in the mixed-load stack capture and cuts warm allocation from 66,032 B to 7,752 B.                                                                                                        | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-035)                                                              |
+| <a id="grv-benchmark-034"></a><a id="grv-benchmark-034--rotated-cuboid-support-step-cost"></a>GRV-Benchmark-034 — Rotated cuboid support step cost                                                        | 2026-11-09 | Shared-frame exact levers reduce step cost with matching replay and allocations. The dense stress case remains above the 60 Hz interval.                                                                                       | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-034)                                                              |
+| <a id="grv-benchmark-031--ordinary-open-mesh-mixed-full-step-cost"></a>GRV-Benchmark-031 — Ordinary open-mesh mixed full step                                                                             | 2026-11-01 | Certified patch/prism contacts reduce the ordinary step from 4.52 ms to 115 us at zero warm allocation; exit/group selection and small-control limits retained.                                                                | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-031--ordinary-open-mesh-mixed-full-step-cost)                     |
+| <a id="grv-benchmark-030--pure-2d-bodyless-static-population-refresh-cost"></a>GRV-Benchmark-030 — Pure 2D static population refresh                                                                      | 2026-11-01 | Exact unit-basis sampling cuts 64-static 2D full-step time by 46–52% at zero warm allocation; transform freshness and small-control limits retained.                                                                           | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-030--pure-2d-bodyless-static-population-refresh-cost)             |
+| <a id="grv-benchmark-029--dense-mesh-sweep-cost-after-exact-contact-hardening"></a>GRV-Benchmark-029 — Dense mesh sweep cost                                                                              | 2026-10-31 | Certified patches/carriers and duplicate reuse cut query time by 96.6–99.9% at 2,048 triangles, with zero warm allocation; finite geometry and small-control limits retained.                                                  | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-029--dense-mesh-sweep-cost-after-exact-contact-hardening)         |
+| <a id="grv-benchmark-028--mixed-broad-phase-work-with-an-empty-opposite-dimension"></a>GRV-Benchmark-028 — Mixed broad phase with an empty opposite dimension                                             | 2026-10-31 | Skipped impossible distribution while preserving index refresh and cleanup; measured empty-population steps improve 30–42% at zero warm allocation.                                                                            | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-028--mixed-broad-phase-work-with-an-empty-opposite-dimension)     |
+| <a id="grv-benchmark-027--nonconvex-rotational-ccd-step-cost"></a>GRV-Benchmark-027 — Nonconvex rotational CCD step cost                                                                                  | 2026-10-31 | Deferred exact contact materialization cuts measured cone steps by 59–64% and the pressed-capsule episode by 65%, at zero warm allocation; conservative progress limits remain documented.                                     | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-027--nonconvex-rotational-ccd-step-cost)                          |
+| <a id="grv-benchmark-032--first-isolated-2d-pair-owner-deactivation-allocation"></a>GRV-Benchmark-032 — First isolated 2D pair-owner deactivation allocation                                              | 2026-10-30 | Removed first-lookup boxing in SwiftCollections; cold collection queries and unchanged 2D teardown allocate zero bytes.                                                                                                        | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-032--first-isolated-2d-pair-owner-deactivation-allocation)        |
+| <a id="grv-benchmark-026--initial-generic-convex-mesh-contact-resolution-cost"></a>GRV-Benchmark-026 — Initial generic convex mesh contact cost                                                           | 2026-10-30 | Deferred GJK witnesses and certified whole-patch sweeps reduce measured contact costs while retaining query tolerances and zero warm allocation.                                                                               | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-026--initial-generic-convex-mesh-contact-resolution-cost)         |
+| <a id="grv-benchmark-025--debug-ragdoll-steady-state-allocations"></a>GRV-Benchmark-025 — Debug ragdoll steady-state allocations                                                                          | 2026-10-30 | Restored the warmed ragdoll guard; current runs allocate zero, while the historical 4.3 MB signal remains unattributed.                                                                                                        | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-025--debug-ragdoll-steady-state-allocations)                      |
+| <a id="grv-benchmark-018--complete-trianglecylinder-contact-cost"></a>GRV-Benchmark-018 — Complete triangle/cylinder contact cost                                                                         | 2026-10-06 | Reduced exact triangle/cylinder costs through reciprocal-chart and opposite-direction reuse; warm allocation remains zero.                                                                                                     | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-018--complete-trianglecylinder-contact-cost)                      |
+| <a id="grv-benchmark-019--complete-trianglecone-contact-cost"></a>GRV-Benchmark-019 — Complete triangle/cone contact cost                                                                                 | 2026-10-06 | Reduced complete triangle/cone costs through measured exact-geometry refinements; scene-capacity evidence remains experimental.                                                                                                | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-019--complete-trianglecone-contact-cost)                          |
+| <a id="grv-benchmark-020--complete-capsulecircle-slab-contact-cost"></a><a id="capsule-rim-cost-relationship-grv-benchmark-020-and-021"></a>GRV-Benchmark-020 — Complete capsule/circle-slab contact cost | 2026-10-05 | Reduced exact capsule/circle-slab costs through shared root and output refinements; warm allocation remains zero.                                                                                                              | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-020--complete-capsulecircle-slab-contact-cost)                    |
+| <a id="grv-benchmark-021--complete-capsulestadium-slab-curved-contact-cost"></a>GRV-Benchmark-021 — Complete capsule/stadium-slab curved contact cost                                                     | 2026-10-05 | Reduced exact capsule/stadium-slab costs with root isolation and certified-sign refinements; warm allocation remains zero.                                                                                                     | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-021--complete-capsulestadium-slab-curved-contact-cost)            |
+| <a id="grv-benchmark-023--circle-workload-partition-and-grounding-scaling"></a>GRV-Benchmark-023 — Circle workload partition and grounding scaling                                                        | 2026-10-04 | Retained partition, grounding and 2D gathering improvements; published scaling costs support the no-further-change decision.                                                                                                   | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-023--circle-workload-partition-and-grounding-scaling)             |
+| <a id="grv-benchmark-022--exact-pure-2d-circle-contact-cost"></a>GRV-Benchmark-022 — Exact pure-2D circle contact cost                                                                                    | 2026-10-02 | Retained the exact 2D circle contact owner after shared normalization improvements; partition and grounding scaling has a separate closeout.                                                                                   | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-022--exact-pure-2d-circle-contact-cost)                           |
+| <a id="grv-benchmark-012--mixed-discrete-broad-phase-allocation-at-32-pairs"></a>GRV-Benchmark-012 — Mixed discrete broad-phase allocation at 32 pairs                                                    | 2026-08-04 | Corrected benchmark lifecycle and layout; independent rotational and broad-phase controls reproduce zero warm allocation.                                                                                                      | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-012--mixed-discrete-broad-phase-allocation-at-32-pairs)           |
+| <a id="grv-benchmark-017--mixed-public-sweep-traversal-on-extreme-sparse-grid-spans"></a>GRV-Benchmark-017 — Mixed public sweep traversal on extreme sparse-grid spans                                    | 2026-08-04 | Adopted GridForge's two-tier active-grid index, removing extreme sparse-span traversal cost while retaining deterministic query order.                                                                                         | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-017--mixed-public-sweep-traversal-on-extreme-sparse-grid-spans)   |
+| <a id="grv-benchmark-013--mesh-scale-rebuild-allocation"></a>GRV-Benchmark-013 — Mesh scale rebuild allocation                                                                                            | 2026-08-03 | Builds convex support topology once and refits mesh scaling transactionally; measured subdivision allocation falls to zero.                                                                                                    | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-013--mesh-scale-rebuild-allocation)                               |
+| <a id="grv-benchmark-015--exact-3d-contact-response-ordinary-throughput"></a>GRV-Benchmark-015 — Exact 3D contact-response ordinary throughput                                                            | 2026-08-03 | Improved exact 3D contact-response throughput with aligned-frame anchors, retaining zero warm allocation.                                                                                                                      | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-015--exact-3d-contact-response-ordinary-throughput)               |
+| <a id="grv-benchmark-016--exact-canonical-obb-ordinary-throughput"></a>GRV-Benchmark-016 — Exact canonical OBB ordinary throughput                                                                        | 2026-08-03 | Improved canonical OBB throughput by reusing one exact relative-frame kernel per relation.                                                                                                                                     | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-016--exact-canonical-obb-ordinary-throughput)                     |
+| <a id="grv-benchmark-011--physics-material-combine-numeric-hardening"></a>GRV-Benchmark-011 — Physics-material combine numeric hardening                                                                  | 2026-07-13 | Hardened material averaging and geometric-mean edge cases without a credible measured response regression.                                                                                                                     | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-011--physics-material-combine-numeric-hardening)                  |
+| <a id="grv-benchmark-010--checked-mesh-scale-and-thin-shell-cache-cost"></a>GRV-Benchmark-010 — Checked mesh scale and thin-shell cache cost                                                              | 2026-07-12 | Retained checked linear-time mesh rebuilding and cached validated shell/volume properties; repeated reads allocate zero.                                                                                                       | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-010--checked-mesh-scale-and-thin-shell-cache-cost)                |
+| <a id="grv-benchmark-009--replay-hash-collider-id-churn-scaling"></a>GRV-Benchmark-009 — Replay hash collider-ID churn scaling                                                                            | 2026-07-05 | Replaced ID-peak replay scans with reusable collider slots, dense live traversal and canonical replay ordinals.                                                                                                                | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-009--replay-hash-collider-id-churn-scaling)                       |
+| <a id="grv-benchmark-008--pure-2d-response-position-correction-repartition-allocation"></a>GRV-Benchmark-008 — Pure 2D response position-correction repartition allocation                                | 2026-06-28 | Reuses retained partitions and GridForge's inline partition storage for allocation-free response repartitioning.                                                                                                               | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-008--pure-2d-response-position-correction-repartition-allocation) |
+| <a id="grv-benchmark-005--swiftcollections-sort-hot-path-allocation"></a>GRV-Benchmark-005 — SwiftCollections sort hot-path allocation                                                                    | 2026-06-24 | Adopted SwiftCollections allocation-free sorting and sorted-key APIs; removed Gravitas's sorting workaround.                                                                                                                   | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-005--swiftcollections-sort-hot-path-allocation)                   |
+| <a id="grv-benchmark-006--mixed-mesh-finite-slab-triangle-scaling-signal"></a>GRV-Benchmark-006 — Mixed mesh finite-slab triangle scaling signal                                                          | 2026-06-24 | Added mesh candidate diagnostics and scaling controls; ordered lower-bound candidates improve convex-source mesh sweeps.                                                                                                       | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-006--mixed-mesh-finite-slab-triangle-scaling-signal)              |
+| <a id="grv-benchmark-001--pure-2d-dynamic-ccd-candidate-asymmetry"></a>GRV-Benchmark-001 — Pure 2D dynamic CCD candidate asymmetry                                                                        | 2026-06-23 | Introduced planar CCD candidate indexing and avoided mixed indexing in pure 2D mode.                                                                                                                                           | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-001--pure-2d-dynamic-ccd-candidate-asymmetry)                     |
+| <a id="grv-benchmark-002--3d-shape-exact-false-positive-cost"></a>GRV-Benchmark-002 — 3D shape-exact false-positive cost                                                                                  | 2026-06-23 | Uses exact-source sweeps before conservative sphere fallback for non-sphere static CCD movers.                                                                                                                                 | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-002--3d-shape-exact-false-positive-cost)                          |
+| <a id="grv-benchmark-007--3d-dynamic-shape-exact-bdn-allocation-signal"></a>GRV-Benchmark-007 — 3D dynamic shape-exact BDN allocation signal                                                              | 2026-06-23 | Added exact-sweep bounds rejection to remove the dynamic false-positive allocation/time scaling signal.                                                                                                                        | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-007--3d-dynamic-shape-exact-bdn-allocation-signal)                |
+| <a id="grv-benchmark-003--3d-full-runtime-ccd-allocation"></a>GRV-Benchmark-003 — 3D full-runtime CCD allocation                                                                                          | 2026-06-23 | Adopted GridForge's caller-owned, allocation-free line tracing for full-runtime CCD.                                                                                                                                           | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-003--3d-full-runtime-ccd-allocation)                              |
+| <a id="grv-benchmark-004--grounding-raycast-probe-allocation"></a>GRV-Benchmark-004 — Grounding raycast probe allocation                                                                                  | 2026-06-23 | Applied the same tracing fix to eliminate automatic grounding-ray allocation.                                                                                                                                                  | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-004--grounding-raycast-probe-allocation)                          |
 
 ### Spatial free fall allocation evidence
 
-On Windows x64, the [Phase 8 falling case](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8-costs)
-allocated 3,888 B on step 240 in both `6cf88498` and the grounding changes.
-The planar control stayed at 0 B after warmup. Starting the sphere ⅖ unit
-higher hid the spike in the original 296 steps.
+On Windows x64, the
+[Phase 8 falling case](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8-costs)
+allocated 3,888 B on step 240 in both `6cf88498` and the grounding changes. The
+planar control stayed at 0 B after warmup. Starting the sphere ⅖ unit higher hid
+the spike in the original 296 steps.
 
 **Reproduction on `30fedd31`.** Build Release with `UseLocalLsfStack=true`
 (GridForge `9c7c803`, SwiftCollections `bf4613b`, FixedMathSharp `5bd231e`,
-Chronicler `c3158ce`). The disposable Phase 8 host ran on .NET 10.0.16
-with `$env:DOTNET_TieredCompilation='0'` and `dotnet Gravitas.Benchmarks.dll`
-from its own output directory. Use the Phase 8 grid and a single
-awake radius-½ sphere with local offset +Y. Drop it from body Y = 3 at
-240 Hz with unit gravity, no floor and sleep disabled. Count calling-thread
-bytes around each Simulate and LateSimulate pair for 860 steps. Separate
-first-step startup from later peaks. Automatic and manual grounding gave
-the same two peaks. Starting at Y = 3.4 moved them to steps 322 and 402.
+Chronicler `c3158ce`). The disposable Phase 8 host ran on .NET 10.0.16 with
+`$env:DOTNET_TieredCompilation='0'` and `dotnet Gravitas.Benchmarks.dll` from
+its own output directory. Use the Phase 8 grid and a single awake radius-½
+sphere with local offset +Y. Drop it from body Y = 3 at 240 Hz with unit
+gravity, no floor and sleep disabled. Count calling-thread bytes around each
+Simulate and LateSimulate pair for 860 steps. Separate first-step startup from
+later peaks. Automatic and manual grounding gave the same two peaks. Starting at
+Y = 3.4 moved them to steps 322 and 402.
 
-| Step | Bytes | What grew |
-| ---: | ---: | --- |
-| 240 | 3,888 | Occupied voxels rose from 18 to 27. Nine new partitions used 1,152 B and their first dynamic and awake memberships used 2,736 B. |
-| 339 | 2,608 | Padded search candidates rose from 27 to 36 while occupancy held at 27. The results list grew from 32 to 64 slots and the duplicate set from 32 to 128. |
+| Step | Bytes | What grew                                                                                                                                               |
+| ---: | ----: | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|  240 | 3,888 | Occupied voxels rose from 18 to 27. Nine new partitions used 1,152 B and their first dynamic and awake memberships used 2,736 B.                        |
+|  339 | 2,608 | Padded search candidates rose from 27 to 36 while occupancy held at 27. The results list grew from 32 to 64 slots and the duplicate set from 32 to 128. |
 
 A separate instrumented build traced both to LateSimulate through
-`PrepareCollisionPartitions` and `PartitionCoveredVoxels`. The first
-cost split between `RentPartition` and `AddObject` in `PartitionVoxel`.
-The second came from GridForge's resident coverage trace. The table uses
-full-step totals from the unmodified build. Five later crossings added
-45 previously unseen voxels at 0 B. Retained partitions stayed at 27.
-Two more 860-step drops after `ResetPosition` in that world allocated
-0 B on every step.
+`PrepareCollisionPartitions` and `PartitionCoveredVoxels`. The first cost split
+between `RentPartition` and `AddObject` in `PartitionVoxel`. The second came
+from GridForge's resident coverage trace. The table uses full-step totals from
+the unmodified build. Five later crossings added 45 previously unseen voxels at
+0 B. Retained partitions stayed at 27. Two more 860-step drops after
+`ResetPosition` in that world allocated 0 B on every step.
 
-**Setup control.** Before stepping, call `ResetPosition` at Y = 2.49
-and return to the spawn pose. This moved only the first allocation into
-setup. Using Y = 1.99 moved all 6,496 B into setup and left steps 2–860
-at 0 B. First-step startup still allocated. Both results held at X = 0
-and at X = 4. Only the latter warmed voxels outside the fall path.
-All four controls matched the original
-replay hash on every frame in a separate comparison.
+**Setup control.** Before stepping, call `ResetPosition` at Y = 2.49 and return
+to the spawn pose. This moved only the first allocation into setup. Using Y =
+1.99 moved all 6,496 B into setup and left steps 2–860 at 0 B. First-step
+startup still allocated. Both results held at X = 0 and at X = 4. Only the
+latter warmed voxels outside the fall path. All four controls matched the
+original replay hash on every frame in a separate comparison.
 
-**Decision.** Close as first-use growth. Hosts can [warm both capacities](../site/guides/WORKLOAD_TUNING.md#warm-moving-bodies-near-grid-edges)
-during scene setup. Reopen if an equal workload allocates again with
-capacity retained, or if a representative first-use burst exceeds the
-host budget.
+**Decision.** Close as first-use growth. Hosts can
+[warm both capacities](../site/guides/WORKLOAD_TUNING.md#warm-moving-bodies-near-grid-edges)
+during scene setup. Reopen if an equal workload allocates again with capacity
+retained, or if a representative first-use burst exceeds the host budget.
+
+**2026-12-21 · Orbit control.** On `1fb4fbd4` use [053](#grv-benchmark-053) with
+two-unit spacing. Both spatial layouts allocated 41,472 B on step 84 (one
+initial step, 40 warmups and measured step 43). Separate calling-thread counters
+around partition rental and dynamic insertion attributed 12,288 B to 96 new
+partitions and 29,184 B to first memberships. At 2.20 units, step 135 added nine
+partitions and 3,888 B. Neither peak recurred through step 461. The reopening
+criteria above still apply.
 
 ## Watch Items
 

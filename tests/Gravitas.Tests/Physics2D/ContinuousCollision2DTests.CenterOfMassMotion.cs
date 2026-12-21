@@ -10,6 +10,37 @@ namespace Gravitas.Tests.Physics2D;
 
 public sealed partial class ContinuousCollision2DTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SeparatedOrbits_KeepUnresolvedTargetMotionInTheSearch(bool extremeSpin)
+    {
+        using var context = CreateSpinContext(32);
+        context.Environment.MaxSpeed = (Fixed64)(1 << 23);
+        var source = CreateOrbit(Vector2d.Zero, Fixed64.One);
+        source.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+        // The shapes cannot touch, but the target's arc bound can still exceed
+        // the available clearance even at the search depth limit.
+        CreateOrbit(Vector2d.Right * Fixed64.FromFraction(9, 2),
+            extremeSpin ? (Fixed64)(1 << 21) : Fixed64.One);
+
+        context.Simulate();
+        context.LateSimulate();
+
+        Assert.Equal(extremeSpin, source.LastContinuousCollisionToiIterationLimitReached);
+        Assert.Equal(extremeSpin ? 1 : 0, source.LastContinuousCollisionToiIterationCount);
+        Assert.Equal(extremeSpin, source.Position == Vector2d.Zero);
+
+        SolidBody2D CreateOrbit(Vector2d origin, Fixed64 speed)
+        {
+            var body = CreateBody(context, new LSCircleCollider2D(Fixed64.Half), origin, immovable: false);
+            body.SleepEnabled = false;
+            body.LocalCenterOfMassOffset = Vector2d.Right;
+            body.ApplyCollisionAngularVelocityDelta(speed);
+            return body;
+        }
+    }
+
     [Fact]
     public void PreparedOrbit_SameFrameHandoffReplacesTheSampledPath()
     {

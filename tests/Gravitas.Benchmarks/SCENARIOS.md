@@ -95,6 +95,29 @@ and
 [cylinder containment closeout](../../docs/feature-work/done/2026-10-30-convex-mesh-cylinder-containment-closeout.md)
 retain the implementation history.
 
+## Rotational CCD spacing
+
+`rotational-ccd-spacing` measures 64 continuous circles or spheres on
+four rows of 16 points. Each has radius ½ and spins at 1 rad/s about
+a pivot one unit to the right of its initial center. With `ShiftOrigin`
+off, the mass center moves right in local coordinates. With it on, the
+body origin moves right and the shape offset moves left. Both describe
+the same physical orbit.
+
+`SpacingHundredths` sets the pitch on both axes. The cases include dense
+and separated controls and samples around the two dynamic candidate
+cutoffs. Each iteration creates a world, runs one initial step and 40
+warmups, then measures 96 complete Simulate and LateSimulate steps at
+32 Hz. BenchmarkDotNet reports time per step. Resetting between blocks
+keeps the orbital phase fixed. First-use partition growth can still
+occur inside a block. The [spacing sweep](../../docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-053)
+records candidate counts from separate instrumentation.
+
+```powershell
+$env:DOTNET_TieredCompilation = '0'
+dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll rotational-ccd-spacing --filter '*'
+```
+
 ## Requirements
 
 - The SDK selected by the repository's `global.json`

@@ -11,6 +11,41 @@ namespace Gravitas.Tests.CollisionHandlingTests;
 
 public sealed partial class ContinuousCollisionDetectionTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SeparatedOrbits_KeepUnresolvedTargetMotionInTheSearch(bool extremeSpin)
+    {
+        using var scene = CreateCcdScenario();
+        var context = scene.Context;
+        context.SetFrameRate(32);
+        context.Environment.MaxSpeed = (Fixed64)(1 << 23);
+        var source = CreateOrbit(Vector3d.Zero, Fixed64.One);
+        source.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+        // The shapes cannot touch, but the target's arc bound can still exceed
+        // the available clearance even at the search depth limit.
+        CreateOrbit(Vector3d.Right * Fixed64.FromFraction(9, 2),
+            extremeSpin ? (Fixed64)(1 << 21) : Fixed64.One);
+
+        context.Simulate();
+        context.LateSimulate();
+
+        Assert.Equal(extremeSpin, source.LastContinuousCollisionToiIterationLimitReached);
+        Assert.Equal(extremeSpin ? 1 : 0, source.LastContinuousCollisionToiIterationCount);
+        Assert.Equal(extremeSpin, source.Position3d == Vector3d.Zero);
+
+        SolidBody CreateOrbit(Vector3d origin, Fixed64 speed)
+        {
+            var body = scene.CreateBody(new LSSphereCollider { Radius = Fixed64.Half },
+                origin, FixedQuaternion.Identity).Body;
+            body.UseManualGrounding();
+            body.SleepEnabled = false;
+            body.LocalCenterOfMassOffset = Vector3d.Right;
+            body.ApplyCollisionAngularVelocityDelta(Vector3d.Up * speed);
+            return body;
+        }
+    }
+
     [Fact]
     public void PreparedOrbit_SameFrameHandoffReplacesTheSampledPath()
     {
