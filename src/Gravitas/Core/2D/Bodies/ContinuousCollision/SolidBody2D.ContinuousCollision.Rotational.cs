@@ -513,6 +513,10 @@ public sealed partial class SolidBody2D
         LSCollider2D? earliestTarget = null;
 
         int staticHitCount = _continuousCollisionHits.Count;
+        Fixed64 sourceRadius = ResolveAngularMotionRadius(pivotRadius);
+        bool hasRootBound = ContinuousCollisionMath.TryResolveRotationalIntervalMotionBound(
+            displacement, angularDistance, sourceRadius, Fixed64.One, out Fixed64 rootBound);
+        var sourceMotion = (sourceRadius, rootBound, hasRootBound);
         // Candidates in this pass share one source trajectory. A new segment
         // (including a clipped remainder) always starts with an empty sample.
         Vector2d? sourceMidpoint = null;
@@ -530,7 +534,7 @@ public sealed partial class SolidBody2D
                     startRotation,
                     angularDelta,
                     angularDistance,
-                    pivotRadius,
+                    sourceMotion,
                     elapsedTime,
                     remainingTime,
                     out Fixed64 candidateTime,
@@ -578,7 +582,7 @@ public sealed partial class SolidBody2D
                     startRotation,
                     angularDelta,
                     angularDistance,
-                    pivotRadius,
+                    sourceMotion,
                     elapsedTime,
                     remainingTime,
                     out Fixed64 candidateTime,
@@ -627,7 +631,7 @@ public sealed partial class SolidBody2D
         Fixed64 startRotation,
         Fixed64 angularDelta,
         Fixed64 angularDistance,
-        Fixed64 pivotRadius,
+        (Fixed64 Radius, Fixed64 RootBound, bool HasRootBound) sourceMotion,
         Fixed64 elapsedTime,
         Fixed64 remainingTime,
         out Fixed64 safeTime,
@@ -644,12 +648,11 @@ public sealed partial class SolidBody2D
             && IsMovingRotationalContinuousCollisionTarget(targetBody);
         Vector2d originalTargetPosition = targetBody?._position ?? Vector2d.Zero;
         Fixed64 originalTargetRotation = targetBody?._rotation ?? Fixed64.Zero;
-        Fixed64 sourceRadius = ResolveAngularMotionRadius(pivotRadius);
         Fixed64 targetRadius = Fixed64.Zero;
         if (samplesTargetMotion)
         {
             targetBody!.EnsureContinuousCollisionFramePrepared(Context.LateSimulateToken);
-            targetRadius = targetBody.ResolveAngularMotionRadius(targetBody.ResolveContinuousCollisionProxyRadius());
+            targetRadius = targetBody.ResolveAngularMotionRadius();
         }
 
         bool sampledPair = false;
@@ -679,12 +682,11 @@ public sealed partial class SolidBody2D
                     midpoint);
                 processedNodeCount++;
 
-                bool hasMotionBound = ContinuousCollisionMath.TryResolveRotationalIntervalMotionBound(
-                    displacement,
-                    angularDistance,
-                    sourceRadius,
-                    intervalSpan,
-                    out Fixed64 motionBound);
+                Fixed64 motionBound = sourceMotion.RootBound;
+                bool hasMotionBound = interval.Depth == 0
+                    ? sourceMotion.HasRootBound
+                    : ContinuousCollisionMath.TryResolveRotationalIntervalMotionBound(
+                        displacement, angularDistance, sourceMotion.Radius, intervalSpan, out motionBound);
                 if (hasMotionBound && samplesTargetMotion)
                 {
                     Fixed64 lowerFrameFraction = ResolveRotationalFrameFraction(

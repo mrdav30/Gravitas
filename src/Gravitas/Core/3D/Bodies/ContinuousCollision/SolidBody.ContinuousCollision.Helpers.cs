@@ -85,12 +85,12 @@ public partial class SolidBody
 
     // A sphere's orientation cannot change its occupied volume. Bound
     // angular motion by the center's orbit, independently of query padding.
-    internal Fixed64 ResolveAngularMotionRadius(Fixed64 proxyRadius) =>
+    internal Fixed64 ResolveAngularMotionRadius(Fixed64? proxyRadius = null) =>
         Collider is LSSphereCollider
             && HasContinuousCollisionRotationalMotion
             && Vector3d.TrySubtract(Collider.ScaledOffset, MotionPivot, out Vector3d arm)
             ? ColliderGeometryPolicy.Magnitude(arm)
-            : proxyRadius;
+            : proxyRadius ?? ResolveContinuousCollisionProxyRadius();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsClosingContinuousCollisionHit(Vector3d displacement, Vector3d normal) =>

@@ -165,12 +165,14 @@ public abstract partial class LSCollider
             ownerScale = ColliderScalePolicy.CaptureScale(transform);
             poseOrigin = requestedPosition;
             rotation = requestedRotation;
+            // An origin-centered collider needs no rotated offset. Keep the
+            // transform's nonzero quaternion requirement and scale validation.
+            center = requestedPosition;
+            bool representable = _offset == Vector3d.Zero
+                ? rotation != FixedQuaternion.Zero
+                : rotation.TryTransformScaledPoint(requestedPosition, _offset, ownerScale, out center);
             ChronicleGuard.ThrowIfArgument(
-                !rotation.TryTransformScaledPoint(
-                    requestedPosition,
-                    _offset,
-                    ownerScale,
-                    out center),
+                !representable,
                 nameof(requestedPosition),
                 "Collider center must be representable after applying the requested body pose.");
         }

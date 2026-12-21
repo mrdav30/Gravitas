@@ -288,11 +288,19 @@ fixed-point pose uncertainty by pivot radius.
 For two dynamic circles or two dynamic spheres, the first midpoint can
 clear the entire segment without publishing temporary body poses. The
 search samples both physical centers, including scaled shape offsets and
-motion around the mass centers. It reuses the source center only within
-that candidate pass. Clipped remainders start a new pass. The same
-uncertainty-adjusted gap must strictly exceed the combined motion bound.
+motion around the mass centers. The source center and its full-interval
+motion bound apply to one candidate pass. Clipped remainders start a new
+pass, and child intervals compute their own bounds. The uncertainty-adjusted
+gap must strictly exceed the combined motion bound.
 Pending geometry, unrepresentable samples and inconclusive gaps fall back
 to ordinary pose sampling and contact detection.
+
+A prepared trajectory can reuse its last off-center position for another
+query at the same frame fraction and pivot. Spatial sampling also requires
+the same step duration. Replacing, shortening or clearing a trajectory
+discards that position, even when a collision transfers motion within the
+same frame. Every pair still checks current collider geometry. The sampled
+position is derived scratch and does not enter checkpoints or replay hashes.
 
 Skipping temporary rebuilds can change the shape versions included in
 `AuthoritativeWithSolverCaches`. Compare those diagnostic hashes within

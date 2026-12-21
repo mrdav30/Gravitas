@@ -122,17 +122,30 @@ public partial class SolidBody
         }
     }
 
+    // Different sources often test the same target at the same frame fraction.
+    // Only the orbit position belongs to the trajectory. Collider state must
+    // still be checked for every pair. A default sample always misses since
+    // zero pivots take the linear path before the lookup.
+    private (Fixed64 Fraction, Vector3d Pivot, Fixed64 DeltaTime, Vector3d Position) _lastOrbitSample;
+
     internal Vector3d SampleContinuousCollisionPosition(Fixed64 frameFraction)
     {
         if (_continuousCollisionTrajectory.Count == 0)
             return Position3d;
 
         var segment = ResolveContinuousCollisionSegment(frameFraction);
-        if (MotionPivot == Vector3d.Zero || segment.AngularVelocity == Vector3d.Zero)
+        var pivot = MotionPivot;
+        if (pivot == Vector3d.Zero || segment.AngularVelocity == Vector3d.Zero)
             return segment.SamplePosition(frameFraction);
 
-        return ResolveMotionPosition(segment.StartPosition, segment.SampleDisplacement(frameFraction),
+        if (_lastOrbitSample.Pivot == pivot && _lastOrbitSample.Fraction == frameFraction
+            && _lastOrbitSample.DeltaTime == Context.DeltaTime)
+            return _lastOrbitSample.Position;
+
+        var position = ResolveMotionPosition(segment.StartPosition, segment.SampleDisplacement(frameFraction),
             segment.StartRotation, segment.SampleRotation(frameFraction, Context.DeltaTime));
+        _lastOrbitSample = (frameFraction, pivot, Context.DeltaTime, position);
+        return position;
     }
 
     internal FixedQuaternion SampleContinuousCollisionRotation(Fixed64 frameFraction) =>
@@ -271,12 +284,14 @@ public partial class SolidBody
     {
         _continuousCollisionFrameToken = -1;
         _continuousCollisionAngularVelocityStepStart = Vector3d.Zero;
+        _lastOrbitSample = default;
         _continuousCollisionTrajectory.FastClear();
     }
 
     private void SetSingleContinuousCollisionSegment(
         ContinuousCollisionMotionSegment3D segment)
     {
+        _lastOrbitSample = default;
         _continuousCollisionTrajectory.FastClear();
         _continuousCollisionTrajectory.Add(segment);
     }
@@ -313,6 +328,8 @@ public partial class SolidBody
             remainingTime);
         Vector3d endPosition = ResolveMotionPosition(positionAtElapsedTime, displacement, rotationAtElapsedTime, targetRotation);
         _continuousCollisionFrameToken = Context.LateSimulateToken;
+        // A handoff can replace the whole trajectory under the same frame token.
+        _lastOrbitSample = default;
         RemoveSupersededContinuousCollisionSegments(
             startFraction,
             positionAtElapsedTime,

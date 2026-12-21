@@ -89,11 +89,11 @@ public sealed partial class SolidBody2D
 
     // A circle sweeps only its center. The intrinsic radius contributes
     // to broad-phase admission but not to angular closing speed.
-    internal Fixed64 ResolveAngularMotionRadius(Fixed64 proxyRadius) =>
+    internal Fixed64 ResolveAngularMotionRadius(Fixed64? proxyRadius = null) =>
         HasContinuousCollisionRotationalMotion && Collider is LSCircleCollider2D circle
             && Vector2d.TrySubtract(circle.ScaledLocalOffset, MotionPivot, out Vector2d arm)
             ? ColliderGeometryPolicy.Magnitude(arm)
-            : proxyRadius;
+            : proxyRadius ?? ResolveContinuousCollisionProxyRadius();
 
     internal Fixed64 ResolveMixedContinuousCollisionProxyRadius() =>
         ColliderGeometryPolicy.Mixed(ResolveContinuousCollisionProxyRadius(), Collider.MixedHalfThickness);

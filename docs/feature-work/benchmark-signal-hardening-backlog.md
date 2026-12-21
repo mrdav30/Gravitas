@@ -397,13 +397,81 @@ also passed the nine midpoint and contact-witness cases. All 14 shared
 fixtures agreed across these lanes and all 79 frames matched HEAD.
 ARM64 was outside this comparison.
 
-**Next comparison.** At 64 bodies the origin +X medians are still
-519 µs planar and 1,473 µs spatial. Profile repeated motion-bound and
-prepared target sampling costs before considering further reuse. Keep
-candidate ordering, clipped paths, full turns and the enclosing controls.
-Narrowing the origin-based candidate set requires a separate proof.
-A distant target alone cannot justify skipping a query that could visit
-a shared voxel and advance a collider's query stamp.
+**2026-12-21 · Motion bounds and prepared positions optimized.**
+Measured clean `b97f62c6` first with the previous Windows x64 Release
+recipe and the same four sibling revisions. Local Chronicler `78e6d932`
+requires MemoryPack 1.22.0 and failed restore against 1.21.4 with NU1605.
+Both builds used isolated copies with Chronicler `97384a6a`.
+
+Instrument 64 steps after 40 warmups separately from the paired runs.
+For 64 bodies with COM +X and no static targets, timing the prepared
+target position, rotation and center validation in the root check
+accounted for about 19% of the planar step and 36% of the spatial step.
+The source radius and root bound together took about 7.5% and 2.9%.
+Resolving the target radius took another 10% and 4%. These approximate
+shares include timer overhead.
+
+| Work per 64-body step | Planar before → after | Spatial before → after |
+| --- | ---: | ---: |
+| Directed candidates | 396 → 396 | 396 → 396 |
+| Source root bounds | 396 → 64 | 396 → 64 |
+| Target interval bounds | 396 → 396 | 396 → 396 |
+| Off-center trajectory positions computed | 459 → 64 | 396 → 64 |
+
+The 459 samples include 63 ordinary planar resamples. Reuse only the
+last [prepared position](../site/guides/CONTINUOUS_COLLISION_DETECTION.md#prove-that-an-interval-is-clear).
+The target still resolves its own interval bound and checks
+current geometry. Rotating round targets avoid computing unused proxy
+padding. Spatial body snapshots with zero offset avoid constructing a
+rotation basis while retaining scale and nonzero quaternion checks.
+FixedMathSharp already handles that case directly in planar math.
+
+**Storage.** Each body now carries one inline sample, including bodies
+that never rotate. Measure construction alone with prebuilt agents and
+colliders, 512 warmups and 2,048 samples per dimension in each of four
+processes (baseline, candidate, candidate, baseline). Median allocations
+rose from 5,648 to 5,688 B planar and 28,352 to 28,416 B spatial on x64.
+The additional 40 B and 64 B per body are fixed. No storage grows with
+the number of candidates.
+
+Repeat the 32 paired blocks above with DLL SHA-256 prefixes
+`9F12244BA467` and `7C2555932C5F`. Times are pooled medians. Percentages
+use paired block medians to reduce sensitivity to other work on the host.
+
+| COM +X | Baseline µs/step | Candidate µs/step | Paired change | With distant target |
+| --- | ---: | ---: | ---: | ---: |
+| 16 circles | 254.4 | 222.0 | −11.7% | −9.2% |
+| 16 spheres | 717.6 | 459.0 | −35.5% | −23.6% |
+| 64 circles | 1,768.6 | 1,282.2 | −27.4% | −23.7% |
+| 64 spheres | 5,114.9 | 2,487.8 | −52.3% | −37.1% |
+
+All 64-body COM +X blocks improved. Origin +X controls ranged from
+−1.1% to +1.3% and varied in both directions. Kinematic churn shifted
+−1.3% planar and −19.1% spatial. Every paired hash matched and every
+measured warm step allocated 0 B on the current thread. Repeat the
+close-pair controls above with grid maximum (16,4,16) to reduce setup
+time. All 960 measured first-step hash pairs agreed. Peak allocations
+matched across all 192 paired blocks. Planar overlap timing varied in
+both directions. Spatial medians improved 17–31% across the three cases.
+
+The 1,268-frame, 220-frame and 204-observation logs matched byte for
+byte, including ordered contacts and both replay modes where recorded.
+Four new checks passed on both builds for same-token trajectory replacement,
+fraction changes, derived pivot refresh and spatial timestep changes.
+
+**Verification.** Windows x64 passed 9,969 Release and 9,830 ReleaseLean
+tests with full reported line, branch and executable method coverage.
+Linux x64 under WSL passed 1,530 and 1,508 focused tests respectively.
+All four lanes agreed on all 14 shared replay fixtures and all 79 frames
+matched `b97f62c6`. ARM64 was outside this comparison.
+
+**Remaining signal.** The shifted-origin controls still admit zero
+dynamic candidates and take 565 µs planar and 1,738 µs spatial at 64
+bodies. Defer further caching. If this gap matters in a host workload,
+compare candidate counts and complete steps across spacings around five
+units. Any tighter admission rule needs a separate containment proof
+including both origins, full turns, clipped paths and shared-voxel query
+stamps. Keep [GRV-Issue-204](issue-tracker.md#grv-issue-204) as a control.
 
 <a id="grv-benchmark-052"></a>
 

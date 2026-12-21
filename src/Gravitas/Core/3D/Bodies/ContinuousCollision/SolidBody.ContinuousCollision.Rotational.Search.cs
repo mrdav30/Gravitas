@@ -153,6 +153,13 @@ public partial class SolidBody
         Fixed64 earliestContactTime = Fixed64.Zero;
         LSCollider? earliestTarget = null;
 
+        if (_continuousCollisionHits.Count == 0 && _rotationalContinuousCollisionCandidateIds.Count == 0)
+            return false;
+
+        Fixed64 sourceRadius = ResolveAngularMotionRadius(pivotRadius);
+        bool hasRootBound = ContinuousCollisionMath.TryResolveRotationalIntervalMotionBound(
+            displacement, angularDistance, sourceRadius, Fixed64.One, out Fixed64 rootBound);
+        var sourceMotion = (sourceRadius, rootBound, hasRootBound);
         // Candidates in this pass share one source trajectory. A new segment
         // (including a clipped remainder) always starts with an empty sample.
         Vector3d? sourceMidpoint = null;
@@ -173,7 +180,7 @@ public partial class SolidBody
                     startRotation,
                     targetRotation,
                     angularDistance,
-                    pivotRadius,
+                    sourceMotion,
                     elapsedTime,
                     remainingTime,
                     isKinematic,
@@ -223,7 +230,7 @@ public partial class SolidBody
                     startRotation,
                     targetRotation,
                     angularDistance,
-                    pivotRadius,
+                    sourceMotion,
                     elapsedTime,
                     remainingTime,
                     isKinematic,
@@ -385,7 +392,7 @@ public partial class SolidBody
         FixedQuaternion startRotation,
         FixedQuaternion targetRotation,
         Fixed64 angularDistance,
-        Fixed64 pivotRadius,
+        (Fixed64 Radius, Fixed64 RootBound, bool HasRootBound) sourceMotion,
         Fixed64 elapsedTime,
         Fixed64 remainingTime,
         bool isKinematic,
@@ -415,9 +422,8 @@ public partial class SolidBody
         bool sampledPair = false;
         try
         {
-            Fixed64 sourceRadius = ResolveAngularMotionRadius(pivotRadius);
             Fixed64 targetRadius = samplesTargetMotion
-                ? targetBody!.ResolveAngularMotionRadius(targetBody.ResolveContinuousCollisionProxyRadius())
+                ? targetBody!.ResolveAngularMotionRadius()
                 : Fixed64.Zero;
             Span<RotationalInterval> intervals =
                 stackalloc RotationalInterval[
@@ -439,12 +445,11 @@ public partial class SolidBody
                 Fixed64 midpoint = (interval.LowerTime + interval.UpperTime) * Fixed64.Half;
                 Fixed64 intervalSpan = interval.UpperTime - interval.LowerTime;
                 processedNodeCount++;
-                bool hasMotionBound = ContinuousCollisionMath.TryResolveRotationalIntervalMotionBound(
-                    displacement,
-                    angularDistance,
-                    sourceRadius,
-                    intervalSpan,
-                    out Fixed64 motionBound);
+                Fixed64 motionBound = sourceMotion.RootBound;
+                bool hasMotionBound = interval.Depth == 0
+                    ? sourceMotion.HasRootBound
+                    : ContinuousCollisionMath.TryResolveRotationalIntervalMotionBound(
+                        displacement, angularDistance, sourceMotion.Radius, intervalSpan, out motionBound);
                 if (hasMotionBound && samplesTargetMotion)
                 {
                     Fixed64 lowerFrameFraction = ResolveRotationalFrameFraction(

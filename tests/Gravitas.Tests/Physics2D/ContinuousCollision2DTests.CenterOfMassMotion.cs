@@ -10,6 +10,48 @@ namespace Gravitas.Tests.Physics2D;
 
 public sealed partial class ContinuousCollision2DTests
 {
+    [Fact]
+    public void PreparedOrbit_SameFrameHandoffReplacesTheSampledPath()
+    {
+        using var context = CreateSpinContext(1);
+        var collider = new LSCircleCollider2D(Fixed64.Half) { LocalOffset = Vector2d.Right };
+        var body = CreateBody(context, collider, Vector2d.Zero, immovable: false);
+        body.ApplyCollisionAngularVelocityDelta(Fixed64.One);
+        context.AdvanceLateSimulateToken();
+        body.EnsureContinuousCollisionFramePrepared(context.LateSimulateToken);
+        var before = body.SampleContinuousCollisionPosition(Fixed64.Half);
+        Assert.NotEqual(Vector2d.Zero, before);
+        Assert.Equal(before, body.SampleContinuousCollisionPosition(Fixed64.Half));
+
+        // Replace the entire segment without changing its token or angular motion.
+        Assert.True(body.ApplyContinuousCollisionHandoffState(Vector2d.Zero, Fixed64.Zero,
+            Vector2d.Right, Fixed64.One, context.DeltaTime));
+        Assert.Equal(before + Vector2d.Right * Fixed64.Half,
+            body.SampleContinuousCollisionPosition(Fixed64.Half));
+    }
+
+    [Fact]
+    public void PreparedOrbit_TracksSampleInputsAndRefreshedMassCenter()
+    {
+        using var context = CreateSpinContext(1);
+        var collider = new LSCircleCollider2D(Fixed64.Half) { LocalOffset = Vector2d.Right };
+        var body = CreateBody(context, collider, Vector2d.Zero, immovable: false);
+        body.ApplyCollisionAngularVelocityDelta(Fixed64.One);
+        context.AdvanceLateSimulateToken();
+        body.EnsureContinuousCollisionFramePrepared(context.LateSimulateToken);
+        var quarter = body.SampleContinuousCollisionPosition(Fixed64.Quarter);
+        var midpoint = body.SampleContinuousCollisionPosition(Fixed64.Half);
+        Assert.NotEqual(quarter, midpoint);
+
+        body.Agent.Transform.LocalScale = Vector3d.One * Fixed64.Two;
+        Assert.True(collider.RebuildRuntimeShapeOnly());
+        Assert.Equal(Vector2d.Right * Fixed64.Two, body.LocalCenterOfMassOffset);
+        var scaled = body.SampleContinuousCollisionPosition(Fixed64.Half);
+        // Doubling the orbit arm can move the final rounding by one raw unit.
+        for (int axis = 0; axis < 2; axis++)
+            Assert.InRange(scaled[axis].m_rawValue - 2 * midpoint[axis].m_rawValue, -1L, 1L);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
