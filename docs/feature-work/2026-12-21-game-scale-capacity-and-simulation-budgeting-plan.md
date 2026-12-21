@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-21 · Phase 1 verified locally · Phase 2 next**
+**2026-12-21 · Phase 2 verified locally · Phase 3 next**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -9,7 +9,7 @@ answer for a named scene, machine, tick rate and quality level. Report
 the largest passing population tested, the first observed limit and the
 work responsible for it. Leave room for the rest of the game.
 
-Continue with [Phase 2](#phase-2). Each phase is independently reviewable.
+Continue with [Phase 3](#phase-3). Each phase is independently reviewable.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -181,17 +181,117 @@ later workloads.
 
 ### Phase 2 — One moving formation and its budget
 
-Start with 256 planar units at 32 Hz. In one continuous play area, move
-a formation from rest through a turn and a constrained passage, then
-halt and regroup. Replay deterministic movement orders without requiring
-a navigation library. Include selection and local targeting queries.
-Compare with the same population asleep. Establish real progress, direction
-changes, intended query hits and final occupancy before increasing scale.
+**Verified locally 2026-12-21.** One formation of 256 moving circles stayed
+under the provisional 10 ms physics cap at 32 Hz. With spheres, gravity and
+floor support, **every passage tick exceeded 10 ms** in both launches.
+Marching already exceeded the cap in open space. Track the spatial result
+as [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056).
+Neither run establishes a supported player or unit count.
 
-**Exit.** Publish the first budget sheet, including first activation,
-movement, congestion and recovery. Review the shared timing and observation
-code against the unchanged 60 Hz controls. Repeat the route with spatial
-support, gravity and floor contacts and explain any workload differences.
+**Reference.** Before edits, built clean `48e7b788` and ran the four
+[Phase 1](#phase-1) verifiers and one-cycle timed soaks (heap off). Repeated
+after the benchmark changes. Both builds used the same Gravitas binary
+(SHA-256 prefix `E35AC9663032`). Work counts, replay, ordered queries,
+terminal observations and allocations matched. For 256 registered and
+32 peak awake, the 60 Hz crowded physics medians were 0.961 → 0.903 ms
+in 2D and 3.540 → 3.511 ms in 3D. These short controls check the shared
+step. HEAD had no equivalent all-moving formation command.
+
+**Profile.** Windows x64 10.0.26300, i7-9700K, High performance, SDK
+10.0.405, .NET 10.0.16, Release net10.0, tiering off. Standard packages
+FixedMathSharp 9.2.0, SwiftCollections 9.1.2, GridForge 12.0.2 and
+Chronicler.Core 2.0.1. Run the [single formation](../../tests/Gravitas.Benchmarks/SCENARIOS.md#single-formation-at-32-hz)
+with frame CSV enabled. A ran `verify-formation-2d` then `verify-formation-3d`.
+B reversed the order. Each used a fresh process, two untimed replays
+and one measured run. Linux x64 under WSL (.NET 10.0.7) matched both
+289-frame traces using the same build. Timings below are Windows only.
+
+| Workload | State and ordered query trace | Peak active partitions | Peak pair measure |
+| --- | --- | ---: | --- |
+| `formation-2d-256-v1` | `088ffa7bcd163698a352bd2531741ad3` | 25 | 0 planar candidates |
+| `formation-3d-256-v1` | `5f2d32e90d258784ed18e46fdd14c31c` | 108 | 256 current floor contacts |
+
+All 256 started asleep, woke together on frame 33 and moved throughout
+march, turn, passage and regroup. Ranks entered four ticks apart.
+Gate occupancy peaked at 128 and all cleared by 192. The halt and final
+brake commanded 256 with zero horizontal motion. All slept by frame 241.
+Each measured run completed 70 selection and targeting queries with 175
+ordered hits. Work and allocation counts matched frame by frame across
+launches. The prescribed slowdown measures closer spacing. Contention,
+unit blocking and combat remain untested.
+
+#### Formation budget sheet
+
+Frames 9–289. Times in ms at p50 / p95 / p99, followed by the worst
+frame number. For every individual stage p99 equals the maximum because
+there are fewer than 100 samples. Activation and halt each have one.
+Overall rows include the separate maximum. Misses and longest streak
+refer to physics above 10 ms, including streaks across stage boundaries.
+All scenarios stayed within 31.25 ms with zero reserve, zero backlog and
+zero recovery ticks. The slowest left just 0.879 ms for other work.
+Host budget, burst tolerance and sustained tails remain unassessed.
+
+| 2D stage | Run | Ticks | Physics (ms) @ frame | Misses / longest | Scenario (ms) @ frame |
+| --- | --- | ---: | --- | ---: | --- |
+| Asleep | A | 24 | 0.208/0.227/0.269 @ 27 | 0 / 0 | 0.208/0.239/0.269 @ 27 |
+| Asleep | B | 24 | 0.213/0.269/0.290 @ 19 | 0 / 0 | 0.213/0.290/0.291 @ 19 |
+| Activation | A | 1 | 0.815/0.815/0.815 @ 33 | 0 / 0 | 0.902/0.902/0.902 @ 33 |
+| Activation | B | 1 | 0.695/0.695/0.695 @ 33 | 0 / 0 | 0.777/0.777/0.777 @ 33 |
+| March | A | 31 | 0.721/0.939/1.085 @ 56 | 0 / 0 | 0.742/0.954/1.140 @ 56 |
+| March | B | 31 | 0.677/1.115/1.161 @ 39 | 0 / 0 | 0.694/1.146/1.200 @ 39 |
+| Turn | A | 32 | 0.701/0.907/0.925 @ 77 | 0 / 0 | 0.721/0.940/0.941 @ 77 |
+| Turn | B | 32 | 0.725/1.140/1.367 @ 80 | 0 / 0 | 0.744/1.159/1.417 @ 80 |
+| Passage | A | 96 | 0.677/1.029/1.350 @ 144 | 0 / 0 | 0.695/1.049/1.404 @ 144 |
+| Passage | B | 96 | 0.682/1.072/1.186 @ 170 | 0 / 0 | 0.704/1.115/1.204 @ 170 |
+| Halt | A | 1 | 0.309/0.309/0.309 @ 193 | 0 / 0 | 0.336/0.336/0.336 @ 193 |
+| Halt | B | 1 | 0.440/0.440/0.440 @ 193 | 0 / 0 | 0.497/0.497/0.497 @ 193 |
+| Regroup | A | 32 | 0.673/0.756/0.814 @ 214 | 0 / 0 | 0.691/0.776/0.830 @ 214 |
+| Regroup | B | 32 | 0.690/0.970/1.242 @ 213 | 0 / 0 | 0.707/0.991/1.260 @ 213 |
+| Settle | A | 32 | 0.218/0.324/0.326 @ 239 | 0 / 0 | 0.233/0.324/0.326 @ 239 |
+| Settle | B | 32 | 0.261/0.302/0.324 @ 233 | 0 / 0 | 0.261/0.302/0.324 @ 233 |
+| Recovered | A | 32 | 0.211/0.289/0.512 @ 260 | 0 / 0 | 0.212/0.289/0.512 @ 260 |
+| Recovered | B | 32 | 0.211/0.287/0.371 @ 261 | 0 / 0 | 0.212/0.287/0.371 @ 261 |
+| Overall | A | 281 | 0.671/0.815/1.231/1.350 @ 144 | 0 / 0 | 0.687/0.878/1.266/1.404 @ 144 |
+| Overall | B | 281 | 0.671/0.970/1.186/1.367 @ 80 | 0 / 0 | 0.689/1.020/1.204/1.417 @ 80 |
+
+| 3D stage | Run | Ticks | Physics (ms) @ frame | Misses / longest | Scenario (ms) @ frame |
+| --- | --- | ---: | --- | ---: | --- |
+| Asleep | A | 24 | 0.167/0.181/0.198 @ 11 | 0 / 0 | 0.168/0.209/0.218 @ 16 |
+| Asleep | B | 24 | 0.173/0.294/0.427 @ 25 | 0 / 0 | 0.174/0.297/0.428 @ 25 |
+| Activation | A | 1 | 9.531/9.531/9.531 @ 33 | 0 / 0 | 9.973/9.973/9.973 @ 33 |
+| Activation | B | 1 | 9.311/9.311/9.311 @ 33 | 0 / 0 | 9.788/9.788/9.788 @ 33 |
+| March | A | 31 | 11.051/13.060/13.420 @ 53 | 30 / 24 | 11.081/13.090/13.450 @ 53 |
+| March | B | 31 | 11.743/13.286/13.878 @ 42 | 31 / 31 | 11.793/13.306/13.908 @ 42 |
+| Turn | A | 32 | 11.050/20.115/30.264 @ 88 | 30 / 15 | 11.069/20.133/30.371 @ 88 |
+| Turn | B | 32 | 11.765/13.147/13.361 @ 96 | 32 / 32 | 11.789/13.196/13.449 @ 96 |
+| Passage | A | 96 | 12.436/14.058/22.555 @ 139 | 96 / 96 | 12.478/14.098/22.580 @ 139 |
+| Passage | B | 96 | 13.779/15.591/17.510 @ 187 | 96 / 96 | 13.799/15.642/17.571 @ 187 |
+| Halt | A | 1 | 11.892/11.892/11.892 @ 193 | 1 / 1 | 11.957/11.957/11.957 @ 193 |
+| Halt | B | 1 | 14.098/14.098/14.098 @ 193 | 1 / 1 | 14.142/14.142/14.142 @ 193 |
+| Regroup | A | 32 | 11.389/13.138/13.477 @ 194 | 32 / 32 | 11.474/13.165/13.548 @ 194 |
+| Regroup | B | 32 | 12.128/13.549/13.839 @ 194 | 32 / 32 | 12.146/13.576/13.937 @ 194 |
+| Settle | A | 32 | 1.608/12.409/12.556 @ 239 | 16 / 16 | 1.609/12.413/12.556 @ 239 |
+| Settle | B | 32 | 0.963/12.398/13.263 @ 230 | 16 / 16 | 0.963/12.398/13.263 @ 230 |
+| Recovered | A | 32 | 0.198/0.225/0.284 @ 284 | 0 / 0 | 0.200/0.260/0.284 @ 284 |
+| Recovered | B | 32 | 0.194/0.268/0.277 @ 258 | 0 / 0 | 0.195/0.268/0.277 @ 258 |
+| Overall | A | 281 | 11.334/13.252/20.115/30.264 @ 88 | 205 / 159 | 11.360/13.278/20.133/30.371 @ 88 |
+| Overall | B | 281 | 11.983/14.729/16.510/17.510 @ 187 | 208 / 208 | 12.042/14.840/16.532/17.571 @ 187 |
+
+**Managed bytes.** Neither launch collected during sampling. Both quiet
+windows allocated zero. Totals include first use, with no actor churn.
+
+| Scene | Physics total / peak / affected ticks | Scenario total / peak / affected ticks | Physics on wake | Physics in passage |
+| --- | ---: | ---: | ---: | ---: |
+| 2D | 37,600 / 9,816 / 24 | 46,168 / 10,440 / 24 | 1,872 | 11,128 on 9 ticks |
+| 3D | 1,740,280 / 1,015,728 / 51 | 1,872,832 / 1,148,280 / 51 | 1,015,728 | 286,984 on 30 ticks |
+
+Two separate disposable heap passes per mode matched the traces. With
+the scene live, repeat the soak's two forced compacting collections
+around finalizer draining, then read `GC.GetTotalMemory(false)` after
+frames 32 and 289. Managed heap grew by 39,048 bytes in 2D and 1,496,976
+in 3D in both repeats. This includes the harness and retained capacity.
+Check reuse on repeated wakes in [Phase 3](#phase-3). The extra cost of
+the spatial run cannot yet be assigned to support, partitioning or solving.
 
 <a id="phase-3"></a>
 
@@ -205,7 +305,8 @@ section. At the choke, measure actual throughput, stalls and local density.
 
 Wake the same population together and in staggered cohorts. Repeat after
 sleep and after retirement and respawn. Isolate first-use growth from
-retained capacity. For [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033)
+retained capacity. Repeat the [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
+route with the supported 256-unit control before increasing scale. For [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033)
 compare 8 and 16 unit X/Z cells on matched 3D scenes, including fresh
 worlds and repeated wakes. Keep the floor and vertical resolution fixed.
 
@@ -303,6 +404,8 @@ control. Take these investigations in order of measured host impact.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
   isolate discrete off-center motion first, then vary the share of
   continuous sources on matched paths.
+- For [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056),
+  profile open movement and passage against the supported wake control.
 - For [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033),
   separate first-use allocation stacks from repeated partition work.
 - Reopen [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053)

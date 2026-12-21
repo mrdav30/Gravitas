@@ -141,11 +141,11 @@ internal static class Strategy3DWorkload
         return origin + new Vector3d(position.X, Fixed64.One, position.Y);
     }
 
-    private static SolidBody Sphere(GravitasWorldContext context, Vector3d position, Fixed64 radius) =>
+    internal static SolidBody Sphere(GravitasWorldContext context, Vector3d position, Fixed64 radius) =>
         Register(context, position, new LSSphereCollider(ColliderShapeDefinition.Sphere(radius, PhysicsMaterial.Frictionless)),
             PhysicsMobilityType.Dynamic);
 
-    private static LSCollider Box(GravitasWorldContext context, Vector3d position, Vector3d size, int layer = 0)
+    internal static LSCollider Box(GravitasWorldContext context, Vector3d position, Vector3d size, int layer = 0)
     {
         var collider = new LSCuboidCollider(ColliderShapeDefinition.Cuboid(size, PhysicsMaterial.Frictionless))
         {
@@ -192,7 +192,7 @@ internal static class Strategy3DWorkload
         WriteHits(ref query, hits.Overlap);
     }
 
-    private static void WriteHits(ref ChronicleHashWriter writer, SwiftList<Physics3DHit> hits)
+    internal static void WriteHits(ref ChronicleHashWriter writer, SwiftList<Physics3DHit> hits)
     {
         writer.WriteInt32(hits.Count);
         foreach (Physics3DHit hit in hits.AsReadOnlySpan())
@@ -296,7 +296,7 @@ internal static class Strategy3DWorkload
         return count;
     }
 
-    private static bool IsTouching(LSCollider first, LSCollider second, long frame) =>
+    internal static bool IsTouching(LSCollider first, LSCollider second, long frame) =>
         (first.TryGetCollisionPair(second.Id, out CollisionPair pair) || second.TryGetCollisionPair(first.Id, out pair))
         && IsTouching(pair, frame);
 

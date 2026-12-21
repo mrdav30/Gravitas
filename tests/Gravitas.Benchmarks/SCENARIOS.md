@@ -227,6 +227,66 @@ dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll all
 
 Do not treat short-run numbers as canonical measurements.
 
+### Single formation at 32 Hz
+
+Build Release and run each command in a fresh process. Each accepts no
+arguments. Set `DOTNET_TieredCompilation=0` for comparisons and optionally
+`GRAVITAS_STRATEGY_FRAME_CSV=1` to append chronological frame data.
+
+```shell
+dotnet build tests/Gravitas.Benchmarks/Gravitas.Benchmarks.csproj -c Release -f net10.0
+dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll verify-formation-2d
+dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll verify-formation-3d
+```
+
+`formation-2d-256-v1` and `formation-3d-256-v1` move one 16 × 16 formation
+through a 20-unit opening. Start asleep at pitch 2, centered on X = −16,
+front rank at Z = 0 and rear at −30. In slot order, left to right then front
+to back, apply a horizontal impulse to reach the next slot in one step.
+The route is scripted, with no random input or pathfinding. Bodies advance
+through physics. The gate tests controlled compression without unit blocking.
+
+| Frames | Orders and checks |
+| --- | --- |
+| 1–32 | Same population asleep. Exclude frames 1–8 from timing summaries. |
+| 33–64 | Wake all 256 on 33 and march east at 16 units/s to center X = 0. |
+| 65–96 | Turn north and narrow from width 31 to 19.75 including radii. |
+| 97–192 | Slow each rank from 16 to 10 units/s over Z = 16…26, then resume. Check wall clearance and count units overlapping the gate depth. All must clear. |
+| 193–225 | Halt on 193, then restore pitch 2 at fixed Z. Check opposite corners (−15, 58) and (15, 28). |
+| 226–289 | Brake on 226, release control and allow sleep. Verify rest throughout 258–289. |
+
+Use unit mass, radius ½, sleep enabled, six discrete solver passes, speed
+limit 32, zero damping and air density. The rectangular grid spans X = −48…48,
+Z = −40…72. Static walls occupy X = ±10…42 on either side of the opening,
+Z = 17…25. Units are on layer 0 and scenery on layer 1.
+
+- **2D** uses circles and axis-aligned boxes with default materials, zero
+  gravity and 8 × 1 × 8 cells on the storage plane.
+- **3D** uses frictionless spheres and boxes, gravity 9.8, manual grounding
+  and 8 × 4 × 8 cells over Y = −4…8. The floor spans X = ±44 and Z = −36…68
+  with top at Y = 0. Walls rise to Y = 4. Leave vertical motion to physics.
+  Require centers within 1/16 of Y = ½ and a current floor contact for
+  every awake actor.
+
+Every eighth step run two layer-0 circle overlaps after physics, projected
+on X/Z in 3D. Radius 1 at the first four neighbors' midpoint must return
+slots 0, 1, 16, 17 in order. Radius ¼ at 1½ units right of slot 0 must
+return only slot 1. Two fresh untimed runs check all positions, horizontal
+motion, route milestones, work counts, state and ordered query hashes.
+A third run times commands through queries, including a nested physics
+window for `Simulate` and `LateSimulate`. Check ordered queries and the
+terminal observation outside timing. Frame work counts come from replay.
+The CSV `pairs` field counts planar broad-phase candidates or current
+spatial floor contacts. These measure different work.
+
+Read the 10 ms physics cap and 31.25 ms scenario ceiling separately.
+The report flags nearest-rank p99 overruns, counts individual misses and
+streaks, and carries scenario backlog across stage boundaries. A budget
+miss is a measurement. Failed replay or physical checks fail the command.
+Setup, validation, reporting and downstream host work are excluded.
+See the [budget contract](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#budget-contract)
+before interpreting a short run as capacity evidence.
+
 ### Opt-in evolving 2D strategy workload
 
 Build the benchmark project, then run the specialized verifier directly:

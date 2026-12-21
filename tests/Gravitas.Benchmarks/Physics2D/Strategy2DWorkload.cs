@@ -118,7 +118,7 @@ internal static class Strategy2DWorkload
         return body;
     }
 
-    private static SolidBody2D Register(GravitasWorldContext context, Vector2d position,
+    internal static SolidBody2D Register(GravitasWorldContext context, Vector2d position,
         LSCollider2D collider, PhysicsMobilityType mobility)
     {
         var body = new SolidBody2D(new BenchmarkMatterAgent(context, new Vector3d(position.X, Fixed64.Zero, position.Y)), collider)
@@ -155,7 +155,7 @@ internal static class Strategy2DWorkload
         WriteHits(ref query, hits.Overlap);
     }
 
-    private static void WriteHits(ref ChronicleHashWriter writer, SwiftList<Physics2DHit> hits)
+    internal static void WriteHits(ref ChronicleHashWriter writer, SwiftList<Physics2DHit> hits)
     {
         writer.WriteInt32(hits.Count);
         foreach (Physics2DHit hit in hits.AsReadOnlySpan())

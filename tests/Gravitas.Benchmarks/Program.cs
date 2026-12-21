@@ -69,6 +69,12 @@ internal static class Program
             && (args.Length == 1 || args.Length == 2 && args[1] == "verify"))
             return QualityStackWorkload.RunDensity(verify: args.Length == 2);
 
+        if (args.Length == 1 && string.Equals(command, "verify-formation-2d", StringComparison.OrdinalIgnoreCase))
+            return FormationWorkload.Verify(spatial: false);
+
+        if (args.Length == 1 && string.Equals(command, "verify-formation-3d", StringComparison.OrdinalIgnoreCase))
+            return FormationWorkload.Verify(spatial: true);
+
         bool spatialSoak = string.Equals(command, "soak-strategy-3d", StringComparison.OrdinalIgnoreCase);
         bool planarSoak = string.Equals(command, "soak-strategy-2d", StringComparison.OrdinalIgnoreCase);
         bool spatialStrategy = spatialSoak || string.Equals(command, "verify-strategy-3d", StringComparison.OrdinalIgnoreCase);
@@ -213,6 +219,8 @@ internal static class Program
         Console.WriteLine("Usage:");
         Console.WriteLine("  dotnet build tests/Gravitas.Benchmarks/Gravitas.Benchmarks.csproj -c Release -f net10.0");
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll all --list flat");
+        Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll verify-formation-2d");
+        Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll verify-formation-3d");
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll verify-strategy-2d [1024]");
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll verify-strategy-3d [1024 [4|8|16]]");
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll soak-strategy-2d [1024]");

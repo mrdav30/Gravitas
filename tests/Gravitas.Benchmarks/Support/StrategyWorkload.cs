@@ -140,9 +140,9 @@ internal static class StrategyWorkload
         return query.ToHash();
     }
 
-    internal static void Configure(GravitasWorldContext context)
+    internal static void Configure(GravitasWorldContext context, int frameRate = 60)
     {
-        context.SetFrameRate(60);
+        context.SetFrameRate(frameRate);
         context.Settings.DefaultContinuousCollisionMode = ContinuousCollisionMode.Discrete;
         context.Settings.DiscreteSolverIterations = 6;
         context.Settings.ContinuousCollisionMaxToiIterations = 4;
@@ -212,11 +212,14 @@ internal static class StrategyWorkload
         Console.WriteLine($"  Physics step managed bytes total: {samples.Sum(row => row.StepBytes)}");
     }
 
+    internal static long NearestRank(long[] sorted, int percent) =>
+        sorted[(sorted.Length * percent + 99) / 100 - 1];
+
     internal static void WriteWindow(string window, long[] ticks)
     {
         double p50 = Milliseconds(ticks[(ticks.Length - 1) / 2] + ticks[ticks.Length / 2]) / 2;
-        double p95 = Milliseconds(ticks[(ticks.Length * 95 + 99) / 100 - 1]);
-        double p99 = Milliseconds(ticks[(ticks.Length * 99 + 99) / 100 - 1]);
+        double p95 = Milliseconds(NearestRank(ticks, 95));
+        double p99 = Milliseconds(NearestRank(ticks, 99));
         int overBudget = ticks.Count(value => value > Stopwatch.Frequency / 60);
         Console.WriteLine(FormattableString.Invariant(
             $"  {window} ({ticks.Length} frames): p50 {p50:F3}, p95 {p95:F3}, p99 {p99:F3}, max {Milliseconds(ticks[^1]):F3} ms, {overBudget} over the 60 Hz interval"));

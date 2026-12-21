@@ -7,7 +7,7 @@ outside active feature plans. Report correctness defects in the
 ## Intake Rules
 
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
-  `GRV-Benchmark-056`. Keep IDs and anchors through promotion and closure.
+  `GRV-Benchmark-057`. Keep IDs and anchors through promotion and closure.
 - Require a benchmark, profiler trace, allocation guard, or repeated validation
   run. Record the revision, profile, command, affected workload, measurements,
   impact, and smallest experiment that could change the decision.
@@ -23,6 +23,36 @@ outside active feature plans. Report correctness defects in the
   link, and reopening condition. Preserve unique evidence in tracked records.
 
 ## Active Signals
+
+<a id="grv-benchmark-056"></a>
+
+#### GRV-Benchmark-056 — Supported 3D formation exceeds the 10 ms physics budget
+
+[Phase 2 budget sheet](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#formation-budget-sheet)
+· [Phase 3 wake and scale controls](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-3)
+· [Phase 8 attribution](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8)
+
+On 2026-12-21 the [formation commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#single-formation-at-32-hz)
+ran against the unchanged `48e7b788` runtime on Windows x64, i7-9700K,
+Release .NET 10.0.16 with tiering off. Repeat `verify-formation-3d` and
+`verify-formation-2d` in both orders in fresh processes. All 256 units move
+in one world at 32 Hz. This differs from [033](#grv-benchmark-033), where
+128 of 1,024 actors were awake across four regions.
+
+Spatial physics missed the provisional 10 ms cap on 205 and 208 of 281
+ticks, including 30 and 31 of 31 open march ticks and all 96 passage
+ticks in both runs. Passage medians reached 12.436 and 13.779 ms with
+256 floor contacts. The worst scenario took 30.371 of 31.25 ms before
+host work. Planar passage medians were 0.677 and 0.682 ms. Neither
+planar launch missed. The gate alone cannot explain the spatial cost.
+
+Spatial physics allocated 1,015,728 bytes on first wake and another
+286,984 during passage. Planar physics allocated 1,872 and 11,128 bytes
+respectively. Repeat the same route after sleep in a warm world and
+compare simultaneous and staggered wakes. Profile movement, partition
+refresh, floor contact and solve work separately before tuning. Preserve
+support, occupancy, ordered queries and replay. Track allocation stacks
+on first and repeated passage even if timing improves.
 
 <a id="grv-benchmark-049"></a>
 

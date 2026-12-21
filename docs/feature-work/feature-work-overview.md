@@ -29,8 +29,9 @@ instead of burying it in notes.
 ## Active Coordination
 
 - [Game-Scale Capacity and Simulation Budgeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md)
-  — **Phase 1 verified locally.** The [strategy reference](issue-tracker.md#grv-issue-205)
-  runs again. Next, [measure a 256-unit formation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-2).
+  — **Phase 2 verified locally.** One 256-unit formation stayed within
+  the provisional physics budget in 2D. [Supported 3D motion](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
+  exceeded it. Next, [vary formation size and wake schedules](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-3).
   Measure armies moving and fighting in one encounter, projectile bursts
   and multiplayer arenas against explicit physics and host tick budgets.
   Keep registered population, simultaneous activity and local density separate.
