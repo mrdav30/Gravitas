@@ -285,6 +285,19 @@ interval only when its gap exceeds an outward-rounded bound on both
 participants' linear and pivot-centered angular travel. The bound also scales
 fixed-point pose uncertainty by pivot radius.
 
+For two dynamic circles or two dynamic spheres, the first midpoint can
+clear the entire segment without publishing temporary body poses. The
+search samples both physical centers, including scaled shape offsets and
+motion around the mass centers. It reuses the source center only within
+that candidate pass. Clipped remainders start a new pass. The same
+uncertainty-adjusted gap must strictly exceed the combined motion bound.
+Pending geometry, unrepresentable samples and inconclusive gaps fall back
+to ordinary pose sampling and contact detection.
+
+Skipping temporary rebuilds can change the shape versions included in
+`AuthoritativeWithSolverCaches`. Compare those diagnostic hashes within
+the same build. Authoritative replay excludes these counters.
+
 When aggregate bounds overlap, compound pairs must prove separation for every
 leaf pair. Concave meshes query their local triangle BVH with the other shape's
 midpoint enclosure expanded by the combined motion bound. An empty query proves

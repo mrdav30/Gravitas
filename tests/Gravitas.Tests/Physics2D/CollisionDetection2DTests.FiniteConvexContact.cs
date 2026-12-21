@@ -95,16 +95,16 @@ public sealed partial class CollisionDetection2DTests
         MethodInfo search = typeof(SolidBody2D).GetMethod(
             "TryFindEarliestRotationalContinuousCollisionAgainstTarget",
             BindingFlags.Instance | BindingFlags.NonPublic)!;
-        object[] arguments = { floor, body.Position, Vector2d.Zero, Fixed64.Zero,
+        object[] arguments = { default(Vector2d?)!, floor, body.Position, Vector2d.Zero, Fixed64.Zero,
             angularDelta, angularDelta, body.ResolveContinuousCollisionProxyRadius(),
             Fixed64.Zero, Fixed64.One, Fixed64.Zero, default(Contact2D), false, Fixed64.Zero };
 
         search.Invoke(body, arguments).Should().Be(true);
 
-        ((bool)arguments[11]).Should().BeTrue();
-        Fixed64 contactTime = (Fixed64)arguments[12];
+        ((bool)arguments[12]).Should().BeTrue();
+        Fixed64 contactTime = (Fixed64)arguments[13];
         contactTime.Should().BeInRange(Fixed64.Zero, Fixed64.One);
-        Contact2D contact = (Contact2D)arguments[10];
+        Contact2D contact = (Contact2D)arguments[11];
         body.SetRotation(angularDelta * contactTime);
         contact.PointB.Y.Should().Be(Fixed64.Zero);
         contact.PointB.X.Should().BeInRange(body.Collider.Bounds.Min.X, body.Collider.Bounds.Max.X);

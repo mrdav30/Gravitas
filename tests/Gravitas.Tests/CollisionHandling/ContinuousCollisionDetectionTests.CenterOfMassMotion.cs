@@ -14,6 +14,83 @@ public sealed partial class ContinuousCollisionDetectionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void SeparatedMidpoints_KeepTheIsolatedOrbitAndShapePublications(bool offset)
+    {
+        Assert.Equal(Run(32), Run(2));
+
+        (Vector3d Center, FixedQuaternion Rotation, uint Publications) Run(int spacing)
+        {
+            using var scene = CreateCcdScenario();
+            var context = scene.Context;
+            context.SetFrameRate(32);
+            var localOffset = offset ? Vector3d.Right * Fixed64.Quarter : Vector3d.Zero;
+            var source = CreateParticipant(Vector3d.Zero);
+            CreateParticipant(Vector3d.Right * (Fixed64)spacing);
+            CreateParticipant(-Vector3d.Right * (Fixed64)spacing);
+            uint initial = source.Collider.RuntimeShapeVersion;
+
+            context.Simulate();
+            context.LateSimulate();
+
+            Assert.Equal(0, source.LastContinuousCollisionToiIterationCount);
+            Assert.NotEqual(FixedQuaternion.Identity, source.Rotation);
+            return (source.Collider.Center, source.Rotation, source.Collider.RuntimeShapeVersion - initial);
+
+            SolidBody CreateParticipant(Vector3d origin)
+            {
+                var body = scene.CreateBody(new LSSphereCollider { Radius = Fixed64.Half, LocalOffset = localOffset },
+                    origin, FixedQuaternion.Identity).Body;
+                body.UseManualGrounding();
+                if (origin == Vector3d.Zero)
+                {
+                    body.LocalCenterOfMassOffset = Vector3d.Right;
+                    body.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+                    body.ApplyCollisionAngularVelocityDelta(Vector3d.Up);
+                }
+                return body;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SeparatedMidpoints_RequireCurrentShapesAndStrictClearance(bool changeTarget)
+    {
+        using var scene = CreateCcdScenario();
+        var context = scene.Context;
+        context.SetFrameRate(32);
+        var first = new LSSphereCollider { Radius = Fixed64.Half, LocalOffset = Vector3d.Right * Fixed64.Quarter };
+        var second = new LSSphereCollider { Radius = Fixed64.Half, LocalOffset = -Vector3d.Right * Fixed64.Half };
+        var source = scene.CreateBody(first, Vector3d.Zero, FixedQuaternion.Identity).Body;
+        var target = scene.CreateBody(second, Vector3d.Right * (Fixed64)5, FixedQuaternion.Identity).Body;
+        context.AdvanceLateSimulateToken();
+        source.EnsureContinuousCollisionFramePrepared(context.LateSimulateToken);
+        target.EnsureContinuousCollisionFramePrepared(context.LateSimulateToken);
+        var changed = changeTarget ? target : source;
+        uint version = changed.Collider.RuntimeShapeVersion;
+
+        // At rest the published shapes give an independent midpoint reference.
+        Assert.True(SolidBody.TryGetSphereSeparationGap(first, second, out Fixed64 gap));
+        Assert.False(CanSkip(gap));
+        Assert.True(CanSkip(gap - Fixed64.MinIncrement));
+
+        changed.Agent.Transform.LocalScale = Vector3d.One * Fixed64.Two;
+        // Even with ample clearance, a pending scale requires a rebuild.
+        Assert.False(CanSkip(Fixed64.One));
+        Assert.Equal(version, changed.Collider.RuntimeShapeVersion);
+
+        bool CanSkip(Fixed64 bound)
+        {
+            Vector3d? midpoint = null;
+            return source.CanSkipSphereSample(ref midpoint, target, Vector3d.Zero, Vector3d.Zero,
+                FixedQuaternion.Identity, Fixed64.Zero, context.DeltaTime, bound);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void SpatialCenterOfMass_EnclosingSolidBlocksTheSameOrbitAcrossOrigins(bool kinematic)
     {
         var centered = Run(false);

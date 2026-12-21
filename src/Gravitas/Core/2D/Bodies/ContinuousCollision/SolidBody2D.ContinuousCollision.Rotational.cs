@@ -7,6 +7,7 @@
 
 using System;
 using FixedMathSharp;
+using FixedMathSharp.Geometry;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
 using Gravitas.Queries;
@@ -512,6 +513,9 @@ public sealed partial class SolidBody2D
         LSCollider2D? earliestTarget = null;
 
         int staticHitCount = _continuousCollisionHits.Count;
+        // Candidates in this pass share one source trajectory. A new segment
+        // (including a clipped remainder) always starts with an empty sample.
+        Vector2d? sourceMidpoint = null;
         for (int hitIndex = 0; hitIndex < staticHitCount; hitIndex++)
         {
             Physics2DHit hit = _continuousCollisionHits[hitIndex];
@@ -519,6 +523,7 @@ public sealed partial class SolidBody2D
             if (!IsValidContinuousCollisionTarget(target)
                 || CanExcludeInvariantTangentialContact(hit, displacement)
                 || !TryFindEarliestRotationalContinuousCollisionAgainstTarget(
+                    ref sourceMidpoint,
                     target,
                     startPosition,
                     displacement,
@@ -566,6 +571,7 @@ public sealed partial class SolidBody2D
                     Collider.Shape,
                     targetBody.Collider.Shape) == CollisionType2D.None
                 || !TryFindEarliestRotationalContinuousCollisionAgainstTarget(
+                    ref sourceMidpoint,
                     targetBody.Collider,
                     startPosition,
                     displacement,
@@ -614,6 +620,7 @@ public sealed partial class SolidBody2D
     }
 
     private bool TryFindEarliestRotationalContinuousCollisionAgainstTarget(
+        ref Vector2d? sourceMidpoint,
         LSCollider2D target,
         Vector2d startPosition,
         Vector2d displacement,
@@ -645,6 +652,7 @@ public sealed partial class SolidBody2D
             targetRadius = targetBody.ResolveAngularMotionRadius(targetBody.ResolveContinuousCollisionProxyRadius());
         }
 
+        bool sampledPair = false;
         try
         {
             Span<RotationalInterval> intervals =
@@ -669,15 +677,6 @@ public sealed partial class SolidBody2D
                     elapsedTime,
                     remainingTime,
                     midpoint);
-                SampleRotationalContinuousPairPose(
-                    startPosition,
-                    displacement,
-                    startRotation,
-                    angularDelta,
-                    midpoint,
-                    targetBody,
-                    midpointFrameFraction,
-                    samplesTargetMotion);
                 processedNodeCount++;
 
                 bool hasMotionBound = ContinuousCollisionMath.TryResolveRotationalIntervalMotionBound(
@@ -707,6 +706,22 @@ public sealed partial class SolidBody2D
                         out motionBound);
                     hasMotionBound = targetBoundResolved & combinedBoundResolved;
                 }
+                // Only the root can clear the whole segment without publishing either pose.
+                if (interval.Depth == 0 && hasMotionBound && samplesTargetMotion
+                    && CanSkipCircleSample(ref sourceMidpoint, targetBody!, startPosition, displacement, startRotation,
+                        angularDelta, midpointFrameFraction, motionBound))
+                    return false;
+
+                sampledPair = true;
+                SampleRotationalContinuousPairPose(
+                    startPosition,
+                    displacement,
+                    startRotation,
+                    angularDelta,
+                    midpoint,
+                    targetBody,
+                    midpointFrameFraction,
+                    samplesTargetMotion);
                 bool sampleHasContact = CollisionDetection2D.TryCollide(
                     Collider,
                     target,
@@ -769,7 +784,7 @@ public sealed partial class SolidBody2D
         }
         finally
         {
-            if (targetBody != null)
+            if (sampledPair && targetBody != null)
             {
                 targetBody._position = originalTargetPosition;
                 targetBody._rotation = originalTargetRotation;
@@ -784,6 +799,34 @@ public sealed partial class SolidBody2D
         && hit.Collider is LSAABBoxCollider2D or LSCircleCollider2D or LSCapsuleCollider2D or LSPolygonCollider2D
         && hit.Normal != Vector2d.Zero
         && !IsClosingContinuousCollisionHit(displacement, hit.Normal);
+
+    internal bool CanSkipCircleSample(ref Vector2d? sourceMidpoint, SolidBody2D target, Vector2d start, Vector2d displacement,
+        Fixed64 startRotation, Fixed64 angularDelta, Fixed64 frameFraction, Fixed64 motionBound)
+    {
+        if (!IsDynamic || !target.IsDynamic
+            || Collider is not LSCircleCollider2D circle || target.Collider is not LSCircleCollider2D other)
+            return false;
+
+        if (!sourceMidpoint.HasValue)
+        {
+            ResolveRotationalSample(start, displacement, startRotation, angularDelta, Fixed64.Half,
+                out Vector2d position, out Fixed64 rotation);
+            if (!circle.TrySampleCenter(position, rotation, out Vector2d center))
+                return false;
+            sourceMidpoint = center;
+        }
+
+        bool targetReady = other.TrySampleCenter(target.SampleContinuousCollisionPosition(frameFraction),
+            other.LocalOffset == Vector2d.Zero ? Fixed64.Zero : target.SampleContinuousCollisionRotation(frameFraction),
+            out Vector2d targetCenter);
+        if (!targetReady)
+            return false;
+
+        var scope = new Vector2d(other.ScaledRadius, other.ScaledRadius);
+        var bounds = FixedBoundArea.FromCenterAndScopeClippedToDomain(targetCenter, scope);
+        return TryGetCirclePairGap(sourceMidpoint.Value, targetCenter, circle.ScaledRadius, other.ScaledRadius,
+                bounds.Size, out Fixed64 gap) && gap > motionBound;
+    }
 
     private bool IsRotationalIntervalSeparated(LSCollider2D target, Fixed64 motionBound)
     {
@@ -810,21 +853,12 @@ public sealed partial class SolidBody2D
         LSCollider2D other,
         out Fixed64 separationGap)
     {
-        LSCircleCollider2D? otherCircle = other as LSCircleCollider2D;
-        Fixed64 otherRadius = otherCircle?.ScaledRadius ?? Fixed64.Zero;
+        if (other is LSCircleCollider2D otherCircle)
+            return TryGetCirclePairGap(circle.Center, otherCircle.Center, circle.ScaledRadius,
+                otherCircle.ScaledRadius, other.Bounds.Size, out separationGap);
+
         Fixed64 distance;
-        if (otherCircle != null)
-        {
-            if (!Vector2d.TryGetDistance(
-                    circle.Center,
-                    otherCircle.Center,
-                    out distance))
-            {
-                separationGap = default;
-                return false;
-            }
-        }
-        else if (other.ContainsPoint(circle.Center))
+        if (other.ContainsPoint(circle.Center))
         {
             distance = Fixed64.Zero;
         }
@@ -837,10 +871,28 @@ public sealed partial class SolidBody2D
             return false;
         }
 
+        return TryResolveCircleGap(distance, circle.ScaledRadius, Fixed64.Zero, other.Bounds.Size, out separationGap);
+    }
+
+    private static bool TryGetCirclePairGap(Vector2d center, Vector2d otherCenter, Fixed64 radius,
+        Fixed64 otherRadius, Vector2d otherSize, out Fixed64 separationGap)
+    {
+        if (!Vector2d.TryGetDistance(center, otherCenter, out Fixed64 distance))
+        {
+            separationGap = default;
+            return false;
+        }
+
+        return TryResolveCircleGap(distance, radius, otherRadius, otherSize, out separationGap);
+    }
+
+    private static bool TryResolveCircleGap(Fixed64 distance, Fixed64 radius, Fixed64 otherRadius,
+        Vector2d otherSize, out Fixed64 separationGap)
+    {
         // An unrepresentable center distance or radius sum cannot certify
         // separation. The uncertainty scale below may saturate only upward.
         if (!Fixed64.TryAdd(
-                circle.ScaledRadius,
+                radius,
                 otherRadius,
                 out Fixed64 combinedRadius))
         {
@@ -851,13 +903,18 @@ public sealed partial class SolidBody2D
         Fixed64 rawGap = distance - combinedRadius;
         Fixed64 characteristicScale = distance
             + combinedRadius
-            + Vector2d.GetMagnitude(other.Bounds.Size);
-        _ = ContinuousCollisionMath.TrySubtractClosestFeatureUncertainty(
+            + Vector2d.GetMagnitude(otherSize);
+        return ContinuousCollisionMath.TrySubtractClosestFeatureUncertainty(
             rawGap,
             characteristicScale,
             out separationGap);
+    }
 
-        return separationGap > Fixed64.Zero;
+    private void ResolveRotationalSample(Vector2d start, Vector2d displacement, Fixed64 startRotation,
+        Fixed64 angularDelta, Fixed64 time, out Vector2d position, out Fixed64 rotation)
+    {
+        rotation = CanonicalizeRotation(startRotation + angularDelta * time);
+        position = ResolveMotionPosition(start, displacement * time, startRotation, rotation);
     }
 
     private void SampleRotationalContinuousPairPose(
@@ -870,8 +927,8 @@ public sealed partial class SolidBody2D
         Fixed64 targetFrameFraction,
         bool samplesTargetMotion)
     {
-        _rotation = CanonicalizeRotation(startRotation + angularDelta * sampleTime);
-        _position = ResolveMotionPosition(startPosition, displacement * sampleTime, startRotation, _rotation);
+        ResolveRotationalSample(startPosition, displacement, startRotation, angularDelta, sampleTime,
+            out _position, out _rotation);
         Collider.RebuildRuntimeShapeOnly();
 
         if (!samplesTargetMotion)

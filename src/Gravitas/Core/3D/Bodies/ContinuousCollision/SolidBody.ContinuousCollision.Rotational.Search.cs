@@ -153,6 +153,9 @@ public partial class SolidBody
         Fixed64 earliestContactTime = Fixed64.Zero;
         LSCollider? earliestTarget = null;
 
+        // Candidates in this pass share one source trajectory. A new segment
+        // (including a clipped remainder) always starts with an empty sample.
+        Vector3d? sourceMidpoint = null;
         for (int hitIndex = 0; hitIndex < _continuousCollisionHits.Count; hitIndex++)
         {
             Physics3DHit hit = _continuousCollisionHits[hitIndex];
@@ -163,6 +166,7 @@ public partial class SolidBody
                 || CanExcludeInvariantTangentialContact(hit, startPosition, displacement,
                     startRotation, targetRotation, isKinematic)
                 || !TryFindEarliestRotationalContinuousCollisionAgainstTarget(
+                    ref sourceMidpoint,
                     target,
                     startPosition,
                     displacement,
@@ -212,6 +216,7 @@ public partial class SolidBody
                     Collider.Shape,
                     targetBody.Collider.Shape) == CollisionType.None
                 || !TryFindEarliestRotationalContinuousCollisionAgainstTarget(
+                    ref sourceMidpoint,
                     targetBody.Collider,
                     startPosition,
                     displacement,
@@ -373,6 +378,7 @@ public partial class SolidBody
     }
 
     private bool TryFindEarliestRotationalContinuousCollisionAgainstTarget(
+        ref Vector3d? sourceMidpoint,
         LSCollider target,
         Vector3d startPosition,
         Vector3d displacement,
@@ -406,6 +412,7 @@ public partial class SolidBody
         bool deferConeContact = mesh != null && cone != null && mesh.StaticSurface == null
             && (mesh.Mode == MeshColliderMode.Concave || !mesh.IsClosedSurface);
 
+        bool sampledPair = false;
         try
         {
             Fixed64 sourceRadius = ResolveAngularMotionRadius(pivotRadius);
@@ -431,10 +438,6 @@ public partial class SolidBody
                 RotationalInterval interval = intervals[--intervalCount];
                 Fixed64 midpoint = (interval.LowerTime + interval.UpperTime) * Fixed64.Half;
                 Fixed64 intervalSpan = interval.UpperTime - interval.LowerTime;
-                Fixed64 midpointFrameFraction = SampleRotationalContinuousPairPose(startPosition, displacement,
-                    startRotation, targetRotation, midpoint, elapsedTime, remainingTime, isKinematic,
-                    targetBody, samplesTargetMotion);
-
                 processedNodeCount++;
                 bool hasMotionBound = ContinuousCollisionMath.TryResolveRotationalIntervalMotionBound(
                     displacement,
@@ -463,6 +466,17 @@ public partial class SolidBody
                         out motionBound);
                     hasMotionBound = targetBoundResolved & combinedBoundResolved;
                 }
+                // Only the root can clear the whole segment without publishing either pose.
+                if (interval.Depth == 0 && hasMotionBound && samplesTargetMotion && !isKinematic
+                    && CanSkipSphereSample(ref sourceMidpoint, targetBody!, startPosition, displacement, startRotation,
+                        elapsedTime, remainingTime, motionBound))
+                    return false;
+
+                sampledPair = true;
+                Fixed64 midpointFrameFraction = SampleRotationalContinuousPairPose(startPosition, displacement,
+                    startRotation, targetRotation, midpoint, elapsedTime, remainingTime, isKinematic,
+                    targetBody, samplesTargetMotion);
+
                 ManifoldContact sampleContact = default;
                 bool sampleContactIsClosing = false;
                 bool sampleHasContact = deferConeContact
@@ -537,7 +551,7 @@ public partial class SolidBody
         }
         finally
         {
-            if (samplesTargetMotion)
+            if (sampledPair && samplesTargetMotion)
             {
                 targetBody!.Position3d = originalTargetPosition;
                 targetBody.Rotation = originalTargetRotation;
@@ -548,6 +562,31 @@ public partial class SolidBody
         }
     }
 
+
+    internal bool CanSkipSphereSample(ref Vector3d? sourceMidpoint, SolidBody target, Vector3d start, Vector3d displacement,
+        FixedQuaternion startRotation, Fixed64 elapsedTime, Fixed64 remainingTime, Fixed64 motionBound)
+    {
+        if (!target.IsDynamic
+            || Collider is not LSSphereCollider sphere || target.Collider is not LSSphereCollider other)
+            return false;
+
+        if (!sourceMidpoint.HasValue)
+        {
+            ResolveDynamicSample(start, displacement, startRotation, elapsedTime, remainingTime, Fixed64.Half,
+                out Vector3d position, out FixedQuaternion rotation);
+            if (!sphere.TrySampleCenter(position, rotation, out Vector3d center))
+                return false;
+            sourceMidpoint = center;
+        }
+
+        Fixed64 frameFraction = ResolveRotationalFrameFraction(elapsedTime, remainingTime, Fixed64.Half);
+        bool targetReady = other.TrySampleCenter(target.SampleContinuousCollisionPosition(frameFraction),
+            other.LocalOffset == Vector3d.Zero ? FixedQuaternion.Identity : target.SampleContinuousCollisionRotation(frameFraction),
+            out Vector3d targetCenter);
+        return targetReady
+            && TryGetSpherePairGap(sourceMidpoint.Value, targetCenter, sphere.ScaledRadius, other.ScaledRadius,
+                out Fixed64 gap) && gap > motionBound;
+    }
 
     private Fixed64 SampleRotationalContinuousPairPose(Vector3d startPosition, Vector3d displacement,
         FixedQuaternion startRotation, FixedQuaternion targetRotation, Fixed64 time, Fixed64 elapsedTime,

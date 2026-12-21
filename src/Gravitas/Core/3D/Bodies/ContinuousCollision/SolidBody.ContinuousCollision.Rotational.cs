@@ -581,21 +581,11 @@ public partial class SolidBody
         LSCollider other,
         out Fixed64 separationGap)
     {
-        Vector3d separation;
-        Fixed64 otherRadius;
         if (other is LSSphereCollider otherSphere)
-        {
-            if (!Vector3d.TrySubtract(
-                    sphere.Center,
-                    otherSphere.Center,
-                    out separation))
-            {
-                separationGap = default;
-                return false;
-            }
-            otherRadius = otherSphere.ScaledRadius;
-        }
-        else if (other is LSCuboidCollider cuboid)
+            return TryGetSpherePairGap(sphere.Center, otherSphere.Center, sphere.ScaledRadius,
+                otherSphere.ScaledRadius, out separationGap);
+
+        if (other is LSCuboidCollider cuboid)
         {
             var sphereCenter = new FixedPointAnchor(
                 sphere.Center,
@@ -603,31 +593,43 @@ public partial class SolidBody
                 Vector3d.Zero);
             if (!sphereCenter.TryGetOffsetFrom(
                     cuboid.OrientedBox.GetClosestPointAnchor(sphere.Center),
-                    out separation))
+                    out Vector3d separation))
             {
                 separationGap = default;
                 return false;
             }
-            otherRadius = Fixed64.Zero;
+            return TryResolveSphereGap(separation, sphere.ScaledRadius, cuboid.ScaledRadius, out separationGap);
         }
-        else
+
+        separationGap = default;
+        return false;
+    }
+
+    private static bool TryGetSpherePairGap(Vector3d center, Vector3d otherCenter, Fixed64 radius,
+        Fixed64 otherRadius, out Fixed64 separationGap)
+    {
+        if (!Vector3d.TrySubtract(center, otherCenter, out Vector3d separation))
         {
             separationGap = default;
             return false;
         }
 
+        // Each admitted sphere radius is at most 4096.
+        return TryResolveSphereGap(separation, radius + otherRadius, otherRadius, out separationGap);
+    }
+
+    private static bool TryResolveSphereGap(Vector3d separation, Fixed64 combinedRadius,
+        Fixed64 otherScale, out Fixed64 separationGap)
+    {
         if (!Vector3d.TryGetMagnitude(separation, out Fixed64 distance))
         {
             separationGap = default;
             return false;
         }
 
-        // Both committed sphere radii are admitted (at most 4096 each);
-        // their sum stays representable independently of world separation.
-        Fixed64 combinedRadius = sphere.ScaledRadius + otherRadius;
         Fixed64 rawGap = distance - combinedRadius;
         if (!Fixed64.TryAdd(distance, combinedRadius, out Fixed64 characteristicScale)
-            || !Fixed64.TryAdd(characteristicScale, other.ScaledRadius, out characteristicScale)
+            || !Fixed64.TryAdd(characteristicScale, otherScale, out characteristicScale)
             || !ContinuousCollisionMath.TrySubtractClosestFeatureUncertainty(
                 rawGap,
                 characteristicScale,
@@ -637,7 +639,7 @@ public partial class SolidBody
             return false;
         }
 
-        return separationGap > Fixed64.Zero;
+        return true;
     }
 
     private void SampleDynamicRotationalContinuousPose(
@@ -648,9 +650,18 @@ public partial class SolidBody
         Fixed64 remainingTime,
         Fixed64 sampleTime)
     {
-        Rotation = ResolveDynamicSampleRotation(startRotation, elapsedTime, remainingTime * sampleTime);
-        Position3d = ResolveMotionPosition(startPosition, displacement * sampleTime, startRotation, Rotation);
+        ResolveDynamicSample(startPosition, displacement, startRotation, elapsedTime, remainingTime,
+            sampleTime, out Vector3d position, out FixedQuaternion rotation);
+        Rotation = rotation;
+        Position3d = position;
         Collider.RebuildRuntimeShapeOnly(refreshMassProperties: false);
+    }
+
+    private void ResolveDynamicSample(Vector3d start, Vector3d displacement, FixedQuaternion startRotation,
+        Fixed64 elapsedTime, Fixed64 remainingTime, Fixed64 time, out Vector3d position, out FixedQuaternion rotation)
+    {
+        rotation = ResolveDynamicSampleRotation(startRotation, elapsedTime, remainingTime * time);
+        position = ResolveMotionPosition(start, displacement * time, startRotation, rotation);
     }
 
     private FixedQuaternion ResolveDynamicSampleRotation(FixedQuaternion startRotation,

@@ -200,6 +200,18 @@ public abstract partial class LSCollider
             rotation);
     }
 
+    // Only a pose-only sample may bypass the rebuild that would otherwise
+    // publish pending geometry or restore a target to its current body pose.
+    internal bool TrySampleCenter(Vector3d position, FixedQuaternion rotation, out Vector3d center)
+    {
+        var current = CaptureShapeSnapshot();
+        center = position;
+        if (_runtimeShapeState.ShouldRebuild(current))
+            return false;
+        return _offset == Vector3d.Zero
+            || rotation.TryTransformScaledPoint(position, _offset, current.OwnerScale, out center);
+    }
+
     private ColliderShapeSnapshot CaptureShapeSnapshot()
     {
         IMatterAgent agent = _agent!;

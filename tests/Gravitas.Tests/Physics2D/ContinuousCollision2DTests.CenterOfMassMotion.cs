@@ -13,6 +13,78 @@ public sealed partial class ContinuousCollision2DTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void SeparatedMidpoints_KeepTheIsolatedOrbitAndShapePublications(bool offset)
+    {
+        Assert.Equal(Run(32), Run(2));
+
+        (Vector2d Center, Fixed64 Rotation, uint Publications) Run(int spacing)
+        {
+            using var context = CreateSpinContext(32);
+            var localOffset = offset ? Vector2d.Right * Fixed64.Quarter : Vector2d.Zero;
+            var source = CreateParticipant(Vector2d.Zero);
+            CreateParticipant(Vector2d.Right * (Fixed64)spacing);
+            CreateParticipant(-Vector2d.Right * (Fixed64)spacing);
+            uint initial = source.Collider.RuntimeShapeVersion;
+
+            context.Simulate();
+            context.LateSimulate();
+
+            Assert.Equal(0, source.LastContinuousCollisionToiIterationCount);
+            Assert.NotEqual(Fixed64.Zero, source.Rotation);
+            return (source.Collider.Center, source.Rotation, source.Collider.RuntimeShapeVersion - initial);
+
+            SolidBody2D CreateParticipant(Vector2d origin)
+            {
+                var body = CreateBody(context, new LSCircleCollider2D(Fixed64.Half) { LocalOffset = localOffset },
+                    origin, immovable: false);
+                if (origin == Vector2d.Zero)
+                {
+                    body.LocalCenterOfMassOffset = Vector2d.Right;
+                    body.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+                    body.ApplyCollisionAngularVelocityDelta(Fixed64.One);
+                }
+                return body;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SeparatedMidpoints_RequireCurrentShapesAndStrictClearance(bool changeTarget)
+    {
+        using var context = CreateSpinContext(32);
+        var first = new LSCircleCollider2D(Fixed64.Half) { LocalOffset = Vector2d.Right * Fixed64.Quarter };
+        var second = new LSCircleCollider2D(Fixed64.Half) { LocalOffset = -Vector2d.Right * Fixed64.Half };
+        var source = CreateBody(context, first, Vector2d.Zero, immovable: false);
+        var target = CreateBody(context, second, Vector2d.Right * (Fixed64)5, immovable: false);
+        context.AdvanceLateSimulateToken();
+        source.EnsureContinuousCollisionFramePrepared(context.LateSimulateToken);
+        target.EnsureContinuousCollisionFramePrepared(context.LateSimulateToken);
+        var changed = changeTarget ? target : source;
+        uint version = changed.Collider.RuntimeShapeVersion;
+
+        // At rest the published shapes give an independent midpoint reference.
+        Assert.True(SolidBody2D.TryGetCircleSeparationGap(first, second, out Fixed64 gap));
+        Assert.False(CanSkip(gap));
+        Assert.True(CanSkip(gap - Fixed64.MinIncrement));
+
+        changed.Agent.Transform.LocalScale = Vector3d.One * Fixed64.Two;
+        // Even with ample clearance, a pending scale requires a rebuild.
+        Assert.False(CanSkip(Fixed64.One));
+        Assert.Equal(version, changed.Collider.RuntimeShapeVersion);
+
+        bool CanSkip(Fixed64 bound)
+        {
+            Vector2d? midpoint = null;
+            return source.CanSkipCircleSample(ref midpoint, target, Vector2d.Zero, Vector2d.Zero,
+                Fixed64.Zero, Fixed64.Zero, Fixed64.Half, bound);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void CenterOfMassMotion_FreeSpinAdvancesOnlyByLinearVelocity(bool translating)
     {
         using var context = CreateSpinContext(4);

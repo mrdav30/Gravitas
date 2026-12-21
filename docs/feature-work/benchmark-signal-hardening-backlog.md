@@ -326,13 +326,84 @@ frames matched the committed runtime. ARM64 was outside this comparison.
 A focused rerun in all four configurations also verified that both
 membership counts return to zero when the last targets become dynamic.
 
-**Next comparison.** Profile midpoint pose rebuilds for the 396 directed
-candidates before changing the dynamic search. Test a nonmutating
-circle/sphere separation check using the same sampled centers and motion
-bounds. Require identical contact ordering, interval limits and replay
-for full turns and clipped trajectories. Retain both enclosing layouts.
-A distant target alone does not justify skipping a query that could still
-visit a shared voxel and advance a collider's query stamp.
+**2026-12-21 · Dynamic midpoint checks optimized · Origin cost still open.**
+Measured clean `e110cb00` first with the same Release recipe and sibling
+revisions above except Chronicler `97384a6a`. In the 64-body COM +X case
+all 396 directed pairs cleared in one node each. Each node requested
+three shape rebuilds, one per midpoint pose and one to restore the target.
+Separate timing around rebuilds accounted for 38% of the planar step
+and 40% of the spatial step, including work outside the search.
+
+[Root separation](../site/guides/CONTINUOUS_COLLISION_DETECTION.md#prove-that-an-interval-is-clear)
+now uses the prepared trajectory and the existing gap and motion bounds
+before publishing either pose. Computing the source midpoint separately
+for each target left much of the spatial cost in place. Reuse it for one
+candidate pass only. A changed segment, including a clipped remainder,
+starts fresh. Uncertain cases continue through the regular search.
+
+Repeat the two-process paired comparison above on Windows x64. Check the
+loaded DLLs (SHA-256 prefixes `357983007393` and `B035ABBECFAB`).
+Times are medians of all measured steps. Changes are medians of the
+32 paired block ratios. Rebuild calls come from separate instrumented
+runs of the same layouts without static targets.
+
+| COM +X | HEAD µs/step | Candidate µs/step | Paired change | Rebuild calls/step before → after |
+| --- | ---: | ---: | ---: | ---: |
+| 16 circles | 253.4 | 233.5 | −7.0% | 106 → 61 |
+| 16 spheres | 801.6 | 652.4 | −18.6% | 138 → 48 |
+| 64 circles | 2,341.7 | 1,539.9 | −34.2% | 1,252 → 253 |
+| 64 spheres | 6,911.0 | 4,321.5 | −37.8% | 1,380 → 192 |
+
+All four COM +X cases improved in every paired block, including the
+repeat with a distant target (−5.5% to −30.7%). Origin +X controls moved
+−1.4% to +0.8% and alternating kinematic steps moved −1.0% planar and
++0.6% spatial. All paired hashes agreed and every measured warm step allocated
+0 B on the current thread. Candidate and node counts stayed at 30 for
+16 bodies and 396 for 64. In 2D, 63 of the 396 pairs still needed
+ordinary pose sampling to refresh the target.
+
+**Close pairs.** Time the first step of two fresh COM +X bodies at
+32 Hz with maximum speed 256, excluding setup, disposal and callbacks.
+Use 0.95 spacing at 1 and 64π rad/s, then five-unit spacing at 64π.
+Use five fresh worlds per build per block in the paired recipe. Median
+changes were −3.1%, −3.6% and −8.2% planar, +0.6%, +1.6% and +1.3%
+spatial. The middle block ratios spanned both directions in all six
+cases, so these first steps do not establish a repeatable cost change.
+All 960 pairs of hashes agreed. First-step allocations matched at
+5,176 B planar and 5,776 B spatial for overlap, 2,872 B and 3,720 B
+for free motion.
+
+**Correctness.** The four new orbit comparisons at two-unit spacing
+published the source shape three times on HEAD versus once with distant
+neighbors. Both layouts now publish once and preserve the same pose.
+All 1,268 frame hashes and ordered callback logs, 168 one-step outcomes
+and 36 enclosing queries matched HEAD. Both enclosing layouts remain
+required by [GRV-Issue-204](issue-tracker.md#grv-issue-204).
+
+For both dimensions and origins, set maximum speed to 256. Repeat 15
+free steps, ten overlapping steps and ten with role changes. Repeat the
+free and overlap cases for ten steps each at 64π rad/s. All 220
+authoritative hashes and ordered contacts agreed. The cache-inclusive
+hash repeated exactly within the candidate. It differed from HEAD only
+on 30 free COM +X frames. In diagnostic copies of both builds, replacing
+only the runtime shape version in the hash with zero removed all 30
+differences. Production hash writers and fixtures are unchanged.
+
+**Verification.** Windows x64 passed 9,965 Release and 9,826 ReleaseLean
+tests with full reported line, branch and executable method coverage.
+Linux x64 under WSL passed 1,526 and 1,504 focused tests respectively.
+After strengthening the pending-scale assertion, all four configurations
+also passed the nine midpoint and contact-witness cases. All 14 shared
+fixtures agreed across these lanes and all 79 frames matched HEAD.
+ARM64 was outside this comparison.
+
+**Next comparison.** At 64 bodies the origin +X medians are still
+519 µs planar and 1,473 µs spatial. Profile repeated motion-bound and
+prepared target sampling costs before considering further reuse. Keep
+candidate ordering, clipped paths, full turns and the enclosing controls.
+Narrowing the origin-based candidate set requires a separate proof.
+A distant target alone cannot justify skipping a query that could visit
+a shared voxel and advance a collider's query stamp.
 
 <a id="grv-benchmark-052"></a>
 

@@ -210,6 +210,19 @@ public abstract partial class LSCollider2D
             _mixedHalfThicknessOverride ?? agent.Context.Settings.Mixed2DHalfThickness);
     }
 
+    // Only a pose-only sample may bypass the rebuild that would otherwise
+    // publish pending geometry or restore a target to its current body pose.
+    internal bool TrySampleCenter(Vector2d position, Fixed64 rotation, out Vector2d center)
+    {
+        var current = CaptureShapeSnapshot();
+        center = position;
+        if (_runtimeShapeState.ShouldRebuild(current))
+            return false;
+        return _localOffset == Vector2d.Zero
+            || Vector2d.TryTransformScaledPoint(position, _localOffset, current.OwnerScale,
+                PlanarRotation.Canonicalize(rotation), out center);
+    }
+
     private ColliderShapeSnapshot2D CaptureShapeSnapshot()
     {
         if (_compoundOwner != null)
