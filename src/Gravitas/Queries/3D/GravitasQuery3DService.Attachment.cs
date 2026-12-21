@@ -65,14 +65,15 @@ public sealed partial class GravitasQuery3DService
             if (_redundantColliderCheck.Add(id) && _context.Physics.TryGetColliderById(id, out LSCollider? target)
                 && target!.IsActive && !target.IsDeactivationInProgress && !ReferenceEquals(owner, target)
                 && mask.Includes(target.Layer) && target.Bounds.Intersects(sphere)
-                && OverlapsAttachmentSphere(target, sphere, bounds))
+                && OverlapsSphere(target, sphere, bounds))
             {
                 results.Add(target);
             }
         }
     }
 
-    private bool OverlapsAttachmentSphere(LSCollider target, in FixedBoundSphere sphere, in FixedBoundVolume bounds)
+    private bool OverlapsSphere(LSCollider target, in FixedBoundSphere sphere, in FixedBoundVolume bounds,
+        bool includeUnsupported = false)
     {
         Vector3d center = sphere.Center;
         Fixed64 radius = sphere.Radius;
@@ -95,18 +96,19 @@ public sealed partial class GravitasQuery3DService
             case LSCompoundCollider compound:
                 for (int i = 0; i < compound.PartCount; i++)
                 {
-                    if (OverlapsAttachmentSphere(compound.GetPartCollider(i), sphere, bounds))
+                    if (OverlapsSphere(compound.GetPartCollider(i), sphere, bounds))
                         return true;
                 }
                 return false;
             case LSMeshCollider mesh:
-                return OverlapsAttachmentMesh(mesh, sphere, bounds);
+                return MeshOverlapsSphere(mesh, sphere, bounds);
             default:
-                return false;
+                // CCD defers unsupported pairs to the collision type filter. Attachments require a known overlap.
+                return includeUnsupported;
         }
     }
 
-    private bool OverlapsAttachmentMesh(LSMeshCollider collider, in FixedBoundSphere sphere, in FixedBoundVolume bounds)
+    private bool MeshOverlapsSphere(LSMeshCollider collider, in FixedBoundSphere sphere, in FixedBoundVolume bounds)
     {
         PhysicsMesh mesh = collider.Mesh;
         if (collider.Mode == MeshColliderMode.Convex && collider.IsClosedSurface)

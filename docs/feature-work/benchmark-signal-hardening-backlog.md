@@ -250,8 +250,9 @@ run 297 free steps, then two fresh ten-step scenes with odd bodies moved
 dynamic and kinematic before steps 1, 4, 7 and 10. Those matches alone
 would have missed the short-arc failures.
 
-**Next comparison.** Address 204 first. A per-source registry scan can
-be quadratic. Instead test proving absence of static, bodyless and
+**Next comparison.** Use the [containment fix](issue-tracker.md#grv-issue-204)
+as the baseline and retain both enclosing layouts as controls. A per-source
+registry scan can be quadratic. Test proving absence of static, bodyless and
 kinematic targets during existing frame preparation, including registration
 and role changes. Measure larger populations with zero and one distant
 target and preserve query refresh and version effects. Before narrowing

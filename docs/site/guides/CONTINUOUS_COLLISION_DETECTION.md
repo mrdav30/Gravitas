@@ -365,6 +365,17 @@ effectively unbounded GridForge query. Dynamic and kinematic moving targets use
 their prepared piecewise trajectories; mixed candidates are admitted only in
 `PhysicsRuntimeMode.Mixed`, never in `Both`.
 
+For a 3D turn with negligible translation, Gravitas tests a search sphere
+against static and stationary kinematic targets. Touching a solid or
+starting entirely inside it qualifies the target for interval testing.
+This includes individual compound parts and closed convex meshes. Open
+and concave meshes contribute only their triangle surfaces.
+
+The nearest surface supplies the hit direction and sorting distance.
+That distance can exceed the search radius when a solid encloses the
+sphere. The interval search still decides whether the rotating shape
+makes contact or needs a conservative stop.
+
 ## Diagnostics And Replay
 
 Check these counters after `LateSimulate()` to see how much CCD work the step

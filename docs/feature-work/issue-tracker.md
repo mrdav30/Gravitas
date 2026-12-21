@@ -21,11 +21,26 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
+No active issues.
+
+## Resolved Issues
+
+Dates retain the recorded resolution/closure, which may precede the commit date.
+Outcomes include documented later superseding corrections; in particular, 021
+and 044 retain their original closure dates. Verification and remaining limits
+are historical, not a claim of a fresh rerun or package release.
+
+**Closeout** links point to maintained completion records or pin pre-compaction
+entries in committed Git history, preserving reproducers, root causes,
+validation, tradeoffs and links to focused records.
+
 <a id="grv-issue-204"></a>
 
 ### GRV-Issue-204 — Spatial rotational CCD can miss an enclosing solid sphere
 
-**P2 · Reproduced 2026-12-20 on `18403411` · Windows x64 Release**
+**P2 · Fixed locally 2026-12-20** · [Rotational candidates](../site/guides/CONTINUOUS_COLLISION_DETECTION.md#choose-rotational-candidates)
+
+First reproduced on `18403411` on 2026-12-20 in Windows x64 Release.
 
 Changing the authored origin can change whether an existing overlap
 reaches rotational CCD. The discrete solver still responds, but the final
@@ -51,27 +66,62 @@ the same center.
 at +X with all layers, excluding the source and triggers. Radius 1½
 returned zero hits. Radius 2 returned one. Both query volumes intersect
 the solid. [TryBuildSurfaceOverlapHit](../../src/Gravitas/Queries/3D/GravitasQuery3DService.Circle.cs)
-rejects the first because the nearest surface is two units away.
+rejected the first because the nearest surface is two units away.
 Admitting just that concentric target in a disposable build restored
 the first world's iteration count, limit flag and center exactly.
 
-**Next check.** Require conservative admission of solid containment
-independently of surface witness distance. Test concentric and off-center
-starts, touching and separated controls, stationary kinematics and other
-solid shapes. Preserve open-surface semantics, filtering and target order.
-Compare physical outcomes across representations and replay within each.
-The isolated admission override was diagnostic only.
+**Correction.** The static search used distance to the nearest surface
+as a rejection test even inside a solid. The preliminary radius check
+could also discard the ends of tall shapes. Use bounds and solid overlap
+for admission, then rank hits by relative surface anchors. A rotated box
+can reuse a face witness safely inside the search radius. Containment
+and borderline cases use the exact box test. Open and concave meshes
+retain triangle semantics.
 
-## Resolved Issues
+**Recheck.** On committed `e1d854c4` the probe reproduced both rows and
+five regression cases failed before runtime edits. Both layouts now
+return one hit at radius 1½ and reproduce the first row exactly. The
+same physical result holds with a stationary kinematic target. Replay
+hashes repeat within each authored layout. Tests also cover off-center
+ordering, tangency and one-raw-unit separation, rotated corners, tall
+primitives, compound gaps, closed hulls, triangle surfaces and a witness
+outside the representable world range.
 
-Dates retain the recorded resolution/closure, which may precede the commit date.
-Outcomes include documented later superseding corrections; in particular, 021
-and 044 retain their original closure dates. Verification and remaining limits
-are historical, not a claim of a fresh rerun or package release.
+**Cost.** Windows x64 Release, .NET 10.0.16, tiering off. In the second
+layout query radius ½ at +X, excluding the source and triggers. Place 16
+bodyless targets together ¾ unit farther along X, or at +X for enclosing
+spheres. Use radius ½ for spheres and height-6 capsules, unit boxes
+aligned or rotated 45° about Y, and radius 2 for enclosing spheres.
+Prime once, warm 40 calls and measure 512 per process in baseline,
+fix, fix, baseline order, reversing workload order for the last two.
 
-**Closeout** links point to maintained completion records or pin pre-compaction
-entries in committed Git history, preserving reproducers, root causes,
-validation, tradeoffs and links to focused records.
+| Query | Baseline median (µs) | Fixed median (µs) |
+| --- | ---: | ---: |
+| Sphere | 161–164 | 86–87 |
+| Enclosing sphere (0 → 16 hits) | 78–82 | 92–96 |
+| Aligned box | 28 | 31–32 |
+| Rotated box | 54 | 54–56 |
+| Capsule | 163–166 | 130–135 |
+
+All measured queries allocated zero bytes on the calling thread. With
+eight radius-½ spheres 1¾ units above +X, full steps took 194–195 µs
+before and 155–161 µs after (medians). A 4,096-step recheck after
+the same warmup found one 304-byte allocation on measured step 43 in
+both builds and zero bytes on every other measured step. These local
+controls do not settle Benchmark 053.
+
+**Verification, 2026-12-21.** Windows x64 passed 9,955 Release and
+9,816 ReleaseLean tests with full reported line, branch and executable
+method coverage. Linux x64 under WSL passed 1,338 and 1,336 focused
+tests respectively. The extra rotated-edge assertions passed separately
+in both configurations on both systems. With Chronicler pinned to
+`c3158ce9`, all four x64 captures matched each other and the committed
+runtime across 14 shared fixtures and 79 frames. ARM64 was outside this
+local comparison.
+
+Reopen if an enclosing solid disappears from rotational candidate
+selection or these equivalent starts diverge. Keep search-bound
+optimization and ambiguous interval stops under Benchmark 053.
 
 <a id="grv-issue-202"></a>
 

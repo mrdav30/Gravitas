@@ -19,6 +19,139 @@ public sealed class GravitasQuery3DServiceCircleTests
     private static readonly PhysicsLayerMask IncludeLayerZero = PhysicsLayerMask.FromLayer(0);
 
     [Fact]
+    public void RotationalOverlap_DistinguishesTangencyFromARoundedSurfaceDistance()
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        var target = new LSSphereCollider { Radius = Fixed64.Half };
+        scene.InitializeStaticCollider(target, Vector3d.Zero);
+        var hits = new SwiftList<Physics3DHit>();
+        Vector3d tangent = Vector3d.Right * (Fixed64.Half + Fixed64.Quarter);
+
+        Assert.Equal(1, Query(tangent));
+        Assert.Equal(Fixed64.Quarter, hits[0].Distance);
+        // An orthogonal raw unit increases the exact squared distance but
+        // leaves the rounded length and broad-phase overlap unchanged.
+        Assert.Equal(0, Query(tangent + Vector3d.Forward * Fixed64.MinIncrement));
+        Assert.Empty(hits);
+
+        int Query(Vector3d center) => scene.Context.Query3D.OverlapSphereAgainstStaticAll(
+            center, Fixed64.Quarter, IncludeLayerZero, hits);
+    }
+
+    [Fact]
+    public void RotationalOverlap_RejectsEmptyCornersOfRotatedBoxes()
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        var box = new LSCuboidCollider { Size = new Vector3d(4, 2, 1) };
+        scene.CreateBody(box, Vector3d.Zero, PhysicsScenarioBuilder.Yaw(45), immovable: true);
+        var hits = new SwiftList<Physics3DHit>();
+
+        Assert.Equal(1, Query(Vector3d.Zero));
+        Assert.Same(box, hits[0].Collider);
+        Assert.True((hits[0].Distance - Fixed64.Half).Abs() <= Fixed64.MinIncrement);
+        Assert.NotEqual(Vector3d.Zero, hits[0].Normal);
+        Assert.Equal(1, Query(box.Rotation * Vector3d.Forward * Fixed64.FromFraction(5, 8)));
+        Assert.Equal(0, Query(Vector3d.Right * Fixed64.FromFraction(3, 2)));
+
+        // Just beyond the top edge the rounded surface distance still equals the radius.
+        Vector3d tangent = Vector3d.Up * Fixed64.FromFraction(5, 4);
+        Assert.Equal(1, Query(tangent));
+        Vector3d pastEdge = box.Rotation * Vector3d.Forward * (Fixed64.Half + Fixed64.MinIncrement * 8);
+        Assert.Equal(0, Query(tangent + pastEdge));
+
+        int Query(Vector3d center) => scene.Context.Query3D.OverlapSphereAgainstStaticAll(
+            center, Fixed64.Quarter, IncludeLayerZero, hits);
+    }
+
+    [Fact]
+    public void RotationalOverlap_RetainsAnEnclosingSurfaceBeyondWorldRange()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        var center = new Vector3d(Fixed64.MaxValue, Fixed64.Zero, Fixed64.Zero);
+        var target = CreateBodylessSphere(context, center);
+
+        Assert.True(GravitasQuery3DService.TryBuildSurfaceOverlapHit(
+            target, center, Fixed64.Quarter, out Physics3DHit hit));
+        Assert.False(hit.TryGetPoint(out _));
+        Assert.Equal(Vector3d.Right, hit.Normal);
+        Assert.Equal(target.ScaledRadius, hit.Distance);
+    }
+
+    [Fact]
+    public void RotationalOverlap_SeparatesSolidAdmissionFromSurfaceRanking()
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        var enclosing = new LSSphereCollider { Radius = Fixed64.Two };
+        scene.InitializeStaticCollider(enclosing, Vector3d.Zero);
+        var nearer = new LSSphereCollider { Radius = Fixed64.One };
+        scene.InitializeStaticCollider(nearer, Vector3d.Zero);
+        var hits = new SwiftList<Physics3DHit>();
+
+        int count = scene.Context.Query3D.OverlapSphereAgainstStaticAll(
+            Vector3d.Right * Fixed64.Half, Fixed64.Quarter, IncludeLayerZero, hits);
+
+        Assert.Equal(2, count);
+        Assert.Same(nearer, hits[0].Collider);
+        Assert.Same(enclosing, hits[1].Collider);
+        Assert.Equal(Vector3d.Right * Fixed64.Two, hits[1].Point);
+        Assert.Equal(Vector3d.Right, hits[1].Normal);
+        Assert.Equal(Fixed64.One + Fixed64.Half, hits[1].Distance);
+    }
+
+    [Fact]
+    public void RotationalOverlap_CoversTallSolidsAndRejectsSeparatedNeighbors()
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        var size = new Vector3d(1, 6, 1);
+        var capsule = new LSCapsuleCollider { Radius = Fixed64.Half, Size = size };
+        var cylinder = new LSCylinderCollider { Radius = Fixed64.Half, Size = size };
+        var cone = new LSConeCollider { Radius = Fixed64.Half, Size = size };
+        scene.InitializeStaticCollider(capsule, Vector3d.Zero);
+        scene.InitializeStaticCollider(cylinder, Vector3d.Zero);
+        scene.InitializeStaticCollider(cone, Vector3d.Zero);
+        var hits = new SwiftList<Physics3DHit>();
+        Vector3d inside = Vector3d.Down * Fixed64.Two;
+        Vector3d touch = inside + Vector3d.Right * (Fixed64.Half + Fixed64.Quarter);
+
+        Assert.Equal(3, Query(inside));
+        Assert.Equal(2, Query(touch));
+        Assert.Same(capsule, hits[0].Collider);
+        Assert.Same(cylinder, hits[1].Collider);
+        Assert.Equal(0, Query(touch + Vector3d.Right * Fixed64.MinIncrement));
+
+        int Query(Vector3d center) => scene.Context.Query3D.OverlapSphereAgainstStaticAll(
+            center, Fixed64.Quarter, IncludeLayerZero, hits);
+    }
+
+    [Fact]
+    public void RotationalOverlap_UsesCompoundPartsAndOnlyFillsClosedConvexMeshes()
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        var hull = MeshTestFixtures.CreateConvexCube();
+        var shell = MeshTestFixtures.CreateConvexCube(MeshColliderMode.Concave);
+        var open = MeshTestFixtures.CreateConvexQuadFloor();
+        var compound = new LSCompoundCollider(
+            CompoundColliderPart.Sphere(Fixed64.One, Vector3d.Right * Fixed64.Quarter),
+            CompoundColliderPart.Sphere(Fixed64.One, Vector3d.Left * Fixed64.Quarter));
+        var gap = new LSCompoundCollider(
+            CompoundColliderPart.Sphere(Fixed64.Quarter, Vector3d.Right),
+            CompoundColliderPart.Sphere(Fixed64.Quarter, Vector3d.Left));
+        foreach (var collider in new LSCollider[] { hull, shell, compound, gap })
+            scene.InitializeStaticCollider(collider, Vector3d.Zero);
+        scene.InitializeStaticCollider(open, Vector3d.Up * Fixed64.Quarter);
+        var hits = new SwiftList<Physics3DHit>();
+
+        Assert.Equal(2, Query(Fixed64.Quarter - Fixed64.MinIncrement));
+        Assert.Same(hull, hits[0].Collider);
+        Assert.Same(compound, hits[1].Collider);
+        Assert.Equal(3, Query(Fixed64.Quarter));
+        Assert.Same(open, hits[0].Collider);
+
+        int Query(Fixed64 radius) => scene.Context.Query3D.OverlapSphereAgainstStaticAll(
+            Vector3d.Zero, radius, IncludeLayerZero, hits);
+    }
+
+    [Fact]
     public void OverlapCircleAll_ShouldSuppressDuplicateColliderHitsWithinContext()
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();

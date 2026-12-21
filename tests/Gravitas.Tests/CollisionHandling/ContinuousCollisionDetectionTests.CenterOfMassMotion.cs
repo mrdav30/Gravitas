@@ -1,4 +1,5 @@
 using System;
+using Chronicler.Hashing;
 using FixedMathSharp;
 using Gravitas.Colliders;
 using Gravitas.Queries;
@@ -10,6 +11,50 @@ namespace Gravitas.Tests.CollisionHandlingTests;
 
 public sealed partial class ContinuousCollisionDetectionTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SpatialCenterOfMass_EnclosingSolidBlocksTheSameOrbitAcrossOrigins(bool kinematic)
+    {
+        var centered = Run(false);
+        var offset = Run(true);
+        Assert.Equal(centered.Center, offset.Center);
+        Assert.Equal(centered.Rotation, offset.Rotation);
+        Assert.Equal(centered.Hash, Run(false).Hash);
+        Assert.Equal(offset.Hash, Run(true).Hash);
+
+        (Vector3d Center, FixedQuaternion Rotation, ChronicleHash Hash) Run(bool shiftOrigin)
+        {
+            using var scene = CreateCcdScenario();
+            scene.Context.SetFrameRate(32);
+            var source = scene.CreateBody(new LSSphereCollider
+            {
+                Radius = Fixed64.Half,
+                LocalOffset = shiftOrigin ? -Vector3d.Right : Vector3d.Zero
+            }, shiftOrigin ? Vector3d.Right : Vector3d.Zero, FixedQuaternion.Identity).Body;
+            source.SleepEnabled = false;
+            source.UseManualGrounding();
+            source.LocalCenterOfMassOffset = shiftOrigin ? Vector3d.Zero : Vector3d.Right;
+            source.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+            source.ApplyCollisionAngularVelocityDelta(Vector3d.Up);
+            var solid = new LSSphereCollider { Radius = Fixed64.Two };
+            if (kinematic)
+                scene.CreateBody(solid, Vector3d.Right, FixedQuaternion.Identity, isKinematic: true);
+            else
+                scene.InitializeStaticCollider(solid, Vector3d.Right);
+
+            Assert.Equal(Vector3d.Zero, source.Collider.Center);
+            Assert.Equal(Vector3d.Right, source.WorldCenterOfMass);
+            scene.Context.Simulate();
+            scene.Context.LateSimulate();
+
+            Assert.Equal(1, source.LastContinuousCollisionToiIterationCount);
+            Assert.True(source.LastContinuousCollisionToiIterationLimitReached);
+            Assert.Equal(Vector3d.Up, source.AngularVelocity);
+            return (source.Collider.Center, source.Rotation, scene.Context.ComputeReplayHash());
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

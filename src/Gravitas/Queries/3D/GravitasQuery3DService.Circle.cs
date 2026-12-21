@@ -13,6 +13,7 @@ using Gravitas.Support;
 using GridForge.Grids;
 using GridForge.Utility;
 using SwiftCollections;
+using SwiftCollections.Query;
 
 namespace Gravitas.Queries;
 
@@ -194,22 +195,22 @@ public sealed partial class GravitasQuery3DService
             _currentLayerMask = layerMask;
             _currentExcludedCollider = excludedCollider;
             _currentIncludeTriggers = includeTriggers;
-            _currentStaticSweepTargetsOnly = true;
             NextCircleVersion();
             ResetLastQueryCounters();
             _redundantColliderCheck.Clear();
             _redundantVoxelCheck.Clear();
 
-            Vector3d min = new(position.X - radius, position.Y - radius, position.Z - radius);
-            Vector3d max = new(position.X + radius, position.Y + radius, position.Z + radius);
-            ResidentGridTracer.GetCoveredVoxelsInto(_context.World, min, max, _coveredVoxels, _traceScratch);
+            var sphere = new FixedBoundSphere(position, radius);
+            Vector3d extent = new(radius, radius, radius);
+            var bounds = new FixedBoundVolume(position - extent, position + extent);
+            ResidentGridTracer.GetCoveredVoxelsInto(_context.World, bounds.Min, bounds.Max, _coveredVoxels, _traceScratch);
             for (int i = 0; i < _coveredVoxels.Count; i++)
             {
                 Voxel voxel = _coveredVoxels[i];
                 if (!GridTraversal.TryGetUniquePartition(voxel, _redundantVoxelCheck, out PhysicsPartition? partition))
                     continue;
 
-                ProcessPartitionForAllSphereHits(partition!, position, radius, results);
+                ProcessPartitionForAllSphereHits(partition!, sphere, bounds, results);
             }
 
             Physics3DHitSorter.SortByDistance(results);
@@ -223,29 +224,30 @@ public sealed partial class GravitasQuery3DService
 
     private void ProcessPartitionForAllSphereHits(
         PhysicsPartition partition,
-        Vector3d position,
-        Fixed64 radius,
+        in FixedBoundSphere sphere,
+        in FixedBoundVolume bounds,
         SwiftList<Physics3DHit> results)
     {
-        ProcessColliderListForAllSphereHits(partition.ContainedKinematicObjects, position, radius, results);
-        ProcessColliderListForAllSphereHits(partition.ContainedStaticObjects, position, radius, results);
+        ProcessColliderListForAllSphereHits(partition.ContainedKinematicObjects, sphere, bounds, results);
+        ProcessColliderListForAllSphereHits(partition.ContainedStaticObjects, sphere, bounds, results);
     }
 
     private void ProcessColliderListForAllSphereHits(
         SwiftSortedList<int>? colliderIds,
-        Vector3d position,
-        Fixed64 radius,
+        in FixedBoundSphere sphere,
+        in FixedBoundVolume bounds,
         SwiftList<Physics3DHit> results)
     {
         if (colliderIds == null)
             return;
 
         foreach (int colliderId in colliderIds)
-            if (TryBuildOverlapSphereHit(colliderId, position, radius, out Physics3DHit hitInfo))
+            if (TryBuildOverlapSphereHit(colliderId, sphere, bounds, out Physics3DHit hitInfo))
                 results.Add(hitInfo);
     }
 
-    private bool TryBuildOverlapSphereHit(int colliderId, Vector3d position, Fixed64 radius, out Physics3DHit hit)
+    private bool TryBuildOverlapSphereHit(int colliderId, in FixedBoundSphere sphere,
+        in FixedBoundVolume bounds, out Physics3DHit hit)
     {
         hit = default;
         if (!_context.Physics.TryGetColliderById(colliderId, out LSCollider? current))
@@ -258,7 +260,7 @@ public sealed partial class GravitasQuery3DService
             || !_currentLayerMask.Includes(collider.Layer)
             || collider.CircleQueryVersion == CircleVersion
             || (!_currentIncludeTriggers && collider.IsTrigger)
-            || (_currentStaticSweepTargetsOnly && !IsStaticStyleSweepTarget(collider)))
+            || !IsStaticStyleSweepTarget(collider))
         {
             return false;
         }
@@ -266,16 +268,16 @@ public sealed partial class GravitasQuery3DService
         collider.CircleQueryVersion = CircleVersion;
         LastQueryCandidateCount++;
 
-        Fixed64 broadDistance = collider.ScaledRadius + radius;
-        if ((collider.Center - position).MagnitudeSquared > broadDistance * broadDistance)
-            return false;
-
-        return TryBuildSurfaceOverlapHit(
-            collider,
-            position,
-            radius,
-            out hit);
+        // A contained search sphere can be farther from every surface than its radius.
+        // Admit the occupied volume first. The witness only ranks and orients the candidate.
+        return IsSphereCandidate(collider, sphere, bounds)
+            && TryBuildSurfaceOverlapHit(collider, sphere.Center, sphere.Radius, out hit);
     }
+
+    // Box refinement shares the nearest face with hit construction.
+    private bool IsSphereCandidate(LSCollider target, in FixedBoundSphere sphere, in FixedBoundVolume bounds) =>
+        target.Bounds.Intersects(sphere)
+        && (target is LSCuboidCollider || OverlapsSphere(target, sphere, bounds, includeUnsupported: true));
 
     private void TraceCircleForClosestHit(
         Vector3d position,
@@ -421,52 +423,49 @@ public sealed partial class GravitasQuery3DService
         return true;
     }
 
+    // Requires a candidate admitted by IsSphereCandidate.
     internal static bool TryBuildSurfaceOverlapHit(
         LSCollider collider,
         Vector3d position,
         Fixed64 radius,
         out Physics3DHit hit)
     {
-        ContactAnchor anchor;
-        Vector3d toPoint;
-        Vector3d normal;
-        if (collider is LSCuboidCollider cuboid)
-        {
-            anchor = new ContactAnchor(
-                cuboid.OrientedBox.GetClosestPointAnchor(position));
-            if (!anchor.TryGetOffsetFrom(position, out toPoint))
-            {
-                hit = default;
-                return false;
-            }
-            normal = cuboid.OrientedBox.GetNearestFaceNormal(position);
-        }
-        else
-        {
-            Vector3d point = GetClosestSurfacePoint(collider, position);
-            if (!Vector3d.TrySubtract(point, position, out toPoint))
-            {
-                hit = default;
-                return false;
-            }
-            anchor = ContactAnchor.FromWorldPoint(point);
-            normal = collider.GetNormalAtPoint(point);
-        }
-
-        if (!Vector3d.TryGetMagnitude(toPoint, out Fixed64 distance)
-            || distance > radius)
+        Vector3d normal = default;
+        var box = collider as LSCuboidCollider;
+        var anchor = new ContactAnchor(box == null
+            ? collider.GetClosestSurfaceAnchor(position, out normal)
+            : box.OrientedBox.GetClosestPointAnchor(position));
+        if (!anchor.TryGetOffsetFrom(position, out Vector3d toPoint)
+            || !Vector3d.TryGetMagnitude(toPoint, out Fixed64 distance))
         {
             hit = default;
             return false;
         }
 
-        hit = new Physics3DHit(
-            collider,
-            anchor,
-            normal,
-            distance,
-            toPoint);
+        if (box != null)
+        {
+            if (!OverlapsBox(box, position, radius, toPoint))
+            {
+                hit = default;
+                return false;
+            }
+            normal = box.OrientedBox.GetNearestFaceNormal(position);
+        }
+
+        hit = new Physics3DHit(collider, anchor, normal, distance, toPoint);
         return true;
+    }
+
+    private static bool OverlapsBox(LSCuboidCollider box, Vector3d center, Fixed64 radius, Vector3d toPoint)
+    {
+        // An unrotated box fills its tested bounds. A rotated box's anchor
+        // lies on a face. Rounding its world offset moves it by at most
+        // sqrt(3)/2 raw units, so one raw unit of clearance proves a hit.
+        // Let the exact solid test decide containment and boundary cases.
+        return box.Rotation == FixedQuaternion.Identity
+            || WideGeometry.CompareDistanceToRadiusSum(toPoint, Vector3d.Zero,
+                radius - Fixed64.MinIncrement, Fixed64.Zero) <= 0
+            || box.OrientedBox.TryGetSphereContact(center, FixedQuaternion.Identity, radius, out _);
     }
 
     private static Vector3d GetClosestSurfacePoint(LSCollider collider, Vector3d position)
