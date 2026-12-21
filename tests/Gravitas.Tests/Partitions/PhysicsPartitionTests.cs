@@ -15,6 +15,44 @@ namespace Gravitas.Tests.Partitions;
 public sealed class PhysicsPartitionTests
 {
     [Fact]
+    public void StaticStyleMemberships_FollowUniqueRoleEntriesAndOwnerLifetime()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        var planar = new PhysicsPartition2D();
+        var spatial = new PhysicsPartition();
+        foreach (int id in new[] { 1, 2, 2 })
+        {
+            planar.AddStaticObject(id);
+            spatial.AddStaticObject(id);
+            planar.AddKinematicObject(id);
+            spatial.AddKinematicObject(id);
+        }
+
+        planar.RemoveStaticObject(1);
+        spatial.RemoveStaticObject(1);
+        planar.RemoveKinematicObject(1);
+        spatial.RemoveKinematicObject(1);
+        planar.SetOwner(context.Collisions2D);
+        spatial.SetOwner(context.Collisions);
+        planar.SetOwner(context.Collisions2D);
+        spatial.SetOwner(context.Collisions);
+        context.Collisions2D.StaticStyleMembershipCount.Should().Be(2);
+        context.Collisions.StaticStyleMembershipCount.Should().Be(2);
+
+        planar.ResetRetainedMembership();
+        spatial.ResetRetainedMembership();
+        context.Collisions2D.StaticStyleMembershipCount.Should().Be(0);
+        context.Collisions.StaticStyleMembershipCount.Should().Be(0);
+
+        planar.AddStaticObject(3);
+        spatial.AddKinematicObject(3);
+        planar.ResetForPool();
+        spatial.ResetForPool();
+        context.Collisions2D.StaticStyleMembershipCount.Should().Be(0);
+        context.Collisions.StaticStyleMembershipCount.Should().Be(0);
+    }
+
+    [Fact]
     public void StandalonePartition_StaticMembership_ShouldRemainUntrackedAcrossPoolReset()
     {
         var partition = new PhysicsPartition();

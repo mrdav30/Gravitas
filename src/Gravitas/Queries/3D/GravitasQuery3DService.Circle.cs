@@ -200,6 +200,9 @@ public sealed partial class GravitasQuery3DService
             _redundantColliderCheck.Clear();
             _redundantVoxelCheck.Clear();
 
+            if (_context.Collisions.StaticStyleMembershipCount == 0)
+                return 0;
+
             var sphere = new FixedBoundSphere(position, radius);
             Vector3d extent = new(radius, radius, radius);
             var bounds = new FixedBoundVolume(position - extent, position + extent);

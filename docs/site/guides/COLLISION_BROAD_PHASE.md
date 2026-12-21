@@ -157,6 +157,14 @@ Only awake dynamic membership activates pair distribution for solver work.
 Sleeping bodies remain in normal dynamic membership so queries, wake
 propagation, pair cleanup, and contact lifecycle retain access to them.
 
+Each collision service counts static and kinematic memberships across its
+native partitions. A collider in three voxels contributes three entries.
+When the count is zero, static-only 2D bounds queries and the 3D rotational
+CCD sphere overlap can skip voxel traversal. They still perform their usual
+query preparation, advance versions and clear results. A single occupied
+static or kinematic bucket restores the normal search. Dynamic candidates
+and Mixed contacts follow their own paths.
+
 ## Active Partitions And Pair Distribution
 
 An active partition is one with awake dynamic members. Active partitions emit

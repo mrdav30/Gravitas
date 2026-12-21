@@ -12,6 +12,51 @@ namespace Gravitas.Tests.Queries;
 
 public sealed class QuerySourceLifetimeTests
 {
+    [Fact]
+    public void StaticOverlaps_FollowRoleChangesAndAdvanceVersionsEvenWhenEmpty()
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        var context = scene.Context;
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Both;
+        var planar = new SolidBody2D(new TestMatterAgent(context), new LSCircleCollider2D(Fixed64.Half));
+        planar.Initialize(Vector2d.Zero, motionType: PhysicsMobilityType.Kinematic);
+        var spatial = scene.CreateSphere(Vector3d.Zero, immovable: true).Body;
+        var circles = new SwiftList<Physics2DHit>();
+        var spheres = new SwiftList<Physics3DHit>();
+        var query2D = context.Query2D;
+        var query3D = context.Query3D;
+
+        Assert.Equal(1, CircleHits());
+        Assert.Equal(1, SphereHits());
+        planar.SetMotionType(PhysicsMobilityType.Dynamic);
+        spatial.SetMotionType(PhysicsMobilityType.Dynamic);
+        Assert.Equal(0L, context.Collisions2D.StaticStyleMembershipCount);
+        Assert.Equal(0L, context.Collisions.StaticStyleMembershipCount);
+        query2D.OverlapQueryVersion = uint.MaxValue;
+        query3D.CircleVersion = uint.MaxValue;
+        Assert.Equal(0, CircleHits());
+        Assert.Equal(0, SphereHits());
+        Assert.Empty(circles);
+        Assert.Empty(spheres);
+        Assert.Equal(0, query2D.LastQueryCandidateCount);
+        Assert.Equal(0, query3D.LastQueryCandidateCount);
+        Assert.Equal(1u, query2D.OverlapQueryVersion);
+        Assert.Equal(1u, query3D.CircleVersion);
+
+        planar.SetMotionType(PhysicsMobilityType.Static);
+        Assert.Equal(1, CircleHits());
+        Assert.Equal(0, SphereHits());
+        spatial.SetMotionType(PhysicsMobilityType.Kinematic);
+        Assert.Equal(1, SphereHits());
+        Assert.Same(planar.Collider, circles[0].Collider);
+        Assert.Same(spatial.Collider, spheres[0].Collider);
+
+        int CircleHits() => query2D.OverlapCircleAgainstStaticAll(
+            Vector2d.Zero, Fixed64.One, PhysicsLayerMask.All, circles);
+        int SphereHits() => query3D.OverlapSphereAgainstStaticAll(
+            Vector3d.Zero, Fixed64.One, PhysicsLayerMask.All, spheres);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

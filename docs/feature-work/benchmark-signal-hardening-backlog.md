@@ -250,14 +250,89 @@ run 297 free steps, then two fresh ten-step scenes with odd bodies moved
 dynamic and kinematic before steps 1, 4, 7 and 10. Those matches alone
 would have missed the short-arc failures.
 
-**Next comparison.** Use the [containment fix](issue-tracker.md#grv-issue-204)
-as the baseline and retain both enclosing layouts as controls. A per-source
-registry scan can be quadratic. Test proving absence of static, bodyless and
-kinematic targets during existing frame preparation, including registration
-and role changes. Measure larger populations with zero and one distant
-target and preserve query refresh and version effects. Before narrowing
-bounds, prove enclosure for full turns and clipped segments and verify
-accepted contacts, order, conservative limits and replay per layout.
+**2026-12-21 · Empty static searches optimized · Origin cost still open.**
+Reproduced after the [containment fix](issue-tracker.md#grv-issue-204)
+on `9bbbdfa5`. Each native collision service now counts static and
+kinematic [voxel memberships](../site/guides/COLLISION_BROAD_PHASE.md#mobility-buckets).
+Bodyless colliders use the static bucket. Zero lets static-only planar
+bounds queries and the spatial rotational sphere overlap skip tracing
+after normal refresh and version handling. The count follows successful
+bucket changes and bulk clearing, including pool reuse. Counting during
+frame preparation would expose a partial result to grounding queries.
+Scanning the registry per source could make the empty case quadratic.
+
+Repeat the Windows x64 .NET 10.0.16 Release recipe above with
+`UseLocalLsfStack=true` and `DisableTransitiveProjectReferences=true`.
+Use FixedMathSharp `5bd231eb`, SwiftCollections `bf4613b9`, GridForge
+`9c7c8035` and Chronicler `71a24e27`. Extend the row to four rows of 16
+at Z = 0, 5, 10 and 15 for 64 bodies. For the distant-target controls
+add one bodyless radius-½ circle or sphere at (96,0,96). Run baseline,
+candidate, candidate, baseline and reverse case order for the last two.
+Check the loaded Gravitas DLL hash in each process.
+
+| All dynamic | Baseline median µs/step | Candidate median µs/step | Static voxels skipped/step | Directed dynamic candidates/step |
+| --- | ---: | ---: | ---: | ---: |
+| 16 circles, COM +X | 329–332 | 260–263 | 784 | 30 |
+| 16 circles, origin +X | 173–176 | 125–127 | 400 | 0 |
+| 16 spheres, COM +X | 1,303–1,312 | 849–852 | 5,488 | 30 |
+| 16 spheres, origin +X | 499–517 | 348–381 | 2,000 | 0 |
+| 64 circles, COM +X | 2,851–2,869 | 2,504–2,565 | 3,136 | 396 |
+| 64 circles, origin +X | 740–748 | 536–543 | 1,600 | 0 |
+| 64 spheres, COM +X | 9,790–9,967 | 7,764–7,843 | 21,952 | 396 |
+| 64 spheres, origin +X | 2,421–2,509 | 1,679–1,690 | 8,000 | 0 |
+
+Separate counters over 48 warm steps counted voxel visits only inside
+rotational static gathering. All eight cases now visit zero there.
+Full steps also include planar grounding queries that share the shortcut.
+Directed dynamic candidate counts stayed the same. Every measured step
+allocated zero bytes on the calling thread. An earlier pass had noisier
+baseline medians, including 1,670 µs for 16 spheres with COM +X.
+
+**Controls.** One distant target keeps traversal enabled. Also move 64
+kinematic bodies in the same lattice one unit along X and back on
+alternating steps. Set host transforms before timing 512 complete steps
+after the same warmup. The first four launches measured 230 µs before
+and 235–237 µs after in 2D, 712–728 and 727–746 µs in 3D. The distant
+64-sphere origin +X case moved from 2,462–2,467 to 2,528–2,586 µs.
+
+To check run-order effects, load each DLL in a separate assembly load
+context. Alternate which runs first per block, then reverse load order,
+case order and starting build in a second process. Use 16 measured blocks
+per process after three warmup blocks, 16 steps per orbit block and 128
+per kinematic block. Check replay equality after each block.
+
+Across 32 paired blocks per case, median changes in block medians were
+−11% to −34% for all-dynamic orbits and −2.4% to +2.2% with one distant
+target. The distant 64-sphere origin +X shift reversed to −2.4%. Planar
+kinematic steps shifted −0.7% and spatial steps +1.3%. Repeating just
+the spatial kinematic workload with four warmup and 64 measured blocks
+per process gave −0.86% across 128 paired blocks. The controls do not
+establish a repeatable slowdown or a general speedup. All paired blocks
+matched replay hashes and measured zero warm bytes.
+
+All 1,268 frame hashes and ordered contact logs matched, including 80
+frames with callbacks. Repeat the 144 one-step comparisons above with
+the planar triangle and diagonal radius-0.05 capsule at all six speeds
+and both origins. All 168 centers, iteration counts, limit flags and
+hashes matched the corrected baseline. All 36 enclosing-sphere query
+observations also matched.
+
+**Verification.** Windows x64 passed 9,957 Release and 9,818 ReleaseLean
+tests with full reported line, branch and executable method coverage.
+Linux x64 under WSL passed 1,517 and 1,495 focused tests respectively.
+The four x64 lanes agreed on all 14 shared replay fixtures. All 79
+frames matched the committed runtime. ARM64 was outside this comparison.
+
+A focused rerun in all four configurations also verified that both
+membership counts return to zero when the last targets become dynamic.
+
+**Next comparison.** Profile midpoint pose rebuilds for the 396 directed
+candidates before changing the dynamic search. Test a nonmutating
+circle/sphere separation check using the same sampled centers and motion
+bounds. Require identical contact ordering, interval limits and replay
+for full turns and clipped trajectories. Retain both enclosing layouts.
+A distant target alone does not justify skipping a query that could still
+visit a shared voxel and advance a collider's query stamp.
 
 <a id="grv-benchmark-052"></a>
 

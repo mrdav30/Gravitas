@@ -70,6 +70,12 @@ public sealed class GravitasCollision2DService
 
     internal int RetainedPartitionCount => _retainedPartitions.Count;
 
+    // Count voxel memberships, not unique colliders. Only zero proves that
+    // no static or kinematic bucket can contribute to a static-only query.
+    internal long StaticStyleMembershipCount { get; private set; }
+
+    internal void AdjustStaticStyleMemberships(long delta) => StaticStyleMembershipCount += delta;
+
     /// <summary>Clears all context-local 2D partitioning state.</summary>
     public void Reset()
     {
@@ -294,6 +300,9 @@ public sealed class GravitasCollision2DService
         _context.Physics2D.PublishCollisionPositionStates();
         RefreshDeferredColliderPartitions();
         candidates.FastClear();
+
+        if (staticStyleOnly && StaticStyleMembershipCount == 0)
+            return;
 
         CollectCoveredPartitions(min, max, _queryPartitions);
 

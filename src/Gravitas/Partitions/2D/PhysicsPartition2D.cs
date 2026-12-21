@@ -153,7 +153,10 @@ public sealed class PhysicsPartition2D : VoxelPartition, IRetainedPhysicsPartiti
         ChronicleGuard.ThrowIfNegative(item, nameof(item));
         ContainedStaticObjects ??= new();
         if (ContainedStaticObjects.TryAddUnique(item))
+        {
+            _owner?.AdjustStaticStyleMemberships(1);
             MarkOccupied();
+        }
     }
 
     /// <summary>Adds a kinematic collider ID to this partition.</summary>
@@ -163,7 +166,10 @@ public sealed class PhysicsPartition2D : VoxelPartition, IRetainedPhysicsPartiti
         ChronicleGuard.ThrowIfNegative(item, nameof(item));
         ContainedKinematicObjects ??= new();
         if (ContainedKinematicObjects.TryAddUnique(item))
+        {
+            _owner?.AdjustStaticStyleMemberships(1);
             MarkOccupied();
+        }
     }
 
     /// <summary>Removes a dynamic collider ID from this partition.</summary>
@@ -196,6 +202,7 @@ public sealed class PhysicsPartition2D : VoxelPartition, IRetainedPhysicsPartiti
             return;
         }
 
+        _owner?.AdjustStaticStyleMemberships(-1);
         MarkEmptyIfUnoccupied();
     }
 
@@ -209,6 +216,7 @@ public sealed class PhysicsPartition2D : VoxelPartition, IRetainedPhysicsPartiti
             return;
         }
 
+        _owner?.AdjustStaticStyleMemberships(-1);
         MarkEmptyIfUnoccupied();
     }
 
@@ -268,6 +276,8 @@ public sealed class PhysicsPartition2D : VoxelPartition, IRetainedPhysicsPartiti
             nameof(owner),
             "PhysicsPartition2D is already owned by a different collision service.");
 
+        if (_owner == null)
+            owner.AdjustStaticStyleMemberships((long)StaticObjectCount + KinematicObjectCount);
         _owner = owner;
     }
 
@@ -283,22 +293,25 @@ public sealed class PhysicsPartition2D : VoxelPartition, IRetainedPhysicsPartiti
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void ClearRetainedIndex() => _retainedIndex = -1;
 
-    internal void ResetRetainedMembership()
+    private void ClearMemberships()
     {
+        _owner?.AdjustStaticStyleMemberships(-(long)StaticObjectCount - KinematicObjectCount);
         ContainedDynamicObjects?.Clear();
         ContainedAwakeDynamicObjects?.Clear();
         ContainedKinematicObjects?.Clear();
         ContainedStaticObjects?.Clear();
+    }
+
+    internal void ResetRetainedMembership()
+    {
+        ClearMemberships();
         ActivationId = -1;
         MarkEmpty(_owner?.Context.FrameCount ?? 0);
     }
 
     internal void ResetForPool()
     {
-        ContainedDynamicObjects?.Clear();
-        ContainedAwakeDynamicObjects?.Clear();
-        ContainedKinematicObjects?.Clear();
-        ContainedStaticObjects?.Clear();
+        ClearMemberships();
 
         if (ActivationId != -1)
             Owner.DeactivatePartition(ActivationId);

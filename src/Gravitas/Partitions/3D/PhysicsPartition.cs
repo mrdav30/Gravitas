@@ -181,7 +181,10 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
         ChronicleGuard.ThrowIfNegative(item, nameof(item));
         ContainedStaticObjects ??= new();
         if (ContainedStaticObjects.TryAddUnique(item))
+        {
+            _owner?.AdjustStaticStyleMemberships(1);
             MarkOccupied(item);
+        }
     }
 
     /// <summary>Adds a kinematic collider ID to this partition.</summary>
@@ -191,7 +194,10 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
         ChronicleGuard.ThrowIfNegative(item, nameof(item));
         ContainedKinematicObjects ??= new();
         if (ContainedKinematicObjects.TryAddUnique(item))
+        {
+            _owner?.AdjustStaticStyleMemberships(1);
             MarkOccupied(item);
+        }
     }
 
     /// <summary>Removes a dynamic collider ID from this partition.</summary>
@@ -226,6 +232,7 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
             return;
         }
 
+        _owner?.AdjustStaticStyleMemberships(-1);
         MembershipRemoved(item);
         MarkEmptyIfUnoccupied();
     }
@@ -240,6 +247,7 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
             return;
         }
 
+        _owner?.AdjustStaticStyleMemberships(-1);
         MembershipRemoved(item);
         MarkEmptyIfUnoccupied();
     }
@@ -304,6 +312,8 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
             nameof(owner),
             "PhysicsPartition is already owned by a different collision service.");
 
+        if (_owner == null)
+            owner.AdjustStaticStyleMemberships((long)StaticObjectCount + KinematicObjectCount);
         _owner = owner;
     }
 
@@ -343,6 +353,7 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
 
     private void ClearMemberships()
     {
+        _owner?.AdjustStaticStyleMemberships(-(long)StaticObjectCount - KinematicObjectCount);
         ContainedDynamicObjects?.Clear();
         ContainedKinematicObjects?.Clear();
         ContainedStaticObjects?.Clear();

@@ -83,6 +83,12 @@ public sealed class GravitasCollisionService
 
     internal int RetainedPartitionCount => _retainedPartitions.Count;
 
+    // Count voxel memberships, not unique colliders. Only zero proves that
+    // no static or kinematic bucket can contribute to a static-only query.
+    internal long StaticStyleMembershipCount { get; private set; }
+
+    internal void AdjustStaticStyleMemberships(long delta) => StaticStyleMembershipCount += delta;
+
     internal int CullDistributor
     {
         get
