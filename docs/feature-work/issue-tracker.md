@@ -21,6 +21,70 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
+No active issues.
+
+## Resolved Issues
+
+Dates retain the recorded resolution/closure, which may precede the commit date.
+Outcomes include documented later superseding corrections; in particular, 021
+and 044 retain their original closure dates. Verification and remaining limits
+are historical, not a claim of a fresh rerun or package release.
+
+**Closeout** links point to maintained completion records or pin pre-compaction
+entries in committed Git history, preserving reproducers, root causes,
+validation, tradeoffs and links to focused records.
+
+<a id="grv-issue-202"></a>
+
+### GRV-Issue-202 — Exhausted replay order leaves a failed collider in lookup
+
+**P2 · Fixed locally 2026-12-20** · [Host contract](../site/guides/HOST_INTEGRATION.md#collider-registration-capacity)
+
+First reproduced on `13c135c2` on 2026-12-19 with an accelerated counter.
+
+In a fresh TwoD world register one body, then advance the private
+`ColliderRegistry._nextReplayOrder` to `int.MaxValue` in a disposable
+probe. This substitutes for the preceding registration churn. Register
+two bodyless circles at X = −½ and +½. The first takes slot 1. The next
+throws for `replayOrder = -2147483648` after reserving slot 2.
+`TryGetById(2)` returns true for the failed collider whose ID is −1.
+With the ordinary seed both registrations succeed.
+
+**Recheck.** On committed `19a59d6f`, both the circle and sphere
+reproducers failed before runtime edits on Windows x64 Release. Lookup
+returned the failed instance in slot 2 while the live count stayed at
+two. The shared registry reserved a slot before the collider rejected
+the wrapped order. Body initialization could also publish a dynamic slot
+before reaching that check.
+
+**Resolution.** The shared registry reserves `int.MaxValue` for exhaustion.
+The last issued order is `int.MaxValue - 1`, one earlier than the old
+unchecked boundary, so one-based supplier keys fit. Renumbering live
+colliders would change retained contact keys. Both dimensional preflights
+now reject exhaustion before committing body or collider state. The
+registry checks again before inserting into a new or recycled slot.
+Retry throws `OverflowException` until the owning registry resets.
+
+[Regression tests](../../tests/Gravitas.Tests/Core/ColliderReplayOrderTests.cs)
+accelerate only the counter. They verify live order and lookup, body
+counts and pose, lifetime, static-surface links, ordered attachment stays,
+solver-cache hashes, recycled slot retries and recovery after a world
+reset. Reopen if a rejection publishes state, alters a retained identity
+or changes the outcome of a subsequent retry.
+
+**Local verification · 2026-12-20.** Windows x64 passed 9,947 Release
+and 9,808 ReleaseLean tests with no skips and 100% reported line, branch
+and executable-method coverage. Windows and Linux x64 each passed 696
+focused Release and 690 focused ReleaseLean tests. All four replay
+captures matched the committed baseline across 79 frames in 14 fixtures.
+Hosted ARM64 verification remains open for this fix.
+
+On Windows x64 Release, a reused circle or sphere completed 1,024
+registration, step and deactivation cycles after 256 warmups with
+0 B peak allocation per cycle on the calling thread for both baseline
+and fix. Timings for cold 64-body registration varied across runs,
+so no throughput conclusion was drawn.
+
 ### Dimensional physics audit — 2026-12-19
 
 The audit used `60712f33` on develop. The follow-up probes for 175 and
@@ -35,44 +99,10 @@ unless specified. A step runs Simulate then LateSimulate. Decimal results
 summarize Q32.32 observations.
 Use raw inputs and physics-derived bounds for regressions.
 
-[Earlier closures](#dimensional-physics-closures--2026-12-20) retain
-their original reproducers.
-
-<a id="grv-issue-202"></a>
-
-### GRV-Issue-202 — Exhausted replay order leaves a failed collider in lookup
-
-**P2 · Reproduced 2026-12-19 on `13c135c2` with an accelerated counter**
-
-In a fresh TwoD world register one body, then advance the private
-`ColliderRegistry._nextReplayOrder` to `int.MaxValue` in a disposable
-probe. This substitutes for the preceding registration churn. Register
-two bodyless circles at X = −½ and +½. The first takes slot 1. The next
-throws for `replayOrder = -2147483648` after reserving slot 2.
-`TryGetById(2)` returns true for the failed collider whose ID is −1.
-With the ordinary seed both registrations succeed.
-
-The shared registry increments a signed counter on every registration,
-including recycled slots. Define exhaustion before mutating the slot map.
-Check both dimensions, lookup and count consistency on failure, retained
-live order, attachment and surface identity and deterministic retry.
-This is independent of the physical support tie fix.
-
-## Resolved Issues
-
-Dates retain the recorded resolution/closure, which may precede the commit date.
-Outcomes include documented later superseding corrections; in particular, 021
-and 044 retain their original closure dates. Verification and remaining limits
-are historical, not a claim of a fresh rerun or package release.
-
-**Closeout** links point to maintained completion records or pin pre-compaction
-entries in committed Git history, preserving reproducers, root causes,
-validation, tradeoffs and links to focused records.
-
 ### Dimensional physics closures — 2026-12-20
 
 The [native verification table](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification)
-links each fix to its develop push. The eight native test jobs and replay
+links each parity phase below to its develop push. The eight native test jobs and replay
 comparison passed for each commit. Reopen an issue if its reproducer
 fails on any supported lane. Later phase checks for support selection
 still apply.

@@ -442,6 +442,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     /// <exception cref="System.ArgumentNullException"><paramref name="agent"/> is null.</exception>
     /// <exception cref="System.ArgumentException">2D collider is already registered or bound to another host agent.</exception>
     /// <exception cref="System.ObjectDisposedException">The agent's context has been disposed.</exception>
+    /// <exception cref="System.OverflowException">The 2D collider registration order is exhausted.</exception>
     public void InitializeWithNoBody(IMatterAgent agent)
     {
         ThrowIfCompoundPartLifecycle(nameof(InitializeWithNoBody));
@@ -480,6 +481,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
         ChronicleGuard.ThrowIfNull(agent, nameof(agent));
         agent.Context.ThrowIfDisposed();
         OnBeforeInitialize(agent);
+        agent.Context.Physics2D.ColliderRegistry.EnsureRegistrationAvailable();
         PrepareStandaloneInitialization(
             agent,
             useRequestedPose,

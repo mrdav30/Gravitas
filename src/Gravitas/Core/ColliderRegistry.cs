@@ -5,6 +5,7 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using System.Runtime.CompilerServices;
 using Gravitas.Colliders;
 using SwiftCollections;
@@ -43,10 +44,19 @@ internal sealed partial class ColliderRegistry<TCollider>
         get => _liveColliders[serviceIndex];
     }
 
+    internal void EnsureRegistrationAvailable()
+    {
+        // Joined contact keys retain the one-based order across steps.
+        // Renumbering live colliders would invalidate those cached keys.
+        if (_nextReplayOrder == int.MaxValue)
+            throw new OverflowException("Collider registration order is exhausted. Reset the world before registering more colliders.");
+    }
+
     public int Register(TCollider collider)
     {
         ChronicleGuard.ThrowIfNull(collider, nameof(collider));
 
+        EnsureRegistrationAvailable();
         int id = _byId.Add(collider);
         int serviceIndex = _liveColliders.Count;
         collider.SetRegistryState(id, serviceIndex, _nextReplayOrder++);

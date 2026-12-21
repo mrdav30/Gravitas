@@ -29,10 +29,9 @@ instead of burying it in notes.
 ## Active Coordination
 
 - [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
-  — The [first ten phases passed native CI](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification).
-  [Phase 11](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-11-evidence)
-  adds synchronous and bounded spatial support queries. Phase 12 covers
-  adoption in Trailblazer.
+  — **On hold.** The [first eleven phases passed native CI](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification).
+  Resume with [Phase 12](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12)
+  when Trailblazer is ready to adopt spatial support queries.
   The plan links each defect reproduction and measured performance signal
   to its verification phase.
 

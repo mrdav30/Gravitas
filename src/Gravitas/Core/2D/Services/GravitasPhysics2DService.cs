@@ -74,7 +74,7 @@ public sealed partial class GravitasPhysics2DService
     }
 
     internal ColliderAttachmentRegistry<LSCollider2D> Attachments { get; }
-    internal ColliderRegistry<LSCollider2D> AttachmentRegistry => _colliders;
+    internal ColliderRegistry<LSCollider2D> ColliderRegistry => _colliders;
 
     /// <summary>Gets the number of registered dynamic bodies.</summary>
     public int BodyCount { get; private set; }

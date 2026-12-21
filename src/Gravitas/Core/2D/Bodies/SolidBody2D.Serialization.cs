@@ -26,7 +26,7 @@ public sealed partial class SolidBody2D
     public void RecordData(IChronicler chronicler)
     {
         AttachmentRecording.Checkpoint[]? attachmentCheckpoints = AttachmentRecording.Record(chronicler,
-            Context, Collider, _attachments, Context.Physics2D.AttachmentRegistry, BodyColliderAttachment2D.ValidateGeometry);
+            Context, Collider, _attachments, Context.Physics2D.ColliderRegistry, BodyColliderAttachment2D.ValidateGeometry);
         bool active = Active;
         BodyFreezeAxes2D freezeAxes = FreezeAxes;
         PhysicsMobilityType motionType = MotionType;

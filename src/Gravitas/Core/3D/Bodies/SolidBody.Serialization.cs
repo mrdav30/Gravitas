@@ -35,7 +35,7 @@ public partial class SolidBody
             ChronicleGuard.ThrowIfTrue(bodySchemaVersion != 1, nameof(SolidBody),
                 "The body schema is missing or unsupported.");
         AttachmentRecording.Checkpoint[]? attachmentCheckpoints = AttachmentRecording.Record(chronicler,
-            Context, Collider, _attachments, Context.Physics.AttachmentRegistry, BodyColliderAttachment3D.ValidateGeometry);
+            Context, Collider, _attachments, Context.Physics.ColliderRegistry, BodyColliderAttachment3D.ValidateGeometry);
         long lastGroundCheckFrame = _lastGroundCheckFrame;
         RecordValues.Look(chronicler, ref lastGroundCheckFrame, "LastGroundCheckFrame", -1L);
         if (chronicler.Mode == SerializationMode.Loading)

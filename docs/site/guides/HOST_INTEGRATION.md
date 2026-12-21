@@ -94,7 +94,9 @@ neither context exposes a live-clock rewind API.
 
 The host provides `IMatterAgent` so Gravitas can bind an object to a context and
 fixed transform without depending on an engine, ECS, rendering, or a specific
-object model.
+object model. Keep agent property getters observational. Gravitas can read them
+several times during initialization. Register and remove colliders from host
+commands outside those getters.
 
 ```csharp
 using FixedMathSharp;
@@ -256,6 +258,22 @@ normalized orientation invariant. Scaled or extreme finite quaternion inputs are
 scale-safely normalized. Explicit zero pose rotations are rejected before
 runtime shape state is published. Fresh bodies and omitted reset rotations use
 identity; legacy schema 1 zero rotations are migrated to identity when loading.
+
+### Collider registration capacity
+
+Each dimension can issue 2,147,483,647 collider registrations between
+physics service resets. Bodies and bodyless colliders share that limit.
+Reusing an ID still consumes a new position in registration order. Joined
+contacts retain one-based supplier order for warm starting, so removing
+colliders cannot reclaim their positions.
+
+Once exhausted, `Initialize` and `InitializeWithNoBody` throw
+`OverflowException` before publishing a body or collider. Existing
+registrations remain usable. Repeating the call or removing a collider
+cannot free capacity. Start a new session with `context.Reset()` at a
+coordinated boundary and rebuild the scene before retrying. Replay hashes
+use live registration order and omit retired registrations. Hosts that
+may reach the limit must keep registration churn aligned across peers.
 
 ### 2D Body
 

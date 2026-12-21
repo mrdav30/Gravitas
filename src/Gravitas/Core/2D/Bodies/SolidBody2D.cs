@@ -568,6 +568,7 @@ public sealed partial class SolidBody2D : IRecordable
     /// <param name="motionType">Mobility role used for integration, response and partition membership.</param>
     /// <exception cref="System.ArgumentException">Body collider must be unregistered and free of another host binding before initialization.</exception>
     /// <exception cref="System.InvalidOperationException">2D body is already initialized.</exception>
+    /// <exception cref="System.OverflowException">The 2D collider registration order is exhausted.</exception>
     public void Initialize(
         Vector2d position,
         Fixed64 rotation = default,

@@ -626,6 +626,7 @@ public partial class SolidBody : IRecordable
     /// <param name="startPosition">Authoritative position in world coordinates.</param>
     /// <param name="startRotation">Orientation relative to the world axes.</param>
     /// <param name="motionType">Mobility role used for integration, response and partition membership.</param>
+    /// <exception cref="System.OverflowException">The 3D collider registration order is exhausted.</exception>
     public void Initialize(
         Vector3d startPosition,
         FixedQuaternion startRotation,

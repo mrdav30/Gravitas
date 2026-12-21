@@ -1,6 +1,10 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · Phases 1–10 verified in CI · Phase 11 verified locally 2026-12-20**
+**2026-12-19 · On hold after Phase 11 as of 2026-12-20**
+
+Phases 1–11 passed [native CI](#native-verification). Resume at
+[Phase 12](#phase-12) when Trailblazer integration work can proceed.
+[GRV-Issue-202](issue-tracker.md#grv-issue-202) is tracked separately.
 
 The audit established that a world can lose collisions after reattachment,
 independent simulations can change each other's motion and matching replay
@@ -59,6 +63,7 @@ retain their original checkout and dependency provenance.
 | 8 | `6f8e5180` | 188, 191, 196, 199 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50671946795) |
 | 9 | `4bda373c` | Intentional behavior change | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50675532290) |
 | 10 | `27544091` | 201, 203 | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50678122557) |
+| 11 | `19a59d6f` | Spatial support | [Passed](https://github.com/mrdav30/Gravitas/actions/runs/50684051212) |
 
 ## Audit evidence
 
@@ -68,7 +73,7 @@ work informed the focus on independently usable components, accepted motion,
 continuation and complete host frames. Independent planar, spatial, Mixed,
 serialization, performance and downstream reviews were challenged against
 production callers and tests. The challenge exposed the external-world
-reuse failure. See the [issue reproductions](issue-tracker.md#active-issues)
+reuse failure. See the [issue reproductions](issue-tracker.md#dimensional-physics-audit--2026-12-19)
 and [performance observations](benchmark-signal-hardening-backlog.md#active-signals).
 
 Current-source probes compiled 561 Lean C# inputs in memory with Roslyn
@@ -2041,7 +2046,8 @@ and 1,364 focused ReleaseLean tests. The archive, dependency revisions
 and Linux runtime and test inputs matched the Windows sources. Four direct
 replay captures agreed with each other and the shared expectations. All 79
 frames across 14 fixtures matched the committed Release capture unchanged.
-Native Windows and Linux ARM64 require the hosted run on the Phase 11 commit.
+The [hosted comparison](#native-verification) passed on all eight native
+lanes for `19a59d6f`, including Windows and Linux ARM64.
 
 Both Windows suites passed with no skips and 100% reported line, branch
 and executable-method coverage.

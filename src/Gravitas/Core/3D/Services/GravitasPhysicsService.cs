@@ -75,7 +75,7 @@ public sealed partial class GravitasPhysicsService
     }
 
     internal ColliderAttachmentRegistry<LSCollider> Attachments { get; }
-    internal ColliderRegistry<LSCollider> AttachmentRegistry => _colliders;
+    internal ColliderRegistry<LSCollider> ColliderRegistry => _colliders;
 
     /// <summary>
     /// Gets or sets whether this context should simulate physics.
