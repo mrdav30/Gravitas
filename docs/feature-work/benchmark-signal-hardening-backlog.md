@@ -178,11 +178,85 @@ within five raw units per component in 3D after 297 steps.
 
 Median complete steps took 334–351 vs 182–187 µs planar and 1,589–1,842
 vs 613–614 µs spatial, with zero measured warm bytes. The baseline skipped
-the first orbit. Hosts with distant pivots could pay for excess candidates.
-Count candidate cells, returned pairs and interval work before attributing
-the difference. Compare the current full-diameter bound against a proven
-short-arc enclosure across turn sizes, full turns and clipped segments.
-Require identical accepted contacts, order and replay for each representation.
+the first orbit.
+
+**2026-12-20 · Reproduced on `18403411` · Open.** Use the Phase 5
+recipe above, Windows x64 .NET 10.0.16 Release, local siblings as in
+[054](#spatial-free-fall-allocation-evidence). Set
+`$env:DOTNET_TieredCompilation='0'` and run the disposable orbit driver
+with `dotnet Gravitas.Benchmarks.dll`, adding `reverse` for reversed case
+order. Use a rectangular grid from (−8,−4,−8) to (100,4,100) and manual
+3D grounding. After one initial step and 40 warmups, measure 256 complete
+steps. Each cell count below includes repeated visits across sources.
+
+| 16 bodies at 32 Hz | Median µs/step | Static search voxels/step | Directed dynamic candidates/step | Interval nodes/step |
+| --- | ---: | ---: | ---: | ---: |
+| Circle, COM +X | 326–337 | 784 | 30 | 30 |
+| Circle, origin +X | 172–177 | 400 | 0 | 0 |
+| Sphere, COM +X | 1,251–1,306 | 5,488 | 30 | 30 |
+| Sphere, origin +X | 502–507 | 2,000 | 0 | 0 |
+
+The two uninstrumented launches allocated 0 B on every measured step.
+Separate counters around native rotational candidate gathering and
+interval traversal showed why the costs differ. The origin-based search
+radii are about 2½ and 1½. At five-unit spacing the wider searches
+admit 15 adjacent pairs in both directions. Each clears in one node.
+Both layouts search for static targets and return none.
+
+**Two disposable experiments.** Run committed, unchanged rebuild,
+short arc, empty static search, then reverse process and case order.
+All warm steps allocated 0 B. The two COM +X process medians varied
+with host load, especially in 3D. These ranges do not establish a
+general speedup.
+
+| Build | Planar µs/step | Spatial µs/step |
+| --- | ---: | ---: |
+| Committed | 333–414 | 1,430–1,525 |
+| Unchanged rebuild | 353–390 | 1,448–1,537 |
+| Short arc | 138–149 | 520–874 |
+| Skip empty static search | 288–319 | 1,029–1,102 |
+
+For the first native gather at zero elapsed time and zero translation,
+cap the diameter padding at twice the existing midpoint motion bound
+for the mass arm over the whole interval. Leave target indexing, mixed
+queries and response unchanged. This removed all 30 candidates and cut
+total voxel visits over 256 steps to 37,968 planar and 114,192 spatial.
+**Reject this version.** It changed five of 144 one-step results, including
+[solid containment](issue-tracker.md#grv-issue-204). Compare both layouts
+at angular speeds 1, 8, 32, 64, 64π and 202 rad/s with MaxSpeed 256.
+Use one source and five scenes per dimension. Leave it alone, surround
+it with a unit ball at zero or a radius-2 ball at +X, or put radius-0.1
+targets at (0,0.61) or (±0.25,0.56) in X/Z. Negate Z for planar spin.
+Add two spatial scenes with a vertical capsule of radius 0.1 and height
+1 at X = Z = 0.43 or 0.5. All obstacles are bodyless.
+The 64π case completes a planar turn. The spatial integrator normalizes
+a quaternion increment and does not complete that same turn.
+
+Even a geometrically clear arc can change the [conservative stop](../site/guides/CONTINUOUS_COLLISION_DETECTION.md#stop-safely-when-the-budget-runs-out).
+At speed 1, place a vertical bodyless capsule of radius 0.1 and height 1
+at (½,0,½). In 2D use a centered square of side ½ against the triangle
+(2,0), (2,2), (0,2). With COM +X the baseline hit the CCD limit at the
+start in both cases. The smaller search skipped the targets and advanced.
+With a capsule of radius 0.05 at (−½,0,½), even the two committed layouts
+differed on that limit. Keep these as controls for unresolved intervals.
+
+The second experiment kept the diameter and skipped static voxel traversal
+only after verifying that every live collider had a dynamic body. It
+matched all 144 one-step results. Both experiments matched replay hashes
+and ordered contact callbacks on 1,268 frames across the free orbits,
+overlapping pairs and mobility changes. For each layout and dimension
+run 297 free steps, then two fresh ten-step scenes with odd bodies moved
+4.05 units left. In the last scene switch body 1 to kinematic, static,
+dynamic and kinematic before steps 1, 4, 7 and 10. Those matches alone
+would have missed the short-arc failures.
+
+**Next comparison.** Address 204 first. A per-source registry scan can
+be quadratic. Instead test proving absence of static, bodyless and
+kinematic targets during existing frame preparation, including registration
+and role changes. Measure larger populations with zero and one distant
+target and preserve query refresh and version effects. Before narrowing
+bounds, prove enclosure for full turns and clipped segments and verify
+accepted contacts, order, conservative limits and replay per layout.
 
 <a id="grv-benchmark-052"></a>
 

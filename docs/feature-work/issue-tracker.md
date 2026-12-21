@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-204`. Check Git history before correcting the counter and leave
+  `GRV-Issue-205`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -21,7 +21,46 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-No active issues.
+<a id="grv-issue-204"></a>
+
+### GRV-Issue-204 — Spatial rotational CCD can miss an enclosing solid sphere
+
+**P2 · Reproduced 2026-12-20 on `18403411` · Windows x64 Release**
+
+Changing the authored origin can change whether an existing overlap
+reaches rotational CCD. The discrete solver still responds, but the final
+pose differs. Found while investigating [Benchmark 053](benchmark-signal-hardening-backlog.md#grv-benchmark-053).
+
+**Reproduce.** Use a rectangular grid from (−8,−4,−8) to (8,4,8) at
+32 Hz in ThreeD. Disable gravity, air density, damping and sleep. Use a
+unit-mass dynamic sphere of radius ½, identity rotation, manual grounding,
+continuous CCD, zero linear velocity and angular velocity +Y rad/s.
+Register the source first and a bodyless solid sphere of radius 2 at
+(1,0,0) second. Run Simulate and LateSimulate once per fresh world.
+
+| Body origin | Shape offset | Explicit local COM | TOI iterations | Limit reached | Final sphere center (X, Z), rounded |
+| --- | --- | --- | ---: | --- | --- |
+| Zero | Zero | +X | 1 | Yes | (−1.192000, 0.000008) |
+| +X | −X | Zero | 0 | No | (−1.190930, 0.068483) |
+
+Both start with the same occupied sphere at zero and mass center at +X.
+The corresponding planar circles both took one iteration and finished at
+the same center.
+
+**Isolation.** In the second world, call `OverlapSphereAgainstStaticAll`
+at +X with all layers, excluding the source and triggers. Radius 1½
+returned zero hits. Radius 2 returned one. Both query volumes intersect
+the solid. [TryBuildSurfaceOverlapHit](../../src/Gravitas/Queries/3D/GravitasQuery3DService.Circle.cs)
+rejects the first because the nearest surface is two units away.
+Admitting just that concentric target in a disposable build restored
+the first world's iteration count, limit flag and center exactly.
+
+**Next check.** Require conservative admission of solid containment
+independently of surface witness distance. Test concentric and off-center
+starts, touching and separated controls, stationary kinematics and other
+solid shapes. Preserve open-surface semantics, filtering and target order.
+Compare physical outcomes across representations and replay within each.
+The isolated admission override was diagnostic only.
 
 ## Resolved Issues
 
