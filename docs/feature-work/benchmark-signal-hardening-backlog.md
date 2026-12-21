@@ -163,24 +163,6 @@ registration and retirement as well as steady sleep.
 
 ### Experimental Signals
 
-<a id="grv-benchmark-054"></a>
-
-#### GRV-Benchmark-054 — Spatial free fall allocates on step 240
-
-On 2026-12-20, run the [Phase 8 falling case](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8-costs)
-on Windows x64 Release with tiering off. Compare `6cf88498` and the
-grounding changes. Count thread allocations on every full step from
-initialization. At 240 Hz a sphere starting at height 3 allocated
-3,888 bytes on step 240 in both builds, including with manual grounding.
-Moving the start up ⅖ unit removed the warm spike in the 296-step
-window. The planar control remained allocation-free after warmup.
-
-A single frame can hide behind a zero median. Trace the allocating
-stack at the boundary and compare previsited and new voxels across
-multiple crossings before assigning ownership. Check whether the cost
-recurs with retained capacity. Close if the spike is confined to
-documented first-use growth with a practical warmup or reserve path.
-
 <a id="grv-benchmark-053"></a>
 
 #### GRV-Benchmark-053 — Swept orbit cost depends on origin placement
@@ -356,6 +338,7 @@ signal anchors remain on the rows below.
 
 | Signal                                                                                                                                                                                                    | Closed     | Outcome                                                                                                                                                                                    | Evidence                                                                                                                                 |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="grv-benchmark-054"></a>GRV-Benchmark-054 — Spatial free fall allocates on step 240 | 2026-12-20 | First-use partition and trace storage grew once. Warming an interior pose moved both costs to setup. | [Attribution and reopening criteria](#spatial-free-fall-allocation-evidence) |
 | <a id="grv-benchmark-048"></a>GRV-Benchmark-048 — Compound edit mass properties and clearance | 2026-12-14 | Reusing mass scratch cut warm allocations by 32–36% at 32 retained parts. Transferring evaluated geometry narrowed the planar first-contact gap, and early bounds checks reduced blocked 64-edit batches. | [Controls, costs and reopening criteria](done/2026-12-09-runtime-compound-editing-plan.md#closeout-measurements) |
 | <a id="grv-benchmark-047"></a>GRV-Benchmark-047 — Planar speed limiting | 2026-12-14 | Established a baseline for corrected motion. Driving all 64 circles above the limit changed median step time from 391.0 to 412.5 µs with 0 B median warm allocation. Recheck for sustained saturation at larger counts. | [Controls, inputs and measurements](issue-tracker.md#grv-issue-173) |
 | <a id="grv-benchmark-046"></a>GRV-Benchmark-046 — Mixed capsule slab clearance against a closed mesh | 2026-12-14 | Exact edge crossings reduced 16 blocked appends from 3.51–3.56 ms to 208–219 µs. Unclipped bounds at touch reduced 16 accepted appends from 1.87–1.90 ms to 548–562 µs. Work charges and allocations were unchanged. | [Pair checks, batches and reopening criteria](done/2026-12-09-runtime-compound-editing-plan.md#mesh-clearance-follow-up) |
@@ -396,6 +379,51 @@ signal anchors remain on the rows below.
 | <a id="grv-benchmark-007--3d-dynamic-shape-exact-bdn-allocation-signal"></a>GRV-Benchmark-007 — 3D dynamic shape-exact BDN allocation signal                                                              | 2026-06-23 | Added exact-sweep bounds rejection to remove the dynamic false-positive allocation/time scaling signal.                                                                                    | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-007--3d-dynamic-shape-exact-bdn-allocation-signal)                |
 | <a id="grv-benchmark-003--3d-full-runtime-ccd-allocation"></a>GRV-Benchmark-003 — 3D full-runtime CCD allocation                                                                                          | 2026-06-23 | Adopted GridForge's caller-owned, allocation-free line tracing for full-runtime CCD.                                                                                                       | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-003--3d-full-runtime-ccd-allocation)                              |
 | <a id="grv-benchmark-004--grounding-raycast-probe-allocation"></a>GRV-Benchmark-004 — Grounding raycast probe allocation                                                                                  | 2026-06-23 | Applied the same tracing fix to eliminate automatic grounding-ray allocation.                                                                                                              | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-004--grounding-raycast-probe-allocation)                          |
+
+### Spatial free fall allocation evidence
+
+On Windows x64, the [Phase 8 falling case](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-8-costs)
+allocated 3,888 B on step 240 in both `6cf88498` and the grounding changes.
+The planar control stayed at 0 B after warmup. Starting the sphere ⅖ unit
+higher hid the spike in the original 296 steps.
+
+**Reproduction on `30fedd31`.** Build Release with `UseLocalLsfStack=true`
+(GridForge `9c7c803`, SwiftCollections `bf4613b`, FixedMathSharp `5bd231e`,
+Chronicler `c3158ce`). The disposable Phase 8 host ran on .NET 10.0.16
+with `$env:DOTNET_TieredCompilation='0'` and `dotnet Gravitas.Benchmarks.dll`
+from its own output directory. Use the Phase 8 grid and a single
+awake radius-½ sphere with local offset +Y. Drop it from body Y = 3 at
+240 Hz with unit gravity, no floor and sleep disabled. Count calling-thread
+bytes around each Simulate and LateSimulate pair for 860 steps. Separate
+first-step startup from later peaks. Automatic and manual grounding gave
+the same two peaks. Starting at Y = 3.4 moved them to steps 322 and 402.
+
+| Step | Bytes | What grew |
+| ---: | ---: | --- |
+| 240 | 3,888 | Occupied voxels rose from 18 to 27. Nine new partitions used 1,152 B and their first dynamic and awake memberships used 2,736 B. |
+| 339 | 2,608 | Padded search candidates rose from 27 to 36 while occupancy held at 27. The results list grew from 32 to 64 slots and the duplicate set from 32 to 128. |
+
+A separate instrumented build traced both to LateSimulate through
+`PrepareCollisionPartitions` and `PartitionCoveredVoxels`. The first
+cost split between `RentPartition` and `AddObject` in `PartitionVoxel`.
+The second came from GridForge's resident coverage trace. The table uses
+full-step totals from the unmodified build. Five later crossings added
+45 previously unseen voxels at 0 B. Retained partitions stayed at 27.
+Two more 860-step drops after `ResetPosition` in that world allocated
+0 B on every step.
+
+**Setup control.** Before stepping, call `ResetPosition` at Y = 2.49
+and return to the spawn pose. This moved only the first allocation into
+setup. Using Y = 1.99 moved all 6,496 B into setup and left steps 2–860
+at 0 B. First-step startup still allocated. Both results held at X = 0
+and at X = 4. Only the latter warmed voxels outside the fall path.
+All four controls matched the original
+replay hash on every frame in a separate comparison.
+
+**Decision.** Close as first-use growth. Hosts can [warm both capacities](../site/guides/WORKLOAD_TUNING.md#warm-moving-bodies-near-grid-edges)
+during scene setup. Reopen if an equal workload allocates again with
+capacity retained, or if a representative first-use burst exceeds the
+host budget.
 
 ## Watch Items
 

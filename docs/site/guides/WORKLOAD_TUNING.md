@@ -198,3 +198,22 @@ or package versions change materially.
 A warmed context can still visit a partition's dynamic or awake membership
 for the first time. Count distinct first touches per step and compare them
 with repeated visits before reserving storage for large static floors.
+
+### Warm Moving Bodies Near Grid Edges
+
+A sphere near a grid boundary can start with fewer occupied voxels than it
+needs farther inside. The padded voxel search can also grow its temporary
+buffers even when the number of occupied voxels stays constant. Measure
+each full step through several crossings, then repeat in the same world.
+
+If first-use costs matter, exercise a representative interior pose during
+scene setup. For a new, stationary sphere in an empty scene, call
+`body.ResetPosition(interiorPose)` and then `body.ResetPosition(spawnPose)`
+before the first step. Choose a pose that exercises both the largest
+expected search and the occupied footprint. Check the result with the
+actual scene population and collider roles.
+
+Use the same setup on every peer. The single-argument overload restores
+identity rotation and clears motion and grounding, so apply initial motion
+afterward. Keep the same context. A [world reset](COLLISION_BROAD_PHASE.md#reuse-empty-partitions)
+clears the partition pools.
