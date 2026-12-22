@@ -804,11 +804,11 @@ same managed test binaries). ARM64 remains a CI check. The first WSL
 Lean copy contained Windows coverage instrumentation. Repeating with
 the clean runtime passed including shutdown.
 
-**Integration.** Land SwiftCollections first. Before refreshing the
-develop build/test pins, resolve the [MemoryPack version conflict](issue-tracker.md#grv-issue-206)
-with the newer siblings. The currently pinned and packaged builds
-still use the previous clear implementation. No host changes are
-needed.
+**Integration (2026-12-22).** The develop build/test pins include bounded
+clearing in SwiftCollections `1ea7caf5`, which needs no host code changes.
+The package path still uses SwiftCollections 9.1.2 with the previous clear
+implementation. Standard builds use [MemoryPack 1.22.0](../MIGRATION.md#update-direct-memorypack-pins)
+to match the pinned siblings.
 
 #### Remaining Phase 8 work
 

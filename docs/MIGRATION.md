@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Update direct MemoryPack pins
+
+Standard Gravitas now requires MemoryPack 1.22.0 or later. If your host
+pins an older version, raise the pin to avoid NuGet downgrade error
+`NU1605`. `Gravitas.Lean` still uses `Chronicler.MemoryPackShim` and
+requires no MemoryPack update.
+
 ### Recheck planar handoffs and oblique contacts
 
 Remove compensating endpoint trigger or overlap checks for planar CCD
