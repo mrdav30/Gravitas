@@ -11,6 +11,61 @@ namespace Gravitas.Tests.Physics2D;
 public sealed class PreparedSegmentQuery2DTests
 {
     [Theory]
+    [InlineData(1, 0)]
+    [InlineData(-1, 0)]
+    [InlineData(0, 1)]
+    [InlineData(0, -1)]
+    public void PerpendicularCircleSweep_ShouldKeepTheScaledFaceAnchorAtTheEndpoint(int x, int y)
+    {
+        using var context = Physics2DTestWorld.CreateContext();
+        Vector2d travel = new(x, y);
+        Vector2d center = new(3, -2);
+        Vector2d lateral = travel.RotatedRight * Fixed64.FromFraction(1, 8);
+        var box = new LSAABBoxCollider2D(Vector2d.One);
+        box.InitializeWithNoBody(new TestMatterAgent(context,
+            new FixedTransform(center.ToVector3d(Fixed64.Zero), FixedQuaternion.Identity, new Vector3d(2, 1, 2))));
+        Vector2d start = center + lateral - travel * (Fixed64)3;
+        Vector2d end = center + lateral - travel * Fixed64.FromFraction(5, 4);
+        var all = new SwiftList<Physics2DHit>();
+
+        context.Query2D.SweepCircle(start, end - travel * Fixed64.FromRaw(1), Fixed64.Quarter, out _).Should().BeFalse();
+        context.Query2D.SweepCircle(start, end, Fixed64.Quarter, out var hit).Should().BeTrue();
+        hit.Distance.Should().Be(Fixed64.FromFraction(7, 4));
+        hit.Normal.Should().Be(-travel);
+        hit.Anchor.Origin.Should().Be(center);
+        hit.Anchor.LocalPoint.Should().Be(lateral - travel);
+        hit.Point.Should().Be(center + lateral - travel);
+        context.Query2D.SweepCircleAll(start, end, Fixed64.Quarter, all).Should().Be(1);
+        all[0].Should().Be(hit);
+    }
+
+    [Fact]
+    public void CircleSweep_JustBeyondTheFace_ShouldMissAtTheExpandedPlane()
+    {
+        using var context = Physics2DTestWorld.CreateContext();
+        CreateCollider(context, ColliderType2D.AABox);
+        Fixed64 x = Fixed64.Half + Fixed64.FromRaw(1);
+        Vector2d start = new(x, (Fixed64)2);
+        Vector2d end = new(x, Fixed64.FromFraction(3, 4));
+
+        context.Query2D.SweepCircle(start, end, Fixed64.Quarter, out _).Should().BeFalse();
+        context.Query2D.LastQueryCandidateCount.Should().Be(1);
+    }
+
+    [Fact]
+    public void NearUnitCircleSweep_ShouldMeasureDistanceInTheRoundedSegmentLength()
+    {
+        using var context = Physics2DTestWorld.CreateContext();
+        CreateCollider(context, ColliderType2D.AABox);
+        Vector2d end = new(-Fixed64.FromFraction(3, 4), Fixed64.Zero);
+        Vector2d start = end - Vector2d.Right * (Fixed64.One + Fixed64.FromRaw(1));
+
+        context.Query2D.SweepCircle(start, end, Fixed64.Quarter, out var hit).Should().BeTrue();
+        hit.Distance.Should().Be(Fixed64.One);
+        hit.Point.Should().Be(Vector2d.Left * Fixed64.Half);
+    }
+
+    [Theory]
     [InlineData(ColliderType2D.AABox, 4, 2)]
     [InlineData(ColliderType2D.AABox, 2, 1)]
     [InlineData(ColliderType2D.ConvexPolygon, 4, 2)]

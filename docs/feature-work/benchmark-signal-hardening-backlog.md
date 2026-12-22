@@ -52,10 +52,22 @@ from 28.52 to 19.04 ms. Spread peaks were 6.28 and 6.12 ms. With 512
 shots, even four groups missed on every impact. Traces, work counts
 and allocations matched frame by frame.
 
+**2026-12-22 · [Planar static collection](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-static-collection).**
+Against `2d3f3654`, the exact convex sweep consumed about 95% of
+static collection time. Computing perpendicular box-face hits directly
+reduced synchronized impact medians from 19.17 to 7.44 ms at 128 and
+79.65 to 31.79 ms at 512. Four groups of 128 peaked at 8.59 and
+8.17 ms. The first 128 sync trial reached 11.41 ms on reuse. Only
+face-interior crossings with an exact axial length qualify. Preserve
+the general path for corners, oblique segments and starting overlaps.
+
 **Still active in [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8).**
-Collection alone averaged 12.60 ms at 128. Time candidate traversal,
-bounds and exact geometry separately at 128 and 512. Retain the plate
-and rear target, moving targets, misses and ordered contact checks.
+
+Five of eight synchronized impacts at 512 exceeded the 31.25 ms step.
+Static collection averaged 1.20 ms there, down from 49.01 ms.
+Searching moving targets still averaged 16.95 ms with 128 oblique
+sweeps. If bursts remain the limit, vary lateral speed and angle.
+Keep the plate and rear target, misses and ordered contact checks.
 Trace the 872 physics bytes on planar reuse at 128 sync against 152
 without fire. The spatial formation control also showed a 1,864-byte
 first-use variation on HEAD at frame 26.

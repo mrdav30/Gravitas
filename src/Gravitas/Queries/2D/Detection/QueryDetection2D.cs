@@ -298,6 +298,10 @@ internal static partial class QueryDetection2D
         if (collider is LSCompoundCollider2D compound)
             return TrySweepCircleCompound(start, end, segment, segmentLength, radius, compound, out hit);
 
+        if (collider is LSAABBoxCollider2D box
+            && TrySweepCircleAgainstBoxFace(start, segment, segmentLength, radius, box, out hit))
+            return true;
+
         if (TryOverlapCircle(start, radius, collider, out Physics2DHit overlapHit))
         {
             hit = new Physics2DHit(collider, overlapHit.Anchor, overlapHit.Normal, Fixed64.Zero);
@@ -317,6 +321,42 @@ internal static partial class QueryDetection2D
 
         return TrySweepCircleConvex(start, segment, segmentLength, radius, collider, out hit,
             authoredDisplacement: true);
+    }
+
+    // SweepBoundsOverlap already proved the segment reaches the near plane.
+    // With perpendicular travel and the whole circle inside the face span,
+    // no corner can compete and the transverse coordinate stays constant.
+    private static bool TrySweepCircleAgainstBoxFace(
+        Vector2d start, Vector2d segment, Fixed64 segmentLength,
+        Fixed64 radius, LSAABBoxCollider2D box, out Physics2DHit hit)
+    {
+        hit = default;
+        int axis = segment.X == Fixed64.Zero ? 1 : 0;
+        int tangent = 1 - axis;
+        if (segment[tangent] != Fixed64.Zero || radius <= Fixed64.Zero
+            || segment[axis].Abs() != segmentLength)
+            return false;
+
+        Vector2d center = box.Center;
+        Vector2d half = box.ScaledHalfExtents;
+        Fixed64 lateral = start[tangent] - center[tangent];
+        if (lateral.Abs() >= half[tangent] - radius)
+            return false;
+
+        // Subtract the two supports without rounding or clipping a world point.
+        // An unrepresentable gap returns zero and takes the overlap path too.
+        bool forward = segment[axis] > Fixed64.Zero;
+        _ = Fixed64.TrySubtractSums(forward ? center[axis] : start[axis], -half[axis],
+            forward ? start[axis] : center[axis], radius, out Fixed64 distance);
+        if (distance <= Fixed64.Zero)
+            return false;
+
+        Vector2d normal = -Vector2d.Sign(segment);
+        Vector2d offset = Vector2d.Zero;
+        offset[axis] = normal[axis] * half[axis];
+        offset[tangent] = lateral;
+        hit = new Physics2DHit(box, new ContactAnchor2D(center, offset), normal, distance);
+        return true;
     }
 
     internal static bool TrySweepMoverShape(

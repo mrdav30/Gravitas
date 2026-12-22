@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-22 · Planar circle sweep reuse verified locally · Phase 6 next**
+**2026-12-22 · Planar static collection verified locally · Phase 6 next**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -13,8 +13,9 @@ The [spatial cost investigation](#spatial-formation-cost),
 [scratch optimization](#bounded-scratch), [dense melee investigation](#melee-solve),
 [spatial contact work](#spatial-contact-construction) and
 [spatial distribution](#spatial-distribution) brought part of Phase 8
-forward. [Projectile volleys](#phase-5) led to a focused check of
-[planar circle sweeps](#planar-circle-sweeps). Continue with [Phase 6](#phase-6).
+forward. [Projectile volleys](#phase-5) led to focused checks of
+[planar circle sweeps](#planar-circle-sweeps) and
+[static collection](#planar-static-collection). Continue with [Phase 6](#phase-6).
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -1518,6 +1519,113 @@ built without warnings. The local capture includes the runtime and test
 diff against HEAD, logs, frame data, stage summaries and replay captures
 under `artifacts/benchmark-059-circle-bfedd23e/`.
 
+<a id="planar-static-collection"></a>
+
+#### Planar static collection before Phase 6
+
+**2026-12-22 · [GRV-Benchmark-059](benchmark-signal-hardening-backlog.md#grv-benchmark-059).**
+On clean `2d3f3654`, repeat the [circle reuse protocol](#planar-circle-sweeps)
+with the same four pins, Windows x64 Release build and tiering off.
+First and reused synchronized impacts took 18.89 / 19.37 ms at 128
+and 117.41 / 78.07 ms at 512. The first trial of the change took
+7.90 / 11.41 and 30.94 / 32.40 ms. Keep these individual spikes
+separate from the paired comparison.
+
+**Profile.** Time the static collection call inside planar CCD, then
+measure candidate gathering, per-candidate bounds, starting overlap and
+the convex sweep inside it. The table shows means in ms over ticks 30
+and 94 with probe overhead. The total also includes filtering, sorting,
+result handling and instrumentation.
+
+| Shots | Collection | Gathering | Bounds | Overlap | Convex sweep |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 128 | 11.734 | 0.224 | 0.002 | 0.291 | 11.142 |
+| 512 | 49.007 | 0.972 | 0.009 | 1.187 | 46.445 |
+
+Every gathered candidate passed its bounds check. About 95% of
+collection time went to the exact convex sweep. FixedMathSharp tested
+all four edges and reconstructed a target anchor. These particular
+shots meet the interior of a box face at right angles.
+
+**Change.** In the shared planar segment sweep, compute the positive
+gap between the leading circle support and the near box face directly.
+Bounds already establish reach. Require axis-aligned travel whose
+magnitude equals the segment length and a positive radius strictly
+inside the transverse clearance. Keep the transverse coordinate in
+the scaled box's local frame. Corner approaches, oblique travel,
+rounded length mismatches, initial contact and all other shapes
+keep their existing geometry. The direct calculation also serves
+eligible relative-motion sweeps and public queries. Support queries
+use a separate distance contract. No grid, dependency or API change.
+
+**Repeat profile.** The same 128 and 512 candidates all hit the
+face directly. Static collection averaged 0.302 and 1.197 ms per
+impact tick, down about 97% at both sizes. Gathering accounted for
+0.225 and 0.794 ms. The separate moving-target search still ran
+32 and 128 general sweeps because lateral motion makes the relative
+path oblique. It averaged 3.84 and 16.95 ms, compared with 3.57 and
+16.29 ms on HEAD. Both profiles matched the uninstrumented traces,
+work and allocations. Use the runs below for end-to-end timing.
+
+**Comparison.** Run the candidate in the same order as the baseline,
+then HEAD twice in reverse and the candidate again in the original
+order. Each cell gives first / reused physics time in ms. Compare
+frames 30 and 94 for sync and the median of four impact frames per
+passage for spread. No fire uses the median over the corresponding
+20-tick windows. Use continuous detection unless marked Auto.
+
+| Shots and schedule | HEAD first | Candidate first | HEAD repeat | Candidate repeat |
+| --- | ---: | ---: | ---: | ---: |
+| No fire | 0.75 / 0.77 | 0.81 / 0.82 | 0.81 / 0.73 | 0.78 / 0.81 |
+| 128 sync | 18.77 / 22.45 | 8.98 / 7.42 | 18.75 / 24.41 | 7.68 / 7.25 |
+| 128 sync Auto | 19.88 / 20.06 | 7.55 / 7.67 | 19.09 / 19.55 | 7.48 / 7.52 |
+| 128 spread | 5.42 / 5.76 | 2.50 / 2.48 | 5.42 / 5.48 | 2.42 / 2.39 |
+| 512 sync | 79.31 / 84.17 | 31.75 / 30.69 | 77.27 / 78.11 | 29.53 / 30.79 |
+| 512 spread | 19.04 / 19.68 | 7.49 / 7.52 | 19.13 / 19.61 | 7.20 / 7.43 |
+| 1,024 sync | 162.96 / 161.18 | 69.79 / 70.63 | 159.51 / 157.79 | 69.87 / 64.43 |
+
+**Reverse check.** Repeat synchronized continuous shots with HEAD,
+candidate, candidate, HEAD. Run 128 then 512 on HEAD, 512 then 128 on
+the candidate. Across these and the paired comparison, eight impacts
+per build at 128 had a median of 19.17 ms on HEAD and 7.44 ms after
+the change. All four candidate launches met the 10 ms physics cap.
+The earlier 11.41 ms trial shows the limit of these short samples.
+
+At 512 the corresponding median fell from 79.65 to 31.79 ms. The
+largest candidate impact took 44.94 ms in a launch that also missed
+the physics cap on four other ticks outside impact. Five of eight
+impacts exceeded the full 31.25 ms scenario interval. Peak scenario
+backlog was 13.74 ms and cleared on the next tick. With four groups
+of 128, all 16 impacts passed the physics screen in the paired runs.
+The last group fires 469 ms later than the first. The 1,024 sync
+impact median fell from 160.34 to 69.83 ms. Flight still missed the
+physics cap.
+
+**Quality.** The 45 uninstrumented runs agreed with HEAD within each
+configuration across 5,760 measured frames. The trace, ordered hits,
+queries, work counts, TOI iterations and both allocation columns matched.
+The 128 sync reuse window still used 872 physics bytes against 152
+without fire. A disposable public
+`SweepCircle` comparison on a translated box with seed 592 gave
+byte-identical raw output on 10,000 segments, including 7,158 hits.
+It compared hit status, distance, normal, anchor origin, local point and
+world point across both axes and signs, near-unit lengths, near-corner
+paths, starting contacts and endpoint perturbations.
+
+**Validation.** The 241 focused tests passed against both HEAD and
+the change, including six added cases covering the four approach
+directions, scaled local anchors, endpoints, a corner miss and a
+rounded near-unit segment. Windows x64 passed 9,990 Release and
+9,851 ReleaseLean tests with full reported line, branch and executable
+method coverage. Linux x64 under WSL passed 506 and 503 focused tests
+respectively and reproduced the 128 sync and 512 spread continuous
+traces and work in Release. All 14 replay fixtures matched across
+the four x64 configurations. ARM64 was outside this run.
+The [query guide](../site/guides/QUERY_SERVICES.md) built without
+warnings. Local logs, source diff, frame data, stage summaries,
+differential outputs and replay captures are under
+`artifacts/benchmark-059-collection-2d3f3654/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -1527,9 +1635,10 @@ CCD and host work. Check the profiler's run against the uninstrumented
 control. Take these investigations in order of measured host impact.
 
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  [reusing static hits](#planar-circle-sweeps) removed duplicate planar
-  circle sweeps. Split the remaining collection time between candidate
-  traversal, bounds and exact geometry on the same 128 and 512 shots.
+  after [circle reuse](#planar-circle-sweeps) and
+  [static collection](#planar-static-collection), profile relative
+  motion against lateral targets. Hold the shot lanes and hit ownership
+  fixed. Vary target speed and include off-axis shots and corner grazes.
   Separate first-use registration from repeated impact in both dimensions.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
   isolate discrete off-center motion first, then vary the share of

@@ -46,8 +46,10 @@ instead of burying it in notes.
   showed how simultaneous impacts can exhaust the tick budget even
   after reusing the projectiles. [Planar circle hit reuse](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-circle-sweeps)
   brought four groups of 32 under the cap in two short runs.
-  [Simultaneous impacts](benchmark-signal-hardening-backlog.md#grv-benchmark-059)
-  still exceeded it at 128.
+  [Perpendicular box hits](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-static-collection)
+  brought the planar 128-shot synchronized median below 10 ms.
+  [Larger bursts](benchmark-signal-hardening-backlog.md#grv-benchmark-059)
+  still exceeded the budget.
   Next, [measure the multiplayer action arena](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-6)
   at 60 Hz.
   Keep registered population, simultaneous activity and local density separate.

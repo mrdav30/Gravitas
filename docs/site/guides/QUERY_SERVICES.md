@@ -144,6 +144,13 @@ not change FixedMathSharp's separate `FixedRay` and `FixedRay2d` contracts:
 those primitives continue to return ordinary ray parameters, which are physical
 distances only when their direction is normalized.
 
+A planar circle approaching an axis-aligned box perpendicular to a face
+can use the gap to that face as its sweep distance. This requires a
+positive gap, the circle's full width strictly inside the face span and
+a segment length equal to the displacement along that axis. The contact
+anchor stays in the box's local frame. Starting overlaps, corner grazes
+and oblique approaches keep the general geometry checks.
+
 The normalized `Direction` on a hit describes travel; segment detection and CCD
 advancement retain the original endpoints. Finite box and triangle features are
 admitted before rounding the reported distance, and triangle surface witnesses
