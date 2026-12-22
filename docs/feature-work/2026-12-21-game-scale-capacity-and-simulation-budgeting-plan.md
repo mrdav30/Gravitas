@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-21 · Phase 3 measured · Spatial scaling investigated locally · Phase 4 next**
+**2026-12-22 · Partition scratch clearing bounded locally · Phase 4 next**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -9,8 +9,9 @@ answer for a named scene, machine, tick rate and quality level. Report
 the largest passing population tested, the first observed limit and the
 work responsible for it. Leave room for the rest of the game.
 
-The [spatial cost investigation](#spatial-formation-cost) brought part of
-Phase 8 forward. Continue with [Phase 4](#phase-4).
+The [spatial cost investigation](#spatial-formation-cost) and
+[scratch optimization](#bounded-scratch) brought part of Phase 8
+forward. Continue with [Phase 4](#phase-4).
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -678,6 +679,137 @@ large and small colliders. Check stale membership, order, retention
 and cold and warm allocations in each affected dimension. Keep the
 runtime and dependency pins unchanged for this investigation.
 
+<a id="bounded-scratch"></a>
+
+#### Bound scratch clearing and remeasure supported movement
+
+**2026-12-22 · Local source validation.** Both scratch sets already
+use `SwiftHashSet<T>`. The fix belongs in SwiftCollections. Each slot
+joins a linked list on first use. Deletion preserves that link,
+and reuse cannot link it twice. Sparse clear walks the touched slots,
+including deletions. At one live key per eight slots or denser, bulk
+clear stays within eight slots per live key. The explicit full
+reference release remains available. There is no extra array or
+per-body cache. The low 31 hash bits, slot traversal, serialized
+items, host settings and physics phases are unchanged.
+
+**Comparison.** Ran package HEAD `df45fa3f` first using the
+[December 21 protocol](#spatial-formation-cost). Its 8-unit reset
+passage physics p50 was 19.81 ms at 512 and 82.45 ms at 1,024.
+A 69.22 ms 1,024 / 16 launch overlapped other tests. Keep package
+and source timings separate.
+
+For the matched comparison, build the benchmark in Release with
+`UseLocalLsfStack=true`, `DisableTransitiveProjectReferences=true`
+and `-m:1`. Use the [develop pins](../../.github/workflows/build-and-test.yml)
+at that commit (FixedMathSharp `d261756`, SwiftCollections `0f3a534`,
+GridForge `8bea20e`, Chronicler `0f0b7e4`). The set sources matched
+SwiftCollections `6304b93` before the patch. Test the coordinated
+source build, then isolate timing by changing only
+`SwiftCollections.dll` in a copy of the pinned runner (SHA-256 prefix
+`F656D9972489` to `FB845069C117`). Use fresh processes for each launch. Keep the same 22 reset passage
+ticks and the same 10 ms physics cap and 31.25 ms scenario ceiling.
+
+**Reset passage.** Physics p50 in ms. For each scene the first
+source baseline preceded the patch. A later series ran patched,
+baseline, patched with no other test suites observed. At 1,024 / 16 the later
+series included one patched launch.
+
+| Units / cell | First baseline | Patched | Repeat baseline | Repeat patched |
+| --- | ---: | ---: | ---: | ---: |
+| 256 / 8 | 9.13 | 10.28 | 10.09 | 6.89 |
+| 512 / 8 | 19.86 | 18.47 | 20.45 | 14.95 |
+| 1,024 / 8 | 83.15 | 39.18 | 85.95 | 36.32 |
+| 512 / 16 | 20.68 | 23.21 | 22.55 | 20.67 |
+| 1,024 / 16 | 51.62 | 51.60 | — | — |
+| 1,024 / 8 planar | 3.22 | 3.88 | 3.35 | 3.27 |
+
+The first 1,024 / 8 source baseline overlapped another suite. The
+later series alone gives 85.95 ms baseline versus 39.18 and 36.32 ms
+patched. Its p95 / max were 89.66 / 91.91, 50.98 / 52.41 and
+41.62 / 42.42 ms respectively. Both patched runs missed 10 ms on
+all 144 active ticks and 31.25 ms on all 22 reset passage ticks.
+At 256 the patched passages missed 10 ms on 14 and zero ticks.
+The smaller and planar controls varied. No consistent win at 16.
+Exclude the earlier loaded repeats from speedup estimates. At 1,024
+and 8 they measured 114.86 and 61.30 ms patched and 120.17 ms baseline.
+
+All matched formations reproduced the corresponding 200-frame
+trace, ordered queries, terminal checks and per-frame work counts.
+Reset passage physics remained at zero bytes in 3D and 152 bytes
+in 2D. First-use and replacement allocations varied, including a
+7,272-byte difference between baseline launches on frame 18.
+Keep that separate under [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057).
+
+**Distributed controls.** In the later 60 Hz verifier series (1,024
+registered, 128 peak awake), crowded p50 at 8 was 12.26 / 15.30 /
+10.08 ms in patched / baseline / patched order. At 16 it was
+11.72 / 11.15 / 9.16 ms with 1 / 0 / 5 misses. The tails remain
+inconclusive. Both cell sizes kept the original traces and byte totals.
+
+Run `soak-strategy-3d 1024 C` at both sizes with
+`GRAVITAS_STRATEGY_SOAK_CYCLES=2`, then repeat with
+`GRAVITAS_STRATEGY_SOAK_HEAP=1`. The 768-frame runs matched ordered
+queries, terminal state and heap-pass checkpoints. Physics allocated
+8,064 / 12,096 bytes at 8 / 16 over 256 measured ticks in both builds.
+Relative to the before-context sample, managed heap matched after
+warmup, cycle two, retirement and disposal. The short probe includes
+the harness. Retain the longer [Phase 7](#phase-7) check.
+
+Cold samples varied. At 8 the patched initial managed heap was
+10,680 bytes higher before warmup. In a separate probe, bracket
+context creation and registration between the two memory reports
+using thread allocation counters. Baseline / patched / patched /
+baseline all used 42,320,616 bytes at 8. At 16 they used 36,743,536 /
+36,772,992 / 36,743,536 / 36,743,528. Check initialization stacks if
+this difference repeats consistently.
+
+**Remaining work per tick.** Repeat the disposable stage profile
+above with the patched collection. These diagnostic means include
+instrumentation and shared machine load. The old enumeration bound
+still describes enumeration. A sparse clear follows each touched
+slot once, regardless of the highest occupied slot.
+
+| Units / cell | Both clears (ms) | Pair lookups | Distribution (ms) | Narrow phase (ms) | Island wake (ms) | Impulse (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 512 / 8 | 0.22 | 147,441 | 7.19 | 2.68 | 0.56 | 2.64 |
+| 1,024 / 8 | 0.44 | 298,702 | 10.87 | 3.97 | 2.00 | 4.23 |
+| 512 / 16 | 0.18 | 329,234 | 13.55 | 2.38 | 0.52 | 1.98 |
+| 1,024 / 16 | 0.45 | 678,133 | 26.81 | 4.59 | 2.07 | 4.34 |
+
+At 1,024 and 8, the 2,048 refreshes still ran. Coordinate and trace
+clearing took 0.23 and 0.21 ms. All four profiles kept one floor
+contact and island per actor. At 512 and 8, also repartitioning the
+large floor before driving slot zero raised refreshes from 1,024 to
+1,025, retained all work and replay checks and allocated zero bytes
+across the reset passage. The earlier setup experiment would have
+lost its small buffers on the next large trace.
+
+**Decision.** Keep the default cells. Doubling cell width now more
+than doubles pair lookups for the same contacts with little change
+in clearing cost. Distribution includes filtering, duplicate checks
+and sorting. Isolate those costs before changing candidate rules.
+Wake scans remain quadratic on this independent-island route and
+smaller than distribution. Compare both against connected groups
+in [Phase 4](#phase-4) before changing either owner. Keep
+[033](benchmark-signal-hardening-backlog.md#grv-benchmark-033) and
+[056](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
+open.
+
+**Verification.** The pinned source graph with the patch passed all
+9,973 Release and 9,834 ReleaseLean Gravitas tests on Windows x64.
+Both coverage gates passed. All 14 shared fixtures matched across
+both configurations on Windows x64 and Linux x64 (WSL, .NET 10.0.7,
+same managed test binaries). ARM64 remains a CI check. The first WSL
+Lean copy contained Windows coverage instrumentation. Repeating with
+the clean runtime passed including shutdown.
+
+**Integration.** Land SwiftCollections first. Before refreshing the
+develop build/test pins, resolve the [MemoryPack version conflict](issue-tracker.md#grv-issue-206)
+with the newer siblings. The currently pinned and packaged builds
+still use the previous clear implementation. No host changes are
+needed.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -692,11 +824,11 @@ control. Take these investigations in order of measured host impact.
 - For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),
   separate construction, retirement and registration from stepping.
 - For [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056),
-  test scratch reuse after large and small registrations. Then reassess
-  pair distribution and repeated island scans on supported movement.
+  compare pair distribution and repeated island scans on independent
+  floor contacts and connected melee groups before tuning either.
 - For [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033),
-  repeat the distributed 60 Hz control at both cell sizes. Compare
-  first-use allocations and warm work with the all-moving route.
+  keep both cell sizes in the distributed 60 Hz control. Check first-use
+  allocation and retained memory over the longer Phase 7 sessions.
 - Reopen [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053)
   tuning only on attributed misses. Preserve both origin layouts, strict
   separation thresholds, unresolved stops, clipped motion, full turns,

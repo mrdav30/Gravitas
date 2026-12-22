@@ -98,6 +98,15 @@ a large collider introduced after movement starts. Recheck independent
 island wake scans and [pair distribution](#grv-benchmark-033) afterward.
 Keep 056 open until supported movement meets its budget.
 
+**2026-12-22 · [Bounded clearing](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#bounded-scratch).**
+In the local SwiftCollections build, ordinary clear tracks touched slots.
+At 1,024 / 8, both clears together averaged 0.44 ms in a separate profile
+with all 2,048 refreshes and 1,024 contacts present. The earlier
+profile measured 48.89 ms. These are diagnostic runs under different
+machine loads. The 10 ms cap still fails. Next compare distribution
+and island traversal across separate floor contacts and connected
+groups at equal population.
+
 <a id="grv-benchmark-057"></a>
 
 #### GRV-Benchmark-057 — Replacing a formation in one tick can exhaust the scenario budget
@@ -327,6 +336,16 @@ the same passage allocated 0 vs 667,648 physics bytes at 8 vs 16.
 Check both cell sizes after [056](#grv-benchmark-056) scratch changes
 and retain the separate 60 Hz distributed control. The formation result
 alone cannot explain its first-wake spikes.
+
+**2026-12-22 · [Cell comparison after the scratch change](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#bounded-scratch).**
+At 1,024 moving actors, both cell sizes now spent under 0.5 ms on the
+two clears in the diagnostic runs. Distribution still handled 298,702
+vs 678,133 lookups per tick. Keep 8-unit cells as the default.
+The separate 60 Hz distributed checks at 8 and 16 kept the same
+traces and 722,384 vs 743,240 crowded physics bytes. Two measured
+soak cycles retained the same ordered-query and terminal hashes and
+8,064 vs 12,096 measured physics bytes across baseline and candidate.
+Repeat under sustained load in Phase 7.
 
 <a id="grv-benchmark-055"></a>
 

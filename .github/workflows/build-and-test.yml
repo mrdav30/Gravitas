@@ -56,14 +56,14 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: mrdav30/SwiftCollections
-          ref: 0f3a5349bf2b41d33144aa884271f5c4007545fa
+          ref: 1ea7caf57ebc9fe3832789fe402c6e7d896af813
           path: SwiftCollections
           persist-credentials: false
       - if: env.UseLocalLsfStack == 'true'
         uses: actions/checkout@v6
         with:
           repository: mrdav30/GridForge
-          ref: 8bea20e90f8ddfb9c1b93c13a60d2e8310706987
+          ref: f0cad8e9c66ae79324c725b67d34b11fc3ca66ef
           path: GridForge
           persist-credentials: false
       - if: env.UseLocalLsfStack == 'true'
