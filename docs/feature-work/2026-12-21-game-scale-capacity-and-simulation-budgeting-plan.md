@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-22 · Projectile volleys measured locally · Phase 6 next**
+**2026-12-22 · Planar circle sweep reuse verified locally · Phase 6 next**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -13,8 +13,8 @@ The [spatial cost investigation](#spatial-formation-cost),
 [scratch optimization](#bounded-scratch), [dense melee investigation](#melee-solve),
 [spatial contact work](#spatial-contact-construction) and
 [spatial distribution](#spatial-distribution) brought part of Phase 8
-forward. [Projectile volleys](#phase-5) are measured. Continue with
-[Phase 6](#phase-6).
+forward. [Projectile volleys](#phase-5) led to a focused check of
+[planar circle sweeps](#planar-circle-sweeps). Continue with [Phase 6](#phase-6).
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -1433,6 +1433,91 @@ ARM64 was outside this run. The guide built without warnings.
 Local logs, raw frames and launch statistics are under
 `artifacts/benchmark-058-distribution-a113fb2b/`.
 
+<a id="planar-circle-sweeps"></a>
+
+#### Planar circle sweeps before Phase 6
+
+**2026-12-22 · [GRV-Benchmark-059](benchmark-signal-hardening-backlog.md#grv-benchmark-059).**
+On clean `bfedd23e`, repeat the [Phase 5](#phase-5) pinned Windows x64
+Release profile with tiering off. In fresh processes run `volley-2d control`,
+then 128 and 512 sync continuous, 128 and 512 spread continuous, 128
+sync Auto and 1,024 sync continuous. First and reused synchronized
+impacts took 33.25 / 29.15 ms at 128 and 116.77 / 116.54 ms at 512.
+The disposable Phase 5 probe again counted 96 and 384 repeated
+circle sweeps per impact. All reproduced the collected hit fields.
+
+**Change.** A centered circle with the current scaled radius already
+swept the same fixed-point segment against the static target. Keep
+the full hit, including its anchor. Compound parts have no individual
+registration IDs, so both reductions retain the first part on a tie.
+Keep refinement for offset circles, radius mismatches, other movers
+and kinematic targets whose frame preparation can change geometry.
+Dynamic and kinematic sources share this decision. Eligibility,
+ordering, closing checks and declared surface admission still run.
+There is no new cache, public API or replay state.
+
+**Comparison.** Run the candidate in the original order, HEAD twice
+in reverse, then the candidate in the original order. Each cell gives
+the two launches in ms. Sync rows measure impact ticks 30 and 94.
+For spread, take the median of four impact ticks in each passage.
+The no-fire control uses the median over each corresponding 20-tick
+window. Keep the same 256-unit march, firing lanes and support settings.
+
+| Shots and schedule | HEAD first | Candidate first | HEAD repeat | Candidate repeat |
+| --- | ---: | ---: | ---: | ---: |
+| No fire | 0.74 / 0.75 | 0.73 / 0.82 | 0.75 / 0.75 | 0.73 / 0.78 |
+| 128 sync | 29.52 / 28.23 | 22.39 / 18.99 | 27.36 / 28.82 | 18.70 / 19.09 |
+| 128 sync Auto | 27.68 / 27.65 | 19.02 / 19.16 | 27.40 / 27.79 | 22.05 / 18.94 |
+| 128 spread | 8.10 / 7.59 | 5.41 / 5.59 | 7.65 / 7.59 | 5.76 / 5.39 |
+| 512 sync | 113.91 / 117.26 | 104.75 / 78.95 | 113.57 / 111.46 | 84.12 / 77.32 |
+| 512 spread | 29.03 / 28.74 | 19.44 / 20.43 | 27.73 / 27.89 | 19.40 / 19.68 |
+| 1,024 sync | 234.30 / 231.09 | 168.77 / 165.86 | 235.17 / 233.24 | 161.96 / 163.79 |
+
+All rows use continuous detection except the Auto row and control.
+The median of the four 128-shot synchronized impacts fell from 28.52
+to 19.04 ms. With four groups of 32, candidate physics peaks were
+6.28 and 6.12 ms. All 16 spread impacts at 512 still missed the 10 ms
+physics cap. At 1,024 the median impact fell from 233.77 to 164.82 ms.
+Peak scenario backlog fell from 203.97 / 202.03 to 137.56 / 134.66 ms.
+Flight alone still missed the cap. These short runs give no sustained
+capacity guarantee.
+
+**Order check.** Another test launch overlapped the first candidate
+512-shot synchronized run. Keep its 104.75 ms first impact in the table. After the
+other suites finished, repeat continuous sync in fresh processes,
+HEAD then candidate twice then HEAD. Run 128 before 512 for HEAD and
+512 before 128 for the candidate. The four-impact median fell from
+29.47 to 18.99 ms at 128 and from 116.57 to 81.88 ms at 512. Neither
+synchronized tier fits the 10 ms physics cap.
+
+All 43 uninstrumented runs matched HEAD per configuration on replay,
+ordered queries and contacts, flight, hit and TOI counts, and both
+allocation columns across all 5,504 measured frames. The 128 sync reuse
+window still allocated 872 physics bytes versus 152 without fire.
+The trajectory and work checks also matched in both probe builds.
+
+**Attribution.** In the two probe builds the mean time for refinement
+and admission on frames 30 and 94 fell from 8.94 to 0.15 ms at 128
+and from 35.84 to 0.44 ms at 512. The number of convex sweeps in
+this stage fell to zero in both cases. Collection still ran 128 or
+512 sweeps and dynamic search 32 or 128. The candidate spent 12.60
+and 48.52 ms respectively in collection alone. Probe times include
+instrumentation. Next separate broad-phase traversal from the cost of
+testing the candidate shapes.
+
+**Validation.** The added checks passed on HEAD and the candidate.
+They cover separating from initial overlap before a later impact and
+refining offset and resized circles with and without a declared surface.
+Windows x64 passed 9,984 Release and 9,845 ReleaseLean tests with full
+reported line, branch and executable-method coverage. Linux x64 under WSL
+passed 292 and 291 focused tests respectively and reproduced the 128 sync
+and 512 spread continuous traces and work in Release. All 14 replay fixtures
+matched across the four x64 lanes. ARM64 was outside this run. The
+[CCD guide](../site/guides/CONTINUOUS_COLLISION_DETECTION.md#which-targets-can-block-a-sweep)
+built without warnings. The local capture includes the runtime and test
+diff against HEAD, logs, frame data, stage summaries and replay captures
+under `artifacts/benchmark-059-circle-bfedd23e/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -1442,9 +1527,9 @@ CCD and host work. Check the profiler's run against the uninstrumented
 control. Take these investigations in order of measured host impact.
 
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  isolate planar sweeps on the 128-shot synchronized impact. Keep
-  the lateral target, thin plate, misses and ordered contact checks.
-  Compare the no-fire and spread controls before scaling to 512.
+  [reusing static hits](#planar-circle-sweeps) removed duplicate planar
+  circle sweeps. Split the remaining collection time between candidate
+  traversal, bounds and exact geometry on the same 128 and 512 shots.
   Separate first-use registration from repeated impact in both dimensions.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
   isolate discrete off-center motion first, then vary the share of

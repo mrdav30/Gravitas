@@ -45,19 +45,23 @@ At 1,024 sync, 3D allocated 38.82 MB in the first firing window and
 zero on reuse in the first run. Reused impact alone still took 72.28 ms.
 Discrete tunneled at 128 and fails this workload's quality gate.
 
-**Next [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8) check.**
-On 128 planar shots, static collection averaged 13.28 ms and refinement
-plus admission 9.03 ms. The 96 repeated circle sweeps reproduced all
-four compared hit fields. Determine when a centered circle can reuse
-the collected hit on an ordinary box without changing displacement,
-closing tests, ordering or contact anchors. Include oblique strikes,
-corners, initial overlap, offsets, declared surfaces and moving targets.
-Compare with the 512-shot control. Trace the 872 physics bytes on
-planar reuse at 128 sync against 152 without fire. The spatial formation
-control also showed a 1,864-byte first-use variation on HEAD at frame 26.
+**2026-12-22 · [Planar circle reuse](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-circle-sweeps).**
+Against `bfedd23e`, reusing exact static hits removed all 96 repeated
+circle sweeps per synchronized 128-shot impact. Median physics fell
+from 28.52 to 19.04 ms. Spread peaks were 6.28 and 6.12 ms. With 512
+shots, even four groups missed on every impact. Traces, work counts
+and allocations matched frame by frame.
+
+**Still active in [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8).**
+Collection alone averaged 12.60 ms at 128. Time candidate traversal,
+bounds and exact geometry separately at 128 and 512. Retain the plate
+and rear target, moving targets, misses and ordered contact checks.
+Trace the 872 physics bytes on planar reuse at 128 sync against 152
+without fire. The spatial formation control also showed a 1,864-byte
+first-use variation on HEAD at frame 26.
 Check it alongside [056](#grv-benchmark-056).
 Profile spatial registration and flight separately if the host needs
-larger bursts. Recheck the spread boundary on an idle host.
+larger bursts. Recheck the spread boundary over sustained play.
 
 <a id="grv-benchmark-058"></a>
 

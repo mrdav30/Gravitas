@@ -162,10 +162,10 @@ public sealed partial class SolidBody2D
             if (!IsValidContinuousCollisionHit(candidate))
                 continue;
 
-            // A centered circle's collector uses this same physical circle;
-            // its declared-target hit needs admission, not a duplicate sweep.
+            // The collector swept this exact circle along the same segment.
+            // Kinematic targets can rebuild their geometry during eligibility checks.
             Physics2DHit refined = candidate;
-            if (!(exactCircleSource && candidate.Collider.StaticSurface != null)
+            if (!(exactCircleSource && candidate.Collider.IsStatic)
                 && !QueryDetection2D.TrySweepMoverShape(Collider, displacement, candidate.Collider, out refined))
                 continue;
             // Admission can replace anchors/normals, never this ordering key.

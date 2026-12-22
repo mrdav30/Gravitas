@@ -100,6 +100,13 @@ query filters. Final CCD target admission uses the owning collision service's
 physical-pair gate, including collider lifecycle, authored filters, hierarchy
 rules, and linked-joint collision suppression.
 
+For a centered planar circle, the initial sweep already supplies the physical
+hit against a static or bodyless target when the sweep radius matches the
+current scaled radius. CCD reuses that hit for admission. Offset circles,
+mismatched radii and stationary kinematic targets still require shape
+refinement. Both paths check closing motion. A declared surface can
+replace the contact normal and anchor while preserving the sweep distance.
+
 ### Starting Inside a Solid
 
 3D sphere sweeps against solid cylinders and cones retain the target's outward

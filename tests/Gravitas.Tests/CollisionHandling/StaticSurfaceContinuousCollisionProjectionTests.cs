@@ -15,15 +15,17 @@ namespace Gravitas.Tests;
 
 public sealed class StaticSurfaceContinuousCollisionProjectionTests
 {
-    [Fact]
-    public void CircleShrunkByGroundingCallback_ShouldRefineTheEarlierLargerProxy()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CircleShrunkByGroundingCallback_ShouldRefineTheEarlierLargerProxy(bool declared)
     {
         using var scene = PhysicsScenarioBuilder.Create(); Configure(scene.Context, PhysicsRuntimeMode.TwoD);
         var wall = new LSAABBoxCollider2D(new Vector2d(Fixed64.Half, (Fixed64)8))
         { Material = PhysicsMaterial.Frictionless };
         wall.InitializeWithNoBody(new TestMatterAgent(scene.Context,
             new FixedTransform(new(1, 0, 0), FixedQuaternion.Identity, Vector3d.One)));
-        using var surface = scene.Context.Physics2D.CreateStaticSurface(new[] { wall });
+        using var surface = declared ? scene.Context.Physics2D.CreateStaticSurface(new[] { wall }) : null;
         var circle = new LSCircleCollider2D(Fixed64.One) { Material = PhysicsMaterial.Frictionless };
         var body = new SolidBody2D(new TestMatterAgent(scene.Context), circle)
         {
@@ -50,14 +52,16 @@ public sealed class StaticSurfaceContinuousCollisionProjectionTests
         Assert.Equal(Fixed64.FromFraction(1, 16), body.Position.X);
     }
 
-    [Fact]
-    public void OffsetCircle_ApproachingAnIsolatedFace_ShouldSampleItsPhysicalCenter()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OffsetCircle_ApproachingAnIsolatedFace_ShouldSampleItsPhysicalCenter(bool declared)
     {
         using var scene = PhysicsScenarioBuilder.Create(); Configure(scene.Context, PhysicsRuntimeMode.TwoD);
         var floor = new LSAABBoxCollider2D(new Vector2d(4, 2)) { Material = PhysicsMaterial.Frictionless };
         floor.InitializeWithNoBody(new TestMatterAgent(scene.Context,
             new FixedTransform(new(2, 0, -1), FixedQuaternion.Identity, Vector3d.One)));
-        using var surface = scene.Context.Physics2D.CreateStaticSurface(new[] { floor });
+        using var surface = declared ? scene.Context.Physics2D.CreateStaticSurface(new[] { floor }) : null;
         var circle = new LSCircleCollider2D(Fixed64.Half)
         { LocalOffset = Vector2d.Right * Fixed64.Two, Material = PhysicsMaterial.Frictionless };
         var body = new SolidBody2D(new TestMatterAgent(scene.Context), circle)

@@ -177,6 +177,24 @@ public sealed partial class ContinuousCollision2DTests
     }
 
     [Fact]
+    public void ContinuousCircle_ShouldLeaveInitialOverlapAndStopAtTheNextWall()
+    {
+        using var context = CreateContext(frameRate: 1);
+        var mover = CreateBody(context, new LSCircleCollider2D(Fixed64.Quarter), Vector2d.Zero, immovable: false);
+        _ = CreateBody(context, new LSAABBoxCollider2D(Vector2d.One), -Vector2d.Right * Fixed64.Half, immovable: true);
+        _ = CreateBody(context, new LSAABBoxCollider2D(Vector2d.One), new Vector2d(4, 0), immovable: true);
+        mover.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+        mover.AddLinearImpulse(new Vector2d(8, 0));
+
+        context.Simulate();
+        context.LateSimulate();
+
+        mover.Position.Should().Be(new Vector2d(Fixed64.FromFraction(13, 4), Fixed64.Zero));
+        mover.LinearVelocity.Should().Be(Vector2d.Zero);
+        mover.LastContinuousCollisionToiIterationCount.Should().Be(1);
+    }
+
+    [Fact]
     public void ContinuousMode_ShouldPreventFastCapsuleMoverTunnelingThroughStaticCircle()
     {
         using GravitasWorldContext context = CreateContext(frameRate: 1);
