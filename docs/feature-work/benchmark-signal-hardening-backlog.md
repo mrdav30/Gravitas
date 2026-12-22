@@ -7,7 +7,7 @@ outside active feature plans. Report correctness defects in the
 ## Intake Rules
 
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
-  `GRV-Benchmark-058`. Keep IDs and anchors through promotion and closure.
+  `GRV-Benchmark-059`. Keep IDs and anchors through promotion and closure.
 - Require a benchmark, profiler trace, allocation guard, or repeated validation
   run. Record the revision, profile, command, affected workload, measurements,
   impact, and smallest experiment that could change the decision.
@@ -23,6 +23,33 @@ outside active feature plans. Report correctness defects in the
   link, and reopening condition. Preserve unique evidence in tracked records.
 
 ## Active Signals
+
+<a id="grv-benchmark-058"></a>
+
+#### GRV-Benchmark-058 — Dense melee exceeds the physics budget in both dimensions
+
+**2026-12-22 · [Opposing armies](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-4).**
+Use the [melee commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#opposing-armies-and-melee-at-32-hz)
+on the `48fe488b` runtime with the Phase 4 runner, pinned develop sources,
+Windows x64 Release, i7-9700K, tiering off. At 32 Hz, run
+`melee-2d 256 shared sync` and `melee-3d 128 shared sync` twice in fresh
+processes. Both missed the 10 ms physics cap at opposing impact alone.
+At 512, both dimensions missed on all 16 hold ticks in both launches
+with zero physics allocations. Spatial physics alone took 37.97 and
+41.92 ms median against 31.25 ms for the entire tick. Dividing the front
+into four fights still missed. Rotating attack windows reduced peaks
+outside physics while preserving the strike count.
+
+At 256 the profiled shared hold spent 5.35 ms in the planar solve and
+8.05 ms in the spatial solve. Wake traversal took under 0.002 ms each.
+First isolate preparation, first-pass correction, and the five subsequent
+impulse passes within `SolveDiscreteIslandRange`. Compare frames 16, 17
+and 18–33 separately. Measure how much per-contact work repeats with
+unchanged anchors or mass properties. Recheck the shared and split fronts,
+all six passes, exact replay, support, opposing displacement, residual
+penetration, ordered targets, sleep and warm allocations. Keep the
+[movement case](#grv-benchmark-056) as a control. Close when the agreed
+combat tier meets both windows or a verified host policy bounds this work.
 
 <a id="grv-benchmark-056"></a>
 
@@ -103,9 +130,14 @@ In the local SwiftCollections build, ordinary clear tracks touched slots.
 At 1,024 / 8, both clears together averaged 0.44 ms in a separate profile
 with all 2,048 refreshes and 1,024 contacts present. The earlier
 profile measured 48.89 ms. These are diagnostic runs under different
-machine loads. The 10 ms cap still fails. Next compare distribution
-and island traversal across separate floor contacts and connected
-groups at equal population.
+machine loads. The 10 ms cap still fails.
+
+**2026-12-22 · [Connected front comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-4).**
+At 256 actors, independent floor contacts required 98,432 wake node
+visits against 257 in one connected fight. Their wake times averaged
+0.124 and 0.001 ms, while distribution averaged 2.26 and 4.30 ms.
+Prioritize pair distribution over wake scans for movement. Track the
+larger connected solve separately in [058](#grv-benchmark-058).
 
 <a id="grv-benchmark-057"></a>
 

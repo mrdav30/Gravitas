@@ -78,6 +78,9 @@ internal static class Program
         if (command is "scale-formation-2d" or "scale-formation-3d")
             return FormationScale.Verify(args, command == "scale-formation-3d");
 
+        if (command is "melee-2d" or "melee-3d")
+            return MeleeWorkload.Verify(args, command == "melee-3d");
+
         bool spatialSoak = string.Equals(command, "soak-strategy-3d", StringComparison.OrdinalIgnoreCase);
         bool planarSoak = string.Equals(command, "soak-strategy-2d", StringComparison.OrdinalIgnoreCase);
         bool spatialStrategy = spatialSoak || string.Equals(command, "verify-strategy-3d", StringComparison.OrdinalIgnoreCase);
@@ -224,6 +227,7 @@ internal static class Program
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll all --list flat");
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll verify-formation-2d");
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll verify-formation-3d");
+        Console.WriteLine($"  {MeleeWorkload.Usage}");
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll scale-formation-2d 256|512|1024|2048 shared|narrow|dense|split mass|cohorts 8");
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll scale-formation-3d 256|512|1024|2048 shared|narrow|dense|split mass|cohorts 8|16");
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll verify-strategy-2d [1024]");

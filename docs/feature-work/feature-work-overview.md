@@ -29,15 +29,16 @@ instead of burying it in notes.
 ## Active Coordination
 
 - [Game-Scale Capacity and Simulation Budgeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md)
-  — **Phase 4 next.** Planar movement fit the physics cap
+  — **Phase 5 next.** Planar movement fit the physics cap
   through 2,048 units. [Whole-formation replacement](benchmark-signal-hardening-backlog.md#grv-benchmark-057)
   can exceed the tick interval. [Supported 3D movement](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
   missed the physics cap even at 256 on the original runtime.
   [SwiftCollections now bounds scratch clearing locally](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#bounded-scratch).
   Keep the measured source build separate from released packages.
-  Next, [bring opposing formations into contact](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-4).
-  Measure armies moving and fighting in one encounter, projectile bursts
-  and multiplayer arenas against explicit physics and host tick budgets.
+  [Sustained melee](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-4)
+  exceeded the full 32 Hz tick at 512 spatial or 1,024 planar units.
+  Next, [measure projectile volleys](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-5)
+  against a fixed formation with a matched no-fire control.
   Keep registered population, simultaneous activity and local density separate.
 - [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
   — **On hold.** The [first eleven phases passed native CI](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification).

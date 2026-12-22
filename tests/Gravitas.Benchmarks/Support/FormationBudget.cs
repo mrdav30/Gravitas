@@ -59,11 +59,16 @@ internal static class FormationBudget
                 $"commanded {Enumerable.Range(first, rows.Length).Max(f => Commanded(f, scale))}, moving {rows.Max(x => x.Moving)}, " +
                 $"gate {rows.Max(x => x.Inside)}, partitions {rows.Max(x => x.Partitions)}, {pairs} {rows.Max(x => x.Pairs)}. " +
                 $"Cleared {rows[^1].Cleared}, queries {2 * scans}, hits {5 * scans}");
-            Window("physics", first, samples.Select(x => x.StepTicks).ToArray(),
-                samples.Select(x => x.StepBytes).ToArray(), Stopwatch.Frequency * PhysicsMilliseconds / 1000);
-            Window("scenario", first, samples.Select(x => x.FrameTicks).ToArray(),
-                samples.Select(x => x.FrameBytes).ToArray(), Interval);
+            Windows(first, samples);
         }
+    }
+
+    internal static void Windows(int first, FrameTiming[] samples)
+    {
+        Window("physics", first, samples.Select(x => x.StepTicks).ToArray(),
+            samples.Select(x => x.StepBytes).ToArray(), Stopwatch.Frequency * PhysicsMilliseconds / 1000);
+        Window("scenario", first, samples.Select(x => x.FrameTicks).ToArray(),
+            samples.Select(x => x.FrameBytes).ToArray(), Interval);
     }
 
     private static void ReportPassage(Frame[] frames, FormationScale scale, int wake)
@@ -105,7 +110,7 @@ internal static class FormationBudget
     }
 
     // Carry unfinished work across stage boundaries, including the initial wake.
-    private static void WriteBacklog(ReadOnlySpan<FrameTiming> timings)
+    internal static void WriteBacklog(ReadOnlySpan<FrameTiming> timings)
     {
         long debt = 0, peak = 0;
         int recovery = 0, longest = 0;

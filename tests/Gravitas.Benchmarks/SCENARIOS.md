@@ -342,6 +342,68 @@ across traversals. Positive final debt means recovery was incomplete.
 The [scale measurements](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-3)
 distinguish this controlled flow from contested movement.
 
+### Opposing armies and melee at 32 Hz
+
+Use the [coordinated Release build](#coordinated-source-stack-builds)
+to include the bounded scratch clearing in the develop pins. Keep package
+results separate. Run one configuration per process.
+
+```powershell
+$env:DOTNET_TieredCompilation = '0'
+$env:GRAVITAS_STRATEGY_FRAME_CSV = '1'
+$dll = 'tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll'
+dotnet $dll melee-2d 256 shared sync
+dotnet $dll melee-3d 256 split sync
+dotnet $dll melee-3d 256 narrow sync
+dotnet $dll melee-3d 256 shared spread
+dotnet $dll melee-3d 256 shared track
+```
+
+Choose `128`, `256`, `512` or `1024` total units. Each side registers
+front rank first, left to right. Both teams receive the same orders,
+mirrored across Z = 0. Use unit mass, radius ½, frictionless circles or
+spheres, six discrete passes, speed limit 32, zero damping and air density.
+The grid spans X = ±(population / 8 + 40), Z = ±16 with 8-unit cells.
+The 3D grid spans Y = −4…8 with 4-unit cells. Gravity is 9.8 and a
+frictionless floor covers Z = ±14 to two units inside each X edge.
+Awake spheres must retain support. No gravity in 2D.
+
+| Layout | Frontage and contact checks |
+| --- | --- |
+| `shared` | Two ranks per army. All actors must form one connected component. |
+| `split` | Translate four equal strips by −24, −8, +8 and +24 on X. Require four separate connected fights. The seams remove 12 lateral contacts and 12 hits per full scan. |
+| `narrow` | Four ranks per army on half the frontage. Rear ranks press but cannot reach enemies. |
+
+After eight sleeping ticks, approach on 9–16. On 17–33 command slightly
+overlapping slots via horizontal impulses. Opposing files press by 1/32
+unit, adjacent ranks by 1/128 and adjacent files by 1/4,096. Every front
+unit must touch its opposite and be pushed back from its requested slot.
+Withdraw on 34–41, brake on 42 and release control. Require exact home
+positions from 41 onward and eight quiet ticks on 58–65. No teleports,
+random inputs, damage, deaths or AI.
+
+Use batched X/Z circle overlaps against the enemy layer on 18–33.
+A radius of 1⅝ plus the target radius reaches the two nearest ranks.
+Choose the first hit in native order. Verify the expected file, full
+membership, unique hits and total successful strikes. A strike records
+target selection only. All modes give each eligible unit four strikes.
+
+- `sync` scans and strikes together on 18, 22, 26 and 30.
+- `spread` scans and strikes every fourth file per tick in rotation.
+- `track` scans everyone every tick and strikes on the `sync` schedule.
+
+Two fresh runs check every frame's replay hash, contact counts and ordered
+hit trace. A third measures the [formation windows](#single-formation-at-32-hz)
+and checks the same query trace and terminal state. Scenario time includes
+commands, scans and target selection. CSV motion counts changed X/Z positions.
+Contacts count current actor pairs, including allies, and exclude the floor.
+Engaged counts distinct opposing endpoints. Largest counts actors linked
+by any current actor contacts. Depth is peak manifold penetration, residual
+is peak committed overlap of those pairs and displacement is the largest
+horizontal correction from a requested pressure slot. Reject residual over
+1/16 unit or displacement over 1/8. See the
+[encounter results](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-4).
+
 ### Opt-in evolving 2D strategy workload
 
 Build the benchmark project, then run the specialized verifier directly:

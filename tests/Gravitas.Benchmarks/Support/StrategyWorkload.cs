@@ -111,9 +111,9 @@ internal static class StrategyWorkload
 
     internal static ChronicleHash? Step<TRegion>(GravitasWorldContext context, TRegion[] regions,
         Action<TRegion, int> applyCommands, Action<TRegion> runQueries, QueryRegion<TRegion> observeQueries,
-        int frame, int phase, bool sample, bool measureScenarioBytes, out FrameTiming timing)
+        int frame, int phase, bool sample, bool measureScenarioBytes, out FrameTiming timing, bool? queryScheduled = null)
     {
-        bool queryFrame = phase % QueryCadence == 0;
+        bool queryFrame = queryScheduled ?? phase % QueryCadence == 0;
         long scenarioBefore = measureScenarioBytes ? GC.GetAllocatedBytesForCurrentThread() : 0;
         long frameStart = sample ? Stopwatch.GetTimestamp() : 0;
         foreach (TRegion region in regions)

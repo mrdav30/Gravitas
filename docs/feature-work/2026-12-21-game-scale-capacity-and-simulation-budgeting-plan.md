@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-22 · Partition scratch clearing bounded locally · Phase 4 next**
+**2026-12-22 · Opposing armies measured locally · Phase 5 next**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -11,7 +11,7 @@ work responsible for it. Leave room for the rest of the game.
 
 The [spatial cost investigation](#spatial-formation-cost) and
 [scratch optimization](#bounded-scratch) brought part of Phase 8
-forward. Continue with [Phase 4](#phase-4).
+forward. Continue with [Phase 5](#phase-5).
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -484,18 +484,139 @@ for matched allocation stacks. Recheck long-session retention in
 
 ### Phase 4 — Convergence and dense melee
 
-Bring two opposing armies into one encounter with **256, 512 and 1,024
-total units**. Separate approach, initial impact, sustained contact and
-withdrawal. Compare equal populations fighting in isolated groups.
-For **128, 256 and 512 melee participants**, vary frontage, simultaneous
-attack windows and target-query cadence. Use physical contacts for body
-blocking and the intended query or attachment semantics for attacks.
+**Verified locally 2026-12-22.** At 32 Hz the shared fight passed both
+screens at 128 planar units. Impact alone pushed 256 planar and 128
+spatial units over the 10 ms physics cap in both launches. No spatial
+tier passed both screens twice. At 512 in 3D and 1,024 in 2D the hold
+exceeded even the full tick interval. These are short scripted encounters.
 
-**Exit.** Demonstrate opposing contacts across the shared front. Record
-actual engaged counts, largest connected group, ordered attack targets,
-penetration, displacement and recovery. Report the cost of concentrating
-actors independently from increasing total population. Repeat the critical
-tier in both native dimensions.
+**Reference.** Built clean `48fe488b` first with the four develop pins
+(FixedMathSharp `a759857`, SwiftCollections `1ea7caf`, GridForge `f0cad8e`,
+Chronicler `66e6706`). Run `scale-formation-2d 256 shared mass 8`, then
+its 3D counterpart. Reset passage physics p50 was 0.649 and 6.824 ms.
+The existing march had no opposing contacts. After the benchmark edits
+both 200-frame state and ordered-query traces matched HEAD. A concurrent
+test run affected the first post-edit timings, including an 84 ms planar
+step. Use that pair only for correctness.
+
+**Method.** Use the [melee commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#opposing-armies-and-melee-at-32-hz)
+with the same pinned source graph and Phase 2 Windows profile. Screen
+physics against 10 ms and commands through target selection against
+31.25 ms. Reserve zero for work outside this scenario. A stage fails
+the screen on one miss because all stage p99 values equal their maxima.
+The 16-tick hold represents half a second of continuous pressure. It
+excludes pathfinding, damage, casualties and other host work.
+
+**Physical checks.** Allied ranks first touch on frame 16. From 17–33
+each opposing file must push both front units back from their orders.
+The initial uniform compression could hide missing response. Commanding
+1/32 unit of opposing overlap against 1/128 between ranks makes the
+outward correction observable on both sides. Count only current actor
+contacts, excluding the floor. Every strip must be connected. On the
+shared front at 1,024, all 1,024 were awake in one group, 512 directly
+engaged and 1,788 actor pairs touching. All 1,024 held their ground
+throughout the 16 attack ticks despite fresh orders. Both sides disengaged
+on 34, returned home on 41 and slept by 57.
+
+On the shared front, peak committed overlap was 0.01844 unit in 2D and
+0.01631 in 3D. Peak horizontal displacement from the commanded position
+was 0.01063 and 0.00850 respectively. The checks cap these quantities
+at 1/16 and 1/8 unit. A 256-unit shared volley returned 636 ordered hits
+and chose 256 targets. Each striker selected the nearest enemy in its
+file. At double rank depth the rear half had no target. Their scans
+still counted. Dividing the standard front into four fights removes
+12 lateral contacts and 12 hits per full scan, preserving every strike.
+
+**Budget comparison.** A runs 128, 256, 512 and 1,024 total units,
+2D then 3D at each tier. In order, run shared sync, split sync (256
+and up), then narrow sync, shared spread and shared track (through 512).
+B reverses the sequence in fresh processes. Tiering off, frame CSV on.
+The table gives A / B in milliseconds with synchronized attacks. Impact
+is tick 17. Hold columns give physics p50 on 18–33. Misses count all
+57 sampled ticks for the shared layout. A dash marks an untested variant.
+
+| Units and mode | Shared impact | Shared hold | Split hold | Narrow hold | Physics misses | Scenario misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 128 2D | 5.48 / 4.93 | 3.64 / 3.61 | — | 3.70 / 3.68 | 0 / 0 | 0 / 0 |
+| 128 3D | 10.99 / 10.69 | 8.68 / 8.08 | — | 8.90 / 9.02 | 1 / 1 | 0 / 0 |
+| 256 2D | 10.34 / 11.28 | 7.93 / 7.74 | 7.67 / 7.54 | 7.96 / 7.85 | 1 / 1 | 0 / 0 |
+| 256 3D | 27.01 / 21.66 | 18.83 / 16.71 | 15.14 / 15.55 | 19.97 / 20.38 | 23 / 19 | 0 / 0 |
+| 512 2D | 22.97 / 24.81 | 17.98 / 17.93 | 17.74 / 17.23 | 21.03 / 19.78 | 18 / 18 | 0 / 1 |
+| 512 3D | 46.16 / 50.94 | 37.97 / 41.92 | 36.44 / 41.77 | 46.81 / 50.42 | 49 / 49 | 18 / 19 |
+| 1,024 2D | 57.96 / 61.90 | 45.88 / 49.62 | 44.42 / 46.99 | — | 18 / 18 | 18 / 18 |
+| 1,024 3D | 99.66 / 106.06 | 79.77 / 92.61 | 80.72 / 81.38 | — | 49 / 49 | 49 / 49 |
+
+**Concentration and recovery.** At 512 the shared group had 892 actor
+contacts against 880 in four groups of 128. Both missed the physics
+cap on every hold tick in both dimensions. The modest difference in
+their medians cannot explain the cost of doubling the population.
+Splitting the 1,024-unit spatial fight changed the direction of the
+difference between launches. Both layouts still ran behind at the end.
+
+The shared 512-unit spatial fight built 182 / 259 ms of scenario backlog
+and cleared it after 30 / 42 consecutive ticks in debt. The 512-unit
+planar B run included a 47.54 ms physics tick on 31 with zero allocations
+and no queries. It caught up three ticks later. At 1,024 the planar
+runs cleared 318 / 405 ms of peak backlog after 29 / 32 ticks in debt.
+Spatial debt peaked at 1,151 / 1,546 ms with 919 / 1,316 ms still owed
+at the end. No work outside the scenario is charged here.
+
+**Attack timing.** For 512 spatial actors, the maximum scenario time
+outside physics fell from 12.83 / 14.17 ms to 4.16 / 6.28 ms by rotating
+files. The same 2,048 queries delivered the same 2,048 strikes. Total
+nonphysics time across the hold went from 51.86 / 56.69 to 55.96 / 58.56
+ms. Tracking every tick cost 225.94 / 229.70 ms for 8,192 queries and no
+extra strikes. Spread attacks when the rules allow the delay. This smooths
+bursts and leaves the cost of physical response in place.
+
+**Cost attribution.** In a separate matched build, count raw partition
+pair visits and calls to `ProcessCandidate` (2D) or `UpdateCollisionDeferred`
+(3D). Subtract these nested calls from distribution time. Count node
+visits during `WakeIslandBodies` and time each `SolveDiscreteIslandRange`.
+The table gives means per tick in ms at 256. Use 91–112 on the reset
+passage for independent floor contacts and 18–33 for pressure. The two
+dimensions filter at different points. Spatial totals include the floor.
+
+| Scene | Visits / candidate calls | Wake node visits | Distribution | Candidate calls | Wake | Solve | Physics |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2D shared | 4,800 / 822 | 257 | 0.303 | 0.759 | 0.001 | 5.349 | 7.943 |
+| 2D split | 3,760 / 792 | 1,124 | 0.293 | 0.721 | 0.003 | 5.194 | 7.764 |
+| 3D passage | 71,810 / 256 | 98,432 | 2.257 | 0.845 | 0.124 | 0.759 | 6.721 |
+| 3D shared | 113,730 / 1,078 | 257 | 4.301 | 1.969 | 0.001 | 8.053 | 17.650 |
+| 3D split | 84,150 / 1,048 | 1,124 | 3.195 | 1.931 | 0.005 | 7.530 | 16.114 |
+
+The connected front largely removes repeated wake scans. Single floor
+contacts can use a direct solve. Connected groups prepare contacts once,
+then run six impulse passes over all constraints, including the 256 floor
+contacts in 3D.
+Solving was the largest measured component in both dimensions. Isolate
+preparation, correction and repeated impulse work in [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058).
+Retain the independent movement control for [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056).
+
+**Verification.** All 32 configurations matched across both launches
+on state and ordered target traces, work counts and quality. Linux x64
+under WSL matched 256 shared sync in both dimensions. The 128 narrow
+spread traces also agreed between Linux source and Windows package
+Release and ReleaseLean. The final formation control matched HEAD on
+replay, work and allocations with reset medians 0.669 and 6.656 ms.
+All five diagnostic traces matched the corresponding uninstrumented
+controls. Keep the per-launch stage and frame CSVs locally under
+`artifacts/phase4-48fe488b/`.
+
+All 1,024 measured pressure ticks after impact allocated zero physics
+bytes. The first shared 256 scan added 3,080 scenario bytes in 2D and
+2,112 in 3D. First contact on 16 and opposing impact on 17 allocated
+1,236,128 and 300,888 physics bytes at 512 in 2D, 4,110,200 and 1,845,040
+in 3D. At 1,024 the spatial shared run allocated 2,752 more physics
+bytes on tick 16 in B. Attribution of this one difference remains open.
+
+**Memory.** A disposable pass forced two compacting collections around
+pending finalizers before frames 9 and 65, keeping the scene alive.
+With 1,024 units, managed heap grew from 9.50 to 12.50 MB in 2D and
+34.38 to 48.92 MB in 3D. Active partition counts returned to 66 and 315.
+Retained counts went from 66 to 99 and stayed at 645 respectively.
+These are process snapshots after one encounter. Check reuse over
+repeated battles in [Phase 7](#phase-7).
 
 <a id="phase-5"></a>
 
@@ -790,8 +911,8 @@ than doubles pair lookups for the same contacts with little change
 in clearing cost. Distribution includes filtering, duplicate checks
 and sorting. Isolate those costs before changing candidate rules.
 Wake scans remain quadratic on this independent-island route and
-smaller than distribution. Compare both against connected groups
-in [Phase 4](#phase-4) before changing either owner. Keep
+smaller than distribution. The [Phase 4 comparison](#phase-4) measures
+both on connected groups. Keep
 [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033) and
 [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
 open.
@@ -823,9 +944,10 @@ control. Take these investigations in order of measured host impact.
   continuous sources on matched paths.
 - For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),
   separate construction, retirement and registration from stepping.
-- For [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056),
-  compare pair distribution and repeated island scans on independent
-  floor contacts and connected melee groups before tuning either.
+- For [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058),
+  separate the costs within the connected island solve. Keep the
+  independent movement comparison for [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
+  when testing distribution or wake traversal.
 - For [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033),
   keep both cell sizes in the distributed 60 Hz control. Check first-use
   allocation and retained memory over the longer Phase 7 sessions.
