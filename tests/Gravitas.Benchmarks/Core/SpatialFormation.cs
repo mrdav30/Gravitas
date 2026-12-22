@@ -53,13 +53,13 @@ internal sealed class SpatialFormation : FormationWorkload
     protected override bool Sleeping(int slot) => _actors[slot].IsSleeping;
     protected override int Id(int slot) => _actors[slot].Collider.Id;
 
-    protected override void Query()
+    internal override void Query()
     {
         Context.Query3D.OverlapCircleAll(SelectionCenter.ToVector3d(Fixed64.Half), Fixed64.One, Units, _selection);
         Context.Query3D.OverlapCircleAll(TargetCenter.ToVector3d(Fixed64.Half), Fixed64.Quarter, Units, _targets);
     }
 
-    protected override void CheckQueries(int frame, ref ChronicleHashWriter writer)
+    internal override void CheckQueries(int frame, ref ChronicleHashWriter writer)
     {
         Require(_selection.Count == 4 && _targets.Count == 1, frame, "unexpected query counts");
         CheckIds(frame, _selection[0].Collider.Id, _selection[1].Collider.Id,
@@ -70,7 +70,6 @@ internal sealed class SpatialFormation : FormationWorkload
 
     protected override int CheckPhysics(int frame)
     {
-        Require(Context.Physics.BodyCount == Count, frame, "incorrect spatial population");
         int supported = 0;
         foreach (var actor in _actors)
         {

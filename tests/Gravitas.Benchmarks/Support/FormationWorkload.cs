@@ -61,9 +61,8 @@ internal abstract class FormationWorkload(GravitasWorldContext context, Formatio
         return 0;
     }
 
-    private static Frame[] Run(bool spatial, FormationScale scale, FrameTiming[] timings)
+    internal static FormationWorkload Create(GravitasWorldContext world, bool spatial, FormationScale scale)
     {
-        using var world = BenchmarkEnvironment.PrepareOwnedContext();
         Configure(world, Rate);
         // Leave room for gravity on top of the scale route's 32 units/s march.
         world.Environment.MaxSpeed = (Fixed64)(scale == null ? 32 : 40);
@@ -72,12 +71,18 @@ internal abstract class FormationWorkload(GravitasWorldContext context, Formatio
         world.Settings.RuntimeMode = spatial ? PhysicsRuntimeMode.ThreeD : PhysicsRuntimeMode.TwoD;
         int halfMap = scale?.HalfMap ?? 48;
         var cell = (Fixed64)(scale?.Cell ?? 8);
-        int last = scale?.Last ?? Last;
         Require(world.World.TryAddGrid(new GridConfiguration(
             new Vector3d(-halfMap, spatial ? -4 : 0, -40), new Vector3d(halfMap, spatial ? 8 : 0, 72),
             topologyMetrics: GridTopologyMetrics.Rectangular(cell, spatial ? (Fixed64)4 : Fixed64.One, cell)), out _),
             0, "unable to create the formation grid");
-        FormationWorkload scene = spatial ? new SpatialFormation(world, scale) : new PlanarFormation(world, scale);
+        return spatial ? new SpatialFormation(world, scale) : new PlanarFormation(world, scale);
+    }
+
+    private static Frame[] Run(bool spatial, FormationScale scale, FrameTiming[] timings)
+    {
+        using var world = BenchmarkEnvironment.PrepareOwnedContext();
+        var scene = Create(world, spatial, scale);
+        int last = scale?.Last ?? Last;
         var regions = new[] { scene };
         var frames = new Frame[last];
 
@@ -134,7 +139,7 @@ internal abstract class FormationWorkload(GravitasWorldContext context, Formatio
     protected abstract void Retire(int frame);
     protected abstract void Spawn();
 
-    private void Command(int frame)
+    internal void Command(int frame)
     {
         if (scale != null && (frame == Warmup + scale.Cycle + 1 || frame == Warmup + 2 * scale.Cycle + 1))
         {
@@ -176,11 +181,11 @@ internal abstract class FormationWorkload(GravitasWorldContext context, Formatio
     protected abstract Vector2d Position(int slot);
     protected abstract bool Moving(int slot);
     protected abstract bool Sleeping(int slot);
-    protected abstract void Query();
-    protected abstract void CheckQueries(int frame, ref ChronicleHashWriter writer);
+    internal abstract void Query();
+    internal abstract void CheckQueries(int frame, ref ChronicleHashWriter writer);
     protected abstract int CheckPhysics(int frame);
 
-    private Frame Observe(int frame, ChronicleHash? queries)
+    internal Frame Observe(int frame, ChronicleHash? queries, int additionalBodies = 0)
     {
         int awake = 0, moving = 0, inside = 0, cleared = 0;
         Fixed64 near = (Fixed64)(GateCenter - GateDepth / 2) - Fixed64.Half;
@@ -210,6 +215,8 @@ internal abstract class FormationWorkload(GravitasWorldContext context, Formatio
             CheckProgress(frame, moving, awake, inside, cleared);
         else
             scale.Check(frame, awake, moving, inside, cleared);
+        Require(Context.Physics.BodyCount + Context.Physics2D.BodyCount == Count + additionalBodies,
+            frame, "incorrect formation population");
         int pairs = CheckPhysics(frame);
         return new Frame(Context.ComputeReplayHash(), queries, awake, moving, inside, cleared,
             Context.Collisions.ActivePartitionCount + Context.Collisions2D.ActivePartitionCount, pairs);

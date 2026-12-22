@@ -154,7 +154,7 @@ internal static class Strategy3DWorkload
         return Register(context, position, collider, PhysicsMobilityType.Static).Collider;
     }
 
-    private static SolidBody Register(GravitasWorldContext context, Vector3d position,
+    internal static SolidBody Register(GravitasWorldContext context, Vector3d position,
         LSCollider collider, PhysicsMobilityType mobility)
     {
         var body = new SolidBody(new BenchmarkMatterAgent(context, position), collider)

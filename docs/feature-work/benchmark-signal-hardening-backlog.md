@@ -7,7 +7,7 @@ outside active feature plans. Report correctness defects in the
 ## Intake Rules
 
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
-  `GRV-Benchmark-059`. Keep IDs and anchors through promotion and closure.
+  `GRV-Benchmark-060`. Keep IDs and anchors through promotion and closure.
 - Require a benchmark, profiler trace, allocation guard, or repeated validation
   run. Record the revision, profile, command, affected workload, measurements,
   impact, and smallest experiment that could change the decision.
@@ -23,6 +23,41 @@ outside active feature plans. Report correctness defects in the
   link, and reopening condition. Preserve unique evidence in tracked records.
 
 ## Active Signals
+
+<a id="grv-benchmark-059"></a>
+
+#### GRV-Benchmark-059 — Projectile impacts exceed the 32 Hz physics budget
+
+**2026-12-22 · [Projectile volleys](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-5).**
+Use the [volley runner](../../tests/Gravitas.Benchmarks/SCENARIOS.md#projectile-volleys-at-32-hz)
+on `5a3b97ae` with the new benchmark driver, pinned develop sources,
+Windows x64 Release, i7-9700K, tiering off. Keep 256 moving units and
+the range in both runs. Compare `volley-2d control` with
+`volley-2d 128 sync continuous` and `volley-2d 128 spread continuous`,
+then repeat in 3D and reverse order. Count first use and reuse separately.
+
+Synchronized impacts exceeded 10 ms in both dimensions even after
+reuse. At 128 with continuous detection the planar impacts took
+27.44–31.52 ms across the two launches. A separate spatial repeat took
+15.78 and 15.82 ms. Four groups of 32 reduced peaks but missed in the
+reverse run. At 512 even spreading fire missed with either CCD policy.
+At 1,024 sync, 3D allocated 38.82 MB in the first firing window and
+zero on reuse in the first run. Reused impact alone still took 72.28 ms.
+Discrete tunneled at 128 and fails this workload's quality gate.
+
+**Next [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8) check.**
+On 128 planar shots, static collection averaged 13.28 ms and refinement
+plus admission 9.03 ms. The 96 repeated circle sweeps reproduced all
+four compared hit fields. Determine when a centered circle can reuse
+the collected hit on an ordinary box without changing displacement,
+closing tests, ordering or contact anchors. Include oblique strikes,
+corners, initial overlap, offsets, declared surfaces and moving targets.
+Compare with the 512-shot control. Trace the 872 physics bytes on
+planar reuse at 128 sync against 152 without fire. The spatial formation
+control also showed a 1,864-byte first-use variation on HEAD at frame 26.
+Check it alongside [056](#grv-benchmark-056).
+Profile spatial registration and flight separately if the host needs
+larger bursts. Recheck the spread boundary on an idle host.
 
 <a id="grv-benchmark-058"></a>
 
@@ -81,7 +116,7 @@ median of hold medians fell from 13.24 to 10.15 ms at 256 and from
 but 24 of 64 ticks missed and one post-withdrawal tick took 22.53 ms.
 Both 512 layouts still exceeded 31.25 ms for the scenario.
 
-Keep active. Proceed to Phase 5. If melee limits the host, profile
+Keep active. If melee limits the host, profile
 velocity refresh and impulse application within the six solver passes
 next. Solving took 4.69 ms of the profiled shared 256 hold.
 Preserve independent [movement](#grv-benchmark-056),

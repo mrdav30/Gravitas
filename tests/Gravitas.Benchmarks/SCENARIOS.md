@@ -404,6 +404,85 @@ horizontal correction from a requested pressure slot. Reject residual over
 1/16 unit or displacement over 1/8. See the
 [encounter results](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-4).
 
+### Projectile volleys at 32 Hz
+
+Use the [coordinated Release build](#coordinated-source-stack-builds).
+Each command runs in a fresh process. For example, compare a synchronized
+128-shot launch with four groups of 32 and the same march without fire.
+
+```powershell
+$env:DOTNET_TieredCompilation = '0'
+$env:GRAVITAS_STRATEGY_FRAME_CSV = '1'
+$dll = 'tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll'
+dotnet $dll volley-2d control
+dotnet $dll volley-2d 128 sync continuous
+dotnet $dll volley-2d 128 spread continuous
+dotnet $dll volley-3d control
+dotnet $dll volley-3d 512 sync auto
+dotnet $dll volley-3d 1024 spread continuous
+```
+
+Choose `volley-2d` or `volley-3d`. Supply either `control` alone or a
+count (`128`, `512`, `1024`), schedule (`sync`, `spread`) and policy
+(`continuous`, `auto`, `discrete`). Exit 1 indicates invalid arguments.
+A failed quality check exits 2 before publishing timings. Use `discrete`
+as a negative control. Four units per tick can clear the entire target.
+
+**Background load.** Use the first two traversals of the
+[256-unit shared formation](#formation-scale-and-mass-wake-up), mass
+wake, 8-unit cells and six solver passes. Keep the same movement, support
+checks and two ordered overlap queries every eighth tick. Raise the speed
+limit to 1,024 in all runs. Add a separate firing range in the same world
+ahead of the march. The no-fire run keeps the range, movers and commands.
+The shots do not hit the marching actors. There is no AI, damage or host
+combat processing beyond recording contact entries.
+
+**Range.** Fire unit-mass frictionless circles or spheres of radius 1/32
+from Z = 36 toward +Z at 128 units/s. Gravity scale is zero. Spatial shots
+fly at Y = 4. Shots on layer 2 ignore each other. Layer 1 targets occupy
+three of every four columns. There are 128 columns at unit pitch centered
+on X = −63.5 through 63.5. Slot `i` uses column `17i mod 128`. At the largest
+count, eight shots share each column at pitch 1/16. Each target spans
+3/4 unit across X and one unit in Y in 3D.
+
+| Column modulo 4 | Expected outcome |
+| --- | --- |
+| 0 | Stop at Z = 49.96875 against a stationary box. |
+| 1 | Stop at the same depth against a kinematic box moving sideways between X offsets ±1/16 each tick. |
+| 2 | Stop at Z = 48.96875 against a 1/4-unit plate. The box behind it must receive no hit. |
+| 3 | Reach Z = 52 at launch velocity without touching anything. |
+
+The boxes span Z = 50…51. Lateral movement keeps each shot inside the
+face throughout the step. This exercises moving targets but cannot prove
+interpolation for a target that crosses the firing line between samples.
+
+**Schedule.** After eight warmup ticks, measure frames 9–136. Compare the
+same 20 ticks on both passages (27–46 and 91–110). In the first window
+`sync` fires all shots on 27. `spread` fires equal groups on 27, 32, 37 and
+42. Each group advances on its spawn tick, flies two more ticks, reaches
+the target or miss plane on the fourth and deactivates on the fifth. Add
+64 to repeat with the same body and collider objects after retirement.
+The new registration can receive a different numeric ID.
+
+**Verification.** Two fresh runs check each frame's authoritative hash,
+formation, projectile motion, callbacks and work counts. The timed run
+checks ordered queries, shot results, work and terminal state. Require
+one contact entry from the expected target and zero final velocity per
+hit. Auto and continuous hits take one time-of-impact iteration, clean
+flight and misses take zero. Reject body or island limit stops. The
+order hash records contact notification order after CCD, independent
+of the physical time of impact. Compare traces within each configuration.
+
+Read [both timing windows](#single-formation-at-32-hz) for each stage,
+including first registration and repeated reuse. Scenario time includes
+commands, spawning and retirement. CSV `live` includes the impact tick,
+`peak_dynamic` is the maximum dynamic membership of any voxel touched
+by a live projectile, and `pairs` counts all planar broad-phase candidates
+or spatial formation-floor touches. Hits count projectile entries only.
+The untimed heap samples at 8, 72 and 136 cover the whole managed process
+after forced collection with the scene alive. See the
+[volley results](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-5).
+
 ### Opt-in evolving 2D strategy workload
 
 Build the benchmark project, then run the specialized verifier directly:

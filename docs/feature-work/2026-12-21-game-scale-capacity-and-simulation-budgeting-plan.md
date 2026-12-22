@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-22 · Spatial collision distribution verified locally · Phase 5 next**
+**2026-12-22 · Projectile volleys measured locally · Phase 6 next**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -13,7 +13,8 @@ The [spatial cost investigation](#spatial-formation-cost),
 [scratch optimization](#bounded-scratch), [dense melee investigation](#melee-solve),
 [spatial contact work](#spatial-contact-construction) and
 [spatial distribution](#spatial-distribution) brought part of Phase 8
-forward. Continue with [Phase 5](#phase-5).
+forward. [Projectile volleys](#phase-5) are measured. Continue with
+[Phase 6](#phase-6).
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -127,7 +128,7 @@ tiers pass after a miss, investigate the reversal before reporting a limit.
 | [2](#phase-2) | Budgeted 256-unit formation moving in one world |
 | [3](#phase-3) | Movement, activation and recovery limits through 2,048 units |
 | [4](#phase-4) | Opposing armies and sustained melee |
-| [5](#phase-5) | Projectile volleys under load |
+| [5](#phase-5) | Projectile volleys measured against matched no-fire controls |
 | [6](#phase-6) | Multiplayer action arena |
 | [7](#phase-7) | Sustained capacity and memory evidence |
 | [8](#phase-8) | Cost attribution and verified improvements |
@@ -625,18 +626,177 @@ repeated battles in [Phase 7](#phase-7).
 
 ### Phase 5 — Projectile volleys
 
-Layer **128, 512 and 1,024 projectiles** onto a fixed measured formation.
-Compare synchronized launch with equal total fire spread over time.
-Include moving and stationary targets, thin obstacles, misses and
-retirement. Separate spawn, steady flight, impact and cleanup. Check
-projectiles in both native dimensions. Keep an otherwise identical
-no-volley control.
+**Verified locally 2026-12-22.** [GRV-Benchmark-059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)
+tracks the projectile budget. The range shares a world with the
+marching formation. This measures additional physics and lifecycle
+cost without damaging or redirecting the march.
 
-**Exit.** Confirm simultaneous in-flight counts, ordered hits, misses,
-blocking surfaces, time-of-impact limits and successful reuse. Measure
-first and repeated volleys. Compare discrete, Auto and continuous policies
-only where each preserves the intended impacts. Report any tunneling as
-a failed quality check.
+**Baseline first.** Built clean `5a3b97ae` with the [Phase 4](#phase-4)
+source pins on the same Windows x64 Release profile, tiering off.
+`verify-strategy-2d` and `verify-strategy-3d` each completed 96 frames.
+Their sparse stages had only two shots. `scale-formation-2d 256 shared mass 8`
+and its spatial counterpart measured reset passage p50 of 0.681 and
+5.276 ms, with 152 and zero physics bytes. All four traces matched after
+the benchmark changes. The new driver loaded the original runtime
+and dependency DLLs. Runtime, CCD defaults and packages are unchanged.
+
+Frame 26 in the original spatial march allocated 108,160 physics
+bytes on HEAD and 110,024 on the first repeat. Two more runs of each
+driver in alternating order both ways gave 110,024 in all four, with
+matching work and zero physics bytes on every reset passage. The
+first-use variation also occurs on HEAD. Its cause remains open.
+
+**Method.** Use the [volley commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#projectile-volleys-at-32-hz).
+Take the first two traversals of the 256-unit scale route at 32 Hz.
+Keep the same 32 moving targets, 96 static range shapes, supported
+3D motion and ordered queries in the no-fire control. Fire on 27
+and 91 in sync. For spread, fire quarters five ticks apart starting
+on those frames. A shot travels up to four units per tick for four ticks.
+Retire it on the fifth. Reinitialize the same bodies and colliders
+during the second traversal.
+
+Use one fresh process per case. A runs the controls, then counts
+128, 512 and 1,024. Within each count run 2D then 3D, sync then spread,
+continuous then Auto. B reverses the sequence. Compare frames 27–46
+and 91–110 separately. Keep the 10 ms physics cap and the full 31.25 ms
+scenario ceiling. These short windows use the maximum for p99.
+Whole-game budgets remain unassessed.
+
+**Quality gate.** With Auto and continuous detection, each quarter of
+the volley had its expected outcome. Shots hit a stationary box, a
+lateral kinematic box or a thin plate, or passed through a clear lane.
+The plate stopped its shot a full unit short of the deeper
+target's contact plane. In each configuration, two untimed 136-frame replays
+matched. The timed replay matched the ordered contact entries and
+queries, live counts, TOI work and terminal state. No body or island reached
+its iteration limit. At 1,024 sync this means 768 hits and 256 misses
+on each passage. Spread retained those totals with peak flight of 256.
+The moving target remains under the shot throughout the impact tick.
+This does not test a target entering and leaving the path within a tick.
+
+Discrete failed both 128-shot schedules in both dimensions on frame 30.
+Slot 0 crossed its box entirely and reached Z = 52 at launch velocity
+instead of stopping at Z = 49.96875. Exclude it from timing comparisons.
+Discrete endpoint tests cannot guarantee these crossings.
+
+**Screening results.** Values are A / B for continuous detection.
+The first two columns of times are peak physics ms within each
+20-tick window. Scenario maximum and miss counts include all 128
+measured ticks per launch, including the approaches and recovery.
+
+| Mode and shots | First | Reuse | Scenario max | Physics misses | Scenario misses |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2D control | 0.86 / 1.80 | 0.95 / 1.48 | 1.016 / 2.428 | 0 / 0 | 0 / 0 |
+| 2D 128 sync | 27.86 / 30.58 | 27.44 / 31.52 | 27.894 / 31.552 | 2 / 2 | 0 / 1 |
+| 2D 128 spread | 7.77 / 12.11 | 7.99 / 9.89 | 8.025 / 12.133 | 0 / 2 | 0 / 0 |
+| 2D 512 sync | 114.97 / 130.57 | 111.09 / 126.82 | 115.004 / 130.619 | 2 / 2 | 2 / 2 |
+| 2D 512 spread | 27.93 / 30.97 | 27.55 / 31.18 | 27.992 / 31.253 | 8 / 8 | 0 / 1 |
+| 2D 1,024 sync | 229.79 / 234.65 | 228.53 / 229.84 | 229.831 / 234.691 | 8 / 8 | 2 / 2 |
+| 2D 1,024 spread | 100.73 / 104.84 | 98.58 / 114.16 | 100.841 / 114.211 | 8 / 10 | 8 / 8 |
+| 3D control | 11.98 / 8.06 | 7.30 / 8.44 | 12.126 / 9.008 | 1 / 0 | 0 / 0 |
+| 3D 128 sync | 33.50 / 15.66 | 55.95 / 14.78 | 99.747 / 15.721 | 17 / 7 | 10 / 0 |
+| 3D 128 spread | 7.84 / 11.42 | 7.80 / 10.63 | 9.128 / 13.237 | 0 / 8 | 0 / 0 |
+| 3D 512 sync | 33.31 / 35.04 | 34.29 / 38.45 | 34.322 / 38.534 | 8 / 8 | 2 / 2 |
+| 3D 512 spread | 11.95 / 15.76 | 12.68 / 13.43 | 29.789 / 31.630 | 8 / 22 | 0 / 1 |
+| 3D 1,024 sync | 70.23 / 79.82 | 72.28 / 100.40 | 72.327 / 102.545 | 8 / 13 | 6 / 8 |
+| 3D 1,024 spread | 23.34 / 22.81 | 23.91 / 25.73 | 28.264 / 28.475 | 33 / 33 | 0 / 0 |
+
+No synchronized tier met the physics cap. Four groups of 32 passed
+both screens in A. In B even those groups exceeded 10 ms with continuous
+detection. Planar Auto stayed under 10 ms twice, peaking at 8.06 and
+9.88 ms. Every schedule at 512 and above missed in both dimensions with
+either policy. The budget for the smallest spread tier remains uncertain.
+
+**Repeat checks.** The machine was shared. We paused launches during
+other builds and tests, but some started mid-run. Keep A and B as
+observations. The 99.747 ms spatial maximum in A occurred after
+retirement on 48. Even the no-fire control missed on 45. B's 128
+spatial spread Auto run had 59 physics misses amid build activity.
+Exclude those outliers from any estimate of projectile cost.
+
+In fresh processes, 128 continuous sync impacts took 32.08 and
+33.14 ms in 2D and 15.78 and 15.82 ms in 3D. With spread, peak
+physics reached 10.69 and 10.78 ms respectively. Auto spread also
+missed at 10.63 and 11.21 ms. At 512 spread, continuous scenario
+maxima were 32.529 and 29.555 ms. At 1,024 planar sync the Auto
+peak fell from 484.58 ms in B to 266.22 ms on repeat. Timing
+variation precludes ranking the policies. No tested schedule has
+reliable headroom on this machine.
+
+**Scheduling.** At 128 shots each spread impact resolves 24 hits
+and eight misses. Delaying the last group by 15 ticks (469 ms)
+changes the combat cadence. Only use that option where the game
+permits it. At 512 total shots each group is already as large as
+the smallest synchronized volley. Reuse preserves the cost of
+processing those impacts.
+
+**Recovery.** At 512 synchronized shots the scenario backlog peaked
+at 83.75 / 99.37 ms in 2D and 3.07 / 7.28 ms in 3D. The longest runs
+in debt were 3 / 4 ticks and 1 / 1 tick. With spread, B still exceeded
+the interval on 104 in 2D (impact plus queries, 31.253 ms) and 37 in
+3D (first registration of group three, 31.630 ms). Both caught up on
+the next tick. At 1,024 synchronized shots, physics missed for four
+consecutive ticks in both dimensions. Scenario backlog peaked at
+198.58 / 203.44 ms in 2D and 71.38 / 135.18 ms in 3D. Recovery took
+up to 7 / 7 and 6 / 10 ticks. These figures assume the host needs no
+additional time.
+
+**Costs beyond impact.** At 1,024 synchronized shots, the busiest
+projectile voxel held 64 dynamic colliders in 2D and 128 in 3D.
+With four groups those peaks fell to 16 and 32. Synchronized flight
+alone exceeded 10 ms in both dimensions. The table gives individual
+ticks in A with continuous detection. Flight is the slower of the
+two ticks between spawn and impact. Scenario includes physics.
+
+| Mode | Passage | Spawn scenario | Spawn physics | Flight physics | Impact physics | Cleanup scenario |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 2D | First | 25.18 | 17.64 | 17.72 | 229.79 | 2.47 |
+| 2D | Reuse | 18.47 | 15.91 | 16.48 | 228.53 | 2.59 |
+| 3D | First | 64.22 | 30.29 | 33.67 | 70.23 | 11.10 |
+| 3D | Reuse | 38.53 | 30.75 | 35.80 | 72.28 | 9.71 |
+
+First-window scenario allocations in those runs were 11,487,024 and
+38,816,896 bytes in 2D and 3D. Reuse fell to 16,584 and zero bytes.
+Both reuse windows allocated zero inside physics. The synchronized
+128-shot planar reuse window still allocated 872 physics bytes against
+152 without shots. Investigate that difference separately from timing.
+Across the full 1,024-shot runs, generation 0/1/2 collections were
+2/2/0 and 7/4/1. The untimed live managed heap at frames 8, 72 and
+136 was 3.98 / 14.76 / 14.78 MB in 2D and 13.46 / 51.25 / 51.26 MB
+in 3D. This includes the whole process and retained scene. Two cycles
+cannot establish a plateau.
+
+**Planar impact profile.** In a disposable build, time the static
+collector, refinement and admission, and dynamic search separately
+inside `SolidBody2D.TryGetFirstContinuousCollisionHit`. Count calls to
+`QueryDetection2D.TrySweepCircleConvex`. Two processes each sampled
+ticks 30 and 94. Traces and work matched the uninstrumented continuous
+runs. Times below are means in ms with probe overhead.
+
+| Sync shots | Physics | Collection | Refinement and admission | Dynamic search | Convex sweeps in those stages |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 128 | 30.83 | 13.28 | 9.03 | 4.43 | 128 / 96 / 32 |
+| 512 | 131.29 | 55.90 | 39.18 | 19.26 | 512 / 384 / 128 |
+
+At 128 the collector returned 128 candidates, including the boxes
+behind the thin plates. All 96 successful refinements reproduced
+the same collider, distance, point and normal. All 384 did so at 512.
+The matching data makes a second sweep worth investigating. The
+measurement includes admission and ordering, so the full 9.03 ms
+cannot be assumed recoverable. Collection alone exceeded 10 ms.
+
+**Verification.** All 52 launches and 16 follow-up runs matched
+traces and frame-level work within each configuration. All firing runs preserved the
+control's formation progress and ordered queries. Auto and continuous
+agreed on outcomes and work. The 3D pair count records support for
+all 256 actors during the firing windows. The 2D counter measures
+broad-phase candidates. On Windows ReleaseLean, 128 planar spread
+Auto and spatial sync continuous matched Windows Release. Linux x64
+under WSL ran the Release assemblies for 128 planar sync continuous
+and spatial spread Auto with matching traces and work. Use these four
+checks for correctness only. Keep per-launch logs, frame costs with
+scenario backlog and stage summaries in the local capture under
+`artifacts/benchmark-059-volleys-5a3b97ae/`.
 
 <a id="phase-6"></a>
 
@@ -1281,6 +1441,11 @@ processing, queries, motion, partition refresh, narrow phase, response,
 CCD and host work. Check the profiler's run against the uninstrumented
 control. Take these investigations in order of measured host impact.
 
+- For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
+  isolate planar sweeps on the 128-shot synchronized impact. Keep
+  the lateral target, thin plate, misses and ordered contact checks.
+  Compare the no-fire and spread controls before scaling to 512.
+  Separate first-use registration from repeated impact in both dimensions.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
   isolate discrete off-center motion first, then vary the share of
   continuous sources on matched paths.

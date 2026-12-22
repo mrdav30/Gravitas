@@ -29,7 +29,7 @@ instead of burying it in notes.
 ## Active Coordination
 
 - [Game-Scale Capacity and Simulation Budgeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md)
-  — **Phase 5 next.** Planar movement fit the physics cap
+  — **Phase 6 next.** Planar movement fit the physics cap
   through 2,048 units. [Whole-formation replacement](benchmark-signal-hardening-backlog.md#grv-benchmark-057)
   can exceed the tick interval. [Supported 3D movement](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
   missed the physics cap even at 256 on the original runtime.
@@ -42,8 +42,11 @@ instead of burying it in notes.
   lowered 3D hold medians further. [Skipping repeated dynamic pairs](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-distribution)
   brought the 256 spatial hold close to 10 ms. Impact and the extended
   hold still exceeded the cap.
-  Next, [measure projectile volleys](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-5)
-  against a fixed formation with a matched no-fire control.
+  [Projectile volleys](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-5)
+  showed how simultaneous impacts can exhaust the tick budget even
+  after reusing the projectiles. [Track the impact cost](benchmark-signal-hardening-backlog.md#grv-benchmark-059).
+  Next, [measure the multiplayer action arena](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-6)
+  at 60 Hz.
   Keep registered population, simultaneous activity and local density separate.
 - [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
   — **On hold.** The [first eleven phases passed native CI](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification).
