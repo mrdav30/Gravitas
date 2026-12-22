@@ -132,7 +132,7 @@ public partial class CollisionPair
 
     private ContactWarmStartCache _warmStart;
 
-    internal ContactResponseSnapshot ResponseSnapshot;
+    internal ContactSolveState3D ResponseSnapshot;
 
     internal CollisionPair(LSCollider c1, LSCollider c2) => Initialize(c1, c2);
 

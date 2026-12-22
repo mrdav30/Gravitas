@@ -163,7 +163,9 @@ internal static partial class ContactNormalImpulse3D
         Vector3d relativeContactPointA, SolidBody? bodyB, Vector3d linearVelocityB,
         Vector3d angularVelocityB, Vector3d relativeContactPointB, Vector3d normal,
         Fixed64 restitution, Fixed64 restitutionVelocityThreshold, Fixed64 accumulatedImpulse,
-        in ContactResponseSnapshot impact, out ContactNormalImpulseResult3D result)
+        in Vector3d incomingLinearA, in Vector3d incomingAngularA,
+        in Vector3d incomingLinearB, in Vector3d incomingAngularB,
+        out ContactNormalImpulseResult3D result)
     {
         if (restitution == Fixed64.Zero)
             return TryCalculateAccumulatedDelta(bodyA, linearVelocityA, angularVelocityA,
@@ -173,8 +175,8 @@ internal static partial class ContactNormalImpulse3D
         result = default;
         if (!TryComputeNormalVelocity(linearVelocityA, angularVelocityA, relativeContactPointA,
                 linearVelocityB, angularVelocityB, relativeContactPointB, normal, out Fixed64 velocity)
-            || !TryComputeNormalVelocity(impact.LinearA, impact.AngularA, relativeContactPointA,
-                impact.LinearB, impact.AngularB, relativeContactPointB, normal, out Fixed64 incoming)
+            || !TryComputeNormalVelocity(incomingLinearA, incomingAngularA, relativeContactPointA,
+                incomingLinearB, incomingAngularB, relativeContactPointB, normal, out Fixed64 incoming)
             || !TryComputeDenominator(bodyA, relativeContactPointA, bodyB,
                 relativeContactPointB, normal, out ContactEffectiveMassTerms3D denominator))
             return false;

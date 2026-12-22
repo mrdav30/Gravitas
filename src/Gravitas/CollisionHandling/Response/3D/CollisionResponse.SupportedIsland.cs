@@ -42,9 +42,8 @@ public static partial class CollisionResponse
             return false;
 
         // Equal depths make the first row the ordinary correction owner.
-        ref readonly ContactResponseSnapshot snapshot = ref pair.ResponseSnapshot;
         _ = TryCreateContact(pair, ResponseBody3D.Create(pair.ColliderA), ResponseBody3D.Create(pair.ColliderB),
-            snapshot.CenterA, snapshot.CenterB, 0, 0, out SolverContact3D correction);
+            0, 0, out SolverContact3D correction);
         ApplyPositionCorrection(correction, Fixed64.One);
         StoreIslandNormals(pair, rows, speeds, impulses);
         body.ApplyCollisionVelocityState(state.Linear, state.Angular);
@@ -204,11 +203,11 @@ public static partial class CollisionResponse
             return false;
         ResponseBody3D a = ResponseBody3D.Create(pair.ColliderA);
         ResponseBody3D b = ResponseBody3D.Create(pair.ColliderB);
-        ref readonly ContactResponseSnapshot snapshot = ref pair.ResponseSnapshot;
+        ref readonly ContactSolveState3D snapshot = ref pair.ResponseSnapshot;
         bool lowerIsA = a.Body == lower, upperIsA = upper != null & a.Body == upper, upperIsB = upper != null & b.Body == upper;
         for (int i = 0; i < rows.Length; i++)
         {
-            bool contactPrepared = TryCreateContact(pair, a, b, snapshot.CenterA, snapshot.CenterB, 0, i,
+            bool contactPrepared = TryCreateContact(pair, a, b, 0, i,
                 out SolverContact3D contact, requireMatchingTangentBasis: true);
             if (!(contactPrepared & !contact.RelativeA.IsExact & !contact.RelativeB.IsExact & (contact.Restitution == Fixed64.Zero)))
                 return false;

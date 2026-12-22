@@ -127,13 +127,19 @@ Multi-constraint islands run a bounded number of iterations from
 positional correction are applied on the first island iteration; later
 iterations refine velocity response.
 
-For a fixed planar manifold, the solver reuses the first point's moment
-arms across passes. It measures all other points from the same body
+For a fixed pure 2D or 3D manifold, the solver reuses the first point's
+moment arms across passes. It measures all other points from the body
 motion frame captured before correction. Each pass still reads current
-velocities and accumulated impulses. In 3D a central impulse has no
-angular contribution. The solver checks the cross product before skipping
-inertia calculations so that a nonzero torque lost to rounding still
-takes the exact response path.
+velocities and accumulated impulses. A new solve captures a fresh frame.
+
+A 3D contact with representable levers can skip the tangent frame when
+both combined friction coefficients and both cached tangent impulses are
+zero. A material change can leave a previous impulse to unwind. In that
+case the solver still constructs both axes, as it does for exact levers.
+
+In 3D a central impulse has no angular contribution. The solver checks the
+cross product before skipping inertia calculations so that a nonzero
+torque lost to rounding still takes the exact response path.
 
 Each pure 2D or 3D island processes contacts before joints in each
 sweep. Collider

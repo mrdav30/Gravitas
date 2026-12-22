@@ -56,9 +56,25 @@ pair each. Repeat in reverse order on a quiet machine, including the
 256 spatial impact that rose from 20.37 to 20.68 ms. Recheck the longer
 hold before treating either smaller tier as reliable.
 
-Next isolate the cost of building the 4,900 spatial contact rows per
-shared 256-unit hold tick, including warm starts. Compare with distribution
-and duplicate checks on the same front. Preserve independent [movement](#grv-benchmark-056),
+**2026-12-22 · [Spatial construction](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-contact-construction).**
+Compared with `d2b250aa`, the same 4,900 shared rows at 256 took 0.83 ms
+to construct, down from 2.38 ms. Reusing first-point levers and skipping
+unused tangent frames brought the median of hold medians from 14.63 to
+13.01 ms at 256 and from 31.73 to 27.24 ms at 512. All 1,024 short and extended
+hold ticks allocated zero physics bytes. Both 128 spatial and 256
+planar passed both short screens twice. Keep this signal active.
+
+At 256 split, median impact rose from 16.51 to 19.32 ms. A collection
+moved from frame 16 to 17 in both pause probes. With pauses excluded
+for diagnosis, impact improved in both orders. Repeating the encounter
+after normal retirement reused 792 pairs, allocated zero physics bytes
+and improved impact in both orders. Recheck first contact under the
+host's actual allocation load.
+
+Next profile distribution. The shared front spent 4.32 ms outside
+deferred updates with 113,730 visits. Separate the 97,650 rejected
+lookups from 15,002 version duplicates before choosing a change.
+Preserve independent [movement](#grv-benchmark-056),
 split fronts, support, replay, displacement, residual penetration, ordered
 targets, sleep and warm allocations. Close when the agreed combat tier
 meets both windows or a verified host policy bounds this work.

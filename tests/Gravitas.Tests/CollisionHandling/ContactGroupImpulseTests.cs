@@ -104,5 +104,6 @@ public sealed class ContactGroupImpulseTests
         out ContactNormalImpulseResult3D result) =>
         ContactNormalImpulse3D.TryCalculateAccumulatedDeltaWithImpact(null, Vector3d.Zero,
             Vector3d.Zero, Vector3d.Zero, body, linear, angular, lever, Vector3d.Right,
-            restitution, Fixed64.Zero, cached, impact, out result);
+            restitution, Fixed64.Zero, cached,
+            impact.LinearA, impact.AngularA, impact.LinearB, impact.AngularB, out result);
 }

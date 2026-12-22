@@ -10,8 +10,9 @@ the largest passing population tested, the first observed limit and the
 work responsible for it. Leave room for the rest of the game.
 
 The [spatial cost investigation](#spatial-formation-cost),
-[scratch optimization](#bounded-scratch) and [dense melee investigation](#melee-solve)
-brought part of Phase 8 forward. Continue with [Phase 5](#phase-5).
+[scratch optimization](#bounded-scratch), [dense melee investigation](#melee-solve)
+and [spatial contact work](#spatial-contact-construction) brought part
+of Phase 8 forward. Continue with [Phase 5](#phase-5).
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -1050,6 +1051,108 @@ replay fixtures matched across the four local x64 lanes. Linux Release
 matched both 256 shared traces and work counts. ARM64 remains outside
 this local comparison. The response guide built without warnings.
 
+<a id="spatial-contact-construction"></a>
+
+#### Spatial contact construction before Phase 5
+
+**2026-12-22 · [GRV-Benchmark-058](benchmark-signal-hardening-backlog.md#grv-benchmark-058).**
+The largest repeated expense inside contact construction was finding the
+levers from the pre-correction motion anchors. Capture the first point's
+two levers once per solve. Keep the original rigid frames for other points
+and groups. Rebuild the row with live velocities, material overrides and
+cached impulses. A compact row needs no tangent axes if both friction
+coefficients and both cached tangential impulses are zero. Exact levers
+still need both axes. The shared Mixed and CCD snapshot is unchanged.
+
+**Reference.** Ran clean `d2b250aa` before edits. Use the [Phase 4](#phase-4)
+Windows x64 Release profile and source pins, tiering off. Initial shared
+3D hold medians were 6.99 / 15.76 / 31.14 ms at 128 / 256 / 512 units.
+At 256, skipping unused tangent work and dropping two unused material
+copies measured 14.46 ms. Including first-point lever reuse measured
+13.10 ms. Passing incoming velocities by readonly reference measured
+13.07 ms, too close to attribute a further timing gain.
+
+**Attribution.** Disposable timers in `TryCreateContact` and around
+distribution and solving. Mean ms per hold tick at 256. Distribution
+subtracts the time spent in `UpdateCollisionDeferred`. It includes
+enumeration, filtering, lookup and version checks. Construction is a
+subset of solve time. The timings include probe overhead.
+
+| Front | Pair visits | Rejected / duplicate / dispatched | Row builds | Distribution HEAD → changed | Solve HEAD → changed | Construction HEAD → changed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shared | 113,730 | 97,650 / 15,002 / 1,078 | 4,900 | 4.22 → 4.32 | 6.48 → 5.09 | 2.38 → 0.83 |
+| Split | 84,150 | 68,574 / 14,528 / 1,048 | 4,816 | 3.09 → 3.07 | 6.19 → 4.63 | 2.27 → 0.72 |
+
+These are the adjacent HEAD and candidate probes. Other shared HEAD
+launches measured 2.59 and 3.21 ms for construction. In a separate
+per-operation probe, shared lever resolution took 1.36 ms on HEAD and
+0.12 ms after reuse. Tangent construction took 0.52 ms on HEAD. All
+4,900 rows had compact levers, zero combined friction and no tangential
+load. Row count, warm starts and all six iterations stayed intact.
+Other materials and off-center geometry can have different costs.
+
+**Uninstrumented comparison.** Run [the melee commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#opposing-armies-and-melee-at-32-hz)
+with synchronous attacks. Each pair ran in fresh processes, reversing
+build and scene order in the second round. Repeat both orders at 256
+in 3D. Dependency DLLs matched byte for byte. Values are ms, HEAD →
+candidate. Take the median across launches of each impact tick, hold
+p50 and peak. The scenario includes commands and target selection.
+
+| Scene | Pairs | Physics impact | Physics hold p50 | Physics peak | Scenario peak |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3D 128 shared | 2 | 8.63 → 7.87 | 7.13 → 6.31 | 8.72 → 7.87 | 9.97 → 9.30 |
+| 3D 256 shared | 4 | 17.74 → 16.11 | 14.63 → 13.01 | 19.66 → 17.96 | 20.72 → 19.18 |
+| 3D 256 split | 4 | 16.51 → 19.32 | 13.37 → 11.69 | 18.38 → 19.32 | 19.25 → 19.40 |
+| 3D 512 shared | 2 | 38.23 → 33.95 | 31.73 → 27.24 | 38.23 → 33.95 | 45.08 → 39.88 |
+| 3D 512 split | 2 | 36.27 → 33.08 | 29.55 → 26.11 | 36.27 → 33.08 | 42.63 → 39.13 |
+| 2D 256 shared | 2 | 8.02 → 8.07 | 5.49 → 5.47 | 8.02 → 8.07 | 8.25 → 8.49 |
+
+The 128 spatial and 256 planar controls passed both windows twice.
+Every 256 and 512 spatial hold tick missed 10 ms. At 512 the entire
+scenario still exceeded 31.25 ms. For `scale-formation-3d 256 shared mass 8`
+reset passage p50 moved from 6.21 to 6.07 ms. All four passages stayed
+under 10 ms with zero physics bytes. First traversal shifted allocations
+on frames 24 and 26, including up to 1,136 more bytes on 26. Total
+physics allocation fell by about 40 KB per run.
+
+**Split impact.** Three of four 256 split pairs got slower on frame 17.
+The worst physics tick rose from 18.91 to 19.41 ms. The median sum of
+frames 16 and 17 fell from 34.79 to 32.17 ms. In two separate diagnostic
+pairs, `GC.GetTotalPauseDuration` showed 4.32 / 4.30 ms of pauses on
+frame 16 on HEAD and 5.37 / 4.22 ms on frame 17 with the change.
+With a temporary 128 MiB no-GC region around the measured run, impact
+fell from 16.08 / 18.06 to 15.43 / 14.83 ms. Smaller pair allocations
+can move a collection onto the busier tick. Keep that peak visible.
+Gravitas leaves collection policy with the host.
+
+**Storage and continuity.** The pure 3D solve state occupies 328 bytes
+per pair here, down from 472. Shared 256 allocated 155,232 fewer physics
+bytes across the encounter and shared 512 saved 311,904. Extending
+the shared 256 hold to 256 ticks gave 14.63 → 12.90 ms p50 and
+16.67 → 14.75 ms p99. All 16,384 strikes and the return to sleep
+matched. The 32 short melee runs and two longer runs allocated zero
+physics bytes on all 1,024 hold ticks. Traces and measured work agreed
+with HEAD including floor support, groups, penetration, displacement,
+ordered targets and the independent movement control.
+
+**Repeat encounter.** In a disposable runner, play 256 split through
+withdrawal, idle through world frame 320 and run the same 65 frames
+again without resetting the world. After normal eight-second pair
+retirement there were 792 pooled pairs and 256 active floor pairs.
+The second encounter used the entire pool. Both orders matched HEAD
+on replay and work, with no collections and zero physics bytes across
+all measured stages. Impact fell from 15.97 / 16.05 to 15.15 / 14.36 ms.
+Keep the first-encounter spike separate from these reuse results.
+
+**Validation.** Windows x64 Release and ReleaseLean passed 9,980 and
+9,841 tests with full reported line, branch and executable-method
+coverage. The new behavior checks also passed on HEAD. Linux x64 under
+WSL passed 2,118 collision and response tests per configuration and
+matched both 256 spatial traces in Release. All 14 shared replay fixtures
+agreed across the four x64 lanes. ARM64 was outside this local run.
+The guide built without warnings. Local logs and frame data are under
+`artifacts/benchmark-058-rows-d2b250aa/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -1064,8 +1167,9 @@ control. Take these investigations in order of measured host impact.
 - For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),
   separate construction, retirement and registration from stepping.
 - For [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058),
-  follow the [measured solve costs](#melee-solve). Separate repeated
-  spatial row construction from distribution and duplicate checks.
+  use the [spatial contact measurements](#spatial-contact-construction).
+  Separate candidate filtering, lookup and repeated pair visits before
+  changing distribution. Check cold contact and pair reuse separately.
   Keep the independent movement comparison for [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
   when testing distribution or wake traversal.
 - For [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033),

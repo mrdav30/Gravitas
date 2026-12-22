@@ -55,9 +55,12 @@ public static partial class CollisionResponse
         // Also cover callers that author the public manifold without narrow phase.
         pair.RetainWarmStarts();
         if (TryCreateBodyPair(pair, out ResponseBody3D first, out ResponseBody3D second))
-            pair.ResponseSnapshot = new ContactResponseSnapshot(first.Body, second.Body,
+        {
+            var incoming = new ContactResponseSnapshot(first.Body, second.Body,
                 ResolveLinearVelocity(first.Body), ResolveAngularVelocity(first.Body),
                 ResolveLinearVelocity(second.Body), ResolveAngularVelocity(second.Body));
+            pair.ResponseSnapshot = new ContactSolveState3D(pair, incoming);
+        }
     }
 
     internal static void CalculateImpulse(
@@ -69,11 +72,9 @@ public static partial class CollisionResponse
             return;
 
         if (!pair.ResponseSnapshot.IsValid) PrepareSolve(pair);
-        ref readonly ContactResponseSnapshot impact = ref pair.ResponseSnapshot;
-        ContactAnchor responseCenterA = impact.CenterA;
-        ContactAnchor responseCenterB = impact.CenterB;
-        Vector3d responsePositionA = impact.PositionA;
-        Vector3d responsePositionB = impact.PositionB;
+        ref readonly ContactSolveState3D impact = ref pair.ResponseSnapshot;
+        Vector3d responsePositionA = impact.CenterA.Origin;
+        Vector3d responsePositionB = impact.CenterB.Origin;
 
         // Warm every admitted row before solving. Updating one cache must not
         // change which impulse another row uses for this warm-start pass.
@@ -83,8 +84,7 @@ public static partial class CollisionResponse
             {
                 for (int point = 0; point < pair.Manifold.GetGroup(group).Count; point++)
                 {
-                    if (!TryCreateContact(pair, bodyA, bodyB, responseCenterA,
-                            responseCenterB, group, point, out SolverContact3D contact))
+                    if (!TryCreateContact(pair, bodyA, bodyB, group, point, out SolverContact3D contact))
                         continue;
                     if (applyPositionCorrection && IsCorrectionOwner(pair, contact))
                         ApplyPositionCorrection(contact, Fixed64.One);
@@ -93,7 +93,6 @@ public static partial class CollisionResponse
                         ClearWarmStartImpulse(pair, contact);
                 }
             }
-
         }
 
         Fixed64 threshold = pair.Context.Settings.RestitutionVelocityThreshold;
@@ -101,8 +100,7 @@ public static partial class CollisionResponse
         {
             for (int point = 0; point < pair.Manifold.GetGroup(group).Count; point++)
             {
-                if (!TryCreateContact(pair, bodyA, bodyB, responseCenterA,
-                        responseCenterB, group, point, out SolverContact3D contact))
+                if (!TryCreateContact(pair, bodyA, bodyB, group, point, out SolverContact3D contact))
                     continue;
                 ContactNormalImpulseResult3D normalResult = default;
                 bool resolved = !contact.RelativeA.IsExact && !contact.RelativeB.IsExact
@@ -111,7 +109,7 @@ public static partial class CollisionResponse
                         contact.RelativeA.Vector, bodyB.Body, ResolveLinearVelocity(bodyB.Body),
                         ResolveAngularVelocity(bodyB.Body), contact.RelativeB.Vector,
                         contact.Normal, contact.Restitution, threshold, contact.CachedNormalImpulse,
-                        impact, out normalResult);
+                        impact.LinearA, impact.AngularA, impact.LinearB, impact.AngularB, out normalResult);
                 if (!resolved)
                     resolved = TryCalculateExactNormalResult(pair, contact, responsePositionA,
                         responsePositionB, threshold, Fixed64.One, out normalResult);
@@ -174,8 +172,6 @@ public static partial class CollisionResponse
         CollisionPair pair,
         ResponseBody3D bodyA,
         ResponseBody3D bodyB,
-        in ContactAnchor responseCenterA,
-        in ContactAnchor responseCenterB,
         int groupIndex,
         int pointIndex,
         out SolverContact3D contact,
@@ -188,12 +184,11 @@ public static partial class CollisionResponse
         if (normal == Vector3d.Zero)
             return false;
         // A bodyless static endpoint has no torque arm or mutable solver state.
-        ContactLever3D relativeA = bodyA.Body == null ? default : ContactLever3D.Create(
-            manifoldContact.AnchorA,
-            responseCenterA);
-        ContactLever3D relativeB = bodyB.Body == null ? default : ContactLever3D.Create(
-            manifoldContact.AnchorB,
-            responseCenterB);
+        bool first = groupIndex == 0 && pointIndex == 0;
+        ContactLever3D relativeA = bodyA.Body == null ? default
+            : pair.ResponseSnapshot.CenterA.Resolve(manifoldContact.AnchorA, first);
+        ContactLever3D relativeB = bodyB.Body == null ? default
+            : pair.ResponseSnapshot.CenterB.Resolve(manifoldContact.AnchorB, first);
         PhysicsMaterial materialA = manifoldContact.HasMaterialOverride
             ? manifoldContact.MaterialA
             : pair.ColliderA.Material;
@@ -268,7 +263,7 @@ public static partial class CollisionResponse
             contact.CachedNormalImpulse,
             contactShare,
             Fixed64.One,
-            out result, pair.ResponseSnapshot);
+            out result, pair.ResponseSnapshot.Impact);
     }
 
     private static void ApplyPositionCorrection(SolverContact3D contact, Fixed64 contactShare)

@@ -10,8 +10,6 @@ using Gravitas.Materials;
 
 namespace Gravitas.CollisionHandling;
 
-
-
 /// <summary>
 /// Solver-ready 3D contact data, including the deterministic tangent frame and cached impulses.
 /// </summary>
@@ -42,14 +40,21 @@ internal readonly struct SolverContact3D
         RelativeB = relativeB;
         Depth = depth;
         Normal = normal;
-        MaterialA = materialA;
-        MaterialB = materialB;
         PhysicsMaterial.CombineFriction(materialA, materialB, out Fixed64 staticFriction, out Fixed64 dynamicFriction);
         StaticFriction = staticFriction;
         DynamicFriction = dynamicFriction;
         Restitution = PhysicsMaterial.CombineRestitution(materialA, materialB);
-        Tangent = CreateTangent(normal);
-        SecondaryTangent = Vector3d.Cross(normal, Tangent).Normalized;
+
+        // Exact response validates both axes. Even a frictionless contact can
+        // carry an old tangential impulse that must be applied or unwound.
+        if (relativeA.IsExact | relativeB.IsExact
+            | (staticFriction != Fixed64.Zero) | (dynamicFriction != Fixed64.Zero)
+            | (cachedTangentImpulse != Fixed64.Zero) | (cachedSecondaryTangentImpulse != Fixed64.Zero))
+        {
+            Tangent = CreateTangent(normal);
+            SecondaryTangent = Vector3d.Cross(normal, Tangent).Normalized;
+        }
+
         CachedNormalImpulse = cachedNormalImpulse;
         CachedTangentImpulse = cachedTangentImpulse;
         CachedSecondaryTangentImpulse = cachedSecondaryTangentImpulse;
@@ -72,10 +77,6 @@ internal readonly struct SolverContact3D
     public Fixed64 Depth { get; }
 
     public Vector3d Normal { get; }
-
-    public PhysicsMaterial MaterialA { get; }
-
-    public PhysicsMaterial MaterialB { get; }
 
     public Fixed64 StaticFriction { get; }
 

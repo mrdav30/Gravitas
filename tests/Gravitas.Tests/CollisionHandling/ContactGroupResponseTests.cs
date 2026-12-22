@@ -90,6 +90,69 @@ public sealed class ContactGroupResponseTests
             "an additional solver iteration must not retract the impact's restitution target");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PreparedContacts_ShouldKeepIncomingLeversAfterAnotherPairCorrectsPosition(bool grouped)
+    {
+        var control = Solve(Vector3d.Zero);
+        var corrected = Solve(new Vector3d(1, 1, 0));
+
+        corrected.Should().Be(control);
+        control.Linear.X.Should().Be(Fixed64.Zero);
+        if (grouped)
+            control.Spin.Z.Should().BeGreaterThan(Fixed64.Zero);
+        else
+            control.Spin.Should().Be(Vector3d.Zero);
+
+        (Vector3d Linear, Vector3d Spin) Solve(Vector3d correction)
+        {
+            using var scenario = PhysicsScenarioBuilder.Create();
+            var wall = scenario.CreateCuboid(Vector3d.Left, immovable: true);
+            var actor = scenario.CreateSphere(Vector3d.Zero);
+            var pair = scenario.CreatePair(wall.Collider, actor.Collider);
+            AddContact(pair.Manifold, 0, Vector3d.Right);
+            if (grouped)
+            {
+                var point = ContactAnchor.FromWorldPoint(Vector3d.Right);
+                pair.Manifold.AddContact(point, point, Fixed64.Zero, Vector3d.Up,
+                    PhysicsMaterial.Frictionless, PhysicsMaterial.Frictionless, featureNamespaceA: 1);
+            }
+            actor.Body.AddLinearImpulse((Vector3d.Left - Vector3d.Up) * actor.Body.Mass);
+            CollisionResponse.PrepareSolve(pair);
+            actor.Body.ApplyCollisionPositionState(correction);
+            CollisionResponse.CalculateImpulse(pair, applyCachedImpulse: true, applyPositionCorrection: false);
+            CollisionResponse.CalculateImpulse(pair, applyCachedImpulse: false, applyPositionCorrection: false);
+            return (actor.Body.LinearVelocity, actor.Body.AngularVelocity);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FrictionlessContact_ShouldUnwindEitherCachedTangent(bool secondary)
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        var wall = scenario.CreateCuboid(Vector3d.Left, immovable: true);
+        var actor = scenario.CreateSphere(Vector3d.Zero);
+        wall.Collider.Material = actor.Collider.Material = PhysicsMaterial.Frictionless;
+        var pair = scenario.CreatePair(wall.Collider, actor.Collider);
+        pair.Manifold.SetContact(Vector3d.Zero, Vector3d.Zero, Fixed64.Zero, Vector3d.Right);
+        ulong id = pair.Manifold.PrimaryContact.ContactId;
+        // For a +X normal the solver's ordered tangent axes are -Z and +Y.
+        actor.Body.AddLinearImpulse((secondary ? Vector3d.Up : -Vector3d.Forward) * actor.Body.Mass);
+        pair.StoreWarmStartImpulse(id, Vector3d.Right, Fixed64.Zero,
+            secondary ? Fixed64.Zero : actor.Body.Mass, secondary ? actor.Body.Mass : Fixed64.Zero);
+
+        CollisionResponse.CalculateImpulse(pair, applyCachedImpulse: false, applyPositionCorrection: false);
+
+        actor.Body.LinearVelocity.Should().Be(Vector3d.Zero);
+        pair.TryGetWarmStartImpulse(id, out var cached).Should().BeTrue();
+        cached.TangentImpulse.Should().Be(Fixed64.Zero);
+        cached.SecondaryTangentImpulse.Should().Be(Fixed64.Zero);
+    }
+
+
     private static void AddContact(ContactManifold manifold, int surface, Vector3d normal) =>
         manifold.AddContact(ContactAnchor.FromWorldPoint(Vector3d.Zero),
             ContactAnchor.FromWorldPoint(Vector3d.Zero), Fixed64.Zero, normal,
