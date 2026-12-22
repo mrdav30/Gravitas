@@ -5,6 +5,7 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using System.Runtime.CompilerServices;
 using Gravitas.CollisionHandling;
 using GridForge.Grids;
@@ -87,7 +88,8 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
     protected override void OnAddToVoxel(Voxel voxel) => RequireOwner();
 
     internal void Distribute(
-        SwiftList<int> dynamicIds,
+        ref SwiftSortedList<int>? coveredDynamicIds,
+        SwiftList<int> newDynamicIds,
         SwiftList<int> staticIds)
     {
         int dynamicCount = ContainedDynamicObjects?.Count ?? 0;
@@ -95,25 +97,42 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
         if (ContainedDynamicObjects == null || dynamicCount == 0 || ContainedAwakeDynamicObjects == null || awakeDynamicCount == 0)
             return;
 
-        dynamicIds.FastClear();
-        CopyIds(ContainedDynamicObjects, dynamicIds);
+        // Awake membership gates work, but every dynamic member participates. Deferred updates
+        // can wake sleepers without changing dynamic membership, bounds or filters in this pass.
+        ReadOnlySpan<int> current = ContainedDynamicObjects.AsReadOnlySpan();
+        newDynamicIds.FastClear();
+        newDynamicIds.EnsureCapacity(current.Length);
+        for (int j = 0; j < current.Length; j++)
+        {
+            if (coveredDynamicIds == null || !coveredDynamicIds.Contains(current[j]))
+                newDynamicIds.Add(current[j]);
+        }
+
         CopyStaticStyleColliderIds(staticIds);
 
-        // Sleeping bodies stay query-visible in dynamic membership, while awake membership gates partition work.
-        // Once an active partition is selected, all local dynamic links are emitted so the discrete
-        // island builder can wake and solve connected bodies in a stable graph instead of a flat pair pass.
-        for (int j = 0; j < dynamicIds.Count; j++)
+        // A new source needs every later partner. A covered source only needs later new IDs.
+        // Both lists are sorted, so the first visit to each pair stays in the original order.
+        ReadOnlySpan<int> remaining = newDynamicIds.AsReadOnlySpan();
+        for (int j = 0; j < current.Length; j++)
         {
-            int id1 = dynamicIds[j];
-            for (int k = j + 1; k < dynamicIds.Count; k++)
-                ProcessPair(id1, dynamicIds[k]);
+            int id1 = current[j];
+            ReadOnlySpan<int> partners = remaining;
+            if (!remaining.IsEmpty && remaining[0] == id1)
+            {
+                remaining = remaining.Slice(1);
+                partners = current.Slice(j + 1);
+            }
+
+            foreach (int id2 in partners)
+                ProcessPair(id1, id2);
 
             for (int k = 0; k < staticIds.Count; k++)
-            {
-                int id2 = staticIds[k];
-                ProcessPair(id1, id2);
-            }
+                ProcessPair(id1, staticIds[k]);
         }
+
+        // Keep a superset through smaller voxels. Never combine unrelated memberships.
+        if (newDynamicIds.Count != 0)
+            coveredDynamicIds = ContainedDynamicObjects;
     }
 
     /// <summary>Clears and fills caller-owned storage with all collider IDs in ascending order.</summary>

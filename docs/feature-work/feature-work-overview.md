@@ -39,7 +39,9 @@ instead of burying it in notes.
   exceeded the full 32 Hz tick at 512 spatial or 1,024 planar units.
   [Reusing planar levers and skipping zero-torque inertia work](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-solve)
   reduced hold medians. [Spatial contact reuse](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-contact-construction)
-  lowered 3D hold medians further. Both dimensions still miss the physics cap at 512.
+  lowered 3D hold medians further. [Skipping repeated dynamic pairs](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-distribution)
+  brought the 256 spatial hold close to 10 ms. Impact and the extended
+  hold still exceeded the cap.
   Next, [measure projectile volleys](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-5)
   against a fixed formation with a matched no-fire control.
   Keep registered population, simultaneous activity and local density separate.

@@ -84,26 +84,27 @@ public sealed class PhysicsPartitionPerformanceShapeTests
     [Fact]
     public void Distribute_WithEmptyOrSleepingDynamicMembership_ShouldReturnWithoutOwnerAccess()
     {
+        SwiftSortedList<int>? covered = null;
         var dynamicIds = new SwiftList<int>();
         var staticIds = new SwiftList<int>();
         var partition = new PhysicsPartition();
 
-        partition.Distribute(dynamicIds, staticIds);
+        partition.Distribute(ref covered, dynamicIds, staticIds);
         dynamicIds.Count.Should().Be(0);
         staticIds.Count.Should().Be(0);
 
         partition.ContainedDynamicObjects = new SwiftSortedList<int>();
-        partition.Distribute(dynamicIds, staticIds);
+        partition.Distribute(ref covered, dynamicIds, staticIds);
         dynamicIds.Count.Should().Be(0);
         staticIds.Count.Should().Be(0);
 
         partition.ContainedDynamicObjects.Add(7);
-        partition.Distribute(dynamicIds, staticIds);
+        partition.Distribute(ref covered, dynamicIds, staticIds);
         dynamicIds.Count.Should().Be(0);
         staticIds.Count.Should().Be(0);
 
         partition.ContainedAwakeDynamicObjects = new SwiftHashSet<int>();
-        partition.Distribute(dynamicIds, staticIds);
+        partition.Distribute(ref covered, dynamicIds, staticIds);
         dynamicIds.Count.Should().Be(0);
         staticIds.Count.Should().Be(0);
     }

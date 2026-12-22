@@ -71,9 +71,19 @@ after normal retirement reused 792 pairs, allocated zero physics bytes
 and improved impact in both orders. Recheck first contact under the
 host's actual allocation load.
 
-Next profile distribution. The shared front spent 4.32 ms outside
-deferred updates with 113,730 visits. Separate the 97,650 rejected
-lookups from 15,002 version duplicates before choosing a change.
+**2026-12-22 · [Spatial distribution](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-distribution).**
+Against `a113fb2b`, skipping dynamic pairs already considered together
+cut shared 256 visits from 113,730 to 18,282 per hold tick. Distribution
+fell from 4.34 to 0.93 ms with the same 1,078 updates in order. The
+median of hold medians fell from 13.24 to 10.15 ms at 256 and from
+29.07 to 21.35 ms at 512. The shared 256 extended hold still missed
+10 ms on all 256 ticks. The split 256 short median reached 9.97 ms,
+but 24 of 64 ticks missed and one post-withdrawal tick took 22.53 ms.
+Both 512 layouts still exceeded 31.25 ms for the scenario.
+
+Keep active. Proceed to Phase 5. If melee limits the host, profile
+velocity refresh and impulse application within the six solver passes
+next. Solving took 4.69 ms of the profiled shared 256 hold.
 Preserve independent [movement](#grv-benchmark-056),
 split fronts, support, replay, displacement, residual penetration, ordered
 targets, sleep and warm allocations. Close when the agreed combat tier

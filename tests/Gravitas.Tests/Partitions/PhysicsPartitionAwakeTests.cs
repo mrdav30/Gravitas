@@ -44,6 +44,70 @@ public sealed class PhysicsPartitionAwakeTests
     }
 
     [Fact]
+    public void Distribute_OverlappingMemberships_ShouldPreserveFirstContactOrderOnEachPass()
+    {
+        using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
+        var context = scenario.Context;
+        var first = scenario.CreateSphere(Vector3d.Zero).Collider;
+        var partitions = new List<PhysicsPartition>();
+        foreach (WorldVoxelIndex index in first.PartitionCoordinates!)
+        {
+            Assert.True(context.World.TryGetVoxel(index, out Voxel? voxel));
+            Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
+            partitions.Add(partition!);
+        }
+        partitions.Sort((x, y) => WorldVoxelIndexOrdering.Compare3D(x.WorldIndex, y.WorldIndex));
+
+        // Keep the touching shapes, but control which voxel first presents each pair.
+        int a = Detach(first);
+        int b = Detach(scenario.CreateSphere(Vector3d.Zero).Collider);
+        int c = Detach(scenario.CreateSphere(Vector3d.Zero).Collider);
+        int d = Detach(scenario.CreateSphere(Vector3d.Zero).Collider);
+        int e = Detach(scenario.CreateSphere(Vector3d.Zero).Collider);
+        int wall = Detach(scenario.CreateSphere(Vector3d.Zero, immovable: true).Collider);
+        int mover = Detach(scenario.CreateSphere(Vector3d.Zero, isKinematic: true).Collider);
+
+        foreach (int id in new[] { a, b, c, d, e })
+        {
+            partitions[0].AddDynamicObject(id);
+            partitions[0].SetDynamicObjectAwake(id, false);
+            partitions[4].AddDynamicObject(id);
+        }
+        partitions[1].AddDynamicObject(b);
+        partitions[1].AddDynamicObject(d);
+        foreach (int id in new[] { a, c, e })
+            partitions[2].AddDynamicObject(id);
+        partitions[3].AddDynamicObject(a);
+        partitions[3].AddDynamicObject(c);
+        partitions[3].AddStaticObject(wall);
+        partitions[4].AddKinematicObject(mover);
+
+        context.Diagnostics.Enable(eventCapacity: 32, drawCommandCapacity: 0);
+        for (int pass = 0; pass < 2; pass++)
+        {
+            context.Diagnostics.Clear();
+            context.Collisions.CheckAndDistributeCollisions();
+            var contacts = new List<(int, int)>();
+            foreach (var item in context.Diagnostics.Events)
+                if (item.Kind == GravitasDiagnosticEventKind.Contact)
+                    contacts.Add((item.ColliderAId, item.ColliderBId));
+
+            contacts.Should().Equal(
+                (b, d), (a, c), (a, e), (c, e),
+                (a, wall), (c, wall),
+                (a, b), (a, d), (a, mover),
+                (b, c), (b, e), (b, mover),
+                (c, d), (c, mover), (d, e), (d, mover), (e, mover));
+        }
+
+        int Detach(LSCollider collider)
+        {
+            Assert.True(context.Collisions.ClearPartitionedObject(collider, force: true));
+            return collider.Id;
+        }
+    }
+
+    [Fact]
     public void Distribute_WithAwakeDynamicAgainstSleepingDynamic_ShouldCreatePairWithoutWakingSleepingBody()
     {
         using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();

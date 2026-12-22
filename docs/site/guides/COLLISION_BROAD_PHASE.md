@@ -211,16 +211,23 @@ services use caller-owned include masks instead.
 
 ## Duplicate Suppression
 
-One broad collider can cover many voxels. Gravitas suppresses duplicate work in
-two layers:
+A collider can cover many voxels. Traversal suppresses repeated voxel
+visits when collecting coverage or query candidates. Pair distribution
+preserves the first eligible visit so sharing more voxels does not repeat
+the shape check or the contact notification.
 
-1. Voxel traversal suppresses duplicate voxel visits while collecting coverage
-   or query candidates.
-2. Pair routing sends a broad collider pair through its deterministic first
-   shared partition before the frame duplicate-pair set.
+During a 3D distribution pass, the service remembers the dynamic IDs from
+one partition it has processed. If cell B contained spheres 1 and 3 and
+cell C contains 1, 2 and 3, C checks 1 against 2 and 2 against 3. It can
+skip 1 against 3 because B already considered that pair. A floor or
+kinematic platform in C still gets checked against all three spheres.
 
-This keeps multi-voxel colliders from generating repeated narrow-phase work or
-repeated contact notifications.
+Only a partition that passed its awake check can establish this coverage.
+Waking a sleeper changes the awake set while membership, bounds and
+filters stay fixed until distribution finishes. A subset keeps the
+previous list. A partition with new IDs replaces it after processing.
+The service discards the list reference at the end of the pass. Pair
+versions still suppress duplicate updates across other shared voxels.
 
 ## Pair Culling
 

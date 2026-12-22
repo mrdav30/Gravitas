@@ -35,7 +35,7 @@ public sealed class GravitasCollisionService
     private readonly SwiftList<PhysicsPartition> _retainedPartitions = new();
     private readonly SwiftList<PhysicsPartition> _emptyRetainedPartitions = new();
     private readonly SwiftList<PhysicsPartition> _distributionPartitions = new();
-    private readonly SwiftList<int> _distributionDynamicIds = new();
+    private readonly SwiftList<int> _distributionNewDynamicIds = new();
     private readonly SwiftList<int> _distributionStaticIds = new();
     // An ID can occupy several voxels and several mobility roles within one voxel.
     private readonly SwiftDictionary<int, long> _planarMembershipCounts = new();
@@ -115,7 +115,7 @@ public sealed class GravitasCollisionService
         _nextCoveredCoordinates.Clear();
         _traceScratch.Clear();
         _distributionPartitions.FastClear();
-        _distributionDynamicIds.FastClear();
+        _distributionNewDynamicIds.FastClear();
         _distributionStaticIds.FastClear();
         _planarMembershipCounts.Clear();
         _pendingPlanarRemovals.Clear();
@@ -389,6 +389,7 @@ public sealed class GravitasCollisionService
     internal void CheckAndDistributeCollisions()
     {
         Version++;
+        SwiftSortedList<int>? coveredDynamicIds = null;
 
         _distributionPartitions.FastClear();
         foreach (PhysicsPartition partition in _activePartitions)
@@ -399,7 +400,8 @@ public sealed class GravitasCollisionService
         for (int i = 0; i < _distributionPartitions.Count; i++)
         {
             _distributionPartitions[i].Distribute(
-                _distributionDynamicIds,
+                ref coveredDynamicIds,
+                _distributionNewDynamicIds,
                 _distributionStaticIds);
         }
     }

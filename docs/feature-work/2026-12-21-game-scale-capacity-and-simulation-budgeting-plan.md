@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-22 · Dense melee response profiled locally · Phase 5 next**
+**2026-12-22 · Spatial collision distribution verified locally · Phase 5 next**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -10,9 +10,10 @@ the largest passing population tested, the first observed limit and the
 work responsible for it. Leave room for the rest of the game.
 
 The [spatial cost investigation](#spatial-formation-cost),
-[scratch optimization](#bounded-scratch), [dense melee investigation](#melee-solve)
-and [spatial contact work](#spatial-contact-construction) brought part
-of Phase 8 forward. Continue with [Phase 5](#phase-5).
+[scratch optimization](#bounded-scratch), [dense melee investigation](#melee-solve),
+[spatial contact work](#spatial-contact-construction) and
+[spatial distribution](#spatial-distribution) brought part of Phase 8
+forward. Continue with [Phase 5](#phase-5).
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -1153,6 +1154,125 @@ agreed across the four x64 lanes. ARM64 was outside this local run.
 The guide built without warnings. Local logs and frame data are under
 `artifacts/benchmark-058-rows-d2b250aa/`.
 
+<a id="spatial-distribution"></a>
+
+#### Spatial collision distribution before Phase 5
+
+**2026-12-22 · [GRV-Benchmark-058](benchmark-signal-hardening-backlog.md#grv-benchmark-058).**
+The same two units often share many voxels. At 256 on the shared
+3D front, frame 18 had 81 active partitions with just 27 distinct
+dynamic membership lists. All 97,650 rejected visits per hold tick
+were disjoint candidates with no existing pair. None failed a filter.
+Another 15,002 visits found a pair already updated in this pass.
+
+**Reference and trials.** Ran clean `a113fb2b` first with the
+[Phase 4](#phase-4) pinned Windows x64 Release profile and tiering off.
+Initial shared 3D hold medians were 6.41 / 13.38 / 28.00 ms at 128 /
+256 / 512. Checking bounds for missing pairs before filters gave
+12.48 ms at 256. Skipping repeated dynamic pairs across partially
+overlapping partitions gave 10.03 ms alone and 10.28 ms with the
+bounds change. These single launches guided selection. Exclude trials
+that overlapped other builds. Keep the existing filter and lookup order.
+
+**Why skipping is safe.** Remember one processed partition's sorted
+dynamic IDs only during distribution. Visit a dynamic pair if either
+endpoint is new to that list. Otherwise both appeared together earlier.
+Every skipped visit is covered by that earlier work, including a stable
+rejection. A subset keeps the previous list. Other processed partitions
+replace it. Combining lists would be wrong. Seeing A with B and B with
+C says nothing about A with C.
+
+Check each partition's live awake gate before using it. Deferred contact
+updates can wake sleepers. Membership, bounds and filters stay fixed
+until the pass ends. Keep local static and kinematic visits in order,
+including on subsets. Pair versions still handle other duplicates.
+The existing scratch list reserves space for the full local membership.
+This adds no pair index and leaves 2D and Mixed routing unchanged.
+
+**Attribution.** Disposable counters and timers on both builds at 256.
+Subtract nested deferred updates from distribution. Mean ms per hold
+tick include instrumentation. Each row compares HEAD with the change.
+
+| Front | Visits | Disjoint misses | Version duplicates | Updates | Distribution | Deferred updates | Solve |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shared | 113,730 → 18,282 | 97,650 → 13,145 | 15,002 → 4,059 | 1,078 | 4.34 → 0.93 | 1.91 → 1.99 | 4.62 → 4.69 |
+| Split | 84,150 → 13,167 | 68,574 → 8,168 | 14,528 → 3,951 | 1,048 | 3.18 → 0.73 | 1.85 → 1.91 | 4.39 → 4.53 |
+
+Ordered endpoint checksums agreed on every measured frame in both
+layouts and the independent movement control. The same 190 shared
+and 184 split pairs were created at impact. No new pairs were needed
+during either hold.
+
+**Uninstrumented comparison.** Use [the melee commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#opposing-armies-and-melee-at-32-hz)
+with synchronized attacks. Run fresh processes in both orders. Reverse
+the scene order on the second round and repeat both orders at 256 in 3D.
+Run 1,024 shared separately in both orders.
+Dependency DLLs matched byte for byte. Values are ms, HEAD → candidate.
+Take the median across launches for opposing impact, hold p50 and each
+peak. Scenario time includes commands and target selection.
+
+| Scene | Pairs | Physics impact | Physics hold p50 | Physics peak | Scenario peak |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3D 128 shared | 2 | 7.95 → 6.63 | 6.36 → 4.90 | 7.95 → 6.63 | 9.32 → 7.92 |
+| 3D 256 shared | 4 | 16.18 → 13.49 | 13.24 → 10.15 | 18.37 → 17.20 | 19.52 → 17.22 |
+| 3D 256 split | 4 | 17.31 → 15.05 | 12.27 → 9.97 | 18.56 → 17.06 | 18.95 → 17.14 |
+| 3D 512 shared | 2 | 35.66 → 28.32 | 29.07 → 21.35 | 35.66 → 28.32 | 42.13 → 34.37 |
+| 3D 512 split | 2 | 32.28 → 27.96 | 25.98 → 20.08 | 32.28 → 27.96 | 39.06 → 32.97 |
+| 3D 1,024 shared | 2 | 73.32 → 57.37 | 59.26 → 43.82 | 77.20 → 61.31 | 87.60 → 73.15 |
+| 2D 256 shared | 2 | 7.90 → 8.11 | 5.44 → 5.42 | 7.90 → 8.11 | 8.15 → 8.25 |
+
+Only 128 spatial and 256 planar passed both windows twice. The 256
+spatial hold missed 10 ms on 38 of 64 shared ticks and 24 of 64 split
+ticks, down from all 64 each. At 512 the synchronized scenario still
+exceeded 31.25 ms in every launch. Do not promote a tier based on
+median hold time.
+
+**First encounter.** Split impact at 256 rose in one of four pairs.
+The median sum of frames 16 and 17 fell from 32.81 to 28.76 ms.
+The worst observed physics tick rose from 20.06 to 22.53 ms on one
+post-withdrawal frame (45) with zero physics bytes. The other three
+candidate launches took 4.86–5.65 ms on that frame. The cause is unknown.
+
+**Movement control.** In `scale-formation-3d 256 shared mass 8`,
+reset passage p50 improved from 6.20 to 5.39 ms. All four passages met
+the cap with zero physics bytes. Frame 26 on the first traversal used
+360 / 1,960 more physics bytes than the paired references. The initial
+HEAD run also differed from both paired HEAD runs on this frame.
+
+**First-use allocations.** Melee physics bytes matched by frame through
+512 units. At 1,024 only frame 16 differed. The two candidate runs
+allocated 1,008 / 4,976 more bytes than their paired references out of
+roughly 7.87 MB. The two references themselves differed by 1,128 bytes.
+The source of this variation remains unconfirmed. If these differences
+or the withdrawal spike recur, compare per-frame GC pauses and allocation
+stacks against the same frames on HEAD before attributing them to physics.
+
+**Second encounter.** Repeat the [pair reuse control](#spatial-contact-construction)
+at 256 split in both orders. After frame 320, 256 floor pairs remained
+active and all 792 retired pairs were reused. Impact fell from
+15.12 / 14.79 to 13.06 / 12.72 ms with zero physics bytes and no
+collections in any measured second encounter.
+
+**Sustained load.** Extending the shared 256 hold to 256 ticks gave
+13.61 → 10.43 ms p50 and 14.51 → 11.91 ms p99. Every tick exceeded
+10 ms in both launches. All 16,384 strikes and the return to sleep
+matched. Across the 36 short melee runs and two extended runs,
+all 1,088 hold ticks allocated zero physics bytes. Every matched run
+preserved the trace and per-frame work, including floor support, group
+sizes, penetration, displacement, ordered targets and sleep.
+
+**Validation.** All 168 focused tests passed with both runtimes. The
+contact-order test covers disjoint ID sets, a sleeping partition, a
+subset with its own static partner, a kinematic partner and a second pass.
+Windows x64 Release and ReleaseLean passed 9,981 and 9,842 tests with
+full reported line, branch and executable-method coverage. Linux x64
+under WSL passed 2,212 partition, collision and response tests per
+configuration and reproduced both 256 spatial traces in Release.
+All 14 shared replay fixtures agreed across the four x64 lanes.
+ARM64 was outside this run. The guide built without warnings.
+Local logs, raw frames and launch statistics are under
+`artifacts/benchmark-058-distribution-a113fb2b/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -1167,9 +1287,10 @@ control. Take these investigations in order of measured host impact.
 - For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),
   separate construction, retirement and registration from stepping.
 - For [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058),
-  use the [spatial contact measurements](#spatial-contact-construction).
-  Separate candidate filtering, lookup and repeated pair visits before
-  changing distribution. Check cold contact and pair reuse separately.
+  [spatial distribution](#spatial-distribution) now costs less than a
+  millisecond in the profiled holds at 256. If melee remains the host
+  limit, separate the cost of refreshing velocities and applying impulses
+  across the six solver passes. Keep the cold and pooled encounters separate.
   Keep the independent movement comparison for [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
   when testing distribution or wake traversal.
 - For [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033),
