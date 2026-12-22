@@ -42,14 +42,26 @@ outside physics while preserving the strike count.
 
 At 256 the profiled shared hold spent 5.35 ms in the planar solve and
 8.05 ms in the spatial solve. Wake traversal took under 0.002 ms each.
-First isolate preparation, first-pass correction, and the five subsequent
-impulse passes within `SolveDiscreteIslandRange`. Compare frames 16, 17
-and 18–33 separately. Measure how much per-contact work repeats with
-unchanged anchors or mass properties. Recheck the shared and split fronts,
-all six passes, exact replay, support, opposing displacement, residual
-penetration, ordered targets, sleep and warm allocations. Keep the
-[movement case](#grv-benchmark-056) as a control. Close when the agreed
-combat tier meets both windows or a verified host policy bounds this work.
+The [focused investigation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-solve)
+on `73da8bcf` attributed 4.29 and 5.67 ms per hold tick to the last five
+passes. At impact, those passes still changed 2,220 normal impulses in
+each dimension. Preserve all six passes.
+
+**2026-12-22 · Still active.** Reusing planar levers and skipping proven
+zero-torque inertia work reduced shared 512 hold medians from
+16.56 / 16.87 to 13.08 / 12.98 ms in 2D and from 33.02 / 33.69 to
+29.81 / 32.26 ms in 3D. Both layouts still missed the 10 ms cap.
+The 256 planar and 128 spatial shared impacts fell below 10 ms in one
+pair each. Repeat in reverse order on a quiet machine, including the
+256 spatial impact that rose from 20.37 to 20.68 ms. Recheck the longer
+hold before treating either smaller tier as reliable.
+
+Next isolate the cost of building the 4,900 spatial contact rows per
+shared 256-unit hold tick, including warm starts. Compare with distribution
+and duplicate checks on the same front. Preserve independent [movement](#grv-benchmark-056),
+split fronts, support, replay, displacement, residual penetration, ordered
+targets, sleep and warm allocations. Close when the agreed combat tier
+meets both windows or a verified host policy bounds this work.
 
 <a id="grv-benchmark-056"></a>
 

@@ -14,6 +14,26 @@ public sealed class CollisionResponseExactLeverTests
 {
     private static readonly Fixed64 StandardSpeed = Fixed64.Two;
 
+    [Fact]
+    public void AngularResponse_ShouldDistinguishCentralImpulseFromRoundedAwayTorque()
+    {
+        using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
+        SolidBody body = scenario.CreateSphere(Vector3d.Zero).Body;
+        Vector3d impulse = Vector3d.Right * Fixed64.FromFraction(1, 4);
+        Vector3d central = Vector3d.Left;
+        Vector3d offset = central + Vector3d.Up * Fixed64.MinIncrement;
+
+        ContactNormalImpulse3D.TryComputeAngularDenominator(body, central, impulse,
+            out Fixed64 denominator).Should().BeTrue();
+        ContactNormalImpulse3D.TryComputeAngularVelocityDelta(body, central, impulse,
+            out Vector3d spin).Should().BeTrue();
+        denominator.Should().Be(Fixed64.Zero);
+        spin.Should().Be(Vector3d.Zero);
+
+        ContactNormalImpulse3D.TryComputeAngularDenominator(body, offset, impulse, out _).Should().BeFalse();
+        ContactNormalImpulse3D.TryComputeAngularVelocityDelta(body, offset, impulse, out _).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]

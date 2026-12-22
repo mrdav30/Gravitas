@@ -349,6 +349,38 @@ public sealed partial class CollisionResponse2DManifoldTests
         moving.AngularVelocity.Should().Be(Fixed64.Zero);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResolvePrepared_AfterAnotherContactMovesTheBody_ShouldKeepTheIncomingMomentArms(bool face)
+    {
+        using GravitasWorldContext context = Physics2DTestWorld.CreateContext();
+        SolidBody2D moving = CreateBox(context, Vector2d.Zero);
+        SolidBody2D wall = CreateBox(context, Vector2d.Right * Fixed64.Two, immovable: true);
+        moving.Collider.Material = wall.Collider.Material =
+            PhysicsMaterialTestHelper.WithFrictionAndRestitution(Fixed64.Zero, Fixed64.Zero);
+        moving.ApplyCollisionLinearVelocityDelta(Vector2d.Right * Fixed64.Two);
+        var pair = new CollisionPair2D(moving.Collider, wall.Collider);
+        if (face)
+            AddFaceContacts(pair, Fixed64.Zero);
+        else
+            pair.Manifold.SetContact(Vector2d.Right, Vector2d.Right, Fixed64.Zero, Vector2d.Right);
+
+        ContactSolveState2D incoming = CollisionResponse2D.CaptureIncoming(pair);
+        moving.ApplyCollisionPositionState(Vector2d.Forward * Fixed64.Half);
+        CollisionResponse2D.ResolvePrepared(pair, incoming, applyCachedImpulse: false, applyPositionCorrection: false);
+
+        moving.Position.Should().Be(Vector2d.Forward * Fixed64.Half);
+        moving.LinearVelocity.Should().Be(Vector2d.Zero);
+        moving.AngularVelocity.Should().Be(Fixed64.Zero);
+        // Incorrect lever arms can still stop the box by shifting load between the two points.
+        for (int i = 0; i < pair.Manifold.Count; i++)
+        {
+            pair.TryGetWarmStartImpulse(default, pair.Manifold[i].ContactId, out var impulse).Should().BeTrue();
+            impulse.NormalImpulse.Should().Be(face ? Fixed64.One : Fixed64.Two);
+        }
+    }
+
     [Fact]
     public void Resolve_WithOffCenterSingleContact_ShouldStillIntroduceAngularVelocity()
     {

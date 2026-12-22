@@ -563,8 +563,8 @@ public static partial class CollisionResponse
             contact.A,
             impulseA,
             out Vector3d linearA);
-        bool angularAResolved = TryGetAngularVelocityDelta(
-            contact.A,
+        bool angularAResolved = ContactNormalImpulse3D.TryComputeAngularVelocityDelta(
+            contact.A.Body,
             contact.RelativeA.Vector,
             impulseA,
             out Vector3d angularA);
@@ -572,8 +572,8 @@ public static partial class CollisionResponse
             contact.B,
             impulseB,
             out Vector3d linearB);
-        bool angularBResolved = TryGetAngularVelocityDelta(
-            contact.B,
+        bool angularBResolved = ContactNormalImpulse3D.TryComputeAngularVelocityDelta(
+            contact.B.Body,
             contact.RelativeB.Vector,
             impulseB,
             out Vector3d angularB);
@@ -615,54 +615,6 @@ public static partial class CollisionResponse
             Fixed64.One,
             body.InverseMass,
             Fixed64.One,
-            out velocityDelta);
-    }
-
-    private static bool TryGetAngularVelocityDelta(
-        ResponseBody3D body,
-        Vector3d relativeContactPoint,
-        Vector3d impulse,
-        out Vector3d velocityDelta)
-    {
-        velocityDelta = Vector3d.Zero;
-        if (!body.HasSolverMobility || !body.Body!.CanRotate)
-            return true;
-
-        Fixed3x3 inverseInertia =
-            body.Body!.GetConstrainedInverseInertiaTensor();
-        if (ContactResponseArithmetic3D.CanUseFastAngularResponse(
-                relativeContactPoint,
-                impulse,
-                inverseInertia))
-        {
-            Vector3d fastTorqueAxis =
-                Vector3d.Cross(relativeContactPoint, impulse);
-            velocityDelta = Fixed3x3.TransformDirection(
-                inverseInertia,
-                fastTorqueAxis);
-            return ContactResponseArithmetic3D
-                    .PreservesNonzeroCrossProduct(
-                        relativeContactPoint,
-                        impulse,
-                        fastTorqueAxis)
-                && ContactResponseArithmetic3D
-                    .PreservesNonzeroTransformDirection(
-                        inverseInertia,
-                        fastTorqueAxis,
-                        velocityDelta);
-        }
-
-        if (!ContactResponseArithmetic3D.TryCross(
-                relativeContactPoint,
-                impulse,
-                out Vector3d torqueAxis))
-        {
-            return false;
-        }
-
-        return ContactResponseArithmetic3D.TryTransformDirection(
-            inverseInertia,
-            torqueAxis,
             out velocityDelta);
     }
 

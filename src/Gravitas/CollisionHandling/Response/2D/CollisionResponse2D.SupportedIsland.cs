@@ -174,12 +174,11 @@ public static partial class CollisionResponse2D
     private static bool TryReadSupportRows(CollisionPair2D pair, SolidBody2D lower, Span<SupportNormal> rows)
     {
         ResponseBody2D a = ResponseBody2D.Create(pair.ColliderA), b = ResponseBody2D.Create(pair.ColliderB);
-        ContactAnchor2D centerA = a.Body?.GetMotionAnchor() ?? default;
-        ContactAnchor2D centerB = b.Body?.GetMotionAnchor() ?? default;
+        var incoming = new ContactSolveState2D(pair, default, default);
         bool lowerIsA = a.Body == lower;
         for (int i = 0; i < rows.Length; i++)
         {
-            bool read = TryCreateContact(pair, a, b, centerA, centerB, 0, i, out SolverContact2D contact);
+            bool read = TryCreateContact(pair, a, b, incoming, 0, i, out SolverContact2D contact);
             if (!(read & (contact.Restitution == Fixed64.Zero) & TryReadNormalRow(contact, out SupportNormal row)))
                 return false;
 

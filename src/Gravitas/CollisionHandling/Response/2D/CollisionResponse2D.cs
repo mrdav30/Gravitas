@@ -26,8 +26,8 @@ public static partial class CollisionResponse2D
     {
         pair.RetainWarmStart();
         SolidBody2D? a = pair.ColliderA.Body, b = pair.ColliderB.Body;
-        return new ContactSolveState2D(a?.GetMotionAnchor() ?? default, b?.GetMotionAnchor() ?? default,
-            ReadContactMotion(a), ReadContactMotion(b));
+        return pair.Manifold.HasContact
+            ? new ContactSolveState2D(pair, ReadContactMotion(a), ReadContactMotion(b)) : default;
     }
 
     private static Vector3d ReadContactMotion(SolidBody2D? body)
@@ -84,7 +84,7 @@ public static partial class CollisionResponse2D
     private static SolverContactBuffer2D PrepareGroup(CollisionPair2D pair, ResponseBody2D a,
         ResponseBody2D b, in ContactSolveState2D incoming, int groupIndex, bool warm, bool correct)
     {
-        SolverContactBuffer2D contacts = BuildContactBuffer(pair, a, b, incoming.CenterA, incoming.CenterB, groupIndex);
+        SolverContactBuffer2D contacts = BuildContactBuffer(pair, a, b, incoming, groupIndex);
         if (!(warm || correct)) return contacts;
 
         bool rebuild = false;
@@ -99,7 +99,7 @@ public static partial class CollisionResponse2D
                 rebuild = true;
             }
         }
-        return rebuild ? BuildContactBuffer(pair, a, b, incoming.CenterA, incoming.CenterB, groupIndex) : contacts;
+        return rebuild ? BuildContactBuffer(pair, a, b, incoming, groupIndex) : contacts;
     }
 
     private static void ResolveRow(CollisionPair2D pair, SolverContact2D contact,
@@ -226,8 +226,7 @@ public static partial class CollisionResponse2D
         CollisionPair2D pair,
         ResponseBody2D bodyA,
         ResponseBody2D bodyB,
-        in ContactAnchor2D responseCenterA,
-        in ContactAnchor2D responseCenterB,
+        in ContactSolveState2D incoming,
         int groupIndex)
     {
         SolverContactBuffer2D contacts = default;
@@ -237,8 +236,7 @@ public static partial class CollisionResponse2D
                     pair,
                     bodyA,
                     bodyB,
-                    responseCenterA,
-                    responseCenterB,
+                    incoming,
                     groupIndex, i,
                     out SolverContact2D contact))
                 contacts.Add(contact);
@@ -251,8 +249,7 @@ public static partial class CollisionResponse2D
         CollisionPair2D pair,
         ResponseBody2D bodyA,
         ResponseBody2D bodyB,
-        in ContactAnchor2D responseCenterA,
-        in ContactAnchor2D responseCenterB,
+        in ContactSolveState2D incoming,
         int groupIndex,
         int pointIndex,
         out SolverContact2D contact)
@@ -264,16 +261,11 @@ public static partial class CollisionResponse2D
         Vector2d normal = ResolveContactNormal(pair, group, manifoldContact.Normal);
         if (normal == Vector2d.Zero)
             return false;
-        ContactLever2D relativeA = bodyA.Body == null
-            ? ContactLever2D.Zero
-            : ContactLever2D.Create(
-                manifoldContact.AnchorA,
-                responseCenterA);
-        ContactLever2D relativeB = bodyB.Body == null
-            ? ContactLever2D.Zero
-            : ContactLever2D.Create(
-                manifoldContact.AnchorB,
-                responseCenterB);
+        bool first = groupIndex == 0 && pointIndex == 0;
+        ContactLever2D relativeA = bodyA.Body == null ? ContactLever2D.Zero
+            : incoming.CenterA.Resolve(manifoldContact.AnchorA, first);
+        ContactLever2D relativeB = bodyB.Body == null ? ContactLever2D.Zero
+            : incoming.CenterB.Resolve(manifoldContact.AnchorB, first);
         PhysicsMaterial materialA = manifoldContact.HasMaterialOverride
             ? manifoldContact.MaterialA
             : pair.ColliderA.Material;

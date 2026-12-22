@@ -127,6 +127,14 @@ Multi-constraint islands run a bounded number of iterations from
 positional correction are applied on the first island iteration; later
 iterations refine velocity response.
 
+For a fixed planar manifold, the solver reuses the first point's moment
+arms across passes. It measures all other points from the same body
+motion frame captured before correction. Each pass still reads current
+velocities and accumulated impulses. In 3D a central impulse has no
+angular contribution. The solver checks the cross product before skipping
+inertia calculations so that a nonzero torque lost to rounding still
+takes the exact response path.
+
 Each pure 2D or 3D island processes contacts before joints in each
 sweep. Collider
 keys order rows within each group and joint IDs break ties. A late

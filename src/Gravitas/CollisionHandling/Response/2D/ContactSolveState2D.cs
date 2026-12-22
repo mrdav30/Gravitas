@@ -12,15 +12,15 @@ namespace Gravitas.CollisionHandling;
 /// <summary>Incoming planar motion and lever frames before any island impulse or correction.</summary>
 internal readonly struct ContactSolveState2D
 {
-    internal readonly ContactAnchor2D CenterA, CenterB;
+    internal readonly ContactLeverFrame2D CenterA, CenterB;
     internal readonly Vector3d MotionA, MotionB;
     internal readonly bool IsValid;
 
-    internal ContactSolveState2D(ContactAnchor2D centerA, ContactAnchor2D centerB,
-        Vector3d motionA, Vector3d motionB)
+    internal ContactSolveState2D(CollisionPair2D pair, Vector3d motionA, Vector3d motionB)
     {
-        CenterA = centerA;
-        CenterB = centerB;
+        ManifoldContact2D first = pair.Manifold.GetGroup(0)[0];
+        CenterA = new ContactLeverFrame2D(pair.ColliderA.Body, first.AnchorA);
+        CenterB = new ContactLeverFrame2D(pair.ColliderB.Body, first.AnchorB);
         MotionA = motionA;
         MotionB = motionB;
         IsValid = true;

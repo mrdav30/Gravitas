@@ -275,33 +275,32 @@ internal static partial class ContactNormalImpulse3D
         if (body?.CanRotate != true)
             return true;
 
-        Fixed3x3 inverseInertia =
-            body.GetConstrainedInverseInertiaTensor();
+        // A central impulse produces no torque. A rounded-away moment
+        // must still take the exact response path.
+        if (!ContactResponseArithmetic3D.TryCross(relativeContactPoint, axis, out Vector3d torqueAxis))
+            return false;
+        if (torqueAxis == Vector3d.Zero)
+            return true;
+
+        Fixed3x3 inverseInertia = body.GetConstrainedInverseInertiaTensor();
         if (ContactResponseArithmetic3D.CanUseFastAngularResponse(
                 relativeContactPoint,
                 axis,
                 inverseInertia))
         {
-            Vector3d fastTorqueAxis =
-                Vector3d.Cross(relativeContactPoint, axis);
             Vector3d fastAngularVelocityDelta =
                 Fixed3x3.TransformDirection(
                     inverseInertia,
-                    fastTorqueAxis);
+                    torqueAxis);
             Vector3d fastAngular = Vector3d.Cross(
                 fastAngularVelocityDelta,
                 relativeContactPoint);
             denominator = Vector3d.Dot(fastAngular, axis);
             bool responsePreserved =
-                ContactResponseArithmetic3D.PreservesNonzeroCrossProduct(
-                    relativeContactPoint,
-                    axis,
-                    fastTorqueAxis);
-            responsePreserved &=
                 ContactResponseArithmetic3D
                 .PreservesNonzeroTransformDirection(
                     inverseInertia,
-                    fastTorqueAxis,
+                    torqueAxis,
                     fastAngularVelocityDelta);
             responsePreserved &=
                 ContactResponseArithmetic3D
@@ -324,11 +323,7 @@ internal static partial class ContactNormalImpulse3D
             return true;
         }
 
-        if (!ContactResponseArithmetic3D.TryCross(
-                relativeContactPoint,
-                axis,
-                out Vector3d torqueAxis)
-            || !ContactResponseArithmetic3D.TryTransformDirection(
+        if (!ContactResponseArithmetic3D.TryTransformDirection(
                 inverseInertia,
                 torqueAxis,
                 out Vector3d angularVelocityDelta)
@@ -378,39 +373,10 @@ internal static partial class ContactNormalImpulse3D
         if (body?.CanRotate != true)
             return true;
 
-        Fixed3x3 inverseInertia =
-            body.GetConstrainedInverseInertiaTensor();
-        if (ContactResponseArithmetic3D.CanUseFastAngularResponse(
-                relativeContactPoint,
-                impulse,
-                inverseInertia))
-        {
-            if (!ContactResponseArithmetic3D.TryCross(
-                    relativeContactPoint,
-                    impulse,
-                    out Vector3d torqueAxis))
-                return false;
-
-            velocityDelta = Fixed3x3.TransformDirection(
-                inverseInertia,
-                torqueAxis);
-            return ContactResponseArithmetic3D
-                .PreservesNonzeroTransformDirection(
-                    inverseInertia,
-                    torqueAxis,
-                    velocityDelta);
-        }
-
-        bool torqueResolved = ContactResponseArithmetic3D.TryCross(
-                relativeContactPoint,
-                impulse,
-                out Vector3d checkedTorqueAxis);
-        bool transformResolved =
-            ContactResponseArithmetic3D.TryTransformDirection(
-                inverseInertia,
-                checkedTorqueAxis,
-                out velocityDelta);
-        return torqueResolved & transformResolved;
+        if (!ContactResponseArithmetic3D.TryCross(relativeContactPoint, impulse, out Vector3d torqueAxis))
+            return false;
+        return torqueAxis == Vector3d.Zero || ContactResponseArithmetic3D.TryTransformDirection(
+            body.GetConstrainedInverseInertiaTensor(), torqueAxis, out velocityDelta);
     }
 
     private static bool TryResolveAngularVelocityDelta(

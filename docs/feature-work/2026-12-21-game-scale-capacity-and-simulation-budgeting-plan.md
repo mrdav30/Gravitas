@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-22 · Opposing armies measured locally · Phase 5 next**
+**2026-12-22 · Dense melee response profiled locally · Phase 5 next**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -9,9 +9,9 @@ answer for a named scene, machine, tick rate and quality level. Report
 the largest passing population tested, the first observed limit and the
 work responsible for it. Leave room for the rest of the game.
 
-The [spatial cost investigation](#spatial-formation-cost) and
-[scratch optimization](#bounded-scratch) brought part of Phase 8
-forward. Continue with [Phase 5](#phase-5).
+The [spatial cost investigation](#spatial-formation-cost),
+[scratch optimization](#bounded-scratch) and [dense melee investigation](#melee-solve)
+brought part of Phase 8 forward. Continue with [Phase 5](#phase-5).
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -589,8 +589,9 @@ The connected front largely removes repeated wake scans. Single floor
 contacts can use a direct solve. Connected groups prepare contacts once,
 then run six impulse passes over all constraints, including the 256 floor
 contacts in 3D.
-Solving was the largest measured component in both dimensions. Isolate
-preparation, correction and repeated impulse work in [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058).
+Solving was the largest measured component in both dimensions.
+The [Phase 8 breakdown](#melee-solve) separates preparation, first-pass
+correction and repeated impulse work on the committed runner.
 Retain the independent movement control for [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056).
 
 **Verification.** All 32 configurations matched across both launches
@@ -931,6 +932,124 @@ The package path still uses SwiftCollections 9.1.2 with the previous clear
 implementation. Standard builds use [MemoryPack 1.22.0](../MIGRATION.md#update-direct-memorypack-pins)
 to match the pinned siblings.
 
+<a id="melee-solve"></a>
+
+#### Dense melee response before Phase 5
+
+**2026-12-22 · [GRV-Benchmark-058](benchmark-signal-hardening-backlog.md#grv-benchmark-058).**
+Built and ran clean `73da8bcf` first with the [Phase 4](#phase-4) pins,
+commands and Windows x64 profile. Shared synchronous impact took 11.19 ms
+at 256 in 2D and 10.26 ms at 128 in 3D. Hold medians at 512 were 19.18
+and 35.71 ms respectively. Both dimensions reproduced the 10 ms miss.
+
+**Attribution.** Disposable timers around the connected island solve at
+256 shared units. Times are ms per frame, averaged over the hold. The
+first pass includes the correction column. Planar preparation includes
+buffer reservation and motion capture. Spatial preparation includes
+`PrepareSolve`. Direct solves and broad phase are outside these spans.
+
+| Dimension and frame | Preparation | First pass | Of which correction | Passes 2–6 |
+| --- | ---: | ---: | ---: | ---: |
+| 2D allied contact 16 | 0.040 | 1.022 | 0.009 | 4.612 |
+| 2D impact 17 | 0.067 | 1.629 | 0.068 | 5.827 |
+| 2D hold 18–33 | 0.030 | 1.058 | 0.071 | 4.293 |
+| 3D allied contact 16 | 0.175 | 2.171 | 0.056 | 6.526 |
+| 3D impact 17 | 0.236 | 2.935 | 0.064 | 8.413 |
+| 3D hold 18–33 | 0.168 | 1.889 | 0.058 | 5.669 |
+
+A separate per-row probe adds timer overhead. Each hold tick built 2,664
+planar contacts (2.83 ms) and 4,900 spatial contacts (2.42 ms including
+warm start). Of 3.63 ms evaluating 4,200 spatial normals, angular
+denominator work took 1.78 ms. During the hold all 2,220 planar and 3,500
+spatial normal impulse increments in passes 2–6 were zero. At impact
+2,220 increments **in each dimension** changed. Keep all six passes.
+
+**Changes.** Reuse the first planar point's levers across solver passes.
+Preserve the incoming origin, yaw and local pivot for other rows,
+including grouped manifolds. Recompute live response and retain exact
+anchor fallback. In 3D, skip inertia work only after the checked cross
+product proves zero torque. Warm starts share the same angular velocity
+calculation. All 6,864 rotating endpoint checks for the spatial normal
+denominator per hold tick were central here. Off-center contacts still
+need inertia. No host settings, dependencies or replay data changed.
+
+**Paired comparison.** Windows x64 Release with tiering disabled and
+byte-identical dependency DLLs. Run each command in fresh processes,
+HEAD then candidate, then reverse both command and build order. An
+initial batch overlapped other builds and served only as a work check.
+For the repeats, start below 20% sampled system CPU use and rerun both
+processes if either averaged 35% or more. This limits contention without
+eliminating it. Retain every frame in each accepted run. An earlier
+3D-only prototype measured 17.02 ms at 256 against 16.66 on HEAD,
+so use the paired runs to judge direction.
+
+Nineteen pairs met the load screen. Single values have one pair only.
+Ongoing concurrent tests prevented five reverse-order repeats under
+the same load limit. Two values give both orders, HEAD-first and then
+candidate-first. Physics times are in ms. Peak covers the full measured
+encounter. Use `sync` except where noted.
+
+| Melee command | Impact HEAD | Impact changed | Hold p50 HEAD | Hold p50 changed | Peak changed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2D 128 narrow spread | 4.98 / 4.97 | 4.01 / 3.94 | 3.55 / 3.71 | 2.62 / 2.55 | 5.23 / 5.29 |
+| 2D 256 shared | 10.15 | 9.03 | 7.86 | 5.53 | 9.03 |
+| 2D 256 split | 9.78 | 7.93 | 7.32 | 5.36 | 7.93 |
+| 2D 512 shared | 21.35 / 22.47 | 17.72 / 17.77 | 16.56 / 16.87 | 13.08 / 12.98 | 17.72 / 17.77 |
+| 2D 512 split | 22.77 / 22.36 | 18.83 / 18.36 | 15.85 / 16.32 | 12.48 / 12.72 | 18.83 / 18.36 |
+| 3D 128 shared | 10.22 | 8.59 | 7.87 | 6.93 | 8.59 |
+| 3D 256 shared track | 20.48 / 20.27 | 17.73 / 17.48 | 16.42 / 16.80 | 14.72 / 14.62 | 19.31 / 19.28 |
+| 3D 256 shared | 20.37 | 20.68 | 15.91 | 15.26 | 20.79 |
+| 3D 256 split | 18.52 | 16.73 | 14.56 | 14.12 | 18.65 |
+| 3D 512 shared | 42.96 / 45.07 | 34.81 / 42.87 | 33.02 / 33.69 | 29.81 / 32.26 | 34.81 / 42.87 |
+| 3D 512 split | 39.31 / 39.36 | 36.81 / 34.93 | 31.06 / 31.83 | 30.45 / 29.77 | 36.81 / 34.93 |
+
+The shared 256 planar and 128 spatial cases each passed both windows
+once. Keep their capacity provisional. Shared 3D impact at 256 moved
+the other way (20.37 to 20.68 ms). Repeat this case in reverse order before
+inferring a change at impact. The 512-unit shared hold medians fell
+about 22% in 2D and 7% in 3D, comparing the means of the two medians.
+
+At 512, neither layout met 10 ms. Shared 3D scenario peaks including
+attacks were 46.10 / 46.99 ms on HEAD and 44.95 / 53.99 ms after the
+change. The second candidate peaked on a scan at frame 22 with 42.01 ms
+in physics. The lower hold medians do not establish better tails.
+
+For `scale-formation-3d 256 shared mass 8`, reset passage medians were
+6.13 / 6.21 ms on HEAD and 6.22 / 6.08 ms after. The ordering reversed
+with launch order. All 22 passage ticks stayed under 10 ms with zero
+physics bytes in every run. The second HEAD launch allocated 552 fewer
+bytes on frame 24 than the other three.
+
+State and ordered target traces, work counts and physical checks matched
+across the 12 commands, including the initial batch. All 544 hold ticks
+in the accepted pairs allocated zero physics bytes. At 256 shared, 2D
+allocated 3,040 fewer bytes at first touch and 7,104 fewer at impact.
+At 512 shared the reductions were 6,112 and 14,272 bytes. The 3D melee
+allocation counts matched in the accepted pairs. The initial batch
+showed frame 16 variability even between HEAD runs. Keep the local
+logs, `load.csv`, `frames.csv` and `stats.csv` under
+`artifacts/benchmark-058-73da8bcf/`.
+
+**Longer hold.** In two disposable builds extend `MeleeWorkload.Hold`
+to `Impact + 256` and update the synchronous scan and strike checks to
+64 volleys. The 305-frame runs on HEAD and the candidate agreed on each
+trace, all measured work and return to sleep. Across eight seconds of
+pressure the planar 256 and spatial 128 scenes delivered 16,384 and
+8,192 strikes. Both allocated zero physics bytes. The first scan still
+allocated 3,080 and 2,112 scenario bytes. Concurrent tests limit timing
+inference. Planar misses went from 0 to 2 of 256 and spatial misses
+from 6 to 3. Repeat under controlled load before drawing conclusions
+about tails. [Phase 7](#phase-7) owns the full session test.
+
+**Validation.** Windows x64 Release and ReleaseLean passed 9,976 and
+9,837 tests with full reported line, branch and executable-method
+coverage. The focused tests also passed separately on HEAD and the
+candidate with the final per-point load assertions. Linux x64 under WSL
+passed 2,114 collision and response cases per configuration. All 14
+replay fixtures matched across the four local x64 lanes. Linux Release
+matched both 256 shared traces and work counts. ARM64 remains outside
+this local comparison. The response guide built without warnings.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -945,8 +1064,9 @@ control. Take these investigations in order of measured host impact.
 - For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),
   separate construction, retirement and registration from stepping.
 - For [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058),
-  separate the costs within the connected island solve. Keep the
-  independent movement comparison for [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
+  follow the [measured solve costs](#melee-solve). Separate repeated
+  spatial row construction from distribution and duplicate checks.
+  Keep the independent movement comparison for [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
   when testing distribution or wake traversal.
 - For [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033),
   keep both cell sizes in the distributed 60 Hz control. Check first-use
