@@ -29,10 +29,12 @@ instead of burying it in notes.
 ## Active Coordination
 
 - [Game-Scale Capacity and Simulation Budgeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md)
-  — **Phase 3 measured locally.** Planar movement fit the physics cap
+  — **Phase 4 next.** Planar movement fit the physics cap
   through 2,048 units. [Whole-formation replacement](benchmark-signal-hardening-backlog.md#grv-benchmark-057)
   can exceed the tick interval. [Supported 3D movement](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
-  missed the physics cap even at 256. Next, [bring opposing formations into contact](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-4).
+  missed the physics cap even at 256. [Clearing partition scratch](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-formation-cost)
+  accounted for most of the measured increase from 512 to 1,024 spatial
+  units with 8-unit cells. Next, [bring opposing formations into contact](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-4).
   Measure armies moving and fighting in one encounter, projectile bursts
   and multiplayer arenas against explicit physics and host tick budgets.
   Keep registered population, simultaneous activity and local density separate.

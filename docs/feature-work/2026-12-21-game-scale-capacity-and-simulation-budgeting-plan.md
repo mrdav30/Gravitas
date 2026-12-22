@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-21 · Phase 3 measured locally · Phase 4 next**
+**2026-12-21 · Phase 3 measured · Spatial scaling investigated locally · Phase 4 next**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -9,7 +9,8 @@ answer for a named scene, machine, tick rate and quality level. Report
 the largest passing population tested, the first observed limit and the
 work responsible for it. Leave room for the rest of the game.
 
-Continue with [Phase 4](#phase-4). Each phase is independently reviewable.
+The [spatial cost investigation](#spatial-formation-cost) brought part of
+Phase 8 forward. Continue with [Phase 4](#phase-4).
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -560,6 +561,125 @@ launches disagree. Stop and investigate divergences, leaks or lost work.
 
 ### Phase 8 — Attribute misses and verify improvements
 
+<a id="spatial-formation-cost"></a>
+
+#### Why spatial movement jumped from 512 to 1,024 units
+
+**2026-12-21 · Focused investigation before Phase 4.** Registering the wider
+floor expanded two reusable sets. Each moving sphere then needed
+both sets cleared twice per passage tick. With 8-unit cells the
+two clears accounted for about **70% of the increase** in profiled mean
+physics time. This is a scene-dependent cost of prior coverage. A map
+with 512 actors can trigger the same growth.
+
+**Baseline first.** Built clean `db13ac3f` with the Phase 2 Windows x64
+Release profile and standard packages. Follow the [Phase 3 protocol](#phase-3)
+with `scale-formation-3d N shared mass C` at 32 Hz. Run (N, C) in order
+(512, 8), (1024, 8), (1024, 16), (512, 16), then reverse in fresh processes.
+Compare the same 22 passage ticks after sleep and reset (91–112).
+The table gives physics ms per tick. The p99 equals the maximum.
+Physics allocated zero bytes and exceeded 10 ms on every tick. At
+1,024 every scenario tick also exceeded 31.25 ms. At 512 none did.
+
+| Units | X/Z cell | A p50 / p95 / max | B p50 / p95 / max |
+| ---: | ---: | ---: | ---: |
+| 512 | 8 | 19.180 / 19.896 / 20.072 | 18.709 / 19.346 / 19.414 |
+| 1,024 | 8 | 84.067 / 87.196 / 93.972 | 85.698 / 89.672 / 128.078 |
+| 512 | 16 | 21.425 / 23.709 / 23.845 | 21.624 / 24.746 / 26.419 |
+| 1,024 | 16 | 50.889 / 54.423 / 55.157 | 51.639 / 54.731 / 75.649 |
+
+**Attribution.** In a disposable build, accumulate stopwatch ticks and
+work counts per frame. Time the GridForge scratch clear immediately
+before tracing so the trace encounters empty scratch. Subtract both
+clears from pre-response and post-correction partition work combined.
+For distribution subtract deferred pair updates, leaving traversal,
+sorting, filtering, lookup and deduplication. Means in ms per tick
+include probe overhead. Physics is the total. The other columns show
+selected costs without double counting.
+
+| Units / cell | Physics | Coordinate clear | Trace clear | Other partition work | Distribution | Narrow phase | Island wake | Impulse |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 512 / 8 | 19.37 | 3.76 | 1.46 | 4.62 | 4.75 | 1.62 | 0.33 | 1.51 |
+| 1,024 / 8 | 82.00 | 33.49 | 15.40 | 12.03 | 9.77 | 3.30 | 1.35 | 3.31 |
+| 512 / 16 | 21.28 | 0.88 | 0.46 | 4.21 | 10.80 | 1.69 | 0.34 | 1.55 |
+| 1,024 / 16 | 54.25 | 7.42 | 3.78 | 9.81 | 22.14 | 3.40 | 1.32 | 3.22 |
+
+With 8-unit cells, clearing took 43.67 ms of the 62.63 ms increase.
+Even on open march (85–90) it grew from 5.20 to 51.56 ms. Preparation and movement
+rose from 0.99 to 2.43 ms during passage. CCD indexed the actors with
+no continuous sources. Commands and scheduled queries combined averaged
+under 0.3 ms per tick outside physics. No host work was measured.
+
+**Mechanism.** The floor width grew from 216 to 344, covering 1,305
+then 2,025 voxels at cell size 8. Both sets retained 2,048 then 8,192
+slots. In `GravitasCollisionService.PartitionCoveredVoxels` these are
+`_nextCoveredCoordinates` and the voxel deduplication set inside
+GridForge's `GridTraceScratch`. SwiftCollections 9.1.2 `SwiftHashSet.Clear`
+scans through the highest used slot. Sum each nonempty set's
+`EnumerationSlotCount` just before clearing. The combined mean scan
+bound grew from 3.87 to 31.08 million slots per tick. Calls doubled
+from 1,024 to 2,048 with the same 12.95 voxels traced per call.
+At 1,024 the first and respawn passages (27–48 and 155–176) also
+averaged 31.08 million slots. Clearing took 51.35 and 49.64 ms
+respectively. At 16-unit cells all three averaged 7.66 million slots.
+
+- Hold 512 actors and grid half-width 176 fixed. Widen only the floor.
+  Both capacities quadrupled. The combined scan bound rose from 3.91
+  to 15.32 million with identical lookup counts and contacts. Reversing
+  the order confirmed the effect.
+- At 512 with an explicit two-layer matrix and 8-unit cells, removing
+  gravity retained 512 tangent contacts but removed all 512 post-solve
+  refreshes. Filtering actors against scenery as well removed all contacts
+  and islands. Mean physics times were 21.20, 15.82 and 11.54 ms respectively.
+  These altered workloads diagnose the second refresh and contact cost.
+  They cannot qualify as supported movement.
+- At 1,024 with 8-unit cells, replace each buffer separately after
+  registering the static colliders. Coordinate scans fell from 15.72
+  million to 61,820 slots and trace scans from 15.36 million to 62,234.
+  The untouched set retained its original scan bound. Other suites
+  overlapped some diagnostic runs, so use only counts here.
+
+**Check without timers in physics.** A separate harness loaded HEAD's
+original `Gravitas.dll` (SHA-256 prefix `425699E4F8EB`). Use setup-only
+reflection to inspect both capacities, either keeping the objects or
+replacing just `_nextCoveredCoordinates` and `_traceScratch` with fresh
+instances after floor and wall registration, before spawning actors.
+At 1,024 with 8-unit cells the latter left 32 slots in each set after
+spawn. The four profiles and all same-scene controls matched the
+corresponding HEAD 200-frame trace, ordered queries, terminal checks
+and per-frame work counts. Physics allocated zero during reset
+passage. Outside this window the two HEAD launches at 1,024 differed
+by 7,272 physics bytes on frame 18 with 8-unit cells and by 2,880
+scenario bytes on frame 137 with 16-unit cells.
+
+In the first 1,024 / 8 pair, keeping then replacing gave warm passage
+physics p50 of 85.79 then 31.63 ms. The noisy reverse run gave 101.30
+then 237.49 ms, with a 279.57 ms peak in the replacement run and
+overlapping controls during the retained run. A serial repeat in
+reverse order under shared machine load gave 35.72 then 87.33 ms.
+The 512 / 16 replacement p50 also varied from 23.81 to 36.56 ms
+before further overlapping runs. Treat these as diagnostic only.
+All 22 reset passage ticks still missed 10 ms in each 1,024 / 8
+run with fresh buffers.
+
+**Decision.** Keep the cell default. At 16, floor coverage fell to
+405 and 621 voxels and capacities to 512 and 2,048. But at 1,024,
+mean pair lookup attempts grew from 298,702 to 678,133 per tick.
+Both sizes had one unique floor contact and one awake island per
+actor, zero new pairs and a direct single-contact solve.
+`IslandGraphUtility.WakeBodies` scans a prefix then the full node list
+per island, implying 393,472 then 1,573,376 node visits at 512 and
+1,024. Recheck that secondary cost after reducing partition work.
+
+The setup experiment discards buffers and leaves later growth unchecked.
+For [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
+test bounding both clears by current coverage, including interleaved
+large and small colliders. Check stale membership, order, retention
+and cold and warm allocations in each affected dimension. Keep the
+runtime and dependency pins unchanged for this investigation.
+
+#### Remaining Phase 8 work
+
 Profile the earliest repeatable budget miss before changing runtime code.
 Use the same commands with one factor changed at a time. Separate command
 processing, queries, motion, partition refresh, narrow phase, response,
@@ -572,9 +692,11 @@ control. Take these investigations in order of measured host impact.
 - For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),
   separate construction, retirement and registration from stepping.
 - For [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056),
-  profile open movement and passage against the supported wake control.
+  test scratch reuse after large and small registrations. Then reassess
+  pair distribution and repeated island scans on supported movement.
 - For [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033),
-  separate first-use allocation stacks from repeated partition work.
+  repeat the distributed 60 Hz control at both cell sizes. Compare
+  first-use allocations and warm work with the all-moving route.
 - Reopen [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053)
   tuning only on attributed misses. Preserve both origin layouts, strict
   separation thresholds, unresolved stops, clipped motion, full turns,

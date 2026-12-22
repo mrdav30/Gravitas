@@ -74,19 +74,29 @@ markers spanning multiple ticks, check that stacks came from physics
 and totals match uninstrumented physics windows. For 056 inspect frames
 17, 81 and 145 and passages 27–48, 91–112 and 155–176. Both traces
 retained the expected replay work. No dropped events. Use the
-unmodified runner for timing. Profile sustained floor contacts, pair
-distribution, partition updates and solving in Phase 8 before tuning.
+unmodified runner for timing.
 
 **Sustained motion.** With 8-unit cells, at 512 all 144 active ticks
 exceeded 10 ms in both mass launches. At 2,048, median physics over
 the 22 passage ticks stayed above 150 ms even after reset with zero
-passage allocations. Compare the 512 to 1,024 step in particular.
+passage allocations.
 At 256, reducing lateral pitch from 2 to 1.25 increased physics misses
 from 1 and 15 to 133 and 130. Preserve full actor progress, rank density
 and live floor contacts when profiling. Keep the planar wake control.
 In 2D the 256-unit reset wake allocated 1,560 bytes over four ticks,
 and the repeated passage still allocated 152 bytes in sorted-list growth.
 Trace that membership growth separately from the 3D pair storage.
+
+**2026-12-21 · [focused investigation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-formation-cost) on `db13ac3f`.**
+At 8-unit cells, clearing Gravitas coordinate and GridForge trace
+scratch after registering the wider floor explained about 70% of the
+profiled mean increase from 512 to 1,024. After reset, both open march
+and passage incurred the cost with zero physics allocations. Gravity
+drives a second refresh on this route. Preserve that correction and floor
+support. Test a reset cost proportional to current coverage, including
+a large collider introduced after movement starts. Recheck independent
+island wake scans and [pair distribution](#grv-benchmark-033) afterward.
+Keep 056 open until supported movement meets its budget.
 
 <a id="grv-benchmark-057"></a>
 
@@ -306,9 +316,17 @@ and 50.44 ms at 16. Both exceeded even the full 31.25 ms interval.
 First-passage physics allocations rose from 584,112 to 1,202,800 bytes.
 After reset both used zero, while after respawn they used zero and
 667,648 respectively. At 256 the larger cells did not consistently improve
-passage time. Keep the default unchanged. In Phase 8 compare pair
-distribution and partition work for both cell sizes at 512 and 1,024,
-including the cost of crossing the same boundaries after replacement.
+passage time. Keep the default unchanged.
+
+**2026-12-21 · [focused investigation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-formation-cost) on `db13ac3f`.**
+At 1,024 moving units, 16-unit cells reduced the combined scratch clear
+from 48.89 to 11.20 ms per warm passage tick but raised pair lookup
+attempts from 298,702 to 678,133 and distribution from 9.77 to 22.14 ms
+(profiled means). Both produced 1,024 unique contacts. After replacement
+the same passage allocated 0 vs 667,648 physics bytes at 8 vs 16.
+Check both cell sizes after [056](#grv-benchmark-056) scratch changes
+and retain the separate 60 Hz distributed control. The formation result
+alone cannot explain its first-wake spikes.
 
 <a id="grv-benchmark-055"></a>
 
