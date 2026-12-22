@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Chronicler.Hashing;
 using FixedMathSharp;
 using Gravitas.Support;
@@ -9,10 +10,14 @@ using static Gravitas.Benchmarks.StrategyWorkload;
 namespace Gravitas.Benchmarks;
 
 // A single formation. Slot indices run left to right, then front to back.
-internal abstract class FormationWorkload(GravitasWorldContext context)
+internal abstract class FormationWorkload(GravitasWorldContext context, FormationScale scale)
 {
-    protected const int Width = 16;
-    protected const int Count = Width * Width;
+    private int Width => scale?.Width ?? 16;
+    protected int Count => scale?.Count ?? ActorsPerRegion;
+    protected int GateCenter => scale == null ? 21 : 3;
+    protected int GateDepth => scale == null ? 8 : 4;
+    protected int WallWidth => scale == null ? 32 : 16;
+    protected IEnumerable<Fixed64> Walls() => scale?.Walls() ?? new Fixed64[] { (Fixed64)(-26), (Fixed64)26 };
     protected static readonly PhysicsLayerMask Units = PhysicsLayerMask.FromLayer(0);
     private static readonly Vector2d TargetOffset = Vector2d.Right * Fixed64.FromFraction(3, 2);
     protected readonly GravitasWorldContext Context = context;
@@ -28,16 +33,16 @@ internal abstract class FormationWorkload(GravitasWorldContext context)
     internal const int Settle = Regroup + Rate;
     internal const int Last = Settle + Rate;
 
-    internal static int Verify(bool spatial)
+    internal static int Verify(bool spatial, FormationScale scale = null, string id = null)
     {
-        string id = spatial ? "formation-3d-256-v1" : "formation-2d-256-v1";
-        var baseline = Run(spatial, null);
-        var check = Run(spatial, null);
-        var timings = new FrameTiming[Last];
-        var measured = Run(spatial, timings);
+        id ??= spatial ? "formation-3d-256-v1" : "formation-2d-256-v1";
+        var baseline = Run(spatial, scale, null);
+        var check = Run(spatial, scale, null);
+        var timings = new FrameTiming[baseline.Length];
+        var measured = Run(spatial, scale, timings);
         var trace = new ChronicleHashWriter();
         trace.WriteSection(id, 1);
-        for (int i = 0; i < Last; i++)
+        for (int i = 0; i < baseline.Length; i++)
         {
             var row = baseline[i];
             Require(row == check[i], i + 1, "formation replay diverged");
@@ -50,30 +55,34 @@ internal abstract class FormationWorkload(GravitasWorldContext context)
                 trace.WriteUInt64(query.High);
             }
         }
-        Require(measured[^1] == baseline[^1], Last, "measured terminal formation diverged");
-        Console.WriteLine($"{id} matched {Last} frames. Trace {trace.ToHash()}");
-        FormationBudget.Report(timings, baseline, spatial);
+        Require(measured[^1] == baseline[^1], baseline.Length, "measured terminal formation diverged");
+        Console.WriteLine($"{id} matched {baseline.Length} frames. Trace {trace.ToHash()}");
+        FormationBudget.Report(timings, baseline, spatial, scale);
         return 0;
     }
 
-    private static Frame[] Run(bool spatial, FrameTiming[] timings)
+    private static Frame[] Run(bool spatial, FormationScale scale, FrameTiming[] timings)
     {
         using var world = BenchmarkEnvironment.PrepareOwnedContext();
         Configure(world, Rate);
-        world.Environment.MaxSpeed = (Fixed64)32;
+        // Leave room for gravity on top of the scale route's 32 units/s march.
+        world.Environment.MaxSpeed = (Fixed64)(scale == null ? 32 : 40);
         world.Environment.DampingFactor = Fixed64.Zero;
         world.Environment.AirDensity = Fixed64.Zero;
         world.Settings.RuntimeMode = spatial ? PhysicsRuntimeMode.ThreeD : PhysicsRuntimeMode.TwoD;
+        int halfMap = scale?.HalfMap ?? 48;
+        var cell = (Fixed64)(scale?.Cell ?? 8);
+        int last = scale?.Last ?? Last;
         Require(world.World.TryAddGrid(new GridConfiguration(
-            new Vector3d(-48, spatial ? -4 : 0, -40), new Vector3d(48, spatial ? 8 : 0, 72),
-            topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)8, spatial ? (Fixed64)4 : Fixed64.One, (Fixed64)8)), out _),
+            new Vector3d(-halfMap, spatial ? -4 : 0, -40), new Vector3d(halfMap, spatial ? 8 : 0, 72),
+            topologyMetrics: GridTopologyMetrics.Rectangular(cell, spatial ? (Fixed64)4 : Fixed64.One, cell)), out _),
             0, "unable to create the formation grid");
-        FormationWorkload scene = spatial ? new SpatialFormation(world) : new PlanarFormation(world);
+        FormationWorkload scene = spatial ? new SpatialFormation(world, scale) : new PlanarFormation(world, scale);
         var regions = new[] { scene };
-        var frames = new Frame[Last];
+        var frames = new Frame[last];
 
         int gen0 = 0, gen1 = 0, gen2 = 0;
-        for (int frame = 1; frame <= Last; frame++)
+        for (int frame = 1; frame <= last; frame++)
         {
             if (timings != null && frame == Warmup + 1)
             {
@@ -86,10 +95,10 @@ internal abstract class FormationWorkload(GravitasWorldContext context)
                 sample: timings != null, measureScenarioBytes: true, out var timing);
             if (timings != null)
                 timings[frame - 1] = timing;
-            if (timings != null && frame == Last)
+            if (timings != null && frame == last)
                 Console.WriteLine($"Measured collections (gen0 / gen1 / gen2): {GC.CollectionCount(0) - gen0} / " +
                     $"{GC.CollectionCount(1) - gen1} / {GC.CollectionCount(2) - gen2}");
-            frames[frame - 1] = timings == null || frame == Last
+            frames[frame - 1] = timings == null || frame == last
                 ? scene.Observe(frame, query)
                 : default(Frame) with { Queries = query };
         }
@@ -98,8 +107,11 @@ internal abstract class FormationWorkload(GravitasWorldContext context)
 
     // March east for 16 units, then turn north. Narrow the files from
     // pitch 2 to 1.25 and expand again only after the rear clears the gate.
-    protected static Vector2d Slot(int slot, int frame)
+    protected Vector2d Slot(int slot, int frame)
     {
+        if (scale != null)
+            return scale.Slot(slot, scale.Tick(frame));
+
         int rank = slot / Width;
         int east = Math.Clamp(frame - Quiet, 0, Rate);
         int narrow = Math.Clamp(frame - March, 0, Rate) - Math.Clamp(frame - Halt, 0, Rate);
@@ -116,13 +128,30 @@ internal abstract class FormationWorkload(GravitasWorldContext context)
         return new Vector2d(x, z);
     }
 
-    internal static int Commanded(int frame) => frame > Quiet && frame <= Regroup + 1 ? Count : 0;
+    internal static int Commanded(int frame, FormationScale scale) =>
+        scale?.Ordered(scale.Tick(frame)) ?? (frame > Quiet && frame <= Regroup + 1 ? ActorsPerRegion : 0);
+
+    protected abstract void Retire(int frame);
+    protected abstract void Spawn();
 
     private void Command(int frame)
     {
-        int count = Commanded(frame);
-        for (int i = 0; i < count; i++)
-            Drive(i, (Slot(i, frame) - Position(i)) * (Fixed64)Rate);
+        if (scale != null && (frame == Warmup + scale.Cycle + 1 || frame == Warmup + 2 * scale.Cycle + 1))
+        {
+            if (frame == Warmup + 2 * scale.Cycle + 1)
+            {
+                Retire(frame);
+                Require(Context.Physics.BodyCount + Context.Physics2D.BodyCount == 0, frame, "actors remained registered");
+            }
+            Spawn();
+        }
+        int count = Commanded(frame, scale);
+        if (count == 0)
+            return;
+        int files = count / (Count / Width);
+        for (int rank = 0; rank < Count; rank += Width)
+            for (int i = rank; i < rank + files; i++)
+                Drive(i, (Slot(i, frame) - Position(i)) * (Fixed64)Rate);
     }
 
     protected Vector2d SelectionCenter => (Position(0) + Position(Width + 1)) * Fixed64.Half;
@@ -132,7 +161,10 @@ internal abstract class FormationWorkload(GravitasWorldContext context)
     // The query center is equidistant from the four corners. ID breaks ties.
     protected void CheckIds(int frame, int first, int second, int third, int fourth, int target)
     {
-        Require(first == Id(0) && second == Id(1) && third == Id(Width) && fourth == Id(Width + 1),
+        // Respawned actors can reuse collider IDs in a different order.
+        Span<int> expected = stackalloc int[] { Id(0), Id(1), Id(Width), Id(Width + 1) };
+        expected.Sort();
+        Require(first == expected[0] && second == expected[1] && third == expected[2] && fourth == expected[3],
             frame, "unexpected selection membership or order");
         Require(target == Id(1), frame, "local targeting missed the adjacent unit");
     }
@@ -151,6 +183,8 @@ internal abstract class FormationWorkload(GravitasWorldContext context)
     private Frame Observe(int frame, ChronicleHash? queries)
     {
         int awake = 0, moving = 0, inside = 0, cleared = 0;
+        Fixed64 near = (Fixed64)(GateCenter - GateDepth / 2) - Fixed64.Half;
+        Fixed64 far = (Fixed64)(GateCenter + GateDepth / 2) + Fixed64.Half;
         for (int i = 0; i < Count; i++)
         {
             var p = Position(i);
@@ -161,15 +195,21 @@ internal abstract class FormationWorkload(GravitasWorldContext context)
             var expected = Slot(i, frame);
             if (p != expected)
                 throw new InvalidOperationException($"Frame {frame}, slot {i}: {p}, expected {expected}");
-            if (p.Y >= (Fixed64)17 - Fixed64.Half && p.Y <= (Fixed64)25 + Fixed64.Half)
+            if (p.Y >= near && p.Y <= far)
             {
-                Require(p.X.Abs() + Fixed64.Half < (Fixed64)10, frame, "actor scraped a gate wall");
+                if (scale != null)
+                    scale.CheckClearance(frame, i, p.X);
+                else
+                    Require(p.X.Abs() + Fixed64.Half < (Fixed64)10, frame, "actor scraped a gate wall");
                 inside++;
             }
-            if (p.Y > (Fixed64)25 + Fixed64.Half)
+            if (p.Y > far)
                 cleared++;
         }
-        CheckProgress(frame, moving, awake, inside, cleared);
+        if (scale == null)
+            CheckProgress(frame, moving, awake, inside, cleared);
+        else
+            scale.Check(frame, awake, moving, inside, cleared);
         int pairs = CheckPhysics(frame);
         return new Frame(Context.ComputeReplayHash(), queries, awake, moving, inside, cleared,
             Context.Collisions.ActivePartitionCount + Context.Collisions2D.ActivePartitionCount, pairs);

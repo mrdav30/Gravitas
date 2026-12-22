@@ -98,7 +98,7 @@ internal static class Strategy2DWorkload
         }
     }
 
-    private static void RetireActors(SolidBody2D[] actors, int firstSlot, int frame)
+    internal static void RetireActors(SolidBody2D[] actors, int firstSlot, int frame)
     {
         for (int slot = firstSlot; slot < actors.Length; slot++)
         {

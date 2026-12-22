@@ -9,20 +9,35 @@ namespace Gravitas.Benchmarks;
 
 internal sealed class SpatialFormation : FormationWorkload
 {
-    private readonly SolidBody[] _actors = new SolidBody[Count];
+    private readonly SolidBody[] _actors;
     private readonly LSCollider _floor;
     private readonly SwiftList<Physics3DHit> _selection = new(8);
     private readonly SwiftList<Physics3DHit> _targets = new(4);
 
-    internal SpatialFormation(GravitasWorldContext world) : base(world)
+    internal SpatialFormation(GravitasWorldContext world, FormationScale scale) : base(world, scale)
     {
         world.Environment.Gravity = Fixed64.FromFraction(49, 5);
-        _floor = Strategy3DWorkload.Box(world, new Vector3d(0, -1, 16), new Vector3d(88, 2, 104), layer: 1);
-        foreach (int x in new[] { -26, 26 })
-            Strategy3DWorkload.Box(world, new Vector3d(x, 2, 21), new Vector3d(32, 4, 8), layer: 1);
+        // The 16-rank scale control starts at Z = -37. Keep the same
+        // support footprint across layouts of equal population.
+        int floorWidth = scale == null ? 88 : 2 * scale.HalfMap - 8;
+        _floor = Strategy3DWorkload.Box(world, new Vector3d(0, -1, scale == null ? 16 : 14),
+            new Vector3d(floorWidth, 2, 104), layer: 1);
+        foreach (Fixed64 x in Walls())
+            Strategy3DWorkload.Box(world, new Vector3d(x, Fixed64.Two, (Fixed64)GateCenter), new Vector3d(WallWidth, 4, GateDepth), layer: 1);
+        _actors = new SolidBody[Count];
+        Spawn();
+    }
+
+    protected override void Retire(int frame) => Strategy3DWorkload.RetireActors(_actors, 0, frame);
+
+    protected override void Spawn()
+    {
         for (int i = 0; i < Count; i++)
         {
-            _actors[i] = Strategy3DWorkload.Sphere(world, Slot(i, 0).ToVector3d(Fixed64.Half), Fixed64.Half);
+            if (_actors[i] == null)
+                _actors[i] = Strategy3DWorkload.Sphere(Context, Slot(i, 0).ToVector3d(Fixed64.Half), Fixed64.Half);
+            else
+                _actors[i].ResetPosition(Slot(i, 0).ToVector3d(Fixed64.Half), FixedQuaternion.Identity);
             _actors[i].Sleep();
         }
     }

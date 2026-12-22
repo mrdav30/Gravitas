@@ -10,22 +10,33 @@ namespace Gravitas.Benchmarks;
 
 internal sealed class PlanarFormation : FormationWorkload
 {
-    private readonly SolidBody2D[] _actors = new SolidBody2D[Count];
+    private readonly SolidBody2D[] _actors;
     private readonly SwiftList<Physics2DHit> _selection = new(8);
     private readonly SwiftList<Physics2DHit> _targets = new(4);
 
-    internal PlanarFormation(GravitasWorldContext world) : base(world)
+    internal PlanarFormation(GravitasWorldContext world, FormationScale scale) : base(world, scale)
     {
         world.Environment.Gravity = Fixed64.Zero;
-        foreach (int x in new[] { -26, 26 })
+        foreach (Fixed64 x in Walls())
         {
-            var wall = new LSAABBoxCollider2D(new Vector2d(32, 8)) { Layer = new PhysicsLayer(1) };
-            Strategy2DWorkload.Register(world, new Vector2d(x, 21), wall, PhysicsMobilityType.Static);
+            var wall = new LSAABBoxCollider2D(new Vector2d(WallWidth, GateDepth)) { Layer = new PhysicsLayer(1) };
+            Strategy2DWorkload.Register(world, new Vector2d(x, (Fixed64)GateCenter), wall, PhysicsMobilityType.Static);
         }
+        _actors = new SolidBody2D[Count];
+        Spawn();
+    }
+
+    protected override void Retire(int frame) => Strategy2DWorkload.RetireActors(_actors, 0, frame);
+
+    protected override void Spawn()
+    {
         for (int i = 0; i < Count; i++)
         {
-            _actors[i] = Strategy2DWorkload.Register(world, Slot(i, 0),
+            if (_actors[i] == null)
+                _actors[i] = Strategy2DWorkload.Register(Context, Slot(i, 0),
                 new LSCircleCollider2D(Fixed64.Half), PhysicsMobilityType.Dynamic);
+            else
+                _actors[i].ResetPosition(Slot(i, 0));
             _actors[i].Sleep();
         }
     }

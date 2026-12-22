@@ -287,6 +287,61 @@ Setup, validation, reporting and downstream host work are excluded.
 See the [budget contract](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#budget-contract)
 before interpreting a short run as capacity evidence.
 
+### Formation scale and mass wake-up
+
+Use the [single formation](#single-formation-at-32-hz) build, process
+settings and timing conventions. These commands take four required
+arguments. Use one fresh process per combination.
+
+```powershell
+$dll = 'tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll'
+dotnet $dll scale-formation-2d 256 shared mass 8
+dotnet $dll scale-formation-3d 1024 shared cohorts 16
+```
+
+| Argument | Choices | What changes |
+| --- | --- | --- |
+| Units | `256`, `512`, `1024`, `2048` | Eight ranks grow sideways. Grid half-width is population / 8 + 48. |
+| Layout | `shared`, `narrow`, `dense`, `split` | One opening at pitch 2, 16 ranks at half frontage, lateral pitch 1.25, or four equal groups with separate openings. |
+| Wake | `mass`, `cohorts` | Start all files together or add one quarter of each rank per tick over four ticks, left to right. |
+| X/Z cell size | `8` in 2D, `8` or `16` in 3D | Keep the Y grid, floor and authored movement fixed for the same population. |
+
+Each opening spans the file count per group times lateral pitch. The
+16-unit-wide dividers and outer walls run from Z = 1 to 5. The spatial
+floor extends to four units inside each X bound, with Z = −38…66. The
+opening scales with frontage so units can travel abreast. The narrower
+layout doubles rank depth. All layouts have two units between ranks
+before entry. No random inputs, runtime pathfinding or combat.
+
+After eight warmups, perform three traversals in one world. The first
+uses actors registered before timing. For the second, reset the sleeping
+actors to their start positions and put them back to sleep. For the third,
+retire all actors, verify zero registered dynamic bodies and create fresh
+sleeping actors. The entry tick includes reset or retirement and respawn
+in scenario time. Measure these costs separately from the following wake.
+
+- Each traversal starts with eight quiet ticks including entry. Wake
+  on tick 1 of the orders. Early files advance ¼ unit per tick and
+  all reach Z = −6 in the front rank on tick 4. Individual wake costs
+  are visible in the CSV. The wake summary covers all four ticks.
+- March at 32 units/s for six ticks. The speed limit of 40 leaves room
+  for vertical motion under gravity. Each rank then slows to 24 units/s
+  for eight ticks across Z = 0…6 and resumes full speed. The first rank
+  clears on order tick 18. One rank must clear every two ticks thereafter.
+  Brake one tick after the rear clears, then verify natural sleep and
+  eight recovered ticks. A traversal takes 64 ticks, or 80 for narrow.
+- Verify actual horizontal motion and each actor's position, opening
+  clearance, selection and targeting in every traversal. Respawn can
+  change the collider IDs that break query ties. The report counts
+  units overlapping the gate depth, fully cleared units, and passage
+  ticks with stopped actors. Occupancy is reported per opening as well
+  as across the whole formation. A stalled rank fails the movement check.
+
+Use `GRAVITAS_STRATEGY_FRAME_CSV=1` for frame data. Backlog continues
+across traversals. Positive final debt means recovery was incomplete.
+The [scale measurements](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-3)
+distinguish this controlled flow from contested movement.
+
 ### Opt-in evolving 2D strategy workload
 
 Build the benchmark project, then run the specialized verifier directly:

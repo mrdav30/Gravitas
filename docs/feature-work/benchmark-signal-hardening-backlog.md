@@ -7,7 +7,7 @@ outside active feature plans. Report correctness defects in the
 ## Intake Rules
 
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
-  `GRV-Benchmark-057`. Keep IDs and anchors through promotion and closure.
+  `GRV-Benchmark-058`. Keep IDs and anchors through promotion and closure.
 - Require a benchmark, profiler trace, allocation guard, or repeated validation
   run. Record the revision, profile, command, affected workload, measurements,
   impact, and smallest experiment that could change the decision.
@@ -53,6 +53,77 @@ compare simultaneous and staggered wakes. Profile movement, partition
 refresh, floor contact and solve work separately before tuning. Preserve
 support, occupancy, ordered queries and replay. Track allocation stacks
 on first and repeated passage even if timing improves.
+
+**2026-12-21 · [Phase 3](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-3).**
+On the unchanged `30e4dac1` runtime, run `scale-formation-3d 256 shared mass 8`.
+In a separate matched capture, physics allocated 936,208 bytes on the
+first wake tick (frame 17) and 1,023,960 over the four-tick wake window.
+The 256 new pairs and manifolds accounted for 704,512 bytes. The corresponding tick
+after reset used zero. After retirement and respawn frame 145 allocated
+129,024 bytes in `GetCollisionPair` for per-collider collections. First
+passage allocated 164,784 bytes growing partition membership, including
+118,080 bytes in `SetDynamicObjectAwake` entry arrays and 33,312 in
+sorted-list resizing. Both repeated passages allocated zero. These are
+physics windows only. Respawn itself is charged to scenario entry.
+
+For both [033](#grv-benchmark-033) and 056 use a separate diagnostic
+build with EventSource markers bracketing the measured physics steps.
+Collect CLR allocation events (EventPipe mask `0x3280039`, verbose)
+on the step thread. Group by type and stack within the markers. For
+markers spanning multiple ticks, check that stacks came from physics
+and totals match uninstrumented physics windows. For 056 inspect frames
+17, 81 and 145 and passages 27–48, 91–112 and 155–176. Both traces
+retained the expected replay work. No dropped events. Use the
+unmodified runner for timing. Profile sustained floor contacts, pair
+distribution, partition updates and solving in Phase 8 before tuning.
+
+**Sustained motion.** With 8-unit cells, at 512 all 144 active ticks
+exceeded 10 ms in both mass launches. At 2,048, median physics over
+the 22 passage ticks stayed above 150 ms even after reset with zero
+passage allocations. Compare the 512 to 1,024 step in particular.
+At 256, reducing lateral pitch from 2 to 1.25 increased physics misses
+from 1 and 15 to 133 and 130. Preserve full actor progress, rank density
+and live floor contacts when profiling. Keep the planar wake control.
+In 2D the 256-unit reset wake allocated 1,560 bytes over four ticks,
+and the repeated passage still allocated 152 bytes in sorted-list growth.
+Trace that membership growth separately from the 3D pair storage.
+
+<a id="grv-benchmark-057"></a>
+
+#### GRV-Benchmark-057 — Replacing a formation in one tick can exhaust the scenario budget
+
+[Phase 3 measurements](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-3)
+· [Phase 7 churn and recovery](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-7)
+· [Phase 8 attribution](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8)
+
+On 2026-12-21 with the unchanged `30e4dac1` runtime and the Phase 3
+Windows profile, run [the scale workload](../../tests/Gravitas.Benchmarks/SCENARIOS.md#formation-scale-and-mass-wake-up)
+using `scale-formation-2d 2048 shared mass 8` in two fresh processes.
+All 192 measured physics steps stayed below 10 ms both times. On frame
+137 the host retired and recreated 2,048 sleeping actors. That scenario
+tick took 25.653 and 34.705 ms and allocated about 14.19 MiB. The slower
+launch exceeded 31.25 ms by 3.455 ms and caught up on the next tick.
+The two cohort launches also replaced all 2,048 together, taking 27.829
+and 33.595 ms. The corresponding simultaneous-wake 3D entry took
+158–160 ms and allocated about 60.47 MiB.
+These totals include host-side construction. The next wake is frame 145.
+
+Include the quiet steps after respawn. With `scale-formation-3d 512
+shared mass 8`, physics allocated 5,984 bytes on frame 139 in one run
+and 2,272 on frame 140 in the other despite zero awake actors. In two
+matching EventPipe runs the thread counter reported 7,632 and 2,344 bytes
+on frame 138. Neither 138–144 marker window contained an allocation
+event despite zero dropped events. This does not establish a source or
+prove zero allocation. Correlate the counters with GC timing and a
+second allocation profiler before attributing the difference.
+
+Separate retirement, body and collider construction, registration and
+the next fixed step. Compare the same replacements spread over multiple
+ticks with a single burst, plus retained actors reset in place on frame
+73. Verify zero residual registrations at full retirement, the intended
+population, ordered hits, natural sleep and replay. Report the maximum
+tick and catch-up time across repeated cycles before advising a batch
+size. The frequency of full-army replacement in a real host is unknown.
 
 <a id="grv-benchmark-049"></a>
 
@@ -207,6 +278,37 @@ run matched the trace and had no misses (15.358 ms median). These
 short runs cannot isolate a dependency effect.
 Repeat fresh and warmed runs in [Capacity Phase 3](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-3)
 before attributing the difference to a setting or revision.
+
+**2026-12-21 · [Phase 3](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-3).**
+On `30e4dac1` with the standard packages and tiering off, ran the
+1,024-actor verifier in X/Z cell order 8, 16, 16, 8 and one timed soak
+cycle at each size. The 60 Hz distributed control still peaks at 128
+awake. The first crowded step is frame 65.
+
+| Cell | Frame 65 physics (ms) | Frame 65 physics bytes | Crowded median (ms) | Warm crowded median (ms) | Warm crowded physics bytes |
+| ---: | --- | ---: | --- | ---: | ---: |
+| 8 | 15.904 / 9.550 | 354,712 | 18.404 / 16.604 | 17.599 | 0 |
+| 16 | 7.801 / 6.512 | 461,352 | 11.417 / 11.531 | 11.360 | 2,016 |
+
+Separate EventPipe captures of frame 65 accounted for the measured
+bytes. `GravitasPhysicsService.CreatePair` allocated 88 vs 114 pairs
+with manifolds (242,176 vs 313,728 bytes). These runs did not reproduce
+the historical 5.48 MB spike. Larger cells increased first-use allocation
+despite lower crowded medians. Compare with [056](#grv-benchmark-056)
+before generalizing to all-moving formations. Keep the 60 Hz schedule
+and cell-specific replay controls for Phase 8.
+
+**All-moving comparison.** On the [Phase 3 route](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-3),
+run `scale-formation-3d 1024 shared mass 8` and repeat at 16. With 1,024
+simultaneous floor contacts, peak active partitions fell from 396 to 153.
+The 8-unit first passage medians were 78.99 and 78.67 ms against 50.07
+and 50.44 ms at 16. Both exceeded even the full 31.25 ms interval.
+First-passage physics allocations rose from 584,112 to 1,202,800 bytes.
+After reset both used zero, while after respawn they used zero and
+667,648 respectively. At 256 the larger cells did not consistently improve
+passage time. Keep the default unchanged. In Phase 8 compare pair
+distribution and partition work for both cell sizes at 512 and 1,024,
+including the cost of crossing the same boundaries after replacement.
 
 <a id="grv-benchmark-055"></a>
 

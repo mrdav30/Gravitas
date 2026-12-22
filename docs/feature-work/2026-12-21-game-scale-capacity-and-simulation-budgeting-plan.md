@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-21 · Phase 2 verified locally · Phase 3 next**
+**2026-12-21 · Phase 3 measured locally · Phase 4 next**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -9,7 +9,7 @@ answer for a named scene, machine, tick rate and quality level. Report
 the largest passing population tested, the first observed limit and the
 work responsible for it. Leave room for the rest of the game.
 
-Continue with [Phase 3](#phase-3). Each phase is independently reviewable.
+Continue with [Phase 4](#phase-4). Each phase is independently reviewable.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -297,23 +297,186 @@ the spatial run cannot yet be assigned to support, partitioning or solving.
 
 ### Phase 3 — Formation scale and mass wake-up
 
-Run 256, 512, 1,024 and 2,048 units in pure 2D and 3D. Grow the map to
-hold spacing constant first. Then vary frontage and spacing at fixed
-population. Compare dispersed groups with a single shared bottleneck.
-Command all units to march and verify that all are moving in the open
-section. At the choke, measure actual throughput, stalls and local density.
+**2026-12-21 · Local screen.** At 32 Hz with simultaneous activation,
+**1,024 was the largest planar population to fit both budgets in both
+launches**. Physics still fit at 2,048. Replacing the entire formation
+missed the scenario ceiling once. See [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057).
 
-Wake the same population together and in staggered cohorts. Repeat after
-sleep and after retirement and respawn. Isolate first-use growth from
-retained capacity. Repeat the [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
-route with the supported 256-unit control before increasing scale. For [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033)
-compare 8 and 16 unit X/Z cells on matched 3D scenes, including fresh
-worlds and repeated wakes. Keep the floor and vertical resolution fixed.
+**No tested 3D tier consistently fit the physics cap.** Even 256 exceeded
+it during open movement. At 512 every tick from simultaneous wake through
+settling exceeded it. At 1,024 and 2,048, unfinished work carried into
+the end of the run despite the quiet recovery periods.
 
-**Exit.** Identify the largest tested formation inside budget and the
-first missed stage for each layout. Show what changed with active count,
-density and first use. Measure actor progress and burst recovery alongside
-cost. If no tier fits or all fit, state the tested bound.
+**Controls.** Built clean `30e4dac1` before edits with the Phase 2 Windows
+profile and standard packages. Repeated both 256-unit formation controls
+and the [033 strategy controls](benchmark-signal-hardening-backlog.md#grv-benchmark-033)
+after the changes. The runtime DLL matched (SHA-256 prefix `175DFA225455`).
+Replay, ordered queries, workload counts and measured allocations matched.
+On `30e4dac1` the original route missed the 10 ms cap once in 2D and 210 times
+in 3D. The worst spatial scenario took 47.440 ms with two misses and
+16.190 ms peak backlog. This differs from Phase 2's zero scenario misses.
+Use the post-edit control runs for correctness only because other suites
+were active. The scale routes have separate identities and shorter stages.
+
+**Method.** Run the [formation scale commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#formation-scale-and-mass-wake-up)
+with frame CSV on and tiering off. Each process checks two fresh full
+replays, then measures commands, physics and scheduled queries on a third.
+Launch 2D then 3D at ascending population, adding the 16-cell comparison
+at 1,024. Follow with 256 narrow, dense, split, cohorts and 3D cell 16.
+Reverse the order in fresh processes. Repeat the cohort sweep at 512
+through 2,048 in both orders. Screen every stage against 10 ms for
+physics and 31.25 ms for the scenario with no reserve. Entry includes an
+entire population reset or respawn on one tick. Each stage has fewer
+than 100 samples, so stage p99 equals the maximum. Backlog continues
+across all three traversals. These short scripted trials exclude host
+work and do not establish sustained capacity.
+
+**Repeatability.** The two launches agreed on state and query traces
+and all work counters for each configuration. The 24 measured query
+frames (30 for narrow) gave 120 ordered hits (150 for narrow) each run.
+Linux x64 under WSL (.NET 10.0.7) served as a replay check only.
+Both dimensions matched Windows at 256 and 2,048 on the shared mass route.
+
+The initial 1,024-unit 3D comparison gave passage medians of 82.06 and
+63.62 ms at cell sizes 8 and 16. Physics peaked at 854.59 ms in the
+first run and another test suite started during the second. Both were
+rerun together. The tables use the replacement 8 then 16 pair and
+the separate reverse-order pair.
+
+#### Movement and wake costs
+
+Entries show the two launches separated by a slash. Identical rounded
+values appear once. All use 8-unit X/Z cells unless marked 16. Shared,
+dense, narrow and split use a simultaneous wake. Cohorts use the shared
+opening. The layout controls vary one factor at 256 only. See the
+[command arguments](../../tests/Gravitas.Benchmarks/SCENARIOS.md#formation-scale-and-mass-wake-up)
+for dimensions and orders. Physics times in ms show the activation tick
+and the medians for the first six-tick march and each 22-tick passage
+(38 ticks for narrow).
+
+| Scene | First wake tick | Open march | First passage | Reset passage | Respawn passage |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2D 256 shared | 0.65 / 0.60 | 0.63 / 0.61 | 0.64 / 0.62 | 0.64 / 0.62 | 0.65 / 0.62 |
+| 3D 256 shared | 7.19 / 7.48 | 8.89 / 9.91 | 9.12 / 9.65 | 9.16 / 9.49 | 9.17 / 9.36 |
+| 2D 512 shared | 1.30 / 1.29 | 1.30 / 1.31 | 1.32 / 1.30 | 1.31 / 1.30 | 1.31 / 1.29 |
+| 3D 512 shared | 14.31 / 13.91 | 18.95 / 18.43 | 19.19 / 18.64 | 19.07 / 18.75 | 18.86 / 18.71 |
+| 2D 1,024 shared | 3.12 / 2.73 | 2.95 / 3.06 | 3.15 / 2.63 | 3.58 / 2.63 | 3.38 / 2.69 |
+| 3D 1,024 shared | 49.48 / 49.98 | 78.25 | 78.99 / 78.67 | 79.25 / 79.23 | 78.99 / 78.51 |
+| 2D 2,048 shared | 6.00 / 5.77 | 5.97 / 6.12 | 6.13 / 6.08 | 6.27 / 5.94 | 6.18 / 5.81 |
+| 3D 2,048 shared | 112.57 / 105.92 | 158.53 / 154.36 | 160.63 / 154.74 | 159.67 / 157.51 | 157.18 / 168.59 |
+| 3D 256 shared 16 | 8.04 / 7.84 | 9.57 / 9.79 | 9.48 / 9.36 | 9.30 / 9.36 | 9.25 / 9.00 |
+| 3D 1,024 shared 16 | 40.76 / 41.37 | 51.45 / 53.04 | 50.07 / 50.44 | 50.45 / 52.26 | 49.28 / 50.99 |
+| 2D 256 dense | 0.66 / 0.68 | 0.68 / 0.67 | 0.69 / 0.70 | 0.69 / 0.68 | 0.69 / 0.71 |
+| 3D 256 dense | 8.31 / 8.36 | 10.31 / 10.59 | 10.85 / 10.68 | 11.16 / 10.58 | 10.67 / 10.60 |
+| 2D 256 narrow | 0.66 / 0.69 | 0.63 / 0.65 | 0.64 / 0.63 | 0.64 | 0.65 / 0.63 |
+| 3D 256 narrow | 7.54 / 7.47 | 9.74 / 9.16 | 9.75 / 9.43 | 9.58 / 9.53 | 9.72 / 9.38 |
+| 2D 256 split | 0.61 | 0.64 | 0.63 | 0.64 / 0.63 | 0.63 |
+| 3D 256 split | 9.78 / 9.64 | 9.02 / 8.73 | 9.48 / 9.11 | 9.85 / 9.35 | 8.93 / 8.83 |
+| 2D 256 cohorts | 0.32 | 0.64 | 0.65 / 0.63 | 0.65 / 0.63 | 0.65 / 0.62 |
+| 3D 256 cohorts | 2.20 / 2.28 | 9.01 / 9.28 | 9.20 / 9.30 | 9.19 / 9.24 | 9.34 / 9.50 |
+| 2D 512 cohorts | 0.66 / 0.69 | 1.26 / 1.21 | 1.28 / 1.23 | 1.29 / 1.26 | 1.27 |
+| 3D 512 cohorts | 3.98 / 4.19 | 17.83 / 18.04 | 17.95 / 18.02 | 17.69 / 18.16 | 18.10 / 17.90 |
+| 2D 1,024 cohorts | 1.31 / 1.33 | 2.54 / 2.61 | 2.53 / 2.60 | 2.56 / 2.65 | 2.53 / 2.56 |
+| 3D 1,024 cohorts | 12.99 / 12.49 | 76.43 / 75.79 | 79.41 / 76.45 | 77.19 / 76.58 | 77.38 / 77.01 |
+| 2D 2,048 cohorts | 2.79 / 2.84 | 5.42 / 5.59 | 5.54 / 5.56 | 5.51 / 5.57 | 5.43 / 5.49 |
+| 3D 2,048 cohorts | 26.86 / 26.70 | 153.37 / 150.98 | 150.74 / 152.01 | 150.00 / 151.53 | 150.25 / 150.81 |
+
+**Progress.** Across all three traversals every actor moved in the open
+and cleared the passage. No stall ticks. At eight ranks, 32, 64, 128 or
+256 units cleared every two ticks after the lead rank. Peak simultaneous
+gate occupancy was half the population. At 256 units, narrowing to 16
+ranks cut throughput to 16 every two ticks, with 64 inside and 38 passage
+ticks instead of 22. Splitting across four openings kept 32 inside each
+at peak. The dense layout placed the same 128 units in 40 units of
+frontage instead of 64. This measures prescribed flow. Opposing contact
+and blocking belong to [Phase 4](#phase-4).
+
+**Layout.** The planar controls fit at 256, their only tested population.
+At the same size the dense spatial formation missed 130–133 ticks
+against 1–15 for the shared reference. No spatial layout passed both
+launches. At 1,024 the 16-unit cell cut first passage physics from
+78.67–78.99 to 50.07–50.44 ms while increasing passage allocations.
+Both sizes still accumulated backlog. The same change at 256 gave
+no consistent speedup. Keep the default and follow [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033)
+for attribution.
+
+#### Budget limits and recovery
+
+Each launch measures 192 ticks (240 for narrow). A dash means no miss.
+Unqualified stages belong to the first traversal. The longest run counts
+consecutive ticks with scenario backlog. Where debt remains, that run
+is a lower bound on recovery time. The two windows overlap.
+
+| Scene | First physics miss | Physics misses | First scenario miss | Scenario misses | Peak debt (ms) | Longest run (ticks) | Debt left (ms) |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: |
+| 2D 256 shared | — | 0 | — | 0 | 0.0 | 0 | 0.0 |
+| 3D 256 shared | march | 1 / 15 | — | 0 | 0.0 | 0 | 0.0 |
+| 2D 512 shared | — | 0 | — | 0 | 0.0 | 0 | 0.0 |
+| 3D 512 shared | wake | 144 | — | 0 | 0.0 | 0 | 0.0 |
+| 2D 1,024 shared | — | 0 | — | 0 | 0.0 | 0 | 0.0 |
+| 3D 1,024 shared | wake | 144 | wake | 146 | 5,976.0 / 5,945.3 | 184 | 5,738.2 / 5,706.6 |
+| 2D 2,048 shared | — | 0 | — / respawn entry | 0 / 1 | 0.0 / 3.5 | 0 / 1 | 0.0 |
+| 3D 2,048 shared | wake | 144 / 145 | wake | 146 | 17,611.3 / 17,788.4 | 184 | 17,389.3 / 17,571.2 |
+| 3D 256 shared 16 | march | 15 / 19 | — | 0 | 0.0 | 0 | 0.0 |
+| 3D 1,024 shared 16 | wake | 144 | wake | 145 | 1,910.4 / 2,051.3 | 184 | 1,670.8 / 1,815.5 |
+| 2D 256 dense | — | 0 | — | 0 | 0.0 | 0 | 0.0 |
+| 3D 256 dense | wake | 133 / 130 | — | 0 | 0.0 | 0 | 0.0 |
+| 2D 256 narrow | — | 0 | — | 0 | 0.0 | 0 | 0.0 |
+| 3D 256 narrow | march | 40 / 17 | — | 0 | 0.0 | 0 | 0.0 |
+| 2D 256 split | — | 0 | — | 0 | 0.0 | 0 | 0.0 |
+| 3D 256 split | gate / reset gate | 21 / 3 | — | 0 | 0.0 | 0 | 0.0 |
+| 2D 256 cohorts | — | 0 | — | 0 | 0.0 | 0 | 0.0 |
+| 3D 256 cohorts | march | 4 | — | 0 | 0.0 | 0 | 0.0 |
+| 2D 512 cohorts | — | 0 | — | 0 | 0.0 | 0 | 0.0 |
+| 3D 512 cohorts | wake | 138 | — | 0 | 0.0 | 0 | 0.0 |
+| 2D 1,024 cohorts | — | 0 | — | 0 | 0.0 | 0 | 0.0 |
+| 3D 1,024 cohorts | wake | 144 | wake | 143 | 5,501.9 / 5,311.0 | 183 | 5,262.0 / 5,071.1 |
+| 2D 2,048 cohorts | — | 0 | — / respawn entry | 0 / 1 | 0.0 / 2.3 | 0 / 1 | 0.0 |
+| 3D 2,048 cohorts | wake | 144 | wake | 143 | 15,786.2 / 15,832.5 | 183 | 15,559.4 / 15,605.8 |
+
+#### First use and reuse
+
+For each shared mass tier, compare the maximum physics time over the
+four wake ticks, including each repeated wake. Allocation columns show
+the first listed launch. The last two columns cover scenario entry on
+the respawn tick, eight ticks before the final wake.
+
+| Scene | First wake peak (ms) | Reset wake peak (ms) | Respawn wake peak (ms) | First / reset / respawn wake (KiB) | Respawn entry (ms) | Respawn entry (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2D 256 shared | 0.65 / 0.70 | 0.97 / 0.69 | 0.72 / 0.62 | 2.3 / 1.5 / 0.3 | 1.10 / 1.07 | 1.77 |
+| 3D 256 shared | 9.27 / 9.93 | 9.11 / 9.96 | 9.14 / 9.34 | 1,000.0 / 0.0 / 207.5 | 7.68 / 7.85 | 7.56 |
+| 2D 512 shared | 1.32 / 1.29 | 1.41 / 1.34 | 1.31 / 1.36 | 3.5 / 2.7 / 0.3 | 3.75 / 3.52 | 3.55 |
+| 3D 512 shared | 19.57 / 18.54 | 19.61 / 18.53 | 18.91 / 19.03 | 2,029.7 / 0.0 / 415.0 | 25.45 / 24.67 | 15.12 |
+| 2D 1,024 shared | 3.12 / 3.40 | 3.97 / 2.65 | 3.45 / 2.79 | 5.9 / 5.1 / 0.3 | 8.03 / 7.14 | 7.09 |
+| 3D 1,024 shared | 87.73 / 85.85 | 81.21 / 78.79 | 80.27 / 80.05 | 3,997.3 / 0.0 / 830.0 | 54.48 / 57.06 | 30.23 |
+| 2D 2,048 shared | 6.58 / 6.60 | 6.22 / 6.08 | 5.98 / 6.26 | 10.6 / 9.8 / 0.3 | 25.65 / 34.70 | 14.19 |
+| 3D 2,048 shared | 164.67 / 156.95 | 159.42 / 158.02 | 160.77 / 157.60 | 8,111.3 / 0.0 / 1,660.0 | 160.24 / 157.98 | 60.47 |
+
+**Cohorts.** Staggering the first orders reduced the first 3D tick at
+2,048 from 105.92–112.57 ms to 26.70–26.86 ms. The four-tick ramp still
+peaked at 139.45–139.91 ms. Changing the launch schedule did not resolve
+the sustained overload. In 2D, cohorts also fit both budgets through
+1,024 and missed only on one full replacement at 2,048. The same number
+of actors retire together regardless of the later wake order.
+
+**Allocation evidence.** Physics allocated zero during the four reset
+wake ticks and repeated passages in the shared 3D mass runs with 8-unit
+cells. In 2D the corresponding wake allocations rose from 1,560 to
+10,072 bytes with population and each repeated passage used 152 bytes.
+Across all 24 configurations, 12 of 4,704 paired ticks differed in
+allocated bytes by up to 5,984. Some followed respawn while all actors
+slept. Keep this variation open under [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057).
+The 2,048 shared mass runs recorded 4 / 2 / 1 collections in 2D and
+14 / 8 / 1 in 3D (gen 0 / 1 / 2).
+
+In separate 256-unit shared mass runs, a temporary probe forced two
+compacting collections around finalizer drain and read managed heap with
+the world live after frames 16, 72, 136 and 200. The instrumented
+process, including harness, grew from 3,002,384 to 3,017,184, 3,023,600
+and 3,023,792 bytes in 2D and from 9,535,680 to 10,844,832, 10,846,880
+and 10,849,304 in 3D. See [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
+for matched allocation stacks. Recheck long-session retention in
+[Phase 7](#phase-7).
 
 <a id="phase-4"></a>
 
@@ -377,6 +540,8 @@ where available. Include the first failing stage. Compare RTS at 20,
 Extend the [soak protocol](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#soak-protocol)
 with repeated movement, combat, wake, spawn, retirement and quiet periods.
 
+For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),
+compare single-tick replacements and bounded batches after sleep.
 Use at least two fresh launches and 10,000 measured ticks per selected
 configuration per launch. For matched RTS runs, 500 simulated seconds
 gives 10,000, 15,000 and 16,000 ticks at 20, 30 and 32 Hz respectively.
@@ -404,6 +569,8 @@ control. Take these investigations in order of measured host impact.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
   isolate discrete off-center motion first, then vary the share of
   continuous sources on matched paths.
+- For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),
+  separate construction, retirement and registration from stepping.
 - For [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056),
   profile open movement and passage against the supported wake control.
 - For [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033),
