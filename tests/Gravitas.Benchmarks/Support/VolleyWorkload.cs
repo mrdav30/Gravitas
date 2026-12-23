@@ -151,21 +151,7 @@ internal sealed partial class VolleyWorkload
         for (int slot = start; slot < start + live; slot++)
         {
             var cells = _spatial ? _shots3D[slot].Collider.PartitionCoordinates : _shots2D[slot].Collider.PartitionCoordinates;
-            Require(cells is { Count: > 0 }, frame, "shot missing from grid");
-            foreach (var cell in cells)
-            {
-                Require(_world.World.TryGetVoxel(cell, out var voxel), frame, "missing projectile voxel");
-                if (_spatial)
-                {
-                    Require(voxel.TryGetPartition(out PhysicsPartition partition), frame, "missing spatial partition");
-                    peak = Math.Max(peak, partition.DynamicObjectCount);
-                }
-                else
-                {
-                    Require(voxel.TryGetPartition(out PhysicsPartition2D partition), frame, "missing planar partition");
-                    peak = Math.Max(peak, partition.DynamicObjectCount);
-                }
-            }
+            peak = Math.Max(peak, PeakDynamic(_world, cells, _spatial, frame));
         }
         return peak;
     }

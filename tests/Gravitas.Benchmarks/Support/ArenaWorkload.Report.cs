@@ -1,0 +1,154 @@
+using System;
+using System.Linq;
+using Chronicler.Hashing;
+using static Gravitas.Benchmarks.StrategyWorkload;
+
+namespace Gravitas.Benchmarks;
+
+internal abstract partial class ArenaWorkload
+{
+    private const int PhysicsCap = 5;
+    private readonly record struct Work(ChronicleHash Queries, ChronicleHash Order, int Players, int Awake, int Commanded, int Moving,
+        int Occupants, int Seen,
+        int Live, int Hits, int Enters, int Toi, int Islands, int Handoffs, int Partitions, int Pairs);
+    private readonly record struct Row(ChronicleHash State, Work Work, int Peak);
+
+    private void Run(int pass, Row[] rows, FrameTiming[] timings)
+    {
+        _checkMembership = pass == 0;
+        bool sample = pass == 2;
+        var regions = new[] { this };
+        int gen0 = 0, gen1 = 0, gen2 = 0;
+        for (int f = 1; f <= Last; f++)
+        {
+            if (sample && f == Warmup + 1)
+            {
+                gen0 = GC.CollectionCount(0);
+                gen1 = GC.CollectionCount(1);
+                gen2 = GC.CollectionCount(2);
+            }
+            var query = Step(World, regions, static (s, frame) => s.Command(frame), static s => s.Queries(),
+                static (ArenaWorkload s, int frame, ref ChronicleHashWriter writer) => s.CheckQueries(ref writer),
+                f, f, sample, sample, out var timing, queryScheduled: true);
+            var work = ObserveWork(query.Value);
+            if (sample)
+            {
+                timings[f - 1] = timing;
+                Require(rows[f - 1].Work == work, f, "measured work or order diverged");
+                if (f != Last)
+                    continue;
+            }
+
+            int peak = 0;
+            for (int i = 0; i < _count; i++)
+                if (Alive(i))
+                    peak = Math.Max(peak, Occupancy(i));
+            var row = new Row(World.ComputeReplayHash(), work, peak);
+            if (pass == 0)
+            {
+                rows[f - 1] = row;
+                if (f == Warmup || f == Warmup + Rate || f == Last)
+                {
+                    long retained = GC.GetTotalMemory(forceFullCollection: true);
+                    GC.KeepAlive(this);
+                    Console.WriteLine($"Untimed live managed heap frame {f}: {retained} bytes");
+                }
+            }
+            else
+                Require(rows[f - 1] == row, f, "arena replay diverged");
+        }
+        if (sample)
+            Console.WriteLine($"Collections after warmup (gen0/1/2) {GC.CollectionCount(0) - gen0}/" +
+                $"{GC.CollectionCount(1) - gen1}/{GC.CollectionCount(2) - gen2}");
+    }
+
+    private Work ObserveWork(ChronicleHash query)
+    {
+        var spatial = World.Physics;
+        var planar = World.Physics2D;
+        Require(!spatial.LastContinuousCollisionIslandLimitReached && !planar.LastContinuousCollisionIslandLimitReached,
+            Frame, "CCD handoff limit");
+        int live = _phase is Launch or Impact ? _targets.Length : 0;
+        int toi = 0;
+        for (int pair = 0; pair < live; pair++)
+        {
+            int iterations = CheckShot(pair, Sign);
+            Require(iterations == (_phase == Impact ? 1 : 0), Frame, "incorrect shot TOI count");
+            toi += iterations;
+        }
+
+        // Registration order changes on reuse. Receivers still due to simulate
+        // consume recoil inline, only already processed bodies need the queue.
+        int handoffs = spatial.LastContinuousCollisionIslandIterationCount + planar.LastContinuousCollisionIslandIterationCount;
+        Require(_hitCount == toi && handoffs <= toi, Frame, "incorrect hit or handoff count");
+        int players = spatial.BodyCount + planar.BodyCount - live;
+        Require(players == _commands && _moving == players && _awake == players &&
+            players == (_phase is >= Death and < Respawn ? _count / 2 : _count),
+            Frame, "wrong active population");
+        return new Work(query, _order.ToHash(), players, _awake, _commands, _moving, _occupants, _seenCount,
+            live, _hitCount, _enters, toi,
+            spatial.LastContinuousCollisionIslandCount + planar.LastContinuousCollisionIslandCount, handoffs,
+            World.Collisions.ActivePartitionCount + World.Collisions2D.ActivePartitionCount, Pairs());
+    }
+
+    private static void Report(string id, Row[] frames, FrameTiming[] timings)
+    {
+        var trace = new ChronicleHashWriter();
+        trace.WriteSection(id, 1);
+        foreach (var row in frames)
+        {
+            Append(row.State);
+            Append(row.Work.Queries);
+            Append(row.Work.Order);
+        }
+        Console.WriteLine($"{id} matched {frames.Length} frames. Trace {trace.ToHash()}");
+        Console.WriteLine($"60 Hz. Physics cap {PhysicsCap} ms, scenario ceiling 16.67 ms, host unassessed.");
+        for (int pass = 0; pass < 2; pass++)
+        {
+            string name = pass == 0 ? "first" : "reuse";
+            int first = Warmup + 1 + pass * Rate;
+            Stage($"{name}-approach", first, first + Launch - 1);
+            Stage($"{name}-fire", first + Launch, first + Launch);
+            Stage($"{name}-impact", first + Impact, first + Impact);
+            Stage($"{name}-retire", first + Death, first + Death);
+            Stage($"{name}-reduced", first + Death + 1, first + Respawn - 1);
+            Stage($"{name}-respawn", first + Respawn, first + Respawn);
+            Stage($"{name}-regroup", first + Respawn + 1, first + 29);
+            Stage($"{name}-return", first + 30, first + Rate - 1);
+        }
+        Stage("overall", Warmup + 1, Last);
+        FormationBudget.WriteBacklog(timings.AsSpan(Warmup), Rate);
+        if (Environment.GetEnvironmentVariable("GRAVITAS_STRATEGY_FRAME_CSV") == "1")
+            WriteFrames(frames, timings);
+
+        void Append(ChronicleHash hash)
+        {
+            trace.WriteUInt64(hash.Low);
+            trace.WriteUInt64(hash.High);
+        }
+
+        void Stage(string label, int first, int last)
+        {
+            var rows = frames[(first - 1)..last];
+            Console.WriteLine($"{label} {first}-{last} peak players {rows.Max(r => r.Work.Players)}, " +
+                $"zone {rows.Max(r => r.Work.Occupants)}, shots {rows.Max(r => r.Work.Live)}, seen {rows.Sum(r => r.Work.Seen)}, hits {rows.Sum(r => r.Work.Hits)}, " +
+                $"enters {rows.Sum(r => r.Work.Enters)}, queued {rows.Sum(r => r.Work.Handoffs)}");
+            FormationBudget.Windows(first, timings[(first - 1)..last], Rate, PhysicsCap);
+        }
+    }
+
+    private static void WriteFrames(Row[] frames, FrameTiming[] timings)
+    {
+        Console.WriteLine("frame,physics_ms,scenario_ms,physics_bytes,scenario_bytes,players,awake,commanded,moving,occupants,live,queries,seen,hits,enters,toi_iterations,islands,handoffs,partitions,pairs,peak_dynamic,query_hash,order,state");
+        for (int i = Warmup; i < Last; i++)
+        {
+            var t = timings[i];
+            var r = frames[i].Work;
+            Console.Write(FormattableString.Invariant(
+                $"{i + 1},{Milliseconds(t.StepTicks):F6},{Milliseconds(t.FrameTicks):F6},{t.StepBytes},{t.FrameBytes},"));
+            Console.WriteLine($"{r.Players},{r.Awake},{r.Commanded},{r.Moving},{r.Occupants},{r.Live},{2 * r.Players + r.Live}," +
+                $"{r.Seen},{r.Hits},{r.Enters},{r.Toi},{r.Islands},{r.Handoffs},{r.Partitions},{r.Pairs}," +
+                $"{frames[i].Peak},{r.Queries},{r.Order},{frames[i].State}");
+        }
+    }
+}

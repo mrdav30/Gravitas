@@ -7,7 +7,7 @@ outside active feature plans. Report correctness defects in the
 ## Intake Rules
 
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
-  `GRV-Benchmark-060`. Keep IDs and anchors through promotion and closure.
+  `GRV-Benchmark-061`. Keep IDs and anchors through promotion and closure.
 - Require a benchmark, profiler trace, allocation guard, or repeated validation
   run. Record the revision, profile, command, affected workload, measurements,
   impact, and smallest experiment that could change the decision.
@@ -23,6 +23,40 @@ outside active feature plans. Report correctness defects in the
   link, and reopening condition. Preserve unique evidence in tracked records.
 
 ## Active Signals
+
+<a id="grv-benchmark-060"></a>
+
+#### GRV-Benchmark-060 — 128-player arena exceeds 60 Hz budgets
+
+**2026-12-22 · Active · [Phase 6](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-6).**
+With the `f74c9f5c` runtime, Windows x64 Release and tiering off, run
+[`arena-3d` and `arena-2d`](../../tests/Gravitas.Benchmarks/SCENARIOS.md#multiplayer-action-arena-at-60-hz)
+at 64 and 128, dispersed and objective. Repeat in reverse. All 64-player
+cases stayed under 5 ms physics and 16.67 ms scenario.
+
+- With 64 simultaneous projectiles at 128 players, all eight spatial
+  impact ticks exceeded 5 ms. The objective peaked at 10.93 and 7.25 ms
+  physics, 20.11 and 15.74 ms scenario. Dispersed peaks were 6.62 and
+  6.04 ms physics. Compare shot processing and receiver continuation
+  against matched strafing without shots. Separate the first and
+  reused waves. Keep all victims, recoil and CCD limits checked.
+- Planar objective physics peaked at 3.45 and 2.65 ms. The scenario
+  missed five ticks forward and one in reverse. Five of those six
+  misses were outside impact. The longest recovery took two ticks.
+  At full strength, rear-cover probes alone took 8.89 ms median on
+  the profiled return. Sensing took 2.17 ms versus 0.58 dispersed.
+  Spatial sensing rose from 1.00 to 5.68 ms with the same increase
+  from 128 to 660 peak results.
+
+**Next in [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8).**
+Split planar support time between traversal, filtering, initial overlap,
+exact sweep and witness construction. Keep the layer filters, support
+owner, normal, distance and event order. Compare the 0.25-unit rail
+gap with touching and oblique approaches. The [059](#grv-benchmark-059)
+generic circle shortcut has a different distance contract.
+Measure sensor scaling separately with the same capture zone and
+support work. Preserve the 64-player control and zero measured
+second-round allocations.
 
 <a id="grv-benchmark-059"></a>
 
@@ -60,6 +94,9 @@ reduced synchronized impact medians from 19.17 to 7.44 ms at 128 and
 8.17 ms. The first 128 sync trial reached 11.41 ms on reuse. Only
 face-interior crossings with an exact axial length qualify. Preserve
 the general path for corners, oblique segments and starting overlaps.
+The [Phase 6 control](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-6)
+at `f74c9f5c` took 11.82 ms on reuse and 7.78 ms on repeat. Include
+the 128-shot burst in the sustained check.
 
 **Still active in [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8).**
 

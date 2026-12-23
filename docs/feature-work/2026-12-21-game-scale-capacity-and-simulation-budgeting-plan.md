@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-22 · Planar static collection verified locally · Phase 6 next**
+**2026-12-22 · Phase 6 verified locally · Phase 7 next**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -15,7 +15,9 @@ The [spatial cost investigation](#spatial-formation-cost),
 [spatial distribution](#spatial-distribution) brought part of Phase 8
 forward. [Projectile volleys](#phase-5) led to focused checks of
 [planar circle sweeps](#planar-circle-sweeps) and
-[static collection](#planar-static-collection). Continue with [Phase 6](#phase-6).
+[static collection](#planar-static-collection). The
+[action arena](#phase-6) now has a 60 Hz boundary to test over
+[sustained play](#phase-7).
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -803,24 +805,130 @@ scenario backlog and stage summaries in the local capture under
 
 ### Phase 6 — Multiplayer action arena
 
-At 60 Hz drive **16, 32, 64 and 128 players** with per-tick movement
-inputs, support checks, turns, dashes, attacks, projectiles, sensing,
-death and respawn. Contrast dispersed play with one contested objective.
-Pin projectile lifetimes, attacks per second, query shapes and concurrent
-combatants. Separate player counts from all auxiliary bodies.
+**Verified locally 2026-12-22.** At **64 players**, both layouts in 2D and
+3D stayed below both budgets in both launches. At 128 players, only
+dispersed top-down play did so. The [128-player signal](benchmark-signal-hardening-backlog.md#grv-benchmark-060)
+separates spatial impact cost from the time spent on player queries.
+These short runs measure scripted inputs and a partial tick. A real
+server still needs time for the rest of the game.
 
-Start in 3D. Use a planar counterpart for top-down action. Add explicit
-Mixed contacts only for a concrete cross-dimensional mechanic, with
-independent pure paths as controls. `Both` does not create mixed contacts.
+**Baseline first.** Built clean `f74c9f5c` with the [Phase 5](#phase-5)
+pins on the i7-9700K, Windows x64 High performance, Release .NET
+10.0.16, SDK 10.0.405, tiering off. Before edits the crowded medians
+in `verify-strategy-3d` and `verify-strategy-2d` were 1.602 and
+0.759 ms. The 32 Hz `volley-3d 128 sync continuous` took 11.96 /
+11.93 ms on first and reused impact. Its planar counterpart took
+7.84 / 11.82 ms, another adverse reuse sample for
+[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059).
+Repeated after the change with the new driver and the original
+runtime and dependency DLLs. All four control traces, per-frame work counts
+and allocations matched. The planar repeat took 7.79 / 7.78 ms.
+The new arena has no earlier timing series.
 
-**Exit.** Validate movement, support, hit ownership, event order and
-post-respawn state. Report the busiest tick and recovery for each player
-tier. Distinguish scripted server inputs from a measured network host.
+**Protocol.** Use the [arena commands and input schedule](../../tests/Gravitas.Benchmarks/SCENARIOS.md#multiplayer-action-arena-at-60-hz).
+Run `arena-3d` first, then `arena-2d`. At each of 16, 32, 64 and
+128 players run `dispersed` then `objective` in fresh processes,
+then reverse the entire sequence. Each launch has two untimed replays
+and one measured pass. Record 120 ticks after eight warmup ticks.
+Every live player moves, turns on schedule, dashes, checks support
+and senses opponents. Spatial players stand on a floor. Top-down
+players probe rear cover. The capture trigger records ordered
+occupancy. There is no cross-dimensional interaction.
+
+**Impact checks.** Both 16-player controls with a four-iteration
+handoff budget stopped at frame 24. Eight simultaneous shots hit
+and the queue completed only four receivers. The arena allows 64,
+enough for the largest wave. This also raises the per-body ceiling.
+No runtime default changed. Every shot used exactly one time-of-impact
+iteration over its two live ticks. A glancing shot can separate
+before discrete contact callbacks. No projectile contact entries
+fired here. The host selects the victim by a pre-step sweep and
+checks physical recoil independently. Reuse changes body order.
+At 128 players the first impact queued 64 receivers. The second
+queued 43 and the others continued inline. All receivers moved.
+The defeated team returned ten ticks after removal and fired the
+second wave. No CCD limits fired on accepted runs.
+
+**Peaks.** Read forward / reverse launches in each column. Times are
+ms with frame in parentheses. Misses give physics + scenario counts
+against 5 ms and 1000/60 ms with no outside reserve. Recovery gives the
+longest run of ticks with unfinished scenario work. One means the
+next tick cleared it. Apply the p99 screen per stage, including
+single-frame events.
+
+| Mode, players and layout | Physics peak | Scenario peak | Misses | Recovery |
+| --- | ---: | ---: | ---: | ---: |
+| 3D 16 dispersed | 0.69 (24) / 0.70 (84) | 1.05 (84) / 1.07 (84) | 0+0 / 0+0 | 0 / 0 |
+| 3D 16 objective | 0.99 (84) / 0.93 (84) | 1.68 (84) / 2.02 (83) | 0+0 / 0+0 | 0 / 0 |
+| 3D 32 dispersed | 1.66 (24) / 1.40 (84) | 3.37 (23) / 3.51 (23) | 0+0 / 0+0 | 0 / 0 |
+| 3D 32 objective | 2.56 (24) / 2.25 (84) | 5.07 (23) / 4.58 (23) | 0+0 / 0+0 | 0 / 0 |
+| 3D 64 dispersed | 3.60 (15) / 2.73 (84) | 5.69 (10) / 4.14 (84) | 0+0 / 0+0 | 0 / 0 |
+| 3D 64 objective | 3.48 (84) / 3.32 (84) | 7.27 (84) / 7.22 (24) | 0+0 / 0+0 | 0 / 0 |
+| 3D 128 dispersed | 6.62 (84) / 6.04 (24) | 9.64 (24) / 8.92 (24) | 2+0 / 2+0 | 0 / 0 |
+| 3D 128 objective | 10.93 (84) / 7.25 (84) | 20.11 (84) / 15.74 (84) | 2+1 / 2+0 | 1 / 0 |
+| 2D 16 dispersed | 1.08 (84) / 0.30 (84) | 3.21 (41) / 1.67 (38) | 0+0 / 0+0 | 0 / 0 |
+| 2D 16 objective | 0.52 (69) / 0.50 (24) | 2.36 (50) / 1.88 (50) | 0+0 / 0+0 | 0 / 0 |
+| 2D 32 dispersed | 0.68 (42) / 0.53 (24) | 3.94 (42) / 3.63 (10) | 0+0 / 0+0 | 0 / 0 |
+| 2D 32 objective | 0.96 (84) / 0.97 (24) | 4.00 (35) / 5.01 (60) | 0+0 / 0+0 | 0 / 0 |
+| 2D 64 dispersed | 1.11 (24) / 1.08 (24) | 6.25 (108) / 7.46 (74) | 0+0 / 0+0 | 0 / 0 |
+| 2D 64 objective | 1.96 (84) / 1.49 (24) | 8.78 (84) / 7.41 (24) | 0+0 / 0+0 | 0 / 0 |
+| 2D 128 dispersed | 2.18 (24) / 2.23 (24) | 12.25 (116) / 12.91 (57) | 0+0 / 0+0 | 0 / 0 |
+| 2D 128 objective | 3.45 (24) / 2.65 (24) | 20.96 (12) / 18.32 (51) | 0+5 / 0+1 | 2 / 1 |
+
+At 128, all eight spatial impacts exceeded 5 ms. The objective's
+second impact also missed the scenario ceiling once. Its 3.44 ms
+backlog cleared on the next tick. In 2D the objective missed on
+frames 12, 16, 20, 24 and 62 forward and 51 in reverse. Only 24
+was an impact. Backlog peaked at 4.29 / 1.65 ms. All runs finished
+with zero debt. One dispersed 16-player planar impact took 1.08 ms,
+above the 32-player peak. The reverse run took 0.30 ms at 16.
+Both sizes stayed well below 5 ms.
+
+**Query cost.** Instrument the two post-step calls separately on a
+disposable copy. Median ms per tick over the two full-strength return
+stages (60 frames at 128 players, including timer overhead) follow.
+Each profile matched the corresponding work, trace and allocations.
+
+| Layout | Support | Sensing | Physics | Scenario |
+| --- | ---: | ---: | ---: | ---: |
+| 3D dispersed | 0.97 | 1.00 | 2.43 | 4.44 |
+| 3D objective | 0.95 | 5.68 | 2.72 | 9.42 |
+| 2D dispersed | 9.04 | 0.58 | 0.48 | 10.08 |
+| 2D objective | 8.89 | 2.17 | 0.83 | 11.93 |
+
+The objective raised peak sensor results from 128 to 660 and zone
+occupancy from 4 to 32. Peak dynamic membership in a player voxel
+rose from 4 to 48 in 3D and 3 to 14 in 2D. Planar support tests a
+positive gap to a rail. Spatial support starts on the floor. Compare
+like geometry before drawing conclusions about dimensional efficiency.
+These medians describe recurring work. They cannot explain an
+individual outlier in a different process.
+
+**Allocation and validation.** The 128-player objective allocated
+253,104 physics bytes within 2,287,184 scenario bytes in 3D and
+172,888 within 658,672 in 2D. Moving shot creation to its own method
+removed a 32-byte callback allocation per reused projectile. The
+second round allocated zero measured bytes in both windows across
+all 32 Windows Release launches. The 32-player spatial runs recorded
+one generation-zero collection each. Other Windows Release runs
+recorded none after warmup. Between rounds, the objective's untimed
+live heap rose 7,992 bytes in 3D and 1,968 in 2D at 128 players.
+Check retention over the [Phase 7](#phase-7) soak.
+
+The 3,840 measured Windows Release frames matched across repeated
+launches on work, per-frame bytes, query and event order and replay.
+All 16 configurations reproduced the traces and work on Linux x64
+Release under WSL and Windows x64 ReleaseLean. Timing decisions use
+Windows Release alone. Logs, frame records, stage percentiles,
+misses and recovery are under `artifacts/benchmark-060-arena-f74c9f5c/`.
+Keep 64 and 128 as the action boundary cases for Phase 7.
 
 <a id="phase-7"></a>
 
 ### Phase 7 — Sustained load and recovery
 
+For action, repeat the [64- and 128-player arenas](#phase-6). Carry
+the support, sensing, shot lifetime and recoil checks through reuse.
 For each game type, select a passing tier and the nearest stressed tier
 where available. Include the first failing stage. Compare RTS at 20,
 30 and 32 Hz and action at 60 Hz on representative boundary cases.
@@ -1634,6 +1742,10 @@ processing, queries, motion, partition refresh, narrow phase, response,
 CCD and host work. Check the profiler's run against the uninstrumented
 control. Take these investigations in order of measured host impact.
 
+- For [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060),
+  isolate the recurring planar support cost first, then vary sensing
+  density and separate the spatial impact burst from the same route
+  without projectiles. Retest 64 and 128 in both layouts.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
   after [circle reuse](#planar-circle-sweeps) and
   [static collection](#planar-static-collection), profile relative

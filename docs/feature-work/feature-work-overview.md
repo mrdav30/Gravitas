@@ -50,8 +50,10 @@ instead of burying it in notes.
   brought the planar 128-shot synchronized median below 10 ms.
   [Larger bursts](benchmark-signal-hardening-backlog.md#grv-benchmark-059)
   still exceeded the budget.
-  Next, [measure the multiplayer action arena](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-6)
-  at 60 Hz.
+  The [60 Hz action arena](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-6)
+  stayed within both budgets at 64 players. At 128,
+  [spatial impacts and planar objective ticks](benchmark-signal-hardening-backlog.md#grv-benchmark-060)
+  exceeded their budgets. Next, measure [sustained play and recovery](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-7).
   Keep registered population, simultaneous activity and local density separate.
 - [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
   — **On hold.** The [first eleven phases passed native CI](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification).

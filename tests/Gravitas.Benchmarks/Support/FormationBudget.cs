@@ -9,7 +9,6 @@ namespace Gravitas.Benchmarks;
 internal static class FormationBudget
 {
     private const int PhysicsMilliseconds = 10;
-    private static readonly long Interval = Stopwatch.Frequency / Rate;
 
     internal static void Report(FrameTiming[] timings, Frame[] frames, bool spatial, FormationScale scale)
     {
@@ -63,12 +62,13 @@ internal static class FormationBudget
         }
     }
 
-    internal static void Windows(int first, FrameTiming[] samples)
+    internal static void Windows(int first, FrameTiming[] samples, int rate = Rate,
+        int physicsMilliseconds = PhysicsMilliseconds)
     {
         Window("physics", first, samples.Select(x => x.StepTicks).ToArray(),
-            samples.Select(x => x.StepBytes).ToArray(), Stopwatch.Frequency * PhysicsMilliseconds / 1000);
+            samples.Select(x => x.StepBytes).ToArray(), Stopwatch.Frequency * physicsMilliseconds / 1000);
         Window("scenario", first, samples.Select(x => x.FrameTicks).ToArray(),
-            samples.Select(x => x.FrameBytes).ToArray(), Interval);
+            samples.Select(x => x.FrameBytes).ToArray(), Stopwatch.Frequency / rate);
     }
 
     private static void ReportPassage(Frame[] frames, FormationScale scale, int wake)
@@ -110,13 +110,14 @@ internal static class FormationBudget
     }
 
     // Carry unfinished work across stage boundaries, including the initial wake.
-    internal static void WriteBacklog(ReadOnlySpan<FrameTiming> timings)
+    internal static void WriteBacklog(ReadOnlySpan<FrameTiming> timings, int rate = Rate)
     {
+        long interval = Stopwatch.Frequency / rate;
         long debt = 0, peak = 0;
         int recovery = 0, longest = 0;
         foreach (var sample in timings)
         {
-            debt = Math.Max(0, debt + sample.FrameTicks - Interval);
+            debt = Math.Max(0, debt + sample.FrameTicks - interval);
             peak = Math.Max(peak, debt);
             recovery = debt > 0 ? recovery + 1 : 0;
             longest = Math.Max(longest, recovery);

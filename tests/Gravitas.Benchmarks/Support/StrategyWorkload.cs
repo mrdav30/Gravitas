@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Chronicler.Hashing;
 using FixedMathSharp;
+using GridForge.Spatial;
 using SwiftCollections;
 
 namespace Gravitas.Benchmarks;
@@ -138,6 +139,27 @@ internal static class StrategyWorkload
         foreach (TRegion region in regions)
             observeQueries(region, frame, ref query);
         return query.ToHash();
+    }
+
+    internal static int PeakDynamic(GravitasWorldContext world, SwiftList<WorldVoxelIndex> cells, bool spatial, int frame)
+    {
+        int peak = 0;
+        Require(cells is { Count: > 0 }, frame, "body missing from grid");
+        foreach (var cell in cells)
+        {
+            Require(world.World.TryGetVoxel(cell, out var voxel), frame, "missing voxel");
+            if (spatial)
+            {
+                Require(voxel.TryGetPartition(out PhysicsPartition partition), frame, "missing spatial partition");
+                peak = Math.Max(peak, partition.DynamicObjectCount);
+            }
+            else
+            {
+                Require(voxel.TryGetPartition(out PhysicsPartition2D partition), frame, "missing planar partition");
+                peak = Math.Max(peak, partition.DynamicObjectCount);
+            }
+        }
+        return peak;
     }
 
     internal static void Configure(GravitasWorldContext context, int frameRate = 60)

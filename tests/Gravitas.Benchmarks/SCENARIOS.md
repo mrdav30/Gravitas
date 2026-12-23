@@ -483,6 +483,105 @@ The untimed heap samples at 8, 72 and 136 cover the whole managed process
 after forced collection with the scene alive. See the
 [volley results](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-5).
 
+### Multiplayer action arena at 60 Hz
+
+Run scripted combat inside one world with the Release driver. The two
+layouts keep player inputs, shot distances, cooldowns and grid settings
+fixed. The objective layout packs more players into the capture zone
+and into each other's sensing range.
+
+```powershell
+$env:DOTNET_TieredCompilation = '0'
+$env:GRAVITAS_STRATEGY_FRAME_CSV = '1'
+$dll = 'tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll'
+dotnet $dll arena-3d 64 dispersed
+dotnet $dll arena-3d 128 objective
+dotnet $dll arena-2d 64 dispersed
+dotnet $dll arena-2d 128 objective
+```
+
+Use `arena-3d` or `arena-2d`, then `16`, `32`, `64` or `128` players and
+`dispersed` or `objective`. Each command runs in a fresh process.
+Bad arguments return 1. A failed quality check returns 2 before the
+timing report. A budget miss appears in the report and leaves the
+workload available for profiling.
+
+**Map and roles.** The X/Z grid covers −72 to 72 in 8-unit cells.
+Spatial Y spans −4 to 8 in 4-unit cells. Eight opposing pairs per row
+start four units apart along Z. Pair centers are 16 units apart on
+both axes when dispersed, 2 along X and 8 along Z at the objective.
+The centered 15.75 by 16 capture trigger counts overlapping players
+every tick. Compare its ordered stay events against live poses.
+There are no random inputs, attachments, joints or Mixed contacts.
+
+Players are unit-mass, frictionless spheres or circles of radius 0.5.
+The two teams use layers 0 and 3. Each live player makes a physical
+support probe and an enemy-only radius-4.25 overlap after every step.
+The spatial sphere checks for a floor up to 0.25 below it under 9.8
+units/s² gravity. Top-down circles check for rear cover within 0.5
+along Z, with zero gravity. The supporting geometry on layer 1 adds
+one 136 by 2 by 136 floor or two 136 by 0.5 rails per row.
+Layer 4 holds the bodyless capture trigger. Support and sight use
+separate filters. Sensors retain all hits in reusable buffers.
+
+**Schedule.** Run eight warmup ticks, then two one-second rounds.
+The first round starts at frame 9 and the second at 69. Both teams
+strafe at 3 units/s, reverse after 30 ticks and dash at 9 units/s
+for the first four ticks in each direction. They turn to face each
+other for the two flight ticks. Use six solver passes, discrete
+players, no damping or air drag and a speed ceiling of 1,024 units/s.
+
+| Round offset | Ordered work |
+| --- | --- |
+| 0–13 | Approach and sense. |
+| 14 | One side fires one shot per pair from one unit ahead. |
+| 15 | Confirm ownership, time of impact and recoil. |
+| 16 | Remove each shot and defeated player before stepping. |
+| 17–25 | Surviving players keep moving and sensing. |
+| 26 | Reinitialize the defeated players in their current formation slots. |
+| 27–29 | Regroup at full strength. |
+| 30–59 | Turn, dash and return. Swap firing sides for the next round. |
+
+Each player fires once in two seconds. Each round has one simultaneous
+attack per pair, up to 64 live projectiles. The second round reuses
+the first round's bodies. Shots on layer 2 ignore one another, use
+continuous collision detection, a radius of 1/8, mass of 1/64 and
+speed of 120 units/s. The shared handoff queue may need to finish
+motion for every target. This scene sets `ContinuousCollisionMaxToiIterations`
+to 64 across tiers. Reject any body or queue limit stop.
+
+**Hit ownership.** Before each flight step, sweep the shot against the
+opposing team's committed poses. A hit on the second sweep identifies
+the victim. These lanes leave enough transverse clearance for the
+scripted strafe. Require exactly one physical time-of-impact iteration
+on that shot and forward recoil on that victim. A glancing shot may
+separate before discrete contact events. Validate any contact entry
+against the sweep and report it separately. A pre-step sweep alone
+cannot predict arbitrary target motion.
+
+**Evidence.** Two independent runs compare every replay hash, ordered
+query, event and work record. The first also checks sensor membership
+against the slot geometry. A third run checks ordered results, work
+and final state with timing enabled. The [two timing windows](#single-formation-at-32-hz)
+use a 5 ms physics cap and a 16.67 ms scenario ceiling. The scenario
+includes commands, lifecycle, sweeps, both physics phases and player
+queries. The windows include inline lifecycle and hit checks and
+event-order recording. Post-step validation, query and replay hashing,
+reporting and forced collections are outside the windows. The driver
+excludes network, AI, rendering and persistence.
+Heap samples cover the whole managed process
+with the scene alive at frames 8, 68 and 128.
+
+CSV `players`, `awake`, `commanded` and `moving` exclude shots and scenery.
+`occupants` counts zone stays, `live` includes shots through impact,
+`queries` includes shot sweeps, `seen` counts sensor results, `hits` counts
+sweep victims and `enters` counts projectile contact entries.
+`handoffs` counts queued continuations. Receivers that have yet to step
+can finish inline. `pairs` records planar broad-phase candidates or
+spatial player-floor contacts. `peak_dynamic` measures the busiest
+voxel touched by a player. State and occupancy snapshots come from
+the untimed reference. See the [arena results](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-6).
+
 ### Opt-in evolving 2D strategy workload
 
 Build the benchmark project, then run the specialized verifier directly:
