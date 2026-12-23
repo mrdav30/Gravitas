@@ -13,6 +13,53 @@ internal abstract partial class ArenaWorkload
         int Live, int Hits, int Enters, int Toi, int Islands, int Handoffs, int Partitions, int Pairs);
     private readonly record struct Row(ChronicleHash State, Work Work, int Peak);
 
+    internal static void Sustain(SustainedRun run, bool spatial, int players, bool objective)
+    {
+        var scene = Create(run.World, spatial, players, objective);
+        scene._checkMembership = run.Detailed;
+        var regions = new[] { scene };
+        for (int f = 1; f <= run.Last; f++)
+        {
+            var w = scene.Advance(regions, f, run.Measured, out var timing);
+            run.Record(f, scene.StageName(), timing, new SustainedWork(w.Players, w.Awake, w.Commanded, w.Moving,
+                w.Partitions, w.Pairs, 2 * w.Players + w.Live, w.Queries, run.Detailed ? scene.PeakOccupancy() : 0,
+                w.Live, w.Hits, w.Toi, w.Islands, w.Handoffs, w.Order, w.Seen, w.Occupants, w.Enters));
+        }
+    }
+
+    private string StageName() => _phase switch
+    {
+        0 when Frame > Last && _shooter == 0 => "wake",
+        < Launch => "approach",
+        Launch => "fire",
+        Impact => "impact",
+        Death => "retire",
+        < Respawn => "reduced",
+        Respawn => "respawn",
+        < 30 => "regroup",
+        < Rate => "return",
+        Rate => "brake",
+        < Rate + 30 => "settle",
+        _ => "idle"
+    };
+
+    private Work Advance(ArenaWorkload[] regions, int frame, bool sample, out FrameTiming timing)
+    {
+        var query = Step(World, regions, static (s, frame) => s.Command(frame), static s => s.Queries(),
+            static (ArenaWorkload s, int frame, ref ChronicleHashWriter writer) => s.CheckQueries(ref writer),
+            frame, frame, sample, sample, out timing, queryScheduled: true);
+        return ObserveWork(query.Value);
+    }
+
+    private int PeakOccupancy()
+    {
+        int peak = 0;
+        for (int i = 0; i < _count; i++)
+            if (Alive(i))
+                peak = Math.Max(peak, Occupancy(i));
+        return peak;
+    }
+
     private void Run(int pass, Row[] rows, FrameTiming[] timings)
     {
         _checkMembership = pass == 0;
@@ -27,10 +74,7 @@ internal abstract partial class ArenaWorkload
                 gen1 = GC.CollectionCount(1);
                 gen2 = GC.CollectionCount(2);
             }
-            var query = Step(World, regions, static (s, frame) => s.Command(frame), static s => s.Queries(),
-                static (ArenaWorkload s, int frame, ref ChronicleHashWriter writer) => s.CheckQueries(ref writer),
-                f, f, sample, sample, out var timing, queryScheduled: true);
-            var work = ObserveWork(query.Value);
+            var work = Advance(regions, f, sample, out var timing);
             if (sample)
             {
                 timings[f - 1] = timing;
@@ -39,11 +83,7 @@ internal abstract partial class ArenaWorkload
                     continue;
             }
 
-            int peak = 0;
-            for (int i = 0; i < _count; i++)
-                if (Alive(i))
-                    peak = Math.Max(peak, Occupancy(i));
-            var row = new Row(World.ComputeReplayHash(), work, peak);
+            var row = new Row(World.ComputeReplayHash(), work, PeakOccupancy());
             if (pass == 0)
             {
                 rows[f - 1] = row;
@@ -82,9 +122,15 @@ internal abstract partial class ArenaWorkload
         int handoffs = spatial.LastContinuousCollisionIslandIterationCount + planar.LastContinuousCollisionIslandIterationCount;
         Require(_hitCount == toi && handoffs <= toi, Frame, "incorrect hit or handoff count");
         int players = spatial.BodyCount + planar.BodyCount - live;
-        Require(players == _commands && _moving == players && _awake == players &&
-            players == (_phase is >= Death and < Respawn ? _count / 2 : _count),
-            Frame, "wrong active population");
+        Require(players == (_phase is >= Death and < Respawn ? _count / 2 : _count), Frame, "wrong player count");
+        if (_phase < Rate)
+            Require(players == _commands && _moving == players && _awake == players, Frame, "wrong active population");
+        else
+        {
+            Require(_commands == (_phase == Rate ? players : 0) && _moving == 0, Frame, "players failed to stop");
+            if (_phase >= Rate + 30)
+                Require(_awake == 0, Frame, "players failed to sleep");
+        }
         return new Work(query, _order.ToHash(), players, _awake, _commands, _moving, _occupants, _seenCount,
             live, _hitCount, _enters, toi,
             spatial.LastContinuousCollisionIslandCount + planar.LastContinuousCollisionIslandCount, handoffs,

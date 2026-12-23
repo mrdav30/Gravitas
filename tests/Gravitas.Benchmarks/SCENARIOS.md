@@ -637,6 +637,112 @@ The verifier checks replay, floor support, projectile stops and connected
 encounter chains for each configuration. The alternate cell sizes have
 their own trace IDs.
 
+### Sustained load and recovery
+
+Use `sustain` to ask whether repeated bursts leave enough time for
+the next tick. Start with two **replay** processes for the same
+configuration. Compare their `Replay` lines for state and occupancy.
+Then run two **measure** processes on an otherwise idle machine.
+Reverse configuration order on the second pass. Keep the output of
+each process separately and check its exit code.
+
+```powershell
+$dll = 'tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll'
+$env:DOTNET_TieredCompilation = '0'
+$env:GRAVITAS_STRATEGY_FRAME_CSV = '1'
+Remove-Item Env:GRAVITAS_STRATEGY_SOAK_CYCLES -ErrorAction SilentlyContinue
+dotnet $dll sustain replay arena-3d 128 objective > replay-a.log
+dotnet $dll sustain replay arena-3d 128 objective > replay-b.log
+dotnet $dll sustain measure arena-3d 128 objective > measure-a.log
+dotnet $dll sustain measure arena-3d 128 objective > measure-b.log
+Select-String -Path replay-a.log,replay-b.log,measure-a.log,measure-b.log -Pattern '^(Replay|Work) '
+```
+
+For the same scenario ID, all four `Work` lines must agree on ordered
+queries, events, counters and terminal state. Discard timing conclusions
+on any mismatch. The processes do not read each other's logs. Use the
+frame CSV to locate the first difference. For a quick trial set
+`GRAVITAS_STRATEGY_SOAK_CYCLES` to `2` (range 1–4,096). Clear the override
+for the defaults below. Every run starts with eight warmup steps.
+
+| Arguments after the pass | Rate | Default cycles | Measured ticks |
+| --- | ---: | ---: | ---: |
+| `formation 20`, `formation 30`, `formation 32` | 20, 30, 32 Hz | 25 × 20 seconds | 10,000 / 15,000 / 16,000 |
+| `melee-2d 256`, `melee-3d 128` (either dimension accepts 128 or 256) | 32 Hz | 250 × 2 seconds | 16,000 |
+| `volley-2d` | 32 Hz | 250 × 2 seconds | 16,000 |
+| `arena-2d 64 dispersed`, `arena-3d 128 objective` (either dimension, size and layout) | 60 Hz | 56 × 3 seconds | 10,080 |
+
+**Formation.** Run 2,048 planar circles on the [shared route](#formation-scale-and-mass-wake-up)
+with 8-unit cells. Each cycle contains four five-second passages.
+Use the initial sleepers on the first passage and reset the same actors
+on subsequent cycles. On passage two replace everyone at once. On three
+reset in place. On four replace two ranks per tick for four ticks.
+Each replacement retires the selected slots before constructing their
+successors. All actors sleep until the same half-second boundary.
+Drive all eight ranks for one second, brake once and allow natural sleep.
+Sample the 32 Hz waypoints at elapsed simulation time with linear
+interpolation. Use even raw Z coordinates so the selection midpoint
+retains its four-way tie. Check selection and targeting on the first
+four ticks of each passage and every quarter second rounded up to a tick.
+
+**Melee.** Repeat the [shared synchronized encounter](#opposing-armies-and-melee-at-32-hz).
+Approach for eight ticks, impact on tick nine and press for 16 ticks.
+Scan on ticks 10, 14, 18 and 22. Withdraw for eight ticks and rest
+through tick 64. Check floor support in 3D, opposing files, connected
+fronts, penetration, ordered attacks, withdrawal and sleep every cycle.
+
+**Volley.** Repeat the [128-shot synchronized planar burst](#projectile-volleys-at-32-hz)
+with continuous detection. Reuse the 256-unit formation, range and
+projectiles. Require 96 hits and 32 clear lanes on tick 22 of each
+cycle and retire shots one tick later. During quiet ticks the formation
+sleeps while 32 kinematic targets continue their routes.
+
+**Arena.** Repeat both [action rounds](#multiplayer-action-arena-at-60-hz)
+in firing order, then brake once and leave the players uncommanded for
+59 ticks. Continue rear-cover or floor support, opposing-team sensing and
+zone checks even at rest. Require sleep for the last 30 ticks. Wake the
+same roster on the next cycle. Keep the arena's 64-iteration CCD setting.
+
+**Read the results.** Each process runs eight warmup ticks. A timed
+process has no preceding replay. The first use of a query or weapon
+can include runtime startup and pool growth. Compare the first cycle
+with reuse before interpreting peaks.
+
+Physics includes both simulation phases. The
+scenario adds commands, lifecycle changes and scheduled queries.
+Exclude post-step checks, replay hashing and reporting. Use 15 ms for
+physics at 20 Hz, 10 ms at 30 or 32 Hz and 5 ms at 60 Hz. The scenario
+has the entire tick with no host reserve. Report elapsed milliseconds
+and stepping-thread allocation bytes separately. The collection counts
+cover the measured session. A stage's longest miss streak breaks on a
+gap between its samples. Scenario backlog carries across all stages.
+Treat a stage with fewer than 1,000 observations as a burst sample and
+report its count and maximum separately.
+
+In the CSV, `registered` counts the roster separately from live shots
+and range targets. Formation reports gate occupants, actors past the
+gate and replacements. For melee, `pairs` counts unit contacts,
+`occupants` counts directly engaged actors, `seen` counts overlap hits
+and `hits` counts strikes. Arena reports zone occupants, sensed opponents,
+pre-step hits, projectile contact entries and queued handoffs separately.
+Formation, volley and planar arena report broad-phase candidates in
+`pairs`. The spatial arena reports player contacts with the floor.
+Arena `handoffs` records CCD island iterations for queued receivers.
+The volley uses `island_iterations`. Unused counters and event digests
+default to zero.
+
+Replay-only `peak` samples dynamic cell membership for players, formation
+members or live projectiles in the volley. Replay leaves times and byte
+counts blank. Measurement leaves `peak` and nonterminal `state` blank.
+An unscheduled query has an empty `query_hash`.
+
+Only replay forces collection. Compare live managed bytes at warmup and
+the first, middle and last recovery boundaries within each process.
+These samples include preallocated observation storage. The runner
+checks that the disposed world context can be collected, then repeats
+the first cycle in a new world with the same pools and compares every
+frame. A final collection checks the new context too.
+
 ### Opt-in evolving strategy soak
 
 ```powershell

@@ -10,7 +10,7 @@ using static Gravitas.Benchmarks.StrategyWorkload;
 namespace Gravitas.Benchmarks;
 
 // A single formation. Slot indices run left to right, then front to back.
-internal abstract class FormationWorkload(GravitasWorldContext context, FormationScale scale)
+internal abstract partial class FormationWorkload(GravitasWorldContext context, FormationScale scale)
 {
     private int Width => scale?.Width ?? 16;
     protected int Count => scale?.Count ?? ActorsPerRegion;
@@ -61,9 +61,9 @@ internal abstract class FormationWorkload(GravitasWorldContext context, Formatio
         return 0;
     }
 
-    internal static FormationWorkload Create(GravitasWorldContext world, bool spatial, FormationScale scale)
+    internal static FormationWorkload Create(GravitasWorldContext world, bool spatial, FormationScale scale, int rate = Rate)
     {
-        Configure(world, Rate);
+        Configure(world, rate);
         // Leave room for gravity on top of the scale route's 32 units/s march.
         world.Environment.MaxSpeed = (Fixed64)(scale == null ? 32 : 40);
         world.Environment.DampingFactor = Fixed64.Zero;
@@ -185,7 +185,7 @@ internal abstract class FormationWorkload(GravitasWorldContext context, Formatio
     internal abstract void CheckQueries(int frame, ref ChronicleHashWriter writer);
     protected abstract int CheckPhysics(int frame);
 
-    internal Frame Observe(int frame, ChronicleHash? queries, int additionalBodies = 0)
+    internal Frame Observe(int frame, ChronicleHash? queries, int additionalBodies = 0, bool hash = true)
     {
         int awake = 0, moving = 0, inside = 0, cleared = 0;
         Fixed64 near = (Fixed64)(GateCenter - GateDepth / 2) - Fixed64.Half;
@@ -218,7 +218,7 @@ internal abstract class FormationWorkload(GravitasWorldContext context, Formatio
         Require(Context.Physics.BodyCount + Context.Physics2D.BodyCount == Count + additionalBodies,
             frame, "incorrect formation population");
         int pairs = CheckPhysics(frame);
-        return new Frame(Context.ComputeReplayHash(), queries, awake, moving, inside, cleared,
+        return new Frame(hash ? Context.ComputeReplayHash() : default, queries, awake, moving, inside, cleared,
             Context.Collisions.ActivePartitionCount + Context.Collisions2D.ActivePartitionCount, pairs);
     }
 

@@ -26,5 +26,6 @@ Use [benchmark scenarios](SCENARIOS.md) to choose a workload, compare results,
 or run against coordinated sibling sources. Report measured regressions in the
 [benchmark backlog](../../docs/feature-work/benchmark-signal-hardening-backlog.md).
 
+- [Sustained load and recovery](SCENARIOS.md#sustained-load-and-recovery)
 - [Workload and Tuning guide](https://mrdav30.github.io/Gravitas/guides/WORKLOAD_TUNING.html)
 - [API Reference](https://mrdav30.github.io/Gravitas/api/Gravitas.html)

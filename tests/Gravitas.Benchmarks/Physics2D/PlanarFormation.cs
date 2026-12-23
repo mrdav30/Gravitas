@@ -1,3 +1,4 @@
+using System;
 using Chronicler.Hashing;
 using FixedMathSharp;
 using Gravitas.Colliders;
@@ -28,13 +29,22 @@ internal sealed class PlanarFormation : FormationWorkload
 
     protected override void Retire(int frame) => Strategy2DWorkload.RetireActors(_actors, 0, frame);
 
-    protected override void Spawn()
+    internal void Replace(int frame, int first, int count)
     {
-        for (int i = 0; i < Count; i++)
+        Strategy2DWorkload.RetireActors(_actors.AsSpan(0, first + count), first, frame);
+        Require(Context.Physics2D.BodyCount == Count - count, frame, "retirement left registered actors");
+        Spawn(first, count);
+    }
+
+    protected override void Spawn() => Spawn(0, Count);
+
+    private void Spawn(int first, int count)
+    {
+        for (int i = first; i < first + count; i++)
         {
             if (_actors[i] == null)
                 _actors[i] = Strategy2DWorkload.Register(Context, Slot(i, 0),
-                new LSCircleCollider2D(Fixed64.Half), PhysicsMobilityType.Dynamic);
+                    new LSCircleCollider2D(Fixed64.Half), PhysicsMobilityType.Dynamic);
             else
                 _actors[i].ResetPosition(Slot(i, 0));
             _actors[i].Sleep();
@@ -47,6 +57,9 @@ internal sealed class PlanarFormation : FormationWorkload
     protected override Vector2d Position(int slot) => _actors[slot].Position;
     protected override bool Moving(int slot) => _actors[slot].LinearVelocity != Vector2d.Zero;
     protected override bool Sleeping(int slot) => _actors[slot].IsSleeping;
+
+    internal int Occupancy(int slot, int frame) =>
+        PeakDynamic(Context, _actors[slot].Collider.PartitionCoordinates, false, frame);
 
     internal override void Query()
     {

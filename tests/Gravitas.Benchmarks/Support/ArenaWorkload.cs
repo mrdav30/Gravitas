@@ -70,10 +70,17 @@ internal abstract partial class ArenaWorkload
     private void Command(int frame)
     {
         Frame = frame;
-        _phase = (frame - Warmup - 1 + Rate) % Rate;
-        _shooter = frame > Warmup + Rate ? 1 : 0;
+        // The short run stops after the first two rounds. Sustained play
+        // adds a third second at rest before each new pair of rounds.
+        int elapsed = frame - Warmup - 1;
+        int tick = elapsed < 0 ? Rate + elapsed : elapsed % (3 * Rate);
+        _shooter = tick >= Rate ? 1 : 0;
+        _phase = tick - _shooter * Rate;
         _commands = _hitCount = _enters = _occupants = 0;
         _order = new ChronicleHashWriter();
+        if (_phase > Rate)
+            return; // Brake once on entry, then send no commands.
+
         if (_phase == Death)
             for (int pair = 0; pair < _targets.Length; pair++)
             {
@@ -84,7 +91,7 @@ internal abstract partial class ArenaWorkload
                 Retire(pair, Victim(pair));
             }
 
-        var speed = (Fixed64)(_phase % 30 < 4 ? 9 : 3);
+        var speed = _phase == Rate ? Fixed64.Zero : (Fixed64)(_phase % 30 < 4 ? 9 : 3);
         if (_phase >= 30)
             speed = -speed;
         for (int i = 0; i < _count; i++)
@@ -233,19 +240,7 @@ internal abstract partial class ArenaWorkload
             for (int pass = 0; pass < 3; pass++)
             {
                 using var world = BenchmarkEnvironment.PrepareOwnedContext();
-                Configure(world, Rate);
-                // The handoff queue shares the TOI budget across all receivers.
-                world.Settings.ContinuousCollisionMaxToiIterations = MaxPlayers / 2;
-                world.Environment.MaxSpeed = StrategyMaxSpeed;
-                world.Environment.DampingFactor = Fixed64.Zero;
-                world.Environment.AirDensity = Fixed64.Zero;
-                world.Settings.RuntimeMode = spatial ? PhysicsRuntimeMode.ThreeD : PhysicsRuntimeMode.TwoD;
-                Require(world.World.TryAddGrid(new GridConfiguration(
-                    new Vector3d(-72, spatial ? -4 : 0, -72), new Vector3d(72, spatial ? 8 : 0, 72),
-                    topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)8, spatial ? (Fixed64)4 : Fixed64.One, (Fixed64)8)), out _),
-                    0, "unable to create the arena grid");
-                bool objective = args[2] == "objective";
-                ArenaWorkload scene = spatial ? new SpatialArena(world, count, objective) : new PlanarArena(world, count, objective);
+                var scene = Create(world, spatial, count, args[2] == "objective");
                 scene.Run(pass, frames, timings);
             }
         }
@@ -256,5 +251,21 @@ internal abstract partial class ArenaWorkload
         }
         Report(id, frames, timings);
         return 0;
+    }
+
+    private static ArenaWorkload Create(GravitasWorldContext world, bool spatial, int count, bool objective)
+    {
+        Configure(world, Rate);
+        // The handoff queue shares the TOI budget across all receivers.
+        world.Settings.ContinuousCollisionMaxToiIterations = MaxPlayers / 2;
+        world.Environment.MaxSpeed = StrategyMaxSpeed;
+        world.Environment.DampingFactor = Fixed64.Zero;
+        world.Environment.AirDensity = Fixed64.Zero;
+        world.Settings.RuntimeMode = spatial ? PhysicsRuntimeMode.ThreeD : PhysicsRuntimeMode.TwoD;
+        Require(world.World.TryAddGrid(new GridConfiguration(
+            new Vector3d(-72, spatial ? -4 : 0, -72), new Vector3d(72, spatial ? 8 : 0, 72),
+            topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)8, spatial ? (Fixed64)4 : Fixed64.One, (Fixed64)8)), out _),
+            0, "unable to create the arena grid");
+        return spatial ? new SpatialArena(world, count, objective) : new PlanarArena(world, count, objective);
     }
 }

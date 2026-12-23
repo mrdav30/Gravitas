@@ -131,6 +131,52 @@ internal sealed partial class MeleeWorkload
         }
     }
 
+    private static ChronicleHash? Advance(MeleeWorkload[] regions, int frame, int phase, bool sample, out FrameTiming timing)
+    {
+        bool scan = phase > Impact && phase <= Hold && (regions[0]._attacks != "sync" || (phase - Impact - 1) % 4 == 0);
+        return Step(regions[0]._world, regions, static (s, f) => s.Command(f),
+            static s => s.Query(), ObserveQueries, frame, phase, sample, true, out timing, scan);
+    }
+
+    internal static void Sustain(SustainedRun run, bool spatial, int count)
+    {
+        var scene = new MeleeWorkload(run.World, count, "shared", "sync", spatial);
+        var regions = new[] { scene };
+        Fixed64 residual = default, displacement = default;
+        for (int f = 1; f <= run.Last; f++)
+        {
+            // Repeat commands on the four-tick attack cadence. Pair stamps
+            // and physical support always use the world's absolute frame.
+            int phase = f <= Warmup ? f : Warmup + 1 + (f - Warmup - 1) % (2 * Rate);
+            var query = Advance(regions, f, phase, run.Measured, out var timing);
+            var row = scene.Observe(f, phase, query, hash: false);
+            int peak = 0;
+            if (run.Detailed)
+                for (int i = 0; i < count; i++)
+                {
+                    var cells = spatial ? scene._spatial[i].Collider.PartitionCoordinates : scene._planar[i].Collider.PartitionCoordinates;
+                    peak = Math.Max(peak, PeakDynamic(run.World, cells, spatial, f));
+                }
+            if (phase > Impact && phase <= Hold && (phase - Impact - 1) % 4 == 0)
+                Require(row.Scans == count && row.Strikes == scene._width * 4, f, "incomplete melee volley");
+            residual = FixedMath.Max(residual, row.Residual);
+            displacement = FixedMath.Max(displacement, row.Displacement);
+            int commanded = phase is > Warmup and <= Return + 1 ? count : 0;
+            string stage = phase switch
+            {
+                < Impact => "approach",
+                Impact => "impact",
+                <= Hold => query.HasValue ? "strike" : "hold",
+                <= Return => "withdraw",
+                <= Return + 16 => "settle",
+                _ => "quiet"
+            };
+            run.Record(f, stage, timing, new SustainedWork(count, row.Awake, commanded, row.Moving,
+                row.Partitions, row.Contacts, row.Scans, query, Peak: peak, Hits: row.Strikes, Seen: row.Hits, Occupants: row.Engaged));
+        }
+        Console.WriteLine($"{run.Last - Warmup} ticks. Maximum residual {residual}, maximum slot displacement {displacement}");
+    }
+
     internal static int Verify(string[] args, bool spatial)
     {
         if (args.Length != 4 || args[1] is not ("128" or "256" or "512" or "1024")
@@ -174,13 +220,11 @@ internal sealed partial class MeleeWorkload
             int gen0 = GC.CollectionCount(0), gen1 = GC.CollectionCount(1), gen2 = GC.CollectionCount(2);
             for (int f = 1; f <= Last; f++)
             {
-                bool scan = f > Impact && f <= Hold && (scene._attacks != "sync" || (f - Impact - 1) % 4 == 0);
-                var query = Step(world, regions, static (s, frame) => s.Command(frame),
-                    static s => s.Query(), ObserveQueries, f, f, samples != null, true, out var timing, scan);
+                var query = Advance(regions, f, f, samples != null, out var timing);
                 if (samples != null)
                     samples[f - 1] = timing;
                 frames[f - 1] = samples == null || f == Last
-                    ? scene.Observe(f, query) : default(Frame) with { Queries = query };
+                    ? scene.Observe(f, f, query, hash: true) : default(Frame) with { Queries = query };
             }
             if (samples != null)
                 Console.WriteLine($"Collections during {Last} frames (gen0/1/2) {GC.CollectionCount(0) - gen0}/" +

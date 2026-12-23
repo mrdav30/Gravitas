@@ -63,12 +63,12 @@ internal static class FormationBudget
     }
 
     internal static void Windows(int first, FrameTiming[] samples, int rate = Rate,
-        int physicsMilliseconds = PhysicsMilliseconds)
+        int physicsMilliseconds = PhysicsMilliseconds, int[] frames = null)
     {
         Window("physics", first, samples.Select(x => x.StepTicks).ToArray(),
-            samples.Select(x => x.StepBytes).ToArray(), Stopwatch.Frequency * physicsMilliseconds / 1000);
+            samples.Select(x => x.StepBytes).ToArray(), Stopwatch.Frequency * physicsMilliseconds / 1000, frames);
         Window("scenario", first, samples.Select(x => x.FrameTicks).ToArray(),
-            samples.Select(x => x.FrameBytes).ToArray(), Stopwatch.Frequency / rate);
+            samples.Select(x => x.FrameBytes).ToArray(), Stopwatch.Frequency / rate, frames);
     }
 
     private static void ReportPassage(Frame[] frames, FormationScale scale, int wake)
@@ -87,13 +87,17 @@ internal static class FormationBudget
             $"{stalls} ticks with stopped units, peak {peak / scale.Groups} per opening across {scale.Groups} gates");
     }
 
-    private static void Window(string name, int first, long[] ticks, long[] bytes, long limit)
+    private static void Window(string name, int first, long[] ticks, long[] bytes, long limit, int[] frames)
     {
-        int worst = first + Array.IndexOf(ticks, ticks.Max());
+        int index = Array.IndexOf(ticks, ticks.Max());
+        int worst = frames == null ? first + index : frames[index];
         int missed = 0, run = 0, longest = 0;
-        foreach (long time in ticks)
+        for (int i = 0; i < ticks.Length; i++)
         {
-            run = time > limit ? run + 1 : 0;
+            // In a repeating stage, consecutive samples can be separate rounds.
+            if (frames != null && i > 0 && frames[i] != frames[i - 1] + 1)
+                run = 0;
+            run = ticks[i] > limit ? run + 1 : 0;
             if (run > 0)
                 missed++;
             longest = Math.Max(longest, run);

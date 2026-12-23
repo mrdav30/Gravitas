@@ -147,7 +147,13 @@ internal sealed class StrategySoak
 
     private void WriteMemory(string label, GravitasWorldContext context = null, bool forceCollection = false)
     {
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - _startupBytes;
+        WriteMemory(_process, _startupBytes, label, context, forceCollection);
+    }
+
+    internal static void WriteMemory(Process process, long startupBytes, string label,
+        GravitasWorldContext context, bool forceCollection)
+    {
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - startupBytes;
         if (forceCollection)
         {
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
@@ -155,9 +161,9 @@ internal sealed class StrategySoak
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
         }
         long heap = GC.GetTotalMemory(forceFullCollection: false);
-        _process.Refresh();
+        process.Refresh();
         Console.WriteLine($"Memory {label}: thread allocated {allocated}, managed {heap}, " +
-            $"working set {_process.WorkingSet64}, peak working set {_process.PeakWorkingSet64} bytes");
+            $"working set {process.WorkingSet64}, peak working set {process.PeakWorkingSet64} bytes");
         if (context != null)
             Console.WriteLine($"  Bodies {context.Physics.BodyCount + context.Physics2D.BodyCount}, " +
                 $"colliders {context.Physics.ColliderCount + context.Physics2D.ColliderCount}, partitions " +

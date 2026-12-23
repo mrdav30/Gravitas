@@ -78,6 +78,9 @@ internal static class Program
         if (command is "scale-formation-2d" or "scale-formation-3d")
             return FormationScale.Verify(args, command == "scale-formation-3d");
 
+        if (command == "sustain")
+            return SustainedRun.Execute(args);
+
         if (command is "arena-3d" or "arena-2d")
             return ArenaWorkload.Verify(args, command == "arena-3d");
 
@@ -235,6 +238,7 @@ internal static class Program
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll verify-formation-3d");
         Console.WriteLine($"  {MeleeWorkload.Usage}");
         Console.WriteLine($"  {ArenaWorkload.Usage}");
+        Console.WriteLine($"  {SustainedRun.Usage}");
         Console.WriteLine($"  {VolleyWorkload.Usage}");
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll scale-formation-2d 256|512|1024|2048 shared|narrow|dense|split mass|cohorts 8");
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll scale-formation-3d 256|512|1024|2048 shared|narrow|dense|split mass|cohorts 8|16");

@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-22 · Phase 6 and planar support verified locally · Phase 7 next**
+**2026-12-23 · Phase 7 verified locally · Phase 8 next**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -17,8 +17,9 @@ forward. [Projectile volleys](#phase-5) led to focused checks of
 [planar circle sweeps](#planar-circle-sweeps) and
 [static collection](#planar-static-collection). The
 [action arena](#phase-6) led to a shorter path for
-[planar support](#planar-support-cost). Check the remaining
-[arena costs](#arena-follow-ups) alongside [sustained play](#phase-7).
+[planar support](#planar-support-cost). [Sustained play](#phase-7)
+confirmed the spatial burst limit at 128 players. Use the
+[arena controls](#arena-follow-ups) to isolate it in [Phase 8](#phase-8).
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -914,7 +915,7 @@ all 32 Windows Release launches. The 32-player spatial runs recorded
 one generation-zero collection each. Other Windows Release runs
 recorded none after warmup. Between rounds, the objective's untimed
 live heap rose 7,992 bytes in 3D and 1,968 in 2D at 128 players.
-Check retention over the [Phase 7](#phase-7) soak.
+The [Phase 7](#phase-7) soak checks retention over 56 cycles.
 
 The 3,840 measured Windows Release frames matched across repeated
 launches on work, per-frame bytes, query and event order and replay.
@@ -929,6 +930,8 @@ cases for Phase 7.
 <a id="phase-7"></a>
 
 ### Phase 7 — Sustained load and recovery
+
+#### Session requirements
 
 For action, repeat the [64- and 128-player arenas](#phase-6). Carry
 the support, sensing, shot lifetime and recoil checks through reuse.
@@ -953,6 +956,236 @@ timing. Check retained objects after teardown and after a fresh world.
 **Exit.** Show repeatable tails, consecutive misses, recovery, allocation
 growth or plateau and replay agreement. Report uncertain boundaries where
 launches disagree. Stop and investigate divergences, leaks or lost work.
+
+#### Sustained runs on 2026-12-23
+
+**Baseline first.** Built clean `ce0ed519` with the [Phase 4 source pins](#phase-4),
+Windows x64 Release, .NET 10.0.16, SDK 10.0.405, i7-9700K,
+High performance and tiering off. Ran the original short commands
+before editing the drivers. The 2,048-unit `scale-formation-2d`
+shared mass case with 8-unit cells took 34.61 ms on replacement,
+including 3.61 ms of physics. The 128-shot continuous planar volley
+took 11.16 / 8.07 ms physics on first / reused impact. At 128 on the
+objective, the spatial arena peaked at 8.61 ms physics and 17.93 ms
+scenario. Planar peaks were 3.76 and 6.97 ms. The 64-player spatial
+objective had one physics miss at 5.59 ms.
+
+**Protocol.** Follow the [session commands and schedules](../../tests/Gravitas.Benchmarks/SCENARIOS.md#sustained-load-and-recovery)
+on the same runtime. Use two independent untimed replays, then time
+each configuration in its own process and reverse the order. Match
+per-frame state and work between replays, then work, ordered results
+and terminal state on the timed launches. Use the [distributed soak](../../tests/Gravitas.Benchmarks/SCENARIOS.md#opt-in-evolving-strategy-soak)
+as a separate 60 Hz reference. It checks state at milestones and has
+four warmup cycles. Its heap passes also retire the actors and wait
+1,024 ticks before disposal.
+
+Each new RTS launch lasts 500 simulated seconds. Compare rates only
+on the same formation route. Hold strike and projectile cadence at
+32 Hz for the single-rate controls. Use 56 three-second cycles for
+action. Arena players keep querying through rest. The volley still
+moves its 32 range targets while the formation sleeps. Physics caps
+are 15 / 10 / 10 / 5 ms at 20 / 30 / 32 / 60 Hz. Allow the scenario
+the entire tick. Leave the integrated host unassessed.
+
+#### First use and retention
+
+The short commands replay before timing. A fresh `sustain measure`
+process steps eight warmup ticks and can encounter a query, weapon
+or contact path for the first time during play. Keep those costs in
+the session and separate them when judging reuse. With runtime defaults
+the first volley still took 129.22 / 110.11 ms scenario in two-cycle
+controls. Even the second took 57.08 / 45.24 ms. In a separate 32 Hz
+control, exercising formation queries on the last warmup tick moved
+about 80 ms of work out of the first measured tick. Track loading and
+first-command cost together in [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
+
+The following snapshots show scenario ms in launch A. Use the median
+within the indicated stage of each cycle. The volley has one impact
+per cycle. The middle sample uses cycle 12, 125 or 28 respectively.
+
+| Workload | Stage | First | Middle | Last | Quiet or idle at the same points |
+| --- | --- | ---: | ---: | ---: | --- |
+| Formation 32 Hz | March | 7.61 | 7.15 | 7.21 | 2.54 / 2.53 / 2.54 |
+| Spatial melee 256 | Hold | 11.32 | 12.01 | 11.27 | 0.26 / 0.25 / 0.25 |
+| Planar volley | Impact | 403.53 | 8.71 | 7.89 | 0.31 / 0.31 / 0.31 |
+| Spatial objective 128 | Return | 10.59 | 10.82 | 10.27 | 7.68 / 7.27 / 7.18 |
+
+In both replays of all 15 new sessions, live managed heap at the
+last recovery differed from the middle by at most 392 bytes.
+Spatial melee at 256 grew from 12.13 MB after warmup to 15.59 MB
+after cycle one. The spatial objective at 128 went from 8.30 to
+10.52 MB. Both then leveled off. The 20 Hz formation grew a further
+0.08 MB after its first cycle, almost all by the midpoint. All
+disposed contexts became collectible. A fresh world repeated the
+first cycle exactly. Observation arrays stayed live through both
+disposals. This leaves separate retention checks for 1,024 melee
+actors and the supported spatial formation open.
+
+#### Replacing a sleeping army
+
+For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),
+use the same 2,048 planar units over 100 passages per launch.
+Compare 25 whole replacements, 100 ticks replacing 512 units each
+and 49 resets in place. Both replacement schedules retire and
+register 51,200 units each. Resets reuse existing registrations.
+
+Read A / B separately for the two launches. March p99 covers
+1,900 / 2,900 / 3,100 ticks at 20 / 30 / 32 Hz respectively.
+Replacement columns show scenario misses and maximum ms per launch.
+
+| Hz | Runs | March physics p99 (ms) | Whole misses | Whole peak | Batch misses | Batch peak |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 20 | A / B | 9.81 / 11.08 | 0 / 0 | 38.04 / 45.04 | 0 / 0 | 28.07 / 30.33 |
+| 30 | A / B | 9.63 / 19.18 | 7 / 5 | 43.77 / 48.42 | 0 / 2 | 31.18 / 49.37 |
+| 32 | A / B | 9.21 / 12.41 | 6 / 9 | 39.17 / 57.12 | 0 / 1 | 30.08 / 33.00 |
+
+Other .NET work overlapped B at 30 Hz. Its slowest batch cost
+more than its slowest whole replacement. Repeat C also overlapped
+tests. Even quiet physics p99 reached 34.74 ms. March p99 was
+62.25 ms and backlog lasted up to 57 ticks. Keep 30 Hz open
+until a second isolated run.
+
+At 32 Hz the launches disagree on the 10 ms march budget.
+Batching reduced both 32 Hz
+peaks, but even a batch of 512 missed a deadline. At that rate
+resets peaked at 11.16 / 12.66 ms and allocated just 40,912 bytes
+in total per launch. Each replacement schedule allocated about
+372 MB per launch. Both 32 Hz sessions recorded 144 / 84 / 25
+collections across generations 0 / 1 / 2. After the first cycle,
+every scenario overrun at 32 Hz cleared on the following tick.
+
+#### Repeated melee
+
+For [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)
+each 32 Hz session includes 250 impacts, 3,000 hold ticks and
+1,000 strike ticks. Compare physics in ms with a 10 ms budget.
+The last column counts full scenario misses after cycle one.
+At 256 in 3D, compare A with repeat C because B overlapped
+unrelated builds and tests.
+
+| Units | Runs | Hold p99 | Strike p99 | Impact misses | Impact peak | Later scenario misses |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 2D 256 | A / B | 7.83 / 7.76 | 7.97 / 8.02 | 10 / 9 | 19.09 / 18.19 | 0 / 2 |
+| 3D 128 | A / B | 6.66 / 9.30 | 6.98 / 9.24 | 2 / 5 | 15.39 / 16.21 | 0 / 0 |
+| 3D 256 | A / C | 15.61 / 17.59 | 15.07 / 18.17 | 250 / 250 | 31.82 / 46.94 | 3 / 10 |
+
+The loaded B runs had hold p99 of 9.30 ms at 128 and 53.48 ms at
+256 in 3D. The first repeat C at 128 also overlapped a build and
+tests. Its hold p99 reached 23.53 ms with 51 later scenario misses.
+Repeat 128 on an idle machine before treating it as a passing tier.
+At 256, B missed 201 later scenario deadlines, with
+eight consecutive misses and up to 41 ticks of unfinished work.
+At 256 the A / C launches cleared later backlogs within one / five ticks.
+The spatial limit persists even without the loaded run. No melee
+session allocated in the measured windows after cycle one. Maximum
+residual and slot displacement stayed within 0.01844 and 0.01063
+units in 2D and 0.01632 and 0.00851 units in 3D.
+
+#### Projectile reuse
+
+The first [128-shot impact](benchmark-signal-hardening-backlog.md#grv-benchmark-059)
+in a fresh process took 403.50 / 388.42 ms physics. Both launches
+carried scenario work for 13 ticks. After that opening cycle,
+each launch delivered 249 more synchronized impacts. Physics
+medians were 7.91 / 7.36 ms and peaks were 11.23 / 9.34 ms.
+One impact exceeded 10 ms in A and none in B. None exceeded the
+31.25 ms scenario interval. All 250 waves per launch delivered
+96 hits and 32 clear lanes each.
+
+Reused impacts allocated zero bytes. After cycle one the entire
+scenario allocated 3,832 bytes in each run, including 3,424 in
+physics. The last allocation was on frame 615. Check allocations
+through multiple traversals before judging reuse.
+
+#### Action at 60 Hz
+
+[060](benchmark-signal-hardening-backlog.md#grv-benchmark-060) remains
+open. At 128, all 220 reused spatial impacts exceeded 5 ms physics
+in **each** layout. The objective also exceeded the full tick on
+192 of those impacts. At 64, no reused impact missed the full tick
+in either dimension. Individual ticks outside impact can still miss.
+
+Read A / B in ms or counts per launch. Return p99 covers all 3,360
+full-roster return ticks. For impacts, separate the first cycle
+(two shots per lane, one in each direction) from the remaining
+110 impacts. Use counts and peaks for those rare events. The last
+column counts **all** scenario misses after the first cycle, including
+the impacts in the previous column.
+
+| Mode, players, layout | Return p99 physics | Return p99 scenario | Impact misses physics | Impact misses scenario | All later scenario misses |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2D 64 dispersed | 0.45 / 0.82 | 0.86 / 1.37 | 1 / 0 | 0 / 0 | 0 / 0 |
+| 2D 64 objective | 1.20 / 1.84 | 2.61 / 3.69 | 0 / 1 | 0 / 0 | 0 / 0 |
+| 2D 128 dispersed | 0.72 / 1.54 | 1.44 / 2.87 | 0 / 5 | 0 / 0 | 0 / 0 |
+| 2D 128 objective | 1.62 / 2.23 | 4.60 / 5.71 | 0 / 5 | 0 / 1 | 1 / 1 |
+| 3D 64 dispersed | 2.26 / 3.25 | 3.77 / 5.01 | 0 / 3 | 0 / 0 | 0 / 0 |
+| 3D 64 objective | 2.45 / 2.05 | 6.64 / 5.86 | 2 / 1 | 0 / 0 | 2 / 0 |
+| 3D 128 dispersed | 4.21 / 5.57 | 6.59 / 8.48 | 110 / 110 | 0 / 0 | 0 / 3 |
+| 3D 128 objective | 4.51 / 5.67 | 12.50 / 14.15 | 110 / 110 | 97 / 95 | 99 / 131 |
+
+At 128 on the spatial objective, reused impact medians were
+17.31 / 18.17 ms scenario. Peaks were 22.04 / 76.92 ms. In B
+the worst impact came at frame 9,444. The longest period with
+unfinished work during reuse lasted 40 ticks in B versus three
+in A. Neither process reported a collection. The additional stall
+remains unexplained. Reused scenario misses reached nine in a row
+in B versus one in A. Sleeping players still ran their
+queries. Over 1,680 idle ticks, scenario p99 was 9.14 / 10.30 ms
+versus 3.53 / 4.77 ms dispersed. That makes [sensor density](#arena-follow-ups)
+a useful control even outside combat. Check both layouts at fixed
+shot volume before adjusting host cadence.
+
+Each 128-player run checked 7,168 hits and recoil responses.
+3,946 receivers continued through the queue. Others continued
+inline. No CCD limit fired. The arena still uses a 64-iteration
+budget. The result does not establish a safe default. The only later
+arena allocation was 88 bytes on frame 563 of the 128-player spatial
+objective. A separate registration probe traced it to initial partition
+placement while firing. See [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060).
+
+#### Distributed strategy reference
+
+Keep [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033)
+separate from the moving army. Four regions contain 1,024 actors but
+only 128 wake together at the crowded peak. Each 60 Hz session has
+10,240 measured ticks, including 2,560 crowded ticks. Across launches A
+and B the crowded scenario missed 3 / 1 deadlines with 8-unit cells
+and 1 / 2 with 16. The smaller 5 ms physics allocation was exceeded on
+at least 2,483 crowded ticks per launch with either cell size.
+
+| X/Z cell | Crowded physics p50 (ms) | p99 (ms) | Crowded physics bytes | Live heap at cycle 80 (MB) |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 7.16 / 7.48 | 9.79 / 10.38 | 0 / 0 | 41.50 / 41.50 |
+| 16 | 7.12 / 7.39 | 10.41 / 10.54 | 161,280 / 161,280 | 36.86 / 36.86 |
+
+The larger cells reduced live heap but increased crowded physics
+allocation. Keep the default. All four heap probes drained the actors.
+After disposal the process retained about 0.39 MB of managed memory.
+
+#### Verification and limits
+
+The 13 original short cases kept their HEAD traces and per-frame
+work. Across 17 configurations the two primary timing launches
+covered 412,240 ticks. All matched their corresponding replay
+checks. Three repeats brought the total to 459,240 measured ticks
+in 37 launches. Every session cleared its scenario backlog before
+ending.
+
+Windows x64 Release and ReleaseLean built without warnings. Short
+replays of both arenas at 64 on the objective, spatial melee at 128,
+planar melee at 256, formation at 20 Hz and the volley agreed on
+state, ordered work and terminal hashes across both builds and
+Linux x64 Release under WSL. Only Windows x64 Release supplied
+timings. The local `artifacts/phase-7-ce0ed519/` records the pins,
+logs, work and replay checks, stage and cycle results, overruns,
+collections and memory samples.
+
+For [Phase 8](#phase-8), start with the 128-player spatial objective.
+Compare no fire, staggered fire and synchronized fire at unchanged
+sensing density, with 64 players as the control. The repeated
+impact misses justify this independently of startup costs. Keep
+the integrated host, replay cadence and network load in the final
+capacity decision.
 
 <a id="phase-8"></a>
 
@@ -1861,12 +2094,10 @@ own controls.
   contact events separately. Determine when a host needs a transient
   impact result. The arena's committed-pose sweep only establishes
   ownership on its scripted lanes.
-- **Sustained play.** In [Phase 7](#phase-7), check whether the live
-  heap increase between rounds plateaus over repeated deaths and
-  respawns. Preserve zero measured warm allocations, inspect collections
-  and recovery after bursts, and repeat the 128-shot strategy control
-  from [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059).
-  Reserve whole-server conclusions for the integrated host run.
+- **Sustained play.** [Phase 7](#phase-7) checked the heap through
+  repeated respawns and the [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)
+  strategy control. Preserve the first and later firing orders in the
+  next comparison. Reserve server conclusions for the integrated host.
 
 #### Remaining Phase 8 work
 
@@ -1877,9 +2108,12 @@ CCD and host work. Check the profiler's run against the uninstrumented
 control. Take these investigations in order of measured host impact.
 
 - For [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060),
-  after [planar support](#planar-support-cost), follow the
-  [arena checks](#arena-follow-ups) for sensing, impact bursts,
-  receiver limits and hit ownership.
+  compare synchronized spatial impacts with a no-fire control
+  before varying sensing density. Keep the [arena checks](#arena-follow-ups)
+  for receiver limits and hit ownership.
+- For [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061),
+  separate first execution and pool growth from recurring gameplay.
+  Verify a host warmup policy before recommending one.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
   after [circle reuse](#planar-circle-sweeps) and
   [static collection](#planar-static-collection), profile relative
@@ -1890,7 +2124,8 @@ control. Take these investigations in order of measured host impact.
   isolate discrete off-center motion first, then vary the share of
   continuous sources on matched paths.
 - For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),
-  separate construction, retirement and registration from stepping.
+  compare host reuse and fresh construction under identical retirement,
+  registration and query schedules. Check the higher 20 Hz march allocation.
 - For [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058),
   [spatial distribution](#spatial-distribution) now costs less than a
   millisecond in the profiled holds at 256. If melee remains the host
@@ -1900,7 +2135,7 @@ control. Take these investigations in order of measured host impact.
   when testing distribution or wake traversal.
 - For [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033),
   keep both cell sizes in the distributed 60 Hz control. Check first-use
-  allocation and retained memory over the longer Phase 7 sessions.
+  allocation separately from [repeated sessions](#phase-7).
 - Reopen [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053)
   tuning only on attributed misses. Preserve both origin layouts, strict
   separation thresholds, unresolved stops, clipped motion, full turns,

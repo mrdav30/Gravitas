@@ -56,11 +56,16 @@ internal sealed partial class VolleyWorkload
     private static int Offset(int frame) => (frame - FormationWorkload.Warmup - 1) % Scale.Cycle
         + FormationWorkload.Warmup + 1 - First;
 
+    // Repeat the reset traversal. The formation's third traversal assumes
+    // no other registered bodies, but the moving targets stay registered.
+    private static int Reset => FormationWorkload.Warmup + Scale.Cycle + 1;
+    private static int FormationFrame(int frame) => frame < Reset ? frame : Reset + (frame - Reset) % Scale.Cycle;
+
     private void Command(int frame)
     {
         _hits = 0;
         _order = new ChronicleHashWriter();
-        _formation.Command(frame);
+        _formation.Command(FormationFrame(frame));
         MoveTargets(frame);
         int offset = Offset(frame);
         bool launch = offset % Period == 0;
@@ -156,6 +161,57 @@ internal sealed partial class VolleyWorkload
         return peak;
     }
 
+    private static Work Advance(VolleyWorkload[] regions, int frame, bool sample, out FrameTiming timing)
+    {
+        var query = Step(regions[0]._world, regions, static (s, f) => s.Command(f),
+            static s => s._formation.Query(), static (VolleyWorkload s, int f, ref ChronicleHashWriter q) =>
+                s._formation.CheckQueries(f, ref q), frame, frame, sample, sample, out timing);
+        return regions[0].Observe(frame, query);
+    }
+
+    internal static void Sustain(SustainedRun run)
+    {
+        var scene = new VolleyWorkload(run.World, spatial: false, count: Columns, spread: false,
+            mode: ContinuousCollisionMode.Continuous);
+        var regions = new[] { scene };
+        for (int f = 1; f <= run.Last; f++)
+        {
+            var shots = Advance(regions, f, run.Measured, out var timing);
+            var actors = scene._formation.Observe(f, shots.Queries, Columns / 4 + shots.Live, hash: false);
+            int offset = Offset(f);
+            if (offset == Period - 2)
+                Require(shots.Hits == 96 && shots.Misses == 32, f, "incomplete synchronized volley");
+            var work = new SustainedWork(Scale.Count, actors.Awake, FormationWorkload.Commanded(f, Scale),
+                actors.Moving, actors.Partitions, actors.Pairs, shots.Queries.HasValue ? 2 : 0, shots.Queries,
+                Peak: run.Detailed ? scene.PeakOccupancy(f, shots.Live) : 0, Live: shots.Live,
+                Hits: shots.Hits, Toi: shots.Iterations, Islands: shots.Islands, Order: shots.Order,
+                Occupants: actors.Inside, Cleared: actors.Cleared, Misses: shots.Misses,
+                IslandIterations: shots.IslandIterations);
+            run.Record(f, Stage(f, offset), timing, work);
+        }
+    }
+
+    private static string Stage(int frame, int offset)
+    {
+        if (frame <= FormationWorkload.Warmup)
+            return "warmup";
+        int tick = Scale.Tick(frame);
+        if (tick <= 0)
+            return FormationFrame(frame) == Reset ? "reset" : "rest";
+        if (tick == Scale.Travel + 1)
+            return "brake";
+        if (tick > Scale.Travel)
+            return tick <= Scale.Travel + 16 ? "settle" : "quiet";
+        return offset switch
+        {
+            0 => "spawn",
+            1 or 2 => "flight",
+            Period - 2 => "impact",
+            Period - 1 => "retire",
+            _ => "march"
+        };
+    }
+
     internal static int Verify(string[] args, bool spatial)
     {
         bool control = args.Length == 2 && args[1] == "control";
@@ -202,10 +258,7 @@ internal sealed partial class VolleyWorkload
                     gen1 = GC.CollectionCount(1);
                     gen2 = GC.CollectionCount(2);
                 }
-                var query = Step(world, regions, static (s, frame) => s.Command(frame),
-                    static s => s._formation.Query(), static (VolleyWorkload s, int frame, ref ChronicleHashWriter q) =>
-                        s._formation.CheckQueries(frame, ref q), f, f, sample, sample, out var timing);
-                Work work = scene.Observe(f, query);
+                Work work = Advance(regions, f, sample, out var timing);
                 peak = Math.Max(peak, work.Live);
                 hits += work.Hits;
                 misses += work.Misses;
@@ -220,7 +273,7 @@ internal sealed partial class VolleyWorkload
                 // Full spatial hashing probes every collider pair. Keep it off the timed path.
                 if (!sample || f == last)
                 {
-                    var actors = scene._formation.Observe(f, query, Columns / 4 + work.Live);
+                    var actors = scene._formation.Observe(f, work.Queries, Columns / 4 + work.Live);
                     var row = new Frame(actors, work, scene.PeakOccupancy(f, work.Live));
                     if (reference)
                         frames[f - 1] = row;

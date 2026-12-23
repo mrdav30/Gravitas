@@ -22,11 +22,11 @@ internal sealed partial class MeleeWorkload
         return i;
     }
 
-    private Frame Observe(int frame, ChronicleHash? query)
+    private Frame Observe(int frame, int phase, ChronicleHash? query, bool hash)
     {
         int awake = 0, moving = 0, edges = 0, opposing = 0, largest = 1;
         Fixed64 depth = default, residual = default, displacement = default;
-        bool pressing = frame >= Impact && frame <= Hold;
+        bool pressing = phase >= Impact && phase <= Hold;
         Require(_world.Physics.BodyCount + _world.Physics2D.BodyCount == _count, frame, "missing actors");
         Array.Fill(_parents, -1);
         Array.Clear(_engaged);
@@ -43,7 +43,7 @@ internal sealed partial class MeleeWorkload
                     Require(p.Z.Abs() > target.Y.Abs(), frame, "opposing rank failed to block advance");
                 displacement = FixedMath.Max(displacement, (p.ToVector2d() - target).Magnitude);
             }
-            if (frame >= Return)
+            if (phase >= Return)
                 Require(p.ToVector2d() == Slot(i, 0), frame, "withdrawal missed home slot");
 
             if (_spatial == null)
@@ -81,11 +81,11 @@ internal sealed partial class MeleeWorkload
             throw new InvalidOperationException($"Frame {frame}: {opposing}/{_width} opposing, {engaged} engaged, largest {largest}");
         Require(residual <= Fixed64.FromFraction(1, 16) && displacement <= Fixed64.FromFraction(1, 8),
             frame, "excess penetration or slot displacement");
-        if (frame > Warmup && frame <= Return)
+        if (phase > Warmup && phase <= Return)
             Require(awake == _count, frame, "missing active units");
-        if (frame <= Warmup || frame > Return + 16)
+        if (phase <= Warmup || phase > Return + 16)
             Require(awake == 0 && moving == 0 && edges == 0, frame, "encounter did not rest");
-        return new Frame(_world.ComputeReplayHash(), query, awake, moving, edges, engaged, largest,
+        return new Frame(hash ? _world.ComputeReplayHash() : default, query, awake, moving, edges, engaged, largest,
             depth, residual, displacement, _world.Collisions.ActivePartitionCount + _world.Collisions2D.ActivePartitionCount,
             query.HasValue ? _queries : 0, query.HasValue ? _hits : 0, query.HasValue ? _strikes : 0);
 

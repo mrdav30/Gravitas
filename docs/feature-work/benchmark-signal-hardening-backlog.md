@@ -7,7 +7,7 @@ outside active feature plans. Report correctness defects in the
 ## Intake Rules
 
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
-  `GRV-Benchmark-061`. Keep IDs and anchors through promotion and closure.
+  `GRV-Benchmark-062`. Keep IDs and anchors through promotion and closure.
 - Require a benchmark, profiler trace, allocation guard, or repeated validation
   run. Record the revision, profile, command, affected workload, measurements,
   impact, and smallest experiment that could change the decision.
@@ -61,11 +61,28 @@ Touching and oblique approaches still use general geometry.
 
 **Still active.** The spatial impact and sensing costs remain.
 One 64-player spatial objective control also reached 5.17 ms
-physics on the original runtime. Repeat 64 and 128 over
-[sustained play](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-7).
+physics on the original runtime. See the 64- and 128-player
+[longer runs](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-7).
 Use the [arena controls](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-follow-ups)
 to separate the cost of simultaneous impacts from sensor density
 and check receiver continuation and hit ownership.
+
+**2026-12-23 · [Phase 7](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-7).** In two 56-cycle launches on
+`ce0ed519`, all 220 spatial impacts after cycle one exceeded 5 ms
+at 128 in each layout. The objective missed the full tick on
+192 of those impacts versus zero dispersed. The slowest objective
+impact on reuse reached 76.92 ms in the reverse launch. At 64,
+no reused impact in either layout exceeded the full interval.
+At 128 on the planar objective, return p99 stayed below 6 ms
+scenario but each launch still had one later scenario miss.
+Compare the no-fire, staggered and synchronized spatial cases first.
+Hold support and occupancy fixed when varying sensing.
+
+The only later arena allocation was 88 bytes on the fourth spatial
+objective cycle at 128. Both runs charged it to firing at frame 563.
+A five-cycle probe located it in `LSCollider.InitialPartition` during
+registration. Dispersed firing had no such charge. Recheck after
+changes to partition capacity. Keep this separate from impact time.
 
 <a id="grv-benchmark-059"></a>
 
@@ -121,6 +138,39 @@ first-use variation on HEAD at frame 26.
 Check it alongside [056](#grv-benchmark-056).
 Profile spatial registration and flight separately if the host needs
 larger bursts. Recheck the spread boundary over sustained play.
+
+**2026-12-23 · [Phase 7](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-7).** With `sustain measure volley-2d`
+on `ce0ed519`, the opening impact took 403.50 / 388.42 ms physics
+in fresh processes with tiering off. Separate [cold entry](#grv-benchmark-061)
+from the next 249 impacts. Those peaked at 11.23 / 9.34 ms and
+allocated zero bytes on impact. In both launches, scenario work
+after cycle one allocated 3,832 bytes including 3,424 in physics.
+The last charge was at frame 615. Include formation movement when
+isolating these charges from shot registration.
+
+<a id="grv-benchmark-061"></a>
+
+#### GRV-Benchmark-061 — First gameplay actions stall after idle warmup
+
+**2026-12-23 · Active · [Phase 7](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-7).** Use Windows x64 Release
+on `ce0ed519` with the [session commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#sustained-load-and-recovery).
+Eight initial ticks leave first use inside the window. In two-cycle
+`sustain measure volley-2d` controls the first scenario impact took
+434.89 / 413.70 ms with tiering off and 129.22 / 110.11 ms at runtime
+defaults. The second took 9.15 / 8.48 and 57.08 / 45.24 ms respectively.
+The ordered work and terminal hash agreed across settings.
+
+In one-cycle `formation 32` probes with tiering off, running the
+selection and targeting queries on warmup tick eight shifted the cost
+earlier. Tick nine fell from 91.64 / 82.95 ms and 33,112 bytes to
+5.34 / 3.44 ms and zero bytes. Measured work and terminal state matched.
+Warmup work changed. The time still has to be paid somewhere.
+
+In [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8),
+separate compilation from world and pool initialization with fresh
+processes, fresh worlds within a process and reused worlds. Measure
+loading time and the first real command. Preserve the starting state,
+event order and subsequent costs before prescribing host preparation.
 
 <a id="grv-benchmark-058"></a>
 
@@ -186,6 +236,13 @@ Preserve independent [movement](#grv-benchmark-056),
 split fronts, support, replay, displacement, residual penetration, ordered
 targets, sleep and warm allocations. Close when the agreed combat tier
 meets both windows or a verified host policy bounds this work.
+
+**2026-12-23 · [Phase 7](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-7).** Repeat shared synchronized melee
+on `ce0ed519` for 250 engagements per launch. At 256 the spatial
+impact failed the 10 ms screen every time. Recheck 128 as the spatial
+control under isolated load. At 256 planar, 10 / 9 impacts missed the cap. Neither
+dimension allocated during reuse. Keep repeated impacts separate
+from the first attack scan and the 3,000 sustained hold samples.
 
 <a id="grv-benchmark-056"></a>
 
@@ -312,6 +369,17 @@ population, ordered hits, natural sleep and replay. Report the maximum
 tick and catch-up time across repeated cycles before advising a batch
 size. The frequency of full-army replacement in a real host is unknown.
 
+**2026-12-23 · [Phase 7](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-7).** On `ce0ed519` at 32 Hz, whole
+replacement missed 15 of 50 ticks. Four batches of 512 missed one
+of 200. Each schedule still allocated about 372 MB per launch.
+In a two-cycle replay probe, retiring all units took 13.74 / 15.46 ms
+on first use and 2.04 / 1.19 ms on the second whole replacement.
+The second spawn still took 12.35 / 13.67 ms, including 7.06 / 8.02 ms
+before initialization and 5.01 / 5.39 ms in initialization. Compare
+fresh construction with host reuse under the same registration order
+and query load. Also isolate 477,784 march bytes at 20 Hz versus
+75,304 at 30 and 32 Hz before recommending a rate.
+
 <a id="grv-benchmark-049"></a>
 
 #### GRV-Benchmark-049 — Planar fixed steps slow with retired joint IDs
@@ -403,6 +471,16 @@ actual pairs before using it as a populated control.
 Profile each writer before comparing a zero-pair fast path or canonical live
 traversal. Require identical ordered sections within each runtime mode and
 schema against its own baseline, including the solver-cache mode.
+
+**2026-12-23 · Pure planar control · [Phase 7](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-7).** In a temporary
+probe on `ce0ed519`, bracket `ComputeReplayHash` alone in both
+200-frame replays of `scale-formation-2d N shared mass 8`. Across
+two launches the median rose from 3.71 / 3.57 ms at 1,024 to
+14.86 / 14.43 ms at 2,048. Traces matched the original commands.
+The [planar pair writer](../../src/Gravitas/Core/2D/Services/GravitasPhysics2DService.ReplayHash.cs)
+visits 2,100,225 unordered pairs for 2,050 colliders. Profile its
+share separately. Exclude hash time from the step budget and account
+for any host digest cadence in the integrated run.
 
 <a id="grv-benchmark-051"></a>
 
@@ -513,7 +591,15 @@ The separate 60 Hz distributed checks at 8 and 16 kept the same
 traces and 722,384 vs 743,240 crowded physics bytes. Two measured
 soak cycles retained the same ordered-query and terminal hashes and
 8,064 vs 12,096 measured physics bytes across baseline and candidate.
-Repeat under sustained load in Phase 7.
+
+**2026-12-23 · [Sustained results](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-7).**
+On `ce0ed519` with the same pins, two 80-cycle launches at each size
+gave crowded physics p99 of 9.79 / 10.38 ms at 8 and 10.41 / 10.54 ms
+at 16. Both missed the 5 ms allocation on over 96% of crowded ticks.
+At 16, each crowded phase still allocated 2,016 physics bytes. At 8
+the crowded stages allocated zero. The 16-unit heap was smaller by
+about 4.64 MB at cycle 80. Keep both controls and the original default.
+Separate the repeated allocation from first wake before tuning.
 
 <a id="grv-benchmark-055"></a>
 
