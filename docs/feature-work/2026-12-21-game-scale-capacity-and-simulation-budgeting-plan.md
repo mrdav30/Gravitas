@@ -26,7 +26,9 @@ and separates projectile work from receiver motion. The
 [discrete collision comparison](#arena-discrete-collisions)
 follows those same players through pair selection and response.
 The [voxel comparison](#arena-repeated-visits) measures how often
-the same dynamic pair returns at another height.
+the same dynamic pair returns at another height. The
+[preparation profile](#arena-partition-preparation) separates
+shape, inertia and membership updates before pair distribution.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -2639,6 +2641,139 @@ replay fixtures. ARM64 remains a native CI check. Local captures,
 probes, revision pins and the patch are in
 `artifacts/visits-060-2a9a1db3/`.
 
+<a id="arena-partition-preparation"></a>
+
+#### Spatial partition preparation at synchronized impacts on 2026-12-23
+
+**Baseline.** Built committed `ff56bd71` first with the [same pinned
+Windows x64 Release profile](#spatial-projectile-ccd). Keep all
+shots synchronized. Other projects were testing during the initial
+six-cycle runs. Use those runs for work and terminal state only.
+Keep instrumented counts separate from uninstrumented timings.
+
+**What changed on impact.** On frames 204 and 264 of the crowded
+128-player objective, [preparation](../../src/Gravitas/Core/3D/Services/GravitasPhysicsService.cs)
+refreshed 192 colliders. Tracing returned 2,592 voxels and the
+padded bounds check retained 2,496. All 192 lists were unchanged.
+The same step recalculated mass properties for 128 translating
+bodies. On dispersed frame 203, 64 lists changed and 384 IDs
+entered and left voxels. A shortcut still has to handle crossings.
+
+In disposable builds, preparation took 1.50 / 1.02 ms on frames
+204 / 264, including 0.39 / 0.35 ms for mass calculations. The
+combined change took 0.54 / 0.57 ms for preparation. Other jobs
+were running and the probes themselves cost time. Use the counts
+to locate the work and the uninstrumented runs below for timing.
+
+| Two cycles, 360 ticks at 128 | Refreshes | Unchanged lists | Entries / departures | Mass recalculations before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Objective | 32,768 | 32,512 | 768 / 768 | 32,512 → 0 |
+| Dispersed | 32,768 | 31,488 | 4,608 / 4,608 | 32,512 → 0 |
+| Objective without shots | 34,816 | 34,560 | 768 / 768 | 34,816 → 0 |
+
+Counts cover only preparation after motion. The ordered coordinate
+checksums, refreshes and membership changes matched across all
+1,080 ticks. The two 256-unit melee controls each retained 1,200
+entries and 1,200 departures over 65 ticks.
+
+**Motion and inertia.** Motion already updates world inertia when a
+body rotates. Reuse the local mass properties on translation. A
+first trial passed the arena and melee traces but failed an extra
+test that passed on HEAD. An earlier movement callback doubled
+a continuous sphere’s scale. A CCD sample committed the resized
+shape while deferring mass calculation. At the final translated
+pose, inverse inertia was still about 10 instead of 2.5. The
+[collider](../../src/Gravitas/Colliders/3D/LSCollider.cs) now remembers
+that a refresh is due until a mass-enabled rebuild succeeds. No
+extra work is published in the middle of a CCD sample.
+
+**Membership.** [Spatial coverage](../../src/Gravitas/Core/3D/Services/GravitasCollisionService.cs)
+still uses GridForge tracing, padded bounds and the full ordered
+`WorldVoxelIndex`. With unchanged mobility and identical lists it
+can skip the departure set and scan. Every retained voxel still
+gets a membership check. One sorted lookup handles insertion or
+awake repair. Direct duplicate adds preserve the existing awake bit.
+Projected queries still receive the updated bounds. Pure planar
+and cross-dimensional partitions retain their separate policies.
+
+**Six cycles.** Two uninstrumented pairs per case, reversing launch
+order on the second pass. Compare the same ten ticks after cycle
+one, including the matching ticks without shots. Values are median
+physics ms. Count misses against the 5 ms physics allowance.
+
+| Spatial arena | HEAD | Changed | Misses per 20, HEAD → changed |
+| --- | ---: | ---: | ---: |
+| 128 objective | 5.38 / 5.20 | 4.79 / 4.67 | 18 → 2 |
+| 128 dispersed | 4.74 / 4.73 | 4.23 / 4.57 | 2 → 1 |
+| 128 objective without shots | 2.29 / 2.28 | 1.83 / 1.82 | 0 → 0 |
+| 64 objective | 2.54 / 2.55 | 2.30 / 2.26 | 0 → 0 |
+| 64 dispersed | 2.39 / 2.26 | 2.02 / 2.04 | 0 → 0 |
+
+The no-fire result shows how much work normal movement shares
+with impact ticks. At 128 on the objective, median scenario time
+fell from 8.32 / 8.16 to 7.82 / 7.57 ms. All later impacts
+finished inside a 60 Hz tick. Separate runs under competing test
+load still exceeded 5 ms median impact physics on the objective
+after the change (5.38 / 5.23 ms).
+
+**Melee controls.** Median physics ms during contact on frames
+18–33 fell from 9.74 / 9.47 to 8.93 / 8.62 at 256 split and from
+4.73 / 4.72 to 4.25 / 4.24 at 128 shared. The shared 256 case
+changed direction (10.31 → 10.43 and 9.85 → 9.04). Keep that
+comparison open. Work and traces matched. In a separate 256 split
+run under load, frame 17 allocated 4,000 extra physics bytes on
+first contact. That launch also reported an extra collection in
+each generation. The difference did not repeat in two more pairs
+under load or either timed pair. Its cause remains unconfirmed.
+
+**Sustained objective at 128.** Each 56-cycle run reproduced
+7,168 hits, 3,946 queued receivers, 2,451,456 queries and the
+same terminal state. Compare `Long2` then `LongHead2`, followed by
+`LongHead3` then `Long3`. Exclude the first pair because another
+.NET process overlapped the baseline. That pair measured 5.42 →
+4.83 ms median impact physics with 108 → 32 misses.
+
+| After cycle one | HEAD | Changed |
+| --- | ---: | ---: |
+| Median impact physics ms | 5.19 / 5.26 | 4.72 / 4.80 |
+| Median impact scenario ms | 8.07 / 8.16 | 7.61 / 7.71 |
+| Impacts over 5 ms physics per 110 | 107 / 107 | 13 / 27 |
+| Impacts over 16.67 ms scenario per 110 | 0 / 0 | 0 / 0 |
+| All ticks over 16.67 ms scenario per 9,900 | 0 / 4 | 0 / 6 |
+
+The first impact in each later cycle missed 5 ms on 5 / 13 ticks
+with the change, the second on 8 / 14. Only frame 204 had all
+receivers continue inline. Those counts cannot isolate queue
+cost. The six full misses with the change occurred during approach,
+fire and return. The two builds missed different frames. Retain
+the raw tails for scheduling and query checks. Opening impact
+still took 94.69 / 94.78 ms scenario with the change. Track
+[startup](benchmark-signal-hardening-backlog.md#grv-benchmark-061)
+separately.
+
+**Allocation tradeoff.** On short arena frame 23 the extra
+collider state cost 8 scenario bytes per newly created projectile
+on this runtime (256 / 512 bytes at 64 / 128). Physics bytes
+matched. The six-cycle 64 objective case instead used 24,368
+fewer scenario bytes at first fire in both pairs. Its cause is
+unresolved. No later allocation differences appeared. Both builds
+reported zero physics bytes and 88 scenario bytes in total on the
+9,900 reused ticks per long run, all 88 at registration on frame
+563. No measured collections occurred during those runs.
+
+**Verification.** All four short traces matched HEAD. The five
+six-cycle replays matched HEAD and the saved reference on all
+5,400 frames. A separate rotating box check matched all 384 steps
+across discrete and continuous motion in ThreeD and Mixed. The
+seven dependency DLLs matched byte for byte. Both library targets
+built in Release and ReleaseLean. Windows x64 passed 10,003 /
+9,864 tests with full reported line, branch and executable method
+coverage. DocFX built without warnings. Linux x64 under WSL passed
+145 / 144 focused tests. All four x64 lanes agreed on 14 shared
+replay fixtures. ARM64 awaits native CI. Local captures, temporary
+probes, comparison scripts and the patch are in
+`artifacts/prepare-060-ff56bd71/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -2648,14 +2783,13 @@ CCD and host work. Check the profiler's run against the uninstrumented
 control. Take these investigations in order of measured host impact.
 
 - For [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060),
-  after [repeated dynamic visits](#arena-repeated-visits), profile
-  spatial partition preparation at synchronized impact. On objective
-  frames 204 and 264, preparation took 0.89 and 0.95 ms, more than
-  distribution outside deferred updates. Compare the no-fire strafe
-  and dispersed fire. Separate unchanged memberships, voxel tracing,
-  and actual removals and additions. Check the 256-unit melee control.
-  Preserve live awake gates, cross-grid identity and warm allocations.
-  Keep the [arena checks](#arena-follow-ups) for receiver limits and hit ownership.
+  follow [spatial preparation](#arena-partition-preparation) with
+  the [receiver limit checks](#arena-follow-ups). Compare four and
+  five queued receivers, then vary registration order through 64.
+  Hold shot count, trajectories and impact timing fixed within
+  each comparison. Record inline and queued CCD work, remaining
+  motion, recoil and limit flags before considering any limit change.
+  Keep transient hit ownership separate.
 - For [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061),
   separate first execution and pool growth from recurring gameplay.
   Verify a host warmup policy before recommending one.

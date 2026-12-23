@@ -153,6 +153,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     private Vector3d _compoundLocalScale = Vector3d.One;
 
     private readonly ColliderRuntimeShapeState<ColliderShapeSnapshot> _runtimeShapeState = new();
+    private bool _deferredMassRefresh;
     private ColliderPartitionState _partitionState;
     private ColliderPartitionState _mixedPartitionState;
     private ColliderQueryState _queryState;
@@ -615,6 +616,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
         _deactivationInProgress = false;
         BindContext(agent.Context);
         ContactDependencyVersion = 0;
+        _deferredMassRefresh = false;
         PublishPreparedShape();
         Context.Physics.AssimilateCollider(this);
         _hierarchyState.Initialize(_agent.IsParent);
@@ -812,8 +814,14 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
             includeBodyAttachment:
                 _body != null);
         PublishPreparedShape(contactDependencyChanged);
-        if (refreshMassProperties && (!skipUnchangedMassProperties || contactDependencyChanged))
+        // A CCD sample can commit a scale or shape edit made by an earlier
+        // movement callback. The final pose alone cannot reveal that edit.
+        _deferredMassRefresh |= contactDependencyChanged;
+        if (refreshMassProperties && (!skipUnchangedMassProperties || _deferredMassRefresh))
+        {
             _body?.RefreshMassPropertiesFromColliderShape();
+            _deferredMassRefresh = false;
+        }
         return true;
     }
 

@@ -133,8 +133,10 @@ public sealed partial class GravitasPhysicsService
 
     private void PrepareCollisionPartitions()
     {
+        // Motion updates world inertia on rotation. Translation alone preserves
+        // local mass properties, while dirty geometry and scale still refresh them.
         foreach (SolidBody body in _dynamicBodies)
-            body.Collider.Simulate();
+            body.Collider.Simulate(skipUnchangedMassProperties: true);
 
         for (int i = 0; i < _serviceRefreshColliders.Count; i++)
             _serviceRefreshColliders[i].Simulate();

@@ -199,18 +199,25 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
 
     /// <summary>Adds a dynamic collider ID to this partition.</summary>
     /// <param name="item">Context-local collider ID.</param>
-    public void AddDynamicObject(int item)
+    public void AddDynamicObject(int item) => AddDynamicObject(item, awake: null);
+
+    // Direct duplicate adds preserve the current awake bit. A service refresh
+    // supplies the body's authoritative state even for surviving memberships.
+    internal void AddDynamicObject(int item, bool? awake)
     {
         ChronicleGuard.ThrowIfNegative(item, nameof(item));
         ContainedDynamicObjects ??= new();
-        if (!ContainedDynamicObjects.TryAddUnique(item))
-            return;
-
-        MarkOccupied(item);
-        SetDynamicObjectAwake(item, IsDynamicObjectAwake(item));
-
-        if (ContainedDynamicObjects.Count == 1)
-            ActivationId = Owner.ActivatePartition(this);
+        if (ContainedDynamicObjects.TryAddUnique(item))
+        {
+            MarkOccupied(item);
+            SetMemberAwake(item, awake ?? IsDynamicObjectAwake(item));
+            if (ContainedDynamicObjects.Count == 1)
+                ActivationId = Owner.ActivatePartition(this);
+        }
+        else if (awake.HasValue)
+        {
+            SetMemberAwake(item, awake.Value);
+        }
     }
 
     /// <summary>Adds a static collider ID to this partition.</summary>
@@ -305,9 +312,12 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
     /// <param name="awake">Whether the dynamic member should participate in awake traversal.</param>
     public void SetDynamicObjectAwake(int item, bool awake)
     {
-        if (ContainedDynamicObjects?.Contains(item) != true)
-            return;
+        if (ContainedDynamicObjects?.Contains(item) == true)
+            SetMemberAwake(item, awake);
+    }
 
+    private void SetMemberAwake(int item, bool awake)
+    {
         if (awake)
         {
             ContainedAwakeDynamicObjects ??= new();

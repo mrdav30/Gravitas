@@ -10,6 +10,36 @@ namespace Gravitas.Tests.CollisionHandlingTests;
 
 public sealed class SolidBodyMassMutationContinuousCollisionTests
 {
+    [Fact]
+    public void LateSimulate_WhenEarlierMovementChangesContinuousBodyScale_ShouldUseScaledInertia()
+    {
+        using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
+        GravitasWorldContext context = scenario.Context;
+        context.SetFrameRate(4);
+        context.Environment.Gravity = Fixed64.Zero;
+        SolidBody first = scenario.CreateSphere(Vector3d.Left * 10).Body;
+        SolidBody source = scenario.CreateSphere(Vector3d.Zero).Body;
+        SolidBody reference = scenario.CreateSphere(Vector3d.Right * 12).Body;
+        reference.Agent.Transform.LocalScale = Vector3d.One * 2;
+        reference.Collider.Simulate();
+        source.InverseInertiaTensor.Should().NotBe(reference.InverseInertiaTensor);
+
+        // CCD samples the new scale after frame preparation and before the final translation.
+        first.AddLinearImpulse(Vector3d.Right);
+        first.OnMoved += () => source.Agent.Transform.LocalScale = Vector3d.One * 2;
+        source.UseManualGrounding();
+        source.LinearDragCoefficient = Fixed64.Zero;
+        source.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+        source.AddLinearImpulse(Vector3d.Right * 16);
+
+        context.Simulate();
+        context.LateSimulate();
+
+        source.Position3d.X.Should().BeGreaterThan(Fixed64.One);
+        source.Collider.BoundsMax.X.Should().Be(source.Position3d.X + Fixed64.One);
+        source.InverseInertiaTensor.Should().Be(reference.InverseInertiaTensor);
+    }
+
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(false, true, false)]

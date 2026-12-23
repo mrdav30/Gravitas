@@ -66,6 +66,55 @@ public sealed class PartitionDeltaRefreshTests
             .Should().BeGreaterThan(version);
     }
 
+    [Fact]
+    public void MovingWithinSameVoxels_ShouldRepairMissingIdAndRefreshAwakeState()
+    {
+        using GravitasWorldContext context = CreateContext(mixed: false);
+        var (body, _) = CreateBody(context, new Vector3d(4, 4, 4), planar: false, mixed: false);
+        int id = body!.Collider.Id;
+        WorldVoxelIndex[] previous = body.Collider.PartitionCoordinates!.ToArray();
+        WorldVoxelIndex cell = previous[0];
+        context.World.TryGetVoxel(cell, out Voxel? voxel).Should().BeTrue();
+        voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+
+        partition!.RemoveDynamicObject(id);
+        Move(body, null, new Vector3d(5, 4, 4), mixed: false);
+        body.Collider.PartitionCoordinates.Should().Equal(previous);
+        partition.ContainedDynamicObjects.Should().ContainSingle().Which.Should().Be(id);
+        partition.ContainsAwakeDynamicObject(id).Should().BeTrue();
+
+        partition.SetDynamicObjectAwake(id, false);
+        partition.AddDynamicObject(id);
+        partition.ContainsAwakeDynamicObject(id).Should().BeFalse();
+        Move(body, null, new Vector3d(6, 4, 4), mixed: false);
+        body.Collider.PartitionCoordinates.Should().Equal(previous);
+        partition.ContainsAwakeDynamicObject(id).Should().BeTrue();
+    }
+
+    [Fact]
+    public void MovingBetweenGridsWithMatchingLocalIndices_ShouldRemoveOldMemberships()
+    {
+        using GravitasWorldContext context = CreateContext(mixed: false);
+        context.World.TryAddGrid(new GridConfiguration(new Vector3d(64, -32, -32),
+            new Vector3d(128, 32, 32), topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)16)), out _)
+            .Should().BeTrue();
+        var (body, _) = CreateBody(context, new Vector3d(4, 4, 4), planar: false, mixed: false);
+        SwiftList<WorldVoxelIndex> coordinates = body!.Collider.PartitionCoordinates!;
+        WorldVoxelIndex[] old = coordinates.ToArray();
+        foreach (WorldVoxelIndex cell in old)
+            GetDynamicMembership(context, cell, planar: false, mixed: false).Should().Contain(body.Collider.Id);
+
+        Move(body, null, new Vector3d(100, 4, 4), mixed: false);
+
+        coordinates.Select(c => c.VoxelIndex).Should().Equal(old.Select(c => c.VoxelIndex));
+        coordinates[0].GridIndex.Should().NotBe(old[0].GridIndex);
+        foreach (WorldVoxelIndex cell in old)
+            (FindDynamicMembership(context, cell, planar: false, mixed: false)?.Contains(body.Collider.Id) ?? false)
+                .Should().BeFalse();
+        foreach (WorldVoxelIndex cell in coordinates)
+            GetDynamicMembership(context, cell, planar: false, mixed: false).Should().Contain(body.Collider.Id);
+    }
+
     private static GravitasWorldContext CreateContext(bool mixed)
     {
         GravitasWorldContext context = GravitasWorldContext.CreateOwned();

@@ -82,12 +82,20 @@ only for partition coverage; narrow phase always consumes the canonical shape.
    `GridTracer.Resident.GetCoveredVoxelsInto(...)` in both build modes.
 3. uses GridForge traversal state and topology metrics for conservative
    voxel-position padding.
-4. suppresses duplicate voxel visits with GridForge traversal helpers and
-   context-local sets.
-5. checks that the voxel position falls within collider bounds.
-6. rents or reuses a `PhysicsPartition` on the voxel.
-7. stores the collider's `WorldVoxelIndex`.
-8. adds the collider ID to the partition mobility bucket.
+4. keeps voxels whose centers pass the padded bounds check, in tracer order.
+5. removes departed memberships and handles changes of mobility.
+6. rents or reuses each voxel's `PhysicsPartition`, records its full
+   `WorldVoxelIndex` and adds the ID to the appropriate mobility bucket.
+
+If the mobility and ordered voxel identities match the previous coverage,
+there are no departures to find. The service still repairs missing IDs,
+synchronizes dynamic awake state and publishes the new projected query bounds.
+Moving within a cell can change a query result even when membership stays fixed.
+
+During fixed-step preparation, translation preserves a dynamic body's local
+center of mass and inertia. Motion updates world inertia on rotation. If a
+continuous collision sample commits a geometry edit while deferring the mass
+calculation, the next mass-enabled shape rebuild still accounts for that edit.
 
 ### Reuse Empty Partitions
 

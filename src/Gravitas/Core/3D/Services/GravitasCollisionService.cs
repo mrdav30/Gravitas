@@ -207,25 +207,41 @@ public sealed class GravitasCollisionService
             Fixed64.Half);
 
         var traversal = new GridTraversalState(world, GridTraversalPaddingMode.MaxCellEdge);
-        _nextCoveredCoordinates.Clear();
         int coveredCount = 0;
         for (int i = 0; i < _coveredVoxels.Count; i++)
         {
             Voxel voxel = _coveredVoxels[i];
             if (collider.IsPositionInBounds(traversal.GetCellEdge(voxel), voxel.WorldPosition))
-            {
-                _nextCoveredCoordinates.Add(voxel.WorldIndex);
                 _coveredVoxels[coveredCount++] = voxel;
-            }
         }
 
-        // Preserve surviving memberships without changing tracer order or raw
-        // bounds. Idempotent additions below also repair externally removed ones.
+        // Matching coverage proves there are no departures. Still visit every
+        // voxel below to repair externally removed memberships and awake bits.
         PhysicsMobilityType previousKind = GetStoredMobilityKind(collider.PartitionKind);
-        RemovePartitionMemberships(collider, partitionedCoordinates, previousKind, previousKind == kind);
+        if (previousKind != kind || !MatchesCoverage(partitionedCoordinates, coveredCount))
+        {
+            _nextCoveredCoordinates.Clear();
+            for (int i = 0; i < coveredCount; i++)
+                _nextCoveredCoordinates.Add(_coveredVoxels[i].WorldIndex);
+
+            RemovePartitionMemberships(collider, partitionedCoordinates, previousKind, previousKind == kind);
+        }
+
         partitionedCoordinates.FastClear();
         for (int i = 0; i < coveredCount; i++)
             PartitionVoxel(collider, partitionedCoordinates, _coveredVoxels[i], kind);
+    }
+
+    private bool MatchesCoverage(SwiftList<WorldVoxelIndex> coordinates, int count)
+    {
+        if (coordinates.Count != count)
+            return false;
+
+        for (int i = 0; i < count; i++)
+            if (!coordinates[i].Equals(_coveredVoxels[i].WorldIndex))
+                return false;
+
+        return true;
     }
 
     private void PartitionVoxel(
@@ -246,9 +262,12 @@ public sealed class GravitasCollisionService
         }
 
         partitionedCoordinates.Add(voxel.WorldIndex);
-        AddObject(partition!, collider.Id, kind);
         if (kind == PhysicsMobilityType.Dynamic)
-            partition!.SetDynamicObjectAwake(collider.Id, collider.Body!.IsAwakeForCollision);
+            partition!.AddDynamicObject(collider.Id, collider.Body!.IsAwakeForCollision);
+        else if (kind == PhysicsMobilityType.Kinematic)
+            partition!.AddKinematicObject(collider.Id);
+        else
+            partition!.AddStaticObject(collider.Id);
     }
 
     internal bool ClearPartitionedObject(LSCollider collider, bool force = false)
@@ -444,24 +463,6 @@ public sealed class GravitasCollisionService
         : partitionKind == (int)PhysicsMobilityType.Static
             ? PhysicsMobilityType.Static
             : PhysicsMobilityType.Dynamic;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void AddObject(PhysicsPartition partition, int id, PhysicsMobilityType kind)
-    {
-        if (kind == PhysicsMobilityType.Static)
-        {
-            partition.AddStaticObject(id);
-            return;
-        }
-
-        if (kind == PhysicsMobilityType.Kinematic)
-        {
-            partition.AddKinematicObject(id);
-            return;
-        }
-
-        partition.AddDynamicObject(id);
-    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void RemoveObject(PhysicsPartition partition, int id, PhysicsMobilityType kind)

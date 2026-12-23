@@ -147,11 +147,25 @@ Seventeen of 20 later impacts still exceeded 5 ms. Across two
 each build. With the change every later impact finished within
 16.67 ms scenario. The dispersed and melee timings varied by run.
 
-**Still active.** Keep firing synchronous. Profile spatial partition
-preparation against dispersed fire and the no-fire strafe. Recheck
-melee before adopting any change. Keep receiver limits and transient
-ownership as separate
-[arena checks](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-follow-ups).
+**2026-12-23 · [Spatial preparation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-partition-preparation).**
+On `ff56bd71`, 32,512 of 32,768 refreshes kept the same ordered
+coverage during two cycles at the 128-player objective. Each
+synchronized impact on frames 204 and 264 recalculated mass
+properties for 128 translating bodies. Reuse removed those
+calculations. The coverage check preserved all 768 entries and
+768 departures while avoiding a second sorted ID lookup per voxel.
+Across two 56-cycle comparisons, median impact physics fell
+from 5.19 / 5.26 to 4.72 / 4.80 ms. Misses above 5 ms dropped
+from 214 to 40 of 220 later impacts. All fit the 16.67 ms
+scenario budget. Six other ticks missed it after the change
+versus four on HEAD. First fire cost an extra 512 scenario
+bytes at 128. Later physics allocations stayed at zero.
+
+**Still active.** Keep firing synchronous. Only one later impact
+per run used exclusively inline continuation. Isolate four versus
+five queued receivers before varying registration order. Keep
+transient ownership as a separate
+[arena check](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-follow-ups).
 
 <a id="grv-benchmark-059"></a>
 
