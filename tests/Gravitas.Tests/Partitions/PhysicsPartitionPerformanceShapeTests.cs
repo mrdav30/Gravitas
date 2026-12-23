@@ -89,22 +89,22 @@ public sealed class PhysicsPartitionPerformanceShapeTests
         var staticIds = new SwiftList<int>();
         var partition = new PhysicsPartition();
 
-        partition.Distribute(ref covered, dynamicIds, staticIds);
+        partition.TryDistribute(ref covered, null, dynamicIds, staticIds).Should().BeFalse();
         dynamicIds.Count.Should().Be(0);
         staticIds.Count.Should().Be(0);
 
         partition.ContainedDynamicObjects = new SwiftSortedList<int>();
-        partition.Distribute(ref covered, dynamicIds, staticIds);
+        partition.TryDistribute(ref covered, null, dynamicIds, staticIds).Should().BeFalse();
         dynamicIds.Count.Should().Be(0);
         staticIds.Count.Should().Be(0);
 
         partition.ContainedDynamicObjects.Add(7);
-        partition.Distribute(ref covered, dynamicIds, staticIds);
+        partition.TryDistribute(ref covered, null, dynamicIds, staticIds).Should().BeFalse();
         dynamicIds.Count.Should().Be(0);
         staticIds.Count.Should().Be(0);
 
         partition.ContainedAwakeDynamicObjects = new SwiftHashSet<int>();
-        partition.Distribute(ref covered, dynamicIds, staticIds);
+        partition.TryDistribute(ref covered, null, dynamicIds, staticIds).Should().BeFalse();
         dynamicIds.Count.Should().Be(0);
         staticIds.Count.Should().Be(0);
     }

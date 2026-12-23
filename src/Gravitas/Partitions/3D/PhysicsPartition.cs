@@ -87,15 +87,16 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
     /// <exception cref="System.InvalidOperationException">PhysicsPartition is missing its owner collision service.</exception>
     protected override void OnAddToVoxel(Voxel voxel) => RequireOwner();
 
-    internal void Distribute(
+    internal bool TryDistribute(
         ref SwiftSortedList<int>? coveredDynamicIds,
+        SwiftSortedList<int>? rowDynamicIds,
         SwiftList<int> newDynamicIds,
         SwiftList<int> staticIds)
     {
         int dynamicCount = ContainedDynamicObjects?.Count ?? 0;
         int awakeDynamicCount = ContainedAwakeDynamicObjects?.Count ?? 0;
         if (ContainedDynamicObjects == null || dynamicCount == 0 || ContainedAwakeDynamicObjects == null || awakeDynamicCount == 0)
-            return;
+            return false;
 
         // Awake membership gates work, but every dynamic member participates. Deferred updates
         // can wake sleepers without changing dynamic membership, bounds or filters in this pass.
@@ -106,6 +107,15 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
         {
             if (coveredDynamicIds == null || !coveredDynamicIds.Contains(current[j]))
                 newDynamicIds.Add(current[j]);
+        }
+
+        // Keep the adjacent coverage decision independent of the row hint. A hit
+        // must not make the next voxel revisit pairs it would otherwise skip.
+        if (newDynamicIds.Count != 0)
+        {
+            coveredDynamicIds = ContainedDynamicObjects;
+            if (rowDynamicIds != null && IsCovered(current, rowDynamicIds))
+                newDynamicIds.FastClear();
         }
 
         CopyStaticStyleColliderIds(staticIds);
@@ -130,9 +140,19 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
                 ProcessPair(id1, staticIds[k]);
         }
 
-        // Keep a superset through smaller voxels. Never combine unrelated memberships.
-        if (newDynamicIds.Count != 0)
-            coveredDynamicIds = ContainedDynamicObjects;
+        return true;
+    }
+
+    private static bool IsCovered(ReadOnlySpan<int> current, SwiftSortedList<int> prior)
+    {
+        if (current.Length >= prior.Count)
+            return current.SequenceEqual(prior.AsReadOnlySpan());
+
+        foreach (int id in current)
+            if (!prior.Contains(id))
+                return false;
+
+        return true;
     }
 
     /// <summary>Clears and fills caller-owned storage with all collider IDs in ascending order.</summary>

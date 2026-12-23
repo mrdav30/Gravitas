@@ -397,12 +397,21 @@ public sealed class GravitasCollisionService
 
         _distributionPartitions.SortInPlace(PartitionOrderComparer);
 
+        // X/Y/Z traversal often repeats the same Z run at the next height. Each slot
+        // hints at one processed partition. Only the actual dynamic IDs prove coverage.
+        // Store one-based indices so zero means empty. Bound scratch to 128 bytes.
+        Span<int> previousByZ = stackalloc int[32];
+        previousByZ.Clear();
         for (int i = 0; i < _distributionPartitions.Count; i++)
         {
-            _distributionPartitions[i].Distribute(
-                ref coveredDynamicIds,
-                _distributionNewDynamicIds,
-                _distributionStaticIds);
+            PhysicsPartition partition = _distributionPartitions[i];
+            ref int previous = ref previousByZ[partition.WorldIndex.VoxelIndex.z & (previousByZ.Length - 1)];
+            SwiftSortedList<int>? rowDynamicIds = previous == 0
+                ? null
+                : _distributionPartitions[previous - 1].ContainedDynamicObjects;
+            if (partition.TryDistribute(
+                ref coveredDynamicIds, rowDynamicIds, _distributionNewDynamicIds, _distributionStaticIds))
+                previous = i + 1;
         }
     }
 

@@ -216,18 +216,23 @@ visits when collecting coverage or query candidates. Pair distribution
 preserves the first eligible visit so sharing more voxels does not repeat
 the shape check or the contact notification.
 
-During a 3D distribution pass, the service remembers the dynamic IDs from
-one partition it has processed. If cell B contained spheres 1 and 3 and
-cell C contains 1, 2 and 3, C checks 1 against 2 and 2 against 3. It can
-skip 1 against 3 because B already considered that pair. A floor or
-kinematic platform in C still gets checked against all three spheres.
+In 3D, suppose cell B contained spheres 1 and 3 and the next cell C
+contains 1, 2 and 3. C checks 1 against 2 and 2 against 3. It can skip
+1 against 3 because B already considered that pair. C then supplies
+the reference list for the next cell. A cell that adds no new dynamic
+IDs leaves the reference list in place.
 
-Only a partition that passed its awake check can establish this coverage.
+Many bodies also span several heights. The service uses the local Z
+coordinate to look up a previously processed cell. If that cell alone
+contained every dynamic ID in the current cell, all dynamic pairs here
+have already been considered. Sharing a coordinate proves nothing by
+itself. A floor or kinematic platform in the current cell still gets
+checked against every dynamic member.
+
+Only a cell that passed its live awake check can establish coverage.
 Waking a sleeper changes the awake set while membership, bounds and
-filters stay fixed until distribution finishes. A subset keeps the
-previous list. A partition with new IDs replaces it after processing.
-The service discards the list reference at the end of the pass. Pair
-versions still suppress duplicate updates across other shared voxels.
+filters stay fixed. Both checks start fresh each pass. Pair versions
+still suppress duplicate updates across other shared voxels.
 
 ## Pair Culling
 

@@ -135,11 +135,22 @@ exceeded 5 ms. Full tick misses on impact fell from two to zero,
 but both builds missed eight full ticks across all later stages.
 The dispersed comparison changed direction over longer runs.
 
-**Still active.** Keep firing synchronous. Check repeated dynamic
-visits next. At the objective, 29,352 disjoint dynamic visits reached
-only 6,176 distinct pairs on each profiled impact. Preserve first
-visit order, separation events and the melee control. Keep receiver
-limits and transient ownership as separate
+**2026-12-23 · [Repeated dynamic visits](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-repeated-visits).**
+At 128 players on the objective, a pass-local check reduced
+dynamic visits from 29,736 to 7,776 on frames 204 and 264. Both
+builds considered the same 6,240 dynamic pairs and kept all 224
+deferred updates in order. Over six cycles, median impact physics
+fell from 6.01 / 6.00 ms on `2a9a1db3` to 5.20 / 5.13 ms.
+Seventeen of 20 later impacts still exceeded 5 ms. Across two
+56-cycle comparisons the median fell from 6.08 / 6.74 to
+5.29 / 5.67 ms. All 220 later impacts still exceeded 5 ms on
+each build. With the change every later impact finished within
+16.67 ms scenario. The dispersed and melee timings varied by run.
+
+**Still active.** Keep firing synchronous. Profile spatial partition
+preparation against dispersed fire and the no-fire strafe. Recheck
+melee before adopting any change. Keep receiver limits and transient
+ownership as separate
 [arena checks](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-follow-ups).
 
 <a id="grv-benchmark-059"></a>

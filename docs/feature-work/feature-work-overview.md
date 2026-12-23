@@ -58,8 +58,10 @@ instead of burying it in notes.
   [Direct sphere surface queries](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-arena-cost)
   reduced sensing time by about 69% at the crowded objective.
   [Simultaneous impact physics](benchmark-signal-hardening-backlog.md#grv-benchmark-060)
-  still exceeds 5 ms at 128. Next, isolate projectile sweeps
-  and receiver motion. Track [first use](benchmark-signal-hardening-backlog.md#grv-benchmark-061)
+  still exceeds 5 ms at the 128-player objective after improvements to
+  [continuous collision detection](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-projectile-ccd)
+  and [repeated dynamic visits](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-repeated-visits).
+  Track [first use](benchmark-signal-hardening-backlog.md#grv-benchmark-061)
   separately from reuse.
   Keep registered population, simultaneous activity and local density separate.
 - [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)

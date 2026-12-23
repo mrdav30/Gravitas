@@ -25,6 +25,8 @@ of sensing opponents from the physics of simultaneous hits. The
 and separates projectile work from receiver motion. The
 [discrete collision comparison](#arena-discrete-collisions)
 follows those same players through pair selection and response.
+The [voxel comparison](#arena-repeated-visits) measures how often
+the same dynamic pair returns at another height.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -2509,6 +2511,134 @@ replay fixtures. ARM64 remains a native CI check. Local captures,
 temporary probes, source pins and the patch are in
 `artifacts/discrete-060-0452913a/`.
 
+<a id="arena-repeated-visits"></a>
+
+#### Repeated dynamic visits across voxels on 2026-12-23
+
+**Reproduction.** Ran clean `2a9a1db3` first with the [same pinned
+Windows x64 Release profile](#spatial-projectile-ccd). The four
+short arena cases and three melee traces matched. In six cycles of
+`sustain measure arena-3d 128 objective`, later impacts took 5.96 ms
+median physics. Dispersed fire took 4.98 ms and the objective strafe
+without shots took 2.50 ms.
+
+**Why the same pairs return.** At frame 204 the objective had 108
+awake voxels with 36 distinct dynamic lists. Dispersed play had 816
+with 136 lists. Traversal often repeats a row at the next height.
+The [adjacent coverage check](#spatial-distribution) remembers only
+one list, so intervening cells can displace the evidence.
+
+The [3D service](../../src/Gravitas/Core/3D/Services/GravitasCollisionService.cs)
+now keeps 32 indices on the stack for one pass. That is the smallest
+power of two that fits the longer observed row of 17 cells. Local Z
+selects a slot. Only cells that passed the live awake check supply
+indices. Even across grids or on a slot collision, the
+[partition](../../src/Gravitas/Partitions/3D/PhysicsPartition.cs)
+must find every current dynamic ID together in one earlier list.
+Lists never combine. Each source still checks local static and
+kinematic IDs in order. No public API, setting or replay change.
+
+**Trial selection.** One launch each gave 5.39 ms for exact list
+matches and 5.15 ms including subsets. Both shortcuts could leave
+a less useful reference list for the next cell. Visit ABCD and E
+on one row, then ABCD, ABC, BCD and ABC on the next. Skipping the second
+ABCD while remembering E increases visits from 12 to 13. Keep the
+original adjacent decision before suppressing a row repeat. This
+trial took 5.28 ms and can only remove visits from the original
+sequence. All three shared melee trials were slightly slower than
+the first reference. Use the paired controls below for timing.
+
+**Candidate counts.** Record the ordered memberships on frame 204
+and count unordered pairs in a separate probe on frames 204 and
+264. Both frames gave the same counts. Exclude counter timings.
+
+| 128 players | Dynamic visits before → after | Distinct dynamic pairs | Static and kinematic visits |
+| --- | ---: | ---: | ---: |
+| Objective | 29,736 → 7,776 | 6,240 | 3,996 |
+| Dispersed | 1,824 → 304 | 304 | 2,439 |
+| Objective without shots | 13,560 → 3,424 | 2,752 | 2,748 |
+
+Only 1,536 repeat dynamic visits remain on the objective. Avoiding
+every one would save far less work than the 21,960 just removed.
+Replaying the recorded lists with one through 64 slots in powers
+of two preserved the first occurrence of each dynamic pair.
+
+**Attribution.** Separate two-cycle timers on the objective put
+distribution excluding deferred updates at 1.00 / 1.06 ms before
+and 0.48 / 0.63 ms after on frames 204 / 264. Both kept 224
+ordered deferred updates and queued 128 responses. Ordered update
+checksums, distinct counts and response counts agreed across 1,080
+profiled ticks in the three layouts. At 256 in melee, the new check
+saved no visits on frames 17 or 18. Shared stayed at 18,282 visits
+and split at 13,167. All 195 profiled melee frames across three
+cases kept the same ordered updates.
+
+**Six cycles.** Run the [arena commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#multiplayer-action-arena-at-60-hz)
+with `GRAVITAS_STRATEGY_SOAK_CYCLES=6` and frame CSV enabled.
+Reverse build order in the second comparison. Take ten simultaneous
+impacts per launch after cycle one or the same ten ticks without fire.
+
+| Players and layout | Median physics ms before | After | Median scenario ms before | After |
+| --- | ---: | ---: | ---: | ---: |
+| 64 dispersed | 2.50 / 2.30 | 2.25 / 2.29 | 3.09 / 2.87 | 2.81 / 2.86 |
+| 64 objective | 2.90 / 2.82 | 2.50 / 2.49 | 4.27 / 4.18 | 3.87 / 3.85 |
+| 128 dispersed | 4.83 / 4.95 | 4.98 / 4.74 | 5.97 / 6.11 | 6.16 / 5.89 |
+| 128 objective | 6.01 / 6.00 | 5.20 / 5.13 | 8.97 / 8.88 | 8.08 / 8.04 |
+| 128 objective without shots | 2.45 / 2.57 | 2.22 / 2.31 | 4.41 / 4.67 | 4.17 / 4.31 |
+
+At 128 on the objective, 17 of 20 later impacts still exceeded
+5 ms physics. Another two dispersed comparisons gave 5.35 → 5.21
+and 5.08 → 5.14 ms. Two of four pairs favored each build.
+For [058](#spatial-distribution), run `melee-3d 256 shared sync`
+and `split sync` four times per build. Shared hold medians ranged
+from 10.33 to 11.11 ms before and 10.22 to 11.22 ms after.
+Split ranged from 10.28 to 10.60 and 10.17 to 10.59 ms.
+Both layouts changed direction. Claim no consistent improvement
+or regression for either control.
+
+**Sustained objective.** Use the default 56 cycles with the same
+synchronized fire. In each launch both builds delivered 7,168 hits,
+queued 3,946 receivers and matched work and terminal state. All
+9,900 ticks after cycle one allocated zero physics bytes and a total
+of 88 scenario bytes at registration on frame 563. No collections
+were reported.
+
+Two reverse-order comparisons overlapped other .NET jobs. Keep their
+logs for correctness and allocation checks. Their median impact
+physics times were 7.48 → 5.70 and 6.64 → 5.92 ms. Exclude both
+from the timing comparison. A third HEAD launch at 6.79 ms also
+overlapped another .NET process. Reran that baseline after the
+changed run.
+
+| After cycle one, 128 on objective | HEAD | Changed |
+| --- | ---: | ---: |
+| Median impact physics ms | 6.08 / 6.74 | 5.29 / 5.67 |
+| Median impact scenario ms | 9.01 / 10.09 | 8.36 / 9.00 |
+| Impacts over 5 ms physics per 110 | 110 / 110 | 110 / 110 |
+| Impacts over 16.67 ms scenario per 110 | 0 / 0 | 0 / 0 |
+| All ticks over 16.67 ms scenario per 9,900 | 1 / 6 | 0 / 1 |
+
+Use `LongHead1` and `Long1`, then `Long4` and `LongHead5`. The median
+improved in both orders. The changed build still missed a full tick
+during settling at frame 4,457. No impact tick exceeded the full
+budget after the first cycle. The opening impact
+still took 98.17 / 103.10 ms scenario with the change. Keep
+[startup](benchmark-signal-hardening-backlog.md#grv-benchmark-061)
+separate from the recurring physics miss.
+
+**Verification.** All four short arena traces and five six-cycle
+replays matched HEAD. All 5,400 replay frames also matched the
+saved reference. The melee controls preserved traces and allocations.
+The seven stack dependency DLLs were byte-identical. Both library
+targets built in Release and ReleaseLean. Windows x64 passed
+10,000 / 9,861 tests with full reported line, branch and executable
+method coverage. The guide built without warnings. Linux x64 under WSL
+passed 103 focused tests per configuration after restoring the
+uninstrumented binaries. All four x64 lanes agreed on 14 shared
+replay fixtures. ARM64 remains a native CI check. Local captures,
+probes, revision pins and the patch are in
+`artifacts/visits-060-2a9a1db3/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -2518,11 +2648,13 @@ CCD and host work. Check the profiler's run against the uninstrumented
 control. Take these investigations in order of measured host impact.
 
 - For [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060),
-  measure how much [repeated candidate work](#arena-discrete-collisions)
-  can be avoided beyond the [existing partition coverage](#spatial-distribution).
-  Compare the 128-player objective, dispersed fire and 256-unit melee.
-  Preserve first visit order and live awake gates across grids. Reject
-  a shortcut if bookkeeping outweighs the savings or adds warm allocation.
+  after [repeated dynamic visits](#arena-repeated-visits), profile
+  spatial partition preparation at synchronized impact. On objective
+  frames 204 and 264, preparation took 0.89 and 0.95 ms, more than
+  distribution outside deferred updates. Compare the no-fire strafe
+  and dispersed fire. Separate unchanged memberships, voxel tracing,
+  and actual removals and additions. Check the 256-unit melee control.
+  Preserve live awake gates, cross-grid identity and warm allocations.
   Keep the [arena checks](#arena-follow-ups) for receiver limits and hit ownership.
 - For [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061),
   separate first execution and pool growth from recurring gameplay.

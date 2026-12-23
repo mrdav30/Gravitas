@@ -71,16 +71,23 @@ public sealed class PhysicsPartitionAwakeTests
         {
             partitions[0].AddDynamicObject(id);
             partitions[0].SetDynamicObjectAwake(id, false);
-            partitions[4].AddDynamicObject(id);
+            partitions[6].AddDynamicObject(id);
         }
         partitions[1].AddDynamicObject(b);
         partitions[1].AddDynamicObject(d);
         foreach (int id in new[] { a, c, e })
             partitions[2].AddDynamicObject(id);
-        partitions[3].AddDynamicObject(a);
-        partitions[3].AddDynamicObject(c);
+        // Across successive heights, BD repeats with a local wall, then AC is a
+        // subset of ACE. BE has the same size as BD but must still emit a contact.
+        partitions[3].AddDynamicObject(b);
+        partitions[3].AddDynamicObject(d);
         partitions[3].AddStaticObject(wall);
+        partitions[4].AddDynamicObject(a);
+        partitions[4].AddDynamicObject(c);
         partitions[4].AddKinematicObject(mover);
+        partitions[5].AddDynamicObject(b);
+        partitions[5].AddDynamicObject(e);
+        partitions[6].AddKinematicObject(mover);
 
         context.Diagnostics.Enable(eventCapacity: 32, drawCommandCapacity: 0);
         for (int pass = 0; pass < 2; pass++)
@@ -94,10 +101,9 @@ public sealed class PhysicsPartitionAwakeTests
 
             contacts.Should().Equal(
                 (b, d), (a, c), (a, e), (c, e),
-                (a, wall), (c, wall),
-                (a, b), (a, d), (a, mover),
-                (b, c), (b, e), (b, mover),
-                (c, d), (c, mover), (d, e), (d, mover), (e, mover));
+                (b, wall), (d, wall), (a, mover), (c, mover), (b, e),
+                (a, b), (a, d), (b, c), (b, mover),
+                (c, d), (d, e), (d, mover), (e, mover));
         }
 
         int Detach(LSCollider collider)
