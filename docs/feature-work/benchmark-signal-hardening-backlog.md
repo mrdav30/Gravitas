@@ -48,15 +48,24 @@ cases stayed under 5 ms physics and 16.67 ms scenario.
   Spatial sensing rose from 1.00 to 5.68 ms with the same increase
   from 128 to 660 peak results.
 
-**Next in [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8).**
-Split planar support time between traversal, filtering, initial overlap,
-exact sweep and witness construction. Keep the layer filters, support
-owner, normal, distance and event order. Compare the 0.25-unit rail
-gap with touching and oblique approaches. The [059](#grv-benchmark-059)
-generic circle shortcut has a different distance contract.
-Measure sensor scaling separately with the same capture zone and
-support work. Preserve the 64-player control and zero measured
-second-round allocations.
+**2026-12-22 · [Planar support](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-support-cost).**
+On `9f3bf8ec` with the same profile, sweeping four edges per rail
+accounted for 8.84 of 10.12 ms of support at 128 on the objective.
+Reusing the perpendicular box-face calculation with a per-part
+travel check brought support to 0.16 ms. The uninstrumented return
+median fell from 13.18 / 13.07 to 3.16 / 3.14 ms. Both planar
+layouts at 64 and 128 fit both budgets in both paired launches
+with zero second-round allocation. A loaded objective run later
+missed three scenario ticks. A fresh repeat cleared both budgets.
+Touching and oblique approaches still use general geometry.
+
+**Still active.** The spatial impact and sensing costs remain.
+One 64-player spatial objective control also reached 5.17 ms
+physics on the original runtime. Repeat 64 and 128 over
+[sustained play](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-7).
+Use the [arena controls](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-follow-ups)
+to separate the cost of simultaneous impacts from sensor density
+and check receiver continuation and hit ownership.
 
 <a id="grv-benchmark-059"></a>
 
@@ -96,7 +105,8 @@ face-interior crossings with an exact axial length qualify. Preserve
 the general path for corners, oblique segments and starting overlaps.
 The [Phase 6 control](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-6)
 at `f74c9f5c` took 11.82 ms on reuse and 7.78 ms on repeat. Include
-the 128-shot burst in the sustained check.
+the 128-shot burst in the sustained check. The [060](#grv-benchmark-060)
+control on `9f3bf8ec` again reached 10.89 ms on reuse.
 
 **Still active in [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8).**
 

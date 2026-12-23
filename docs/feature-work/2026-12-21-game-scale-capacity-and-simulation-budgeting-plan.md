@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-22 · Phase 6 verified locally · Phase 7 next**
+**2026-12-22 · Phase 6 and planar support verified locally · Phase 7 next**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -16,8 +16,9 @@ The [spatial cost investigation](#spatial-formation-cost),
 forward. [Projectile volleys](#phase-5) led to focused checks of
 [planar circle sweeps](#planar-circle-sweeps) and
 [static collection](#planar-static-collection). The
-[action arena](#phase-6) now has a 60 Hz boundary to test over
-[sustained play](#phase-7).
+[action arena](#phase-6) led to a shorter path for
+[planar support](#planar-support-cost). Check the remaining
+[arena costs](#arena-follow-ups) alongside [sustained play](#phase-7).
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -921,7 +922,9 @@ All 16 configurations reproduced the traces and work on Linux x64
 Release under WSL and Windows x64 ReleaseLean. Timing decisions use
 Windows Release alone. Logs, frame records, stage percentiles,
 misses and recovery are under `artifacts/benchmark-060-arena-f74c9f5c/`.
-Keep 64 and 128 as the action boundary cases for Phase 7.
+The [support investigation](#planar-support-cost) revisits these
+results on the next runtime. Keep 64 and 128 as the action boundary
+cases for Phase 7.
 
 <a id="phase-7"></a>
 
@@ -1734,6 +1737,137 @@ warnings. Local logs, source diff, frame data, stage summaries,
 differential outputs and replay captures are under
 `artifacts/benchmark-059-collection-2d3f3654/`.
 
+<a id="planar-support-cost"></a>
+
+#### Planar physical support before Phase 7
+
+**2026-12-22 · [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060).**
+At 128 players on the objective, the median scenario tick during
+the return fell from about 13.1 to 3.15 ms. Every live player
+still probed for support each tick. The saving is in the
+game's query work outside the 5 ms physics step.
+
+**Baseline first.** Ran clean `9f3bf8ec` with the [Phase 6](#phase-6)
+machine, source pins and Release settings. Run `arena-2d` at 128
+then 64, objective then dispersed at each size, with
+`GRAVITAS_STRATEGY_FRAME_CSV=1`. Finish with
+`volley-2d 128 sync continuous` and `arena-3d 64 objective`.
+The first 128-player scenario peaks were 16.69 and 22.26 ms.
+Each missed the 60 Hz ceiling once. Both physics peaks fit.
+
+**Where the time went.** A temporary timer around the 128 support
+probes measured 10.123 ms per objective return tick. Gathering took
+0.121 ms, filtering 0.014, initial overlap 0.321, sweeping four box
+edges 8.839 and rebuilding hit points 0.589. These are separate
+medians with instrumentation overhead. Every player had one eligible
+rail a quarter unit away. Computing the perpendicular face hit
+directly removed all 128 general sweeps. Support fell to 0.160 ms
+on the objective and from 10.304 to 0.131 ms dispersed.
+
+Reuse the [circle calculation](#planar-static-collection) only for
+an exact unit axis, a positive gap and full clearance from both
+corners. A support query checks the gap against its own inclusive
+travel limit for each part. A generic segment checks bounds and
+length instead. Preserve starting contact, oblique and near-unit
+directions on the general path. Keep the original work charges.
+
+**Uninstrumented runs.** Ran the change forward, baseline twice
+in reverse, then the change forward again. Each cell gives two
+launches in ms. Medians cover the full-roster return ticks 39–68
+and 99–128. Peaks cover all 120 measured ticks.
+
+| Planar players and layout | Baseline median | New median | Baseline scenario peak | New scenario peak | New physics peak |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 128 objective | 13.182 / 13.074 | 3.156 / 3.136 | 20.037 / 16.668 | 6.775 / 5.874 | 3.092 / 2.734 |
+| 128 dispersed | 10.945 / 10.699 | 0.924 / 0.940 | 78.724 / 36.233 | 3.306 / 3.893 | 2.230 / 2.885 |
+| 64 objective | 6.622 / 6.840 | 1.829 / 1.713 | 9.637 / 8.626 | 5.198 / 3.503 | 2.176 / 1.672 |
+| 64 dispersed | 5.248 / 5.280 | 0.475 / 0.502 | 7.137 / 7.577 | 1.976 / 2.763 | 1.388 / 1.659 |
+
+At 128, baseline scenario misses were 3 / 1 on the objective and
+2 / 4 dispersed. The 78.724 ms spike at frame 9 contributed to
+14 ticks of unfinished work. Its cause is unknown. Both new launches
+cleared every planar tick within both budgets. A 64-player spatial
+control hit 5.168 ms physics on the first baseline impact. Treat
+64 as a boundary to retest. Keep the [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)
+volley control and the [arena checks](#arena-follow-ups) in scope.
+These short samples cannot establish sustained server capacity.
+
+**Repeatability.** Two further launches with the change gave
+128-player objective medians of 3.39 and 3.12 ms. Keep the loaded
+runs separate. Other tests and formatting overlapped portions of
+the supplemental series. The original objective peaked at 125.27 ms
+and the changed objective reached 33.74 ms with three scenario
+misses in one launch. The unchanged spatial control also reached
+40.17 ms. Retain these samples in the logs. They cannot isolate
+a change in query cost. After other jobs finished, a fresh pair
+gave 12.87 to 2.96 ms on the objective and 10.67 to 0.89 ms
+dispersed. Both new peaks stayed below 6 ms for the scenario.
+The original dispersed physics peak reached 13.16 ms.
+
+**Fallback controls.** At 128 on the objective, shift only the
+probe a quarter unit toward the rail for contact, or add 0.5 on X
+to its up vector before normalization for an oblique sweep. The
+first instrumented comparison rose from 2.02 to 2.48 ms touching
+and 10.35 to 10.79 ms oblique. Recheck by timing only the public
+call and request construction. Across the last four pairs, return
+medians were 1.88–1.96 vs 1.89–1.95 ms touching and 9.63–10.57
+vs 9.35–10.34 ms oblique. Neither showed a consistent slowdown.
+A game that relies on frequent angled probes still pays for edge
+tests. Revisit if those probes dominate a representative tick.
+
+**Validation.** The four focused classes passed on the original
+and changed runtime with the new cases. A separate 12,000-probe
+comparison matched status, work and raw hit geometry across all
+four directions, including corner boundaries and tiny gaps.
+Traces, work and allocation bytes matched frame by frame within
+each workload. The second arena round allocated zero measured bytes.
+Windows x64 passed 9,996 Release and 9,857 ReleaseLean tests with
+full reported line, branch and executable method coverage. Linux
+x64 under WSL passed the focused suites and all 14 replay fixtures
+matched across both systems and configurations. Linux Release also
+matched the four planar arenas and the volley on trace, work and
+allocated bytes. Use Windows Release alone for timing. Local logs,
+frame data, stage summaries and probes are under
+`artifacts/benchmark-060-support-9f3bf8ec/`.
+
+<a id="arena-follow-ups"></a>
+
+#### Arena follow-ups from Phase 6
+
+Use the [arena driver](../../tests/Gravitas.Benchmarks/SCENARIOS.md#multiplayer-action-arena-at-60-hz)
+at 64 and 128 players. Keep both layouts and the two firing orders.
+[060](benchmark-signal-hardening-backlog.md#grv-benchmark-060) owns
+the measured budget misses. The remaining host decisions need their
+own controls.
+
+- **Spatial sensing.** Hold support and capture-zone work fixed. Vary
+  opponent density at a fixed sensor radius. Split candidate traversal,
+  hit construction and ordering. Check all expected opponents and
+  ordered results before testing a lower sensing cadence.
+- **Simultaneous impacts.** Compare the spatial burst with a matched
+  no-fire strafe through the impact tick. Separate first registration,
+  shot sweeps, physical response and receiver continuation. Then stagger
+  the same shots and record the added delay. Keep recoil, hit ownership
+  and post-respawn motion checks on every firing run.
+- **CCD limits.** Reproduce four versus five simultaneous queued
+  receivers, then vary queue depth and registration order through 64.
+  Count inline continuations separately. The per-body and queue budgets
+  share a setting. Check limit flags and remaining movement before
+  recommending a host setting or proposing separate controls. Leave
+  the runtime default unchanged pending that evidence.
+- **Glancing hits.** Compare centered, glancing and narrowly missing
+  shots against stationary and laterally moving targets. Record the
+  pre-step sweep owner, physical recoil, time of impact and discrete
+  contact events separately. Determine when a host needs a transient
+  impact result. The arena's committed-pose sweep only establishes
+  ownership on its scripted lanes.
+- **Sustained play.** In [Phase 7](#phase-7), check whether the live
+  heap increase between rounds plateaus over repeated deaths and
+  respawns. Preserve zero measured warm allocations, inspect collections
+  and recovery after bursts, and repeat the 128-shot strategy control
+  from [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059).
+  Reserve whole-server conclusions for the integrated host run.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -1743,9 +1877,9 @@ CCD and host work. Check the profiler's run against the uninstrumented
 control. Take these investigations in order of measured host impact.
 
 - For [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060),
-  isolate the recurring planar support cost first, then vary sensing
-  density and separate the spatial impact burst from the same route
-  without projectiles. Retest 64 and 128 in both layouts.
+  after [planar support](#planar-support-cost), follow the
+  [arena checks](#arena-follow-ups) for sensing, impact bursts,
+  receiver limits and hit ownership.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
   after [circle reuse](#planar-circle-sweeps) and
   [static collection](#planar-static-collection), profile relative

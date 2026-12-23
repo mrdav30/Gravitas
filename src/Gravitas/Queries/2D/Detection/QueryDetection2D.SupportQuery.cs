@@ -113,6 +113,13 @@ internal static partial class QueryDetection2D
     {
         // The public generic sweep intentionally rejects tiny segments. Support has
         // an authored direction/distance and must also recognize stationary contact.
+        if (collider is LSAABBoxCollider2D box
+            && TryGetCircleBoxFaceHit(request.Center, -request.Up, Fixed64.One, request.Radius, box, out hit))
+        {
+            // A compound's bounds can admit a part beyond the probe's endpoint.
+            return hit.Distance <= request.Distance;
+        }
+
         bool found = TryOverlapCircle(request.Center, request.Radius, collider, out hit);
         if (found)
             hit = new Physics2DHit(collider, hit.Anchor, hit.Normal, Fixed64.Zero);

@@ -132,6 +132,7 @@ public sealed class Physics2DSupportQueryTests
         hit.Value.Hit.Point.Should().Be(legacy.Hit.Point);
         hit.Value.Hit.Normal.Should().Be(legacy.Hit.Normal);
         hit.Value.Hit.Distance.Should().Be(legacy.Hit.Distance);
+        work.Geometry.Should().Be(175UL);
         var exact = new PhysicsQueryBudget(work.Discovery, work.Candidates, work.Geometry);
 
         // Allow complete voxel discovery with no remaining partition lookup work.
@@ -423,6 +424,77 @@ public sealed class Physics2DSupportQueryTests
         Assert.Equal(expected.Hit.Distance, support.Hit.Distance);
         Assert.Equal(expected.SampledFrame, support.SampledFrame);
         Assert.True(support.IsCurrentLifetime);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(-1, 0)]
+    [InlineData(0, 1)]
+    [InlineData(0, -1)]
+    public void PerpendicularProbe_PreservesScaledBoxFaceAnchor(int x, int y)
+    {
+        using var context = Physics2DTestWorld.CreateContext();
+        var source = Source(context);
+        Vector2d origin = new(3, -2);
+        Vector2d up = new(x, y);
+        var lateral = up.RotatedRight * Fixed64.Quarter;
+        var box = new LSAABBoxCollider2D(Vector2d.One);
+        box.InitializeWithNoBody(new TestMatterAgent(context,
+            new FixedTransform(origin.ToVector3d(Fixed64.Zero), FixedQuaternion.Identity, new Vector3d(2, 1, 2))));
+        var request = new Physics2DSupportQuery(source.Collider, origin + lateral + up * Fixed64.Two,
+            Fixed64.Half, up, Fixed64.Half, Fixed64.One, PhysicsLayerMask.All);
+
+        context.Query2D.QuerySupport(request, out var support).Should().Be(Physics2DSupportQueryStatus.Found);
+        support.Hit.Collider.Should().BeSameAs(box);
+        support.Hit.Distance.Should().Be(Fixed64.Half);
+        support.Hit.Normal.Should().Be(up);
+        support.Hit.Anchor.Origin.Should().Be(origin);
+        support.Hit.Anchor.LocalPoint.Should().Be(lateral + up);
+        support.Hit.Point.Should().Be(origin + lateral + up);
+        AssertReadyBoundedWitness(context, request);
+    }
+
+    [Fact]
+    public void CompoundProbe_AdmitsOnlyFacesWithinAuthoredTravel()
+    {
+        using var context = Physics2DTestWorld.CreateContext();
+        var source = Source(context);
+        // The side part extends the owner's bounds into both probes.
+        var compound = new LSCompoundCollider2D(
+            CompoundColliderPart2D.AABBox(new Vector2d(4, 1), Vector2d.Zero),
+            CompoundColliderPart2D.AABBox(Vector2d.One, new Vector2d(4, 2)));
+        Initialize(context, compound, Vector2d.Zero);
+        var gap = Fixed64.FromRaw(256);
+        var center = new Vector2d(Fixed64.Quarter, Fixed64.One + gap);
+        var exact = Request(source, center, gap);
+        var shortProbe = Request(source, center, gap - Fixed64.MinIncrement);
+        AssertReadyBoundedWitness(context, exact);
+
+        context.Query2D.QuerySupport(exact, out var support).Should().Be(Physics2DSupportQueryStatus.Found);
+        support.Hit.Collider.Should().BeSameAs(compound);
+        support.Hit.Distance.Should().Be(gap);
+        context.Query2D.QuerySupport(shortProbe, out _).Should().Be(Physics2DSupportQueryStatus.NoSupport);
+        context.Query2D.LastQueryCandidateCount.Should().BePositive();
+        context.Query2D.QuerySupport(shortProbe, new PhysicsQueryBudget(8192, 8192, 8192),
+            new PhysicsQueryScratch(128, 8), out var miss, out var work).Should().Be(PhysicsQueryExecutionStatus.Completed);
+        miss.Should().BeNull();
+        work.Geometry.Should().Be(354UL);
+    }
+
+    [Fact]
+    public void NearUnitProbe_PreservesAuthoredDirectionAtTheEndpoint()
+    {
+        using var context = Physics2DTestWorld.CreateContext();
+        var source = Source(context);
+        Initialize(context, new LSAABBoxCollider2D(new Vector2d(4, 1)), Vector2d.Zero);
+        var gap = Fixed64.One + Fixed64.MinIncrement;
+        var request = new Physics2DSupportQuery(source.Collider, new Vector2d(Fixed64.Zero, Fixed64.One + gap),
+            Fixed64.Half, new Vector2d(Fixed64.Zero, gap), Fixed64.One, Fixed64.Half, PhysicsLayerMask.All);
+
+        context.Query2D.QuerySupport(request, out var support).Should().Be(Physics2DSupportQueryStatus.Found);
+        support.Hit.Distance.Should().Be(Fixed64.One);
+        support.Hit.Point.Should().Be(Vector2d.Forward * Fixed64.Half);
+        AssertReadyBoundedWitness(context, request);
     }
 
     [Fact]

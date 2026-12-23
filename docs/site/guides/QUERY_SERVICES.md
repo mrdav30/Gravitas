@@ -499,6 +499,14 @@ circle travels opposite `Up`; the request normalizes that nonzero direction.
 Radius and distance must be positive, including distances as small as one raw
 fixed-point unit. `MinimumNormalDot` is an inclusive threshold in `(0, 1]`.
 
+For a perpendicular approach to the interior of a box face, support
+can use the same face distance as a planar circle sweep. It checks
+that distance against the requested travel for each part, including
+the endpoint. An overlap with the compound's bounds alone cannot
+establish reach. Starting contact and oblique approaches retain
+their general geometry checks. Bounded probes reserve the same
+work for a box whichever calculation runs.
+
 This partial integration snippet assumes an initialized `SolidBody2D body` and
 its owning `context`. Probe placement is controller policy, not inferred from
 the body's shape:
