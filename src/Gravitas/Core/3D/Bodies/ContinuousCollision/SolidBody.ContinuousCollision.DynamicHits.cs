@@ -83,14 +83,12 @@ public partial class SolidBody
         hit = default;
         closingSpeed = Fixed64.Zero;
         Vector3d sourceEnd = sourceStart + sourceDisplacement;
-        Vector3d sourceDirection = sourceDisplacement.Normalized;
         Fixed64 targetRadius = target.ResolveContinuousCollisionProxyRadius();
-        bool exactSupported = Collider is LSSphereCollider
-            || target.Collider is LSSphereCollider
-            || IsExactConvexSourceSupported(Collider);
-        bool found = false;
-        Physics3DHit best = default;
-        Fixed64 bestClosingSpeed = Fixed64.Zero;
+        var sourceSphere = Collider as LSSphereCollider;
+        var targetSphere = target.Collider as LSSphereCollider;
+        bool radialPair = sourceSphere != null && targetSphere != null;
+        bool refineProxy = !radialPair && (sourceSphere != null || targetSphere != null
+            || IsExactConvexSourceSupported(Collider));
 
         Vector3d originalSourcePosition = Position3d;
         FixedQuaternion originalSourceRotation = Rotation;
@@ -142,11 +140,8 @@ public partial class SolidBody
                         targetStart,
                         targetEnd,
                         out _);
-                LSSphereCollider? radialSourceSphere = Collider as LSSphereCollider;
-                LSSphereCollider? radialTargetSphere = target.Collider as LSSphereCollider;
-                bool radialPair = radialSourceSphere is not null
-                    && radialTargetSphere is not null;
-                Fixed64 radialEntryDistance = default;
+                Fixed64 contactDistance = default;
+                Fixed64 localClosingSpeed = default;
                 Vector3d relativeDisplacement = default;
                 Fixed64 relativeLength = default;
                 Vector3d normal = default;
@@ -158,12 +153,12 @@ public partial class SolidBody
                             targetStart,
                             targetDisplacement,
                             targetRadius,
-                            out radialEntryDistance,
+                            out contactDistance,
                             out _,
                             out relativeDisplacement,
                             out relativeLength,
                             out normal,
-                            out _))
+                            out localClosingSpeed))
                 {
                     continue;
                 }
@@ -175,85 +170,32 @@ public partial class SolidBody
                 target.Collider.RebuildRuntimeShapeOnly(refreshMassProperties: false);
 
                 Physics3DHit relativeHit = default;
-                Vector3d closingNormal = normal;
-                bool foundExact = false;
                 if (radialPair)
                 {
-                    foundExact = ContinuousCollisionMath
-                        .TryGetRelativeSphereOverlapDistanceInterval(
-                            radialSourceSphere!.Center,
+                    // For two spheres the interval is already exact in their sampled centers.
+                    if (!ContinuousCollisionMath.TryGetRelativeSphereOverlapDistanceInterval(
+                            sourceSphere!.Center,
                             sourceSegmentDisplacement,
-                            radialSourceSphere.ScaledRadius,
-                            radialTargetSphere!.Center,
+                            sourceSphere.ScaledRadius,
+                            targetSphere!.Center,
                             targetDisplacement,
-                            radialTargetSphere.ScaledRadius,
-                            out radialEntryDistance,
+                            targetSphere.ScaledRadius,
+                            out contactDistance,
                             out _,
                             out relativeDisplacement,
                             out relativeLength,
                             out normal,
-                            out _);
+                            out localClosingSpeed))
+                        continue;
                 }
+                else if (refineProxy)
+                {
+                    if (!TrySweepRelativeShapes(target.Collider, relativeDisplacement, out relativeHit))
+                        continue;
 
-                Vector3d relativeDirection = relativeDisplacement.Normalized;
-                if (radialPair && foundExact)
-                {
-                    relativeHit = new Physics3DHit(
-                        radialTargetSphere!,
-                        new ContactAnchor(
-                            radialTargetSphere!.Center,
-                            normal * radialTargetSphere.ScaledRadius),
-                        normal,
-                        radialEntryDistance,
-                        relativeDirection);
-                    closingNormal = relativeHit.Normal;
-                }
-                else if (!radialPair && Collider is LSSphereCollider sourceSphere)
-                {
-                    foundExact = TrySweepRelativeSourceSphere(
-                        sourceSphere,
-                        target.Collider,
-                        relativeDisplacement,
-                        relativeDirection,
-                        out relativeHit);
-                    if (foundExact)
-                        closingNormal = relativeHit.Normal;
-                }
-                else if (!radialPair && target.Collider is LSSphereCollider targetSphere)
-                {
-                    foundExact = TryRefineContinuousCollisionAgainstTargetSphere(
-                        targetSphere,
-                        relativeDisplacement,
-                        relativeDirection,
-                        out relativeHit,
-                        out _);
-                    if (foundExact)
-                        closingNormal = relativeHit.Normal;
-                }
-                else if (IsExactConvexSourceSupported(Collider))
-                {
-                    PrepareExactConvexSourceSweep(relativeDisplacement);
-                    foundExact = _shapeExactContinuousConvexSweepWorker
-                        .TrySweepPreparedSource(
-                            target.Collider,
-                            out Physics3DHit shapeExactConvexHit,
-                            requireClosingInitialContact: true);
-                    if (foundExact)
-                    {
-                        relativeHit = ApplyShapeExactContinuousContactSlop(
-                            shapeExactConvexHit);
-                        closingNormal = shapeExactConvexHit.Normal;
-                    }
-                }
-
-                if (exactSupported && !foundExact)
-                    continue;
-
-                Fixed64 contactDistance = radialEntryDistance;
-                if (foundExact)
-                {
                     contactDistance = relativeHit.Distance;
                     normal = relativeHit.Normal;
+                    localClosingSpeed = -Vector3d.Dot(relativeDisplacement, normal);
                 }
 
                 Fixed64 successorStart = segmentIndex + 1
@@ -271,26 +213,23 @@ public partial class SolidBody
                     continue;
                 }
 
-                Fixed64 localClosingSpeed =
-                    -Vector3d.Dot(relativeDisplacement, closingNormal);
                 if (!ContinuousCollisionMath.TryNormalizeTranslationalClosingSpeed(
                         localClosingSpeed,
                         sourceEndTime - sourceStartTime,
                         out Fixed64 candidateClosingSpeed))
                     continue;
 
-                Vector3d sourceCenter = new FixedSegment(
-                    sourceSegmentStart,
-                    sourceSegmentEnd).GetPointAtDistance(
-                        contactDistance,
-                        relativeLength);
                 Vector3d targetCenter = new FixedSegment(
                     targetStart,
                     targetEnd).GetPointAtDistance(
                         contactDistance,
                         relativeLength);
                 ContactAnchor anchor;
-                if (foundExact
+                if (radialPair)
+                {
+                    anchor = new ContactAnchor(targetCenter, normal * targetSphere!.ScaledRadius);
+                }
+                else if (refineProxy
                     && relativeHit.Anchor.TryGetOffsetFrom(
                         target.Collider.Center,
                         out Vector3d targetOffset))
@@ -299,6 +238,11 @@ public partial class SolidBody
                 }
                 else
                 {
+                    Vector3d sourceCenter = new FixedSegment(
+                        sourceSegmentStart,
+                        sourceSegmentEnd).GetPointAtDistance(
+                            contactDistance,
+                            relativeLength);
                     anchor = ContactAnchor.FromWorldPoint(
                         ContinuousCollisionMath.ResolveContactPointOnTarget(
                             sourceCenter,
@@ -319,16 +263,15 @@ public partial class SolidBody
                 {
                     continue;
                 }
-                var candidate = new Physics3DHit(
+
+                hit = new Physics3DHit(
                     target.Collider,
                     anchor,
                     normal,
                     sourceDistance,
-                    sourceDirection);
-                best = candidate;
-                bestClosingSpeed = candidateClosingSpeed;
-                found = true;
-                break;
+                    sourceDisplacement.Normalized);
+                closingSpeed = candidateClosingSpeed;
+                return true;
             }
         }
         finally
@@ -345,9 +288,28 @@ public partial class SolidBody
             _rotationMutated = originalSourceRotationMutated;
         }
 
-        hit = best;
-        closingSpeed = bestClosingSpeed;
-        return found;
+        return false;
+    }
+
+    private bool TrySweepRelativeShapes(
+        LSCollider target,
+        Vector3d displacement,
+        out Physics3DHit hit)
+    {
+        if (Collider is LSSphereCollider sourceSphere)
+            return TrySweepRelativeSourceSphere(
+                sourceSphere, target, displacement, displacement.Normalized, out hit);
+
+        if (target is LSSphereCollider targetSphere)
+            return TryRefineContinuousCollisionAgainstTargetSphere(
+                targetSphere, displacement, displacement.Normalized, out hit, out _);
+
+        PrepareExactConvexSourceSweep(displacement);
+        bool swept = _shapeExactContinuousConvexSweepWorker.TrySweepPreparedSource(
+            target, out hit, requireClosingInitialContact: true);
+        if (swept)
+            hit = ApplyShapeExactContinuousContactSlop(hit);
+        return swept;
     }
 
     private bool TrySweepRelativeSourceSphere(

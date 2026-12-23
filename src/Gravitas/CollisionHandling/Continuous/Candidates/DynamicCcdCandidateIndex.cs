@@ -5,6 +5,7 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
@@ -21,7 +22,7 @@ internal sealed class DynamicCcdCandidateIndex
     private Fixed64 _maxExtentX;
     private int _maxExtentXCount;
     private int _unrepresentableExtentXCount;
-    private bool _isSorted = true;
+    private int _sortedCount;
 
     public DynamicCcdCandidateIndex(int capacity = 0, bool supportsUpdates = false)
     {
@@ -42,7 +43,7 @@ internal sealed class DynamicCcdCandidateIndex
         _maxExtentX = Fixed64.Zero;
         _maxExtentXCount = 0;
         _unrepresentableExtentXCount = 0;
-        _isSorted = true;
+        _sortedCount = 0;
     }
 
     public void Add(int dynamicId, FixedBoundVolume bounds)
@@ -50,8 +51,6 @@ internal sealed class DynamicCcdCandidateIndex
         _entryIndices?.Add(dynamicId, _entries.Count);
         _entries.Add(new Entry(dynamicId, bounds));
         IncludeExtent(bounds.Min.X, bounds.Max.X);
-
-        _isSorted = false;
     }
 
     public void AddOrUpdate(int dynamicId, FixedBoundVolume bounds)
@@ -65,7 +64,9 @@ internal sealed class DynamicCcdCandidateIndex
         {
             Entry previous = _entries[index];
             _entries[index] = new Entry(dynamicId, bounds);
-            bool remainsSorted = _isSorted && IsOrderedAt(index);
+            if (index < _sortedCount && !IsOrderedAt(index))
+                _sortedCount = 0;
+
             if (!DynamicCcdExtentMetadata.IsEquivalent(
                     previous.MinX,
                     previous.MaxX,
@@ -78,7 +79,6 @@ internal sealed class DynamicCcdCandidateIndex
                     IncludeExtent(bounds.Min.X, bounds.Max.X);
             }
 
-            _isSorted = remainsSorted;
             return;
         }
 
@@ -104,25 +104,49 @@ internal sealed class DynamicCcdCandidateIndex
         entryIndices.Remove(dynamicId);
         if (RemoveExtent(removed.MinX, removed.MaxX))
             RebuildExtents();
-        _isSorted = false;
+        _sortedCount = 0;
         return true;
     }
 
     public void Sort()
     {
-        if (!_isSorted && _entries.Count > 1)
-        {
+        if (_sortedCount == _entries.Count)
+            return;
+
+        // One impact can append the source and receiver before the next search.
+        // Limit insertion to that pair so bulk changes retain O(n log n) sorting.
+        int firstChanged = 0;
+        if (_sortedCount > 0 && _entries.Count - _sortedCount <= 2)
+            firstChanged = InsertAppendedEntries();
+        else
             _entries.SortInPlace(default(EntryComparer));
 
-            // No lookup observes the sort. Publish each final slot once per refresh.
-            if (_entryIndices != null)
-            {
-                for (int i = 0; i < _entries.Count; i++)
-                    _entryIndices[_entries[i].DynamicId] = i;
-            }
+        if (_entryIndices != null)
+        {
+            for (int i = firstChanged; i < _entries.Count; i++)
+                _entryIndices[_entries[i].DynamicId] = i;
         }
 
-        _isSorted = true;
+        _sortedCount = _entries.Count;
+    }
+
+    private int InsertAppendedEntries()
+    {
+        Span<Entry> entries = _entries.AsSpan();
+        int firstChanged = _sortedCount;
+        for (int i = _sortedCount; i < entries.Length; i++)
+        {
+            Entry entry = entries[i];
+            int slot = entries.Slice(0, i).BinarySearch(entry, default(EntryComparer));
+            if (slot < 0)
+                slot = ~slot;
+
+            entries.Slice(slot, i - slot).CopyTo(entries.Slice(slot + 1));
+            entries[slot] = entry;
+            firstChanged = Math.Min(firstChanged, slot);
+        }
+
+        return firstChanged;
     }
 
     public void Query(FixedBoundVolume queryBounds, SwiftList<int> results)
@@ -225,7 +249,7 @@ internal sealed class DynamicCcdCandidateIndex
     {
         Entry entry = _entries[index];
         return (index == 0 || Compare(_entries[index - 1], entry) <= 0)
-            && (index == _entries.Count - 1 || Compare(entry, _entries[index + 1]) <= 0);
+            && (index == _sortedCount - 1 || Compare(entry, _entries[index + 1]) <= 0);
     }
 
     private readonly struct EntryComparer : IComparer<Entry>

@@ -196,10 +196,25 @@ jobs and also missed three impacts each. A quieter repeat
 measured 4.72 to 4.45 ms and 21 to 10 physics misses out of
 110. Both builds missed one full tick outside impact.
 
-**Still active.** Keep synchronized fire. Separate CPU work
-from scheduling delays on slow ticks. Split the projectile
-dynamic search by segment to distinguish sorting changed
-bounds from relative sphere tests. Keep
+**2026-12-23 · [Projectile dynamic searches](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-dynamic-searches).**
+On `85883613`, repeat `sustain measure arena-3d 128 objective`
+with the same profile. The 64 impacts appended two changed
+bounds each and sorted 4,160 entries in total. Inserting the
+new pair into the ordered range brought that work from
+0.180 / 0.160 to 0.049 / 0.041 ms. With direct sphere hit
+construction, both projectile searches together went from
+0.799 / 0.794 to 0.757 / 0.649 ms per impact.
+
+Across six alternating pairs the median change in impact
+physics was −0.14 ms. The two 56-cycle comparisons measured
+4.68 / 4.73 ms on HEAD and 4.46 / 4.52 ms afterward.
+The 5 ms allowance was exceeded on 50 versus 37 of 220 later
+impacts. All work and per-tick allocations matched.
+
+**Still active.** Keep synchronized fire. The wide sphere
+interval solver accounted for 0.361 / 0.319 ms in those
+profiles. Measure the shared root calculation and each endpoint
+rounding cost in FixedMathSharp before proposing a change. Keep
 [transient ownership](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-follow-ups)
 and the choice of separate queue and per-body limits distinct.
 

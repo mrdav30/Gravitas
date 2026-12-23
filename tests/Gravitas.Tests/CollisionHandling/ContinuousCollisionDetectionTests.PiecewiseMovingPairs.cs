@@ -70,11 +70,15 @@ public sealed partial class ContinuousCollisionDetectionTests
                 Fixed64.One,
                 Fixed64.Zero,
                 out Physics3DHit hit,
-                out _)
+                out Fixed64 closingSpeed)
             .Should()
             .BeTrue();
         hit.Distance.Should().Be(Fixed64.One / (Fixed64)4);
         hit.Normal.Should().Be(Vector3d.Left);
+        hit.Direction.Should().Be(Vector3d.Right);
+        closingSpeed.Should().Be((Fixed64)4);
+        // The moving target travels 3/4 unit left before its near surface is struck.
+        hit.Point.Should().Be(new Vector3d(targetX - Fixed64.FromFraction(5, 4), Fixed64.Zero, Fixed64.Zero));
     }
 
     [Fact]

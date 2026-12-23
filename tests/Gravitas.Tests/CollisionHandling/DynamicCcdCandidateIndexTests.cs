@@ -212,6 +212,52 @@ public sealed class DynamicCcdCandidateIndexTests
     }
 
     [Fact]
+    public void Query3D_AppendedImpactPair_ShouldPreserveOrderAndShiftedIdentities()
+    {
+        var index = new DynamicCcdCandidateIndex(8, supportsUpdates: true);
+        var results = new SwiftList<int>(8);
+        var lane = CreateBounds(Fixed64.Zero, Fixed64.Zero);
+        var other = CreateBounds(Fixed64.Two, Fixed64.Zero);
+        index.AddOrUpdate(30, lane);
+        index.AddOrUpdate(10, lane);
+        index.AddOrUpdate(50, lane);
+        index.Sort();
+
+        index.AddOrUpdate(40, lane);
+        index.AddOrUpdate(5, lane);
+        index.Query(lane, results);
+        results.Should().Equal(5, 10, 30, 40, 50);
+
+        index.AddOrUpdate(30, other);
+        index.Remove(40).Should().BeTrue();
+        index.Query(lane, results);
+        results.Should().Equal(5, 10, 50);
+        index.Query(other, results);
+        results.Should().Equal(30);
+
+        index.AddOrUpdate(60, lane);
+        index.AddOrUpdate(20, lane);
+        index.AddOrUpdate(15, lane);
+        index.Query(lane, results);
+        results.Should().Equal(5, 10, 15, 20, 50, 60);
+    }
+
+    [Fact]
+    public void Query3D_ShouldRetainEqualEntriesWhenCombiningBounds()
+    {
+        var index = new DynamicCcdCandidateIndex(4);
+        var results = new SwiftList<int>(4);
+        var lane = CreateBounds(Fixed64.Zero, Fixed64.Zero);
+        index.Add(1, lane);
+        index.Add(2, lane);
+        index.Sort();
+
+        index.Add(1, lane);
+        index.Query(lane, results);
+        results.Should().Equal(1, 1, 2);
+    }
+
+    [Fact]
     public void AddOrUpdate_ShouldPreserveIdentityAcrossOrderedAndCrossingUpdates()
     {
         var index3D = new DynamicCcdCandidateIndex(2, supportsUpdates: true);

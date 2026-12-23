@@ -32,6 +32,8 @@ shape, inertia and membership updates before pair distribution.
 The [receiver controls](#arena-receiver-continuation) isolate
 the handoff limit. The [static sweep profile](#arena-static-searches)
 follows the receiver through floor contact and the rest of its step.
+The [dynamic search profile](#arena-dynamic-searches) measures
+the next projectile search after each pair changes trajectory.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -3027,6 +3029,129 @@ the four runs. On Linux x64, both builds also matched all 1,080
 Windows arena replay frames. Local logs, temporary probes and
 frame comparisons are in `artifacts/static-060-5181fafc/`.
 
+<a id="arena-dynamic-searches"></a>
+
+#### Spatial projectile dynamic searches on 2026-12-23
+
+**Question.** What does the projectile search pay before and
+after striking another player? Compare `85883613` and the
+changed runtime using the [static sweep setup](#arena-static-searches).
+Keep both firing orders, 64 simultaneous shots, the same
+receivers and the same CCD limits.
+
+**Two searches.** Across 64 shots on a later objective impact,
+the first searches returned 128 candidate IDs including the
+64 projectiles themselves. They ran 64 relative sphere
+tests and found 64 hits. The searches over the remaining travel
+also returned 128 IDs. None passed target eligibility. Before
+each such search the impact had added the projectile and its
+receiver to the changed bounds. Sorting 2, 4, …, 128 entries
+meant sorting 4,160 entries for 128 additions.
+
+**Change.** The [spatial index](../../src/Gravitas/CollisionHandling/Continuous/Candidates/DynamicCcdCandidateIndex.cs)
+tracks how many leading entries remain ordered. Insert up to
+one impact’s two additions into that range and update the ID
+lookup from the first affected slot. Larger batches, crossing
+updates and removals still use the full sort. Both paths order
+by minimum X, Y, Z, then maximum X, Y, Z and dynamic ID. Mixed
+queries share this index. Pure planar queries use their own BVH.
+
+For two spheres the [relative sweep](../../src/Gravitas/Core/3D/Bodies/ContinuousCollision/SolidBody.ContinuousCollision.DynamicHits.cs)
+already has an exact hit distance, normal and closing speed.
+Use them directly and apply the surface offset at the target’s
+impact position. Only compute the source direction for a hit
+that survives the trajectory and closing checks. Other shapes
+retain their exact tests or proxy fallback. No changes to
+host settings, trajectories, fixed-point arithmetic or replay
+format are required.
+
+**Profile.** Median milliseconds per synchronized impact over
+the ten later impacts in each six-cycle launch. Run HEAD, the
+index change alone, then both changes. Reverse the combined
+comparison. The two parts of a search are nested timings.
+Measure the total on each frame before taking the median.
+
+| Work across 64 projectiles | HEAD | Both changes |
+| --- | ---: | ---: |
+| First dynamic searches | 0.591 / 0.573 | 0.656 / 0.539 |
+| Of which the wide sphere interval solver | 0.326 / 0.315 | 0.361 / 0.319 |
+| First searches excluding that solver | 0.265 / 0.260 | 0.229 / 0.222 |
+| Remaining travel searches | 0.229 / 0.214 | 0.104 / 0.091 |
+| Of which restoring candidate order | 0.180 / 0.160 | 0.049 / 0.041 |
+| Both searches together | 0.799 / 0.794 | 0.757 / 0.649 |
+
+The index change alone measured 0.049 ms restoring order and
+0.695 ms across both searches. The first two entries still
+take the ordinary sort. Each of the next 63 pairs goes into
+the sorted prefix. The wide solver is unchanged. Its movement
+between launches is large enough to obscure the smaller savings
+in the first search. Keep its full precision.
+
+**Uninstrumented runs.** Reverse runtime order between six
+pairs of six-cycle launches. Four of six pairs had lower median
+impact physics after the change. The median paired difference
+was −0.14 ms. HEAD alone ranged from 4.64 to 8.42 ms. Across
+all 60 later impacts per build the pooled medians went from
+5.65 to 5.13 ms physics and 9.86 to 9.62 ms scenario. Physics
+exceeded 5 ms on 43 versus 35 impacts. Both builds missed the
+full tick twice. The large variation between launches makes
+the pooled difference a poor estimate of the change alone.
+
+Each control matched on work, terminal hash and per-tick
+allocations. Single pairs of six-cycle runs measured 2.30 to
+2.18 ms at 64 on the objective, 3.97 to 3.99 ms at 128 dispersed
+and 1.79 to 1.86 ms at the same ticks without fire at 128 on
+the objective. Use the repeated controls collected after the
+other builds. The initial control launches overlapped .NET jobs.
+The 128-frame objective trace matched, as did all 1,080 frames
+of `sustain replay arena-3d 128 objective` on both Windows and
+Linux x64.
+
+**Thread cycles.** In a separate 12-cycle pair, bracket
+`Simulate` and `LateSimulate` with Windows `QueryThreadCycleTime`.
+Across 22 later impacts per build, median simulation-thread
+cycles fell from 16.55 to 16.10 million and elapsed physics
+from 4.61 to 4.53 ms. These are separate readings. The cycle
+counter supports a modest reduction in CPU work. It cannot
+assign the earlier slow ticks to a specific scheduling cause.
+
+**Sustained load.** At 128 on the objective run 56 cycles
+twice per build, reversing launch order for the second pair.
+All four runs matched on work, terminal state and per-tick
+allocations across 10,080 ticks. Each had 7,168 hits, 3,946
+queued continuations and 2,451,456 queries. After cycle one,
+physics allocated zero bytes and the scenario allocated 88
+bytes in total.
+
+| Per launch, excluding cycle one | HEAD | Changed |
+| --- | ---: | ---: |
+| Median impact physics ms | 4.68 / 4.73 | 4.46 / 4.52 |
+| Median impact scenario ms | 7.54 / 7.58 | 7.26 / 7.35 |
+| Impact ticks over 5 ms physics out of 110 | 17 / 33 | 16 / 21 |
+| Impact ticks over 16.67 ms scenario out of 110 | 0 / 0 | 0 / 0 |
+| All ticks over 16.67 ms scenario out of 9,900 | 3 / 7 | 1 / 4 |
+
+Keep 060 active. Restoring order is cheaper, but the host
+cannot rely on fitting every burst into 5 ms. The shorter
+comparisons also show how much elapsed time can vary at
+identical work counts.
+
+**Checks.** The pair and bulk cases cover equal bounds, shifted
+IDs, removals and crossing updates. At the positive coordinate
+limit, the moving sphere test checks the surface witness,
+direction and closing speed as well as distance and normal.
+An independent exhaustive scan matched all 599,692 returned IDs
+in order across 20,000 queries and 49,991 update or removal
+attempts, with zero warm query bytes. The Mixed and pure controls
+in `verify-quality-mixed` matched HEAD.
+
+Windows x64 passed 10,006 Release and 9,867 ReleaseLean tests
+with full reported line, branch and method coverage. Linux x64
+under WSL passed 1,008 focused checks per configuration. All
+14 shared replay fixtures agreed across the four runs. Local
+logs, temporary probes and per-frame comparisons are in
+`artifacts/dynamic-060-85883613/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -3036,12 +3161,15 @@ CCD and host work. Check the profiler's run against the uninstrumented
 control. Take these investigations in order of measured host impact.
 
 - For [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060),
-  after the [static sweep comparison](#arena-static-searches),
-  separate CPU time from scheduling delays on slow impact ticks.
-  Recheck both layouts and a no-fire control on an idle host.
-  Within physics, split the projectile dynamic search by segment
-  and measure updated-bound sorting and relative sphere tests.
-  Keep [transient hit ownership](#arena-follow-ups) separate.
+  the [dynamic search profile](#arena-dynamic-searches) puts
+  the largest remaining part of that search in FixedMathSharp.
+  Measure the wide sphere solver on the actual relative segments.
+  Separate the shared discriminant and square root from rounding
+  the entry and exit distances. Spatial sphere pairs use the
+  entry distance. Mixed intervals still use both. Preserve raw
+  distances, grazing hits and extreme endpoints before considering
+  any change to the solver. Keep [transient hit ownership](#arena-follow-ups)
+  separate.
 - For [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061),
   separate first execution and pool growth from recurring gameplay.
   Verify a host warmup policy before recommending one.
