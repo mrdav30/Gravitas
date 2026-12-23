@@ -34,6 +34,9 @@ the handoff limit. The [static sweep profile](#arena-static-searches)
 follows the receiver through floor contact and the rest of its step.
 The [dynamic search profile](#arena-dynamic-searches) measures
 the next projectile search after each pair changes trajectory.
+The [sphere interval profile](#arena-wide-sphere) follows
+those trajectories into FixedMathSharp and compares the cost
+of finding the shared root and rounding each crossing.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -3152,6 +3155,132 @@ under WSL passed 1,008 focused checks per configuration. All
 logs, temporary probes and per-frame comparisons are in
 `artifacts/dynamic-060-85883613/`.
 
+<a id="arena-wide-sphere"></a>
+
+#### Wide sphere intervals on 2026-12-23
+
+**Question.** How much of the [dynamic search](#arena-dynamic-searches)
+goes to the calculation shared by both roots? Spatial sphere hits
+use the entry distance, while Mixed can use the exit too. Time
+the [relative sweep](../../src/Gravitas/CollisionHandling/Continuous/ContinuousCollisionMath.cs)
+on the actual objective impacts before specializing either caller.
+
+**Setup.** Use Gravitas `0915f871` and FixedMathSharp `fb5f164`
+in isolated sibling builds with the other Gravitas CI revisions.
+The pinned math revision `a759857` has the same solver source.
+Use Release on Windows x64 with tiering disabled. Run
+`sustain measure arena-3d 128 objective` with synchronized fire
+and the [same frame selection](#arena-dynamic-searches).
+Each six-cycle profile samples the first impact tick of each
+volley after cycle one. On those ten ticks the solver computed
+both predicted crossings for 64 relative trajectories. Every
+scaled discriminant used 195 bits.
+
+**Decision.** Keep both distances. FixedMathSharp already has a
+five-word integer square root. Use it when the scaled discriminant
+fits its positive range (at most 319 bits). Larger inputs keep
+the eleven-word path. For each crossing, passing the original
+five-word coefficient directly selects the existing normalized
+division routine. The full numerator, nearest-even rounding and
+midpoint checks stay intact. Clipped endpoints retain their
+existing calculation.
+
+**Solver profile.** Median µs per 64 intervals in two launches
+per build. Temporary probes time the discriminant through both
+distances, excluding setup and endpoint admission. Sum intervals
+per frame before taking the total median. Each profile matched
+HEAD on work and terminal state. Use the repeated comparisons.
+Other .NET processes overlapped the initial exploratory runs.
+
+| Work | HEAD | Root dispatch | Root and division |
+| --- | ---: | ---: | ---: |
+| Discriminant and scaling | 14 / 15 | 14 / 16 | 16 / 16 |
+| Integer square root | 170 / 172 | 27 / 30 | 31 / 29 |
+| Entry rounding | 46 / 49 | 45 / 46 | 33 / 31 |
+| Exit rounding | 42 / 42 | 43 / 43 | 28 / 27 |
+| Total | 272 / 278 | 129 / 133 | 108 / 103 |
+
+Exit rounding took about 28 µs per 64 hits at the median.
+Keep the shared interval path. A separate entry-only path
+would have little room for additional savings here. In the
+FixedMathSharp `finite-axis-intersection` benchmark, mean sphere
+hit time fell from 3.34 to 1.29 µs at scale 1 and from 5.00
+to 1.48 µs at scale 100,000. All raw allocation counts were
+zero in the repeated comparison. The provider benchmark
+backlog records the controls and confidence intervals.
+
+**Uninstrumented arena.** Alternate which build runs first in
+six pairs of six-cycle launches. Five pairs had a lower median
+impact cost with the patch. The paired change ranged from
+−0.78 to +0.47 ms, with a median of −0.39 ms. Pooling the
+60 later impacts per build, median physics went from 4.57
+to 4.27 ms and the scenario from 7.75 to 7.31 ms. Physics
+exceeded 5 ms on 19 versus 13 impacts. Neither build exceeded
+16.67 ms on those ticks. Run-to-run variation exceeds the cost
+of the solver itself. Use the profile to estimate arithmetic
+savings.
+
+Single six-cycle controls at 128 measured 4.38 to 4.12 ms
+physics in the dispersed spatial arena and 2.61 to 2.38 ms
+in the planar objective arena. The latter's scenario median
+rose from 5.43 to 5.65 ms. Use these as compatibility checks.
+Work, terminal state and per-tick allocations matched.
+
+**Sustained load.** Run 56 cycles twice per build, reversing
+launch order for the second pair. All four 10,080-tick runs
+matched on work, terminal state and per-tick allocations.
+Each recorded 7,168 hits, 3,946 queued continuations and
+2,451,456 queries. After cycle one physics allocated zero
+bytes and the scenario allocated 88 bytes per run in total.
+
+| After cycle one | HEAD | Changed |
+| --- | ---: | ---: |
+| Median impact physics ms per launch | 4.62 / 4.80 | 4.67 / 4.67 |
+| Impact ticks over 5 ms physics out of 110 | 24 / 47 | 40 / 33 |
+| Pooled median physics ms over 220 impacts | 4.71 | 4.67 |
+| Pooled p99 physics ms over 220 impacts | 6.44 | 7.47 |
+| Pooled median scenario ms over 220 impacts | 7.82 | 7.60 |
+| All ticks over 16.67 ms scenario out of 19,800 | 0 | 0 |
+
+Keep 060 active. The math is cheaper, but the longer runs
+do not establish fewer budget misses. The higher p99 and the
+increase from 71 to 73 physics misses warrant a closer look.
+Even the return ticks varied (median physics 2.04 to 2.10 ms).
+Keep simulation work and elapsed time separate in the
+next comparison.
+
+**Simulation-thread check.** In two separate 12-cycle pairs
+with reversed launch order, measure Windows `QueryThreadCycleTime`
+around `Simulate` and `LateSimulate`. Over 22 later impacts per
+launch, median cycles fell from 16.10 / 15.93 million to
+15.19 / 15.14 million. Median elapsed physics fell from
+4.49 / 4.43 to 4.24 / 4.21 ms. This supports lower CPU cost.
+It cannot explain individual late ticks in the longer runs.
+
+**Accuracy.** The shared provider tests cover squares, adjacent
+integers and the 319/320-bit boundary. Circle and sphere tests
+place each distance on both sides of a rounding tie and on
+the tie itself for both kernels. A separate integer oracle
+compared signs at raw midpoints without taking a square root.
+It matched 30,000 sphere and 14,000 circle queries on HEAD
+and both changed math targets on .NET 10. The 17,197 sphere
+hits included 1,718 tangencies and 6,608 inputs above 319 bits.
+
+Windows x64 passed 7,718 / 7,696 FixedMathSharp core tests,
+49 Chronicler bridge tests in each configuration and
+10,006 / 9,867 Gravitas tests (Release / ReleaseLean). Both
+repositories passed their full coverage gates. Linux x64
+under WSL ran the same binaries for 325 focused math and
+1,008 focused physics tests per configuration. All 14 shared
+fixtures agreed across those four lanes. The pure and Mixed
+quality traces matched HEAD. All 1,080 frames of the six-cycle
+objective replay matched across both builds and systems.
+
+Local logs and temporary probes are in
+`artifacts/wide-060-0915f871/`. Land the FixedMathSharp change
+first and refresh the Gravitas develop build/test pin once
+the commit is available. No host setting or public API changes.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -3161,15 +3290,12 @@ CCD and host work. Check the profiler's run against the uninstrumented
 control. Take these investigations in order of measured host impact.
 
 - For [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060),
-  the [dynamic search profile](#arena-dynamic-searches) puts
-  the largest remaining part of that search in FixedMathSharp.
-  Measure the wide sphere solver on the actual relative segments.
-  Separate the shared discriminant and square root from rounding
-  the entry and exit distances. Spatial sphere pairs use the
-  entry distance. Mixed intervals still use both. Preserve raw
-  distances, grazing hits and extreme endpoints before considering
-  any change to the solver. Keep [transient hit ownership](#arena-follow-ups)
-  separate.
+  after the [sphere interval change](#arena-wide-sphere), compare
+  on-time and late objective impacts at identical work counts.
+  Record simulation-thread cycles alongside elapsed time for
+  each phase on the same ticks. Check both firing orders before
+  choosing another hot path. Keep [transient hit ownership](#arena-follow-ups)
+  and the queue versus per-body limits separate.
 - For [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061),
   separate first execution and pool growth from recurring gameplay.
   Verify a host warmup policy before recommending one.

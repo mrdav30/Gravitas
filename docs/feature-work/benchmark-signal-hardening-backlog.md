@@ -211,10 +211,25 @@ physics was −0.14 ms. The two 56-cycle comparisons measured
 The 5 ms allowance was exceeded on 50 versus 37 of 220 later
 impacts. All work and per-tick allocations matched.
 
-**Still active.** Keep synchronized fire. The wide sphere
-interval solver accounted for 0.361 / 0.319 ms in those
-profiles. Measure the shared root calculation and each endpoint
-rounding cost in FixedMathSharp before proposing a change. Keep
+**2026-12-23 · [Wide sphere intervals](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-wide-sphere).**
+The scaled discriminants for 64 simultaneous sphere hits
+all fit 195 bits. Reuse FixedMathSharp’s smaller exact root
+through 319 bits and divide both crossing numerators by the
+original coefficient. Median time from discriminant through
+rounding fell from 272–278 to 103–108 µs per impact tick.
+The 1,080-frame replay agreed on Windows and Linux x64.
+
+Five of six short pairs improved. Two 12-cycle checks also
+measured about 5% fewer simulation-thread cycles at the median
+on impact. Across two 56-cycle runs per build, median impact
+physics went from 4.71 to 4.67 ms, but p99 rose from 6.44 to
+7.47 ms. Physics exceeded 5 ms on 71 versus 73 of 220 later
+impacts. All later scenario ticks fit 16.67 ms. Work and
+per-tick bytes matched.
+
+**Still active.** Keep synchronized fire. Compare phase costs
+and simulation-thread cycles on late and on-time impacts with
+identical work, in both firing orders. Keep
 [transient ownership](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-follow-ups)
 and the choice of separate queue and per-body limits distinct.
 
