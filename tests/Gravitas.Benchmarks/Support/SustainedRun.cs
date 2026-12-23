@@ -18,7 +18,7 @@ internal readonly record struct SustainedWork(int Registered, int Awake, int Com
 // belong to replay. Both passes observe ordered work and the terminal state.
 internal sealed class SustainedRun
 {
-    internal const string Usage = "sustain replay|measure (formation 20|30|32 | volley-2d | melee-2d|melee-3d 128|256 | arena-2d|arena-3d 64|128 dispersed|objective)";
+    internal const string Usage = "sustain replay|measure (formation 20|30|32 | volley-2d | melee-2d|melee-3d 128|256 | arena-2d|arena-3d 64|128 dispersed|objective [no-fire|stagger])";
     private const int Warmup = FormationWorkload.Warmup;
     private readonly record struct Row(string Stage, FrameTiming Timing, SustainedWork Work, ChronicleHash State);
     private readonly Row[] _rows;
@@ -71,8 +71,10 @@ internal sealed class SustainedRun
                 case ["volley-2d"]:
                     return Run(32, 64, 250, VolleyWorkload.Sustain);
                 case ["arena-2d" or "arena-3d", "64" or "128", "dispersed" or "objective"]:
+                case ["arena-2d" or "arena-3d", "64" or "128", "dispersed" or "objective", "no-fire" or "stagger"]:
                     return Run(60, 180, 56, run => ArenaWorkload.Sustain(run, args[2] == "arena-3d",
-                        int.Parse(args[3], CultureInfo.InvariantCulture), args[4] == "objective"));
+                        int.Parse(args[3], CultureInfo.InvariantCulture), args[4] == "objective",
+                        args.Length == 5 ? null : args[5]));
             }
         }
         Console.Error.WriteLine(Usage);

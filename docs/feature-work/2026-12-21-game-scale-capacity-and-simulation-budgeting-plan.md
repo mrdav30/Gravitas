@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-23 · Phase 7 verified locally · Phase 8 next**
+**2026-12-23 · Phase 8 in progress · Spatial arena investigation**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -18,8 +18,9 @@ forward. [Projectile volleys](#phase-5) led to focused checks of
 [static collection](#planar-static-collection). The
 [action arena](#phase-6) led to a shorter path for
 [planar support](#planar-support-cost). [Sustained play](#phase-7)
-confirmed the spatial burst limit at 128 players. Use the
-[arena controls](#arena-follow-ups) to isolate it in [Phase 8](#phase-8).
+confirmed the spatial burst limit at 128 players. The
+[Phase 8 arena comparison](#spatial-arena-cost) separates the cost
+of sensing opponents from the physics of simultaneous hits.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -1180,10 +1181,8 @@ timings. The local `artifacts/phase-7-ce0ed519/` records the pins,
 logs, work and replay checks, stage and cycle results, overruns,
 collections and memory samples.
 
-For [Phase 8](#phase-8), start with the 128-player spatial objective.
-Compare no fire, staggered fire and synchronized fire at unchanged
-sensing density, with 64 players as the control. The repeated
-impact misses justify this independently of startup costs. Keep
+The [Phase 8 comparison](#spatial-arena-cost) uses 64 players as
+the control and measures both 128-player layouts. Keep
 the integrated host, replay cadence and network load in the final
 capacity decision.
 
@@ -2073,15 +2072,11 @@ at 64 and 128 players. Keep both layouts and the two firing orders.
 the measured budget misses. The remaining host decisions need their
 own controls.
 
-- **Spatial sensing.** Hold support and capture-zone work fixed. Vary
-  opponent density at a fixed sensor radius. Split candidate traversal,
-  hit construction and ordering. Check all expected opponents and
-  ordered results before testing a lower sensing cadence.
-- **Simultaneous impacts.** Compare the spatial burst with a matched
-  no-fire strafe through the impact tick. Separate first registration,
-  shot sweeps, physical response and receiver continuation. Then stagger
-  the same shots and record the added delay. Keep recoil, hit ownership
-  and post-respawn motion checks on every firing run.
+- **Sensing and simultaneous impacts.** The
+  [spatial comparison](#spatial-arena-cost) holds reach and cadence
+  fixed while varying visibility. It compares full fire, a strafe
+  without shots and four waves. Retain recoil, impact ownership,
+  return motion and both firing orders in follow-up work.
 - **CCD limits.** Reproduce four versus five simultaneous queued
   receivers, then vary queue depth and registration order through 64.
   Count inline continuations separately. The per-body and queue budgets
@@ -2099,6 +2094,161 @@ own controls.
   strategy control. Preserve the first and later firing orders in the
   next comparison. Reserve server conclusions for the integrated host.
 
+<a id="spatial-arena-cost"></a>
+
+#### Spatial arena impact and sensing costs on 2026-12-23
+
+**Reproduction.** Rebuilt clean `d65d8fa6` with the [Phase 7](#phase-7)
+pins, machine and Windows x64 Release settings. Ran `arena-3d`
+and then six cycles of `sustain measure arena-3d` at 64 and 128 in
+both layouts, forward and reverse. Each launch had two opening
+impacts and ten more after the first cycle. At 128 all 20 later
+impacts per layout exceeded 5 ms physics. The objective missed
+5 of 20 full ticks. At 64 neither layout missed the full interval
+on impact after cycle one. The last 64-player dispersed control
+overlapped another .NET process. Use the isolated pairs below
+for comparisons. Track startup in [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
+
+**Controls.** Use the [arena schedules](../../tests/Gravitas.Benchmarks/SCENARIOS.md#sustained-load-and-recovery)
+with `GRAVITAS_STRATEGY_SOAK_CYCLES=6`. Compare the default with
+`no-fire` and `stagger` at unchanged reach and query cadence.
+The no-fire and synchronized schedules issue identical player
+commands through the first impact.
+At 128 on the objective, frame 24 has 32 zone occupants and 660
+sensed opponents in all three. The staggered run hits 16 victims
+while launching the next 16 shots. Sensed counts then fall to 510,
+330 and 150. Across a cycle both firing schedules deliver 128 hits,
+256 live shot-ticks, 21,760 player-ticks and 43,776 queries.
+Registration history, zone stays and queued receiver counts can differ.
+
+**Geometry.** The spatial circle query ranks projected X/Z hits and
+also returns a real 3D surface point and normal. The sphere computed
+that point as a zero-length capsule, including an exact containment
+test even when the caller ignored it. The
+[sphere collider](../../src/Gravitas/Colliders/3D/Shapes/LSSphereCollider.cs)
+now works directly from the wide point-to-center differences.
+It keeps the existing component ratios, center fallback, exact
+radial residual and separately normalized normal. Only callers
+requesting containment compare squared distances. No ordering,
+query contract, physics settings or replay schema changed.
+
+**Where sensing time went.** In a disposable copy, split each team
+between two layers by alternating lanes. Sweeps still include both
+enemy layers. Keep all transforms, the 4.25-unit sensor radius,
+support and capture checks fixed. Admit zero, one or both enemy
+layers for sensing. Independently check expected membership.
+World state matched across masks. Full-visibility query hashes
+matched the original arena. Timers include their own overhead.
+
+Over 60 full-roster return ticks per short objective run, the
+128-player median was 1,740 candidates before filtering. Admitting
+both layers left 1,020 candidates and 660 hits. The original
+candidate gather including sort took 0.31 / 0.31 ms. Final ordering
+took 0.08 / 0.08 ms. Constructing hits dominated, including
+4.05 / 3.97 ms just for the sphere surface points and normals. With
+direct sphere anchors that part took 0.30 ms in both launches.
+Keep the existing index and ordering.
+
+| Visible hits | Sensor ms before | Sensor ms after |
+| ---: | ---: | ---: |
+| 0 | 0.30 / 0.31 | 0.31 / 0.31 |
+| 330 | 3.00 / 3.06 | 1.03 / 1.04 |
+| 660 | 5.56 / 5.48 | 1.72 / 1.72 |
+
+**Paired results.** Run the new schedules on the HEAD runtime
+and the direct sphere path. Reverse both case order and the
+order of the two runtimes on the second pass. Each pair reports the two launches in ms,
+excluding cycle one. Compare medians over ten full-roster ticks at
+the first impact opportunity and 300 return ticks per launch.
+The last column gives the maximum physics time over the 60 ticks
+in the burst windows (ticks 15–20 of each round).
+
+| Spatial layout and fire | Impact tick scenario before | Scenario after | Physics after | Burst physics peak after |
+| --- | ---: | ---: | ---: | ---: |
+| 64 dispersed, together | 4.02 / 4.06 | 3.49 / 3.61 | 2.63 / 2.73 | 2.81 / 3.90 |
+| 64 objective, together | 6.97 / 7.05 | 5.05 / 5.12 | 3.38 / 3.46 | 3.43 / 4.05 |
+| 128 dispersed, together | 8.46 / 8.54 | 7.61 / 7.52 | 5.86 / 5.81 | 7.76 / 6.17 |
+| 128 objective, together | 15.15 / 14.97 | 10.54 / 10.61 | 7.06 / 7.19 | 7.44 / 7.41 |
+| 128 objective, four waves | 11.37 / 11.49 | 7.31 / 7.21 | 4.15 / 4.02 | 4.73 / 4.28 |
+| 128 objective, no fire | 9.04 / 8.87 | 5.07 / 5.07 | 2.50 / 2.52 | 2.78 / 3.16 |
+
+At 128 on the objective, return medians with synchronized fire
+fell from 8.98 / 8.99 to 5.12 / 5.14 ms scenario. Physics at
+impact moved from 7.22 / 7.08 to 7.06 / 7.19 ms. All 20 impacts
+still missed 5 ms in both layouts. Neither runtime missed a full
+tick on reuse in these paired runs. Four waves kept the entire
+burst under 5 ms physics in the two new objective runs, at a cost
+of up to 50 ms of extra firing delay. The old runtime missed
+three burst ticks in the forward run. Keep firing order a host
+choice. Use the longer runs below to judge the margin.
+
+**Inside the impact.** In the short full-visibility profile after
+the change, launching 64 shots cost 1.55 / 1.42 ms on initial
+registration and 0.47 / 0.47 ms on reuse. At the second impact
+(frame 84), the host's pre-step sweeps took 0.72 / 0.63 ms. Inside
+physics, static collection took 1.28 / 1.21 ms, dynamic hit search
+1.32 / 1.28 ms and the dynamic response 0.29 / 0.28 ms. Continuing
+the receivers' motion took 1.49 / 1.40 ms across inline and queued
+paths. That includes nested searches. Do not add it to the search
+times. Track which bodies request each sweep next, including the
+21 inline and 43 queued receivers on this frame.
+
+**Sustained objective.** Clear the cycle override. Two 56-cycle
+launches at 128 with simultaneous fire matched the recorded Phase 7
+work and terminal state. After cycle one, neither run missed the
+16.67 ms interval across 9,900 ticks each. All 220 impacts exceeded
+5 ms physics. Impact scenario medians were 10.82 / 10.80 ms with
+peaks of 13.49 / 14.36 ms. Return scenario p99 over 3,360 ticks
+was 6.42 / 6.35 ms. Compare revisions using the pairs above.
+Machine load differed between these runs and Phase 7.
+
+Opening impacts still took 95.88 / 98.36 ms scenario. Backlog
+lasted up to 11 ticks and cleared in each run. Neither process
+reported a collection. The only measured allocation after cycle
+one was the same 88 bytes on frame 563 during registration.
+
+**Four-wave check.** Each 56-cycle run repeated all 7,168 hits and
+2,451,456 queries. Of the recoiling receivers, 3,756 continued
+through the queue versus 3,946 with synchronized fire. Compare the
+whole schedule, since inline continuation and opponent visibility
+both change. After cycle one, the first wave in each round took a median
+4.17 / 4.29 ms. Across 440 impact ticks per launch the 5 ms cap
+was exceeded on 4 / 6 ticks. The slowest burst ticks took
+6.89 / 5.78 ms physics. Every burst on reuse fit the full interval.
+
+On reuse, the first staggered launch exceeded the full interval
+on return frames 6,530, 6,531 and 6,533. The peak was 27.47 ms
+and backlog persisted for five ticks. No allocation or collection
+explains that cluster. The second run stayed within
+the full interval after cycle one. Both charged 88 bytes on frame 625.
+Keep the delay and the unresolved tail visible before recommending
+a firing policy.
+
+**First-use variability.** In the 64-player dispersed comparison,
+one synchronized run after the change and one staggered run before
+it allocated an extra 24,624 scenario bytes at the first launch
+(frame 23). Physics bytes agreed. Ten additional launches across
+HEAD, the controls and the change did not repeat the difference.
+All 20 sampled sessions for these two schedules at this layout
+and size allocated zero bytes after cycle one. The source of the
+cold difference is unresolved. Keep it with [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
+
+**Verification.** Both six-cycle baseline replays and the candidate
+matched on all 12,960 measured frames across 12 spatial configurations,
+including ordered work and state. The 48 timed passes matched on work,
+terminal state and warm bytes. The original four short cases kept
+the same traces, per-frame results and bytes. Both new schedules also
+passed two-cycle checks in 2D and 3D on Release and ReleaseLean.
+An extra disposable comparison matched the zero-length capsule on
+32,768 sphere queries across raw coordinate scales.
+
+Windows x64 passed 9,997 Release and 9,858 ReleaseLean tests with
+full reported line, branch and executable method coverage. Windows x64
+and Linux x64 under WSL agreed on all 14 shared fixtures in both
+configurations. Linux used the same managed builds. ARM64 remains
+a native CI check. Local logs, source pins, pending patch, frame
+summaries and temporary profiles are in `artifacts/phase-8-d65d8fa6/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -2108,9 +2258,10 @@ CCD and host work. Check the profiler's run against the uninstrumented
 control. Take these investigations in order of measured host impact.
 
 - For [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060),
-  compare synchronized spatial impacts with a no-fire control
-  before varying sensing density. Keep the [arena checks](#arena-follow-ups)
-  for receiver limits and hit ownership.
+  profile the remaining [impact step](#spatial-arena-cost). Separate
+  static sweeps, dynamic candidates and receiver continuation before
+  changing CCD. Keep the [arena checks](#arena-follow-ups) for receiver
+  limits and hit ownership.
 - For [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061),
   separate first execution and pool growth from recurring gameplay.
   Verify a host warmup policy before recommending one.

@@ -75,14 +75,41 @@ impact on reuse reached 76.92 ms in the reverse launch. At 64,
 no reused impact in either layout exceeded the full interval.
 At 128 on the planar objective, return p99 stayed below 6 ms
 scenario but each launch still had one later scenario miss.
-Compare the no-fire, staggered and synchronized spatial cases first.
-Hold support and occupancy fixed when varying sensing.
+The [Phase 8 comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-arena-cost)
+checks both the firing schedule and the number of visible opponents.
 
 The only later arena allocation was 88 bytes on the fourth spatial
 objective cycle at 128. Both runs charged it to firing at frame 563.
 A five-cycle probe located it in `LSCollider.InitialPartition` during
 registration. Dispersed firing had no such charge. Recheck after
 changes to partition capacity. Keep this separate from impact time.
+
+**2026-12-23 · [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-arena-cost).**
+With the `d65d8fa6` runtime and six-cycle controls on Windows x64
+Release, both 128-player layouts exceeded 5 ms physics on every
+synchronized impact after cycle one. At the objective, building
+accurate sphere surface points and normals accounted for about
+4 ms per return tick. Direct sphere anchors cut the full sensor
+median from 5.56 / 5.48 to 1.72 / 1.72 ms at 660 visible hits.
+The synchronized impact scenario fell from 15.15 / 14.97 to
+10.54 / 10.61 ms in the paired runs. Replay frames, ordered
+results and warm allocations matched within each schedule.
+
+Across two 56-cycle runs with the change, none of the 220 later
+synchronized objective impacts missed the full interval. All still
+exceeded 5 ms physics. Opening impacts took 95.88 / 98.36 ms
+scenario. Keep first-use costs under [061](#grv-benchmark-061).
+
+**Still active.** At 128 on the objective, median physics was
+2.50 / 2.52 ms without shots and 7.06 / 7.19 ms with 64 shots
+hitting together. Four waves delayed the last shots by 50 ms.
+Over 56 cycles the four-wave peaks on reuse reached 6.89 / 5.78 ms
+physics. Ten of 880 later impact ticks exceeded 5 ms. The first
+launch also missed three full ticks during return. Recheck the
+cluster at frames 6,530–6,533 before drawing conclusions about tails.
+Keep the synchronized case. Split static and dynamic CCD work
+by projectile and recoiling receiver before tuning either path.
+Check inline and queued continuation and preserve hit ownership.
 
 <a id="grv-benchmark-059"></a>
 
@@ -165,6 +192,12 @@ selection and targeting queries on warmup tick eight shifted the cost
 earlier. Tick nine fell from 91.64 / 82.95 ms and 33,112 bytes to
 5.34 / 3.44 ms and zero bytes. Measured work and terminal state matched.
 Warmup work changed. The time still has to be paid somewhere.
+
+At 64 dispersed, frame 23 also varied by 24,624 scenario bytes
+in two of 20 six-cycle runs, once before and once after the
+[sphere change](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-arena-cost).
+Both had unchanged physics bytes. If this recurs, bracket first
+registration and pre-step sweeps separately.
 
 In [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8),
 separate compilation from world and pool initialization with fresh

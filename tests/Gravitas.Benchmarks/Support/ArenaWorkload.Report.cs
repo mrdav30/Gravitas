@@ -13,9 +13,10 @@ internal abstract partial class ArenaWorkload
         int Live, int Hits, int Enters, int Toi, int Islands, int Handoffs, int Partitions, int Pairs);
     private readonly record struct Row(ChronicleHash State, Work Work, int Peak);
 
-    internal static void Sustain(SustainedRun run, bool spatial, int players, bool objective)
+    internal static void Sustain(SustainedRun run, bool spatial, int players, bool objective, string schedule)
     {
         var scene = Create(run.World, spatial, players, objective);
+        scene._waves = schedule switch { "no-fire" => 0, "stagger" => Stagger, _ => 1 };
         scene._checkMembership = run.Detailed;
         var regions = new[] { scene };
         for (int f = 1; f <= run.Last; f++)
@@ -31,11 +32,15 @@ internal abstract partial class ArenaWorkload
     {
         0 when Frame > Last && _shooter == 0 => "wake",
         < Launch => "approach",
+        Launch when _waves == 0 => "aim",
+        Impact when _waves == 0 => "strafe",
+        < 30 when _waves == 0 => "full",
         Launch => "fire",
-        Impact => "impact",
-        Death => "retire",
+        // Later launches and earlier retirements can overlap an impact.
+        _ when _phase < Impact + _waves => "impact",
+        _ when _phase < Death + _waves => "retire",
         < Respawn => "reduced",
-        Respawn => "respawn",
+        _ when _phase < Respawn + _waves => "respawn",
         < 30 => "regroup",
         < Rate => "return",
         Rate => "brake",
@@ -108,21 +113,34 @@ internal abstract partial class ArenaWorkload
         var planar = World.Physics2D;
         Require(!spatial.LastContinuousCollisionIslandLimitReached && !planar.LastContinuousCollisionIslandLimitReached,
             Frame, "CCD handoff limit");
-        int live = _phase is Launch or Impact ? _targets.Length : 0;
-        int toi = 0;
-        for (int pair = 0; pair < live; pair++)
+        int live = 0, toi = 0;
+        for (int pair = 0; pair < _targets.Length; pair++)
         {
+            int phase = ShotPhase(pair);
+            if (phase is not (Launch or Impact))
+                continue;
+            live++;
             int iterations = CheckShot(pair, Sign);
-            Require(iterations == (_phase == Impact ? 1 : 0), Frame, "incorrect shot TOI count");
+            Require(iterations == (phase == Impact ? 1 : 0), Frame, "incorrect shot TOI count");
             toi += iterations;
+        }
+
+        // Check population by wave independently of the lane assignments.
+        int expectedPlayers = _count, expectedHits = 0;
+        for (int wave = 0; wave < _waves; wave++)
+        {
+            if (_phase - wave is >= Death and < Respawn)
+                expectedPlayers -= _targets.Length / _waves;
+            if (_phase - wave == Impact)
+                expectedHits = _targets.Length / _waves;
         }
 
         // Registration order changes on reuse. Receivers still due to simulate
         // consume recoil inline, only already processed bodies need the queue.
         int handoffs = spatial.LastContinuousCollisionIslandIterationCount + planar.LastContinuousCollisionIslandIterationCount;
-        Require(_hitCount == toi && handoffs <= toi, Frame, "incorrect hit or handoff count");
+        Require(_hitCount == expectedHits && _hitCount == toi && handoffs <= toi, Frame, "incorrect hit or handoff count");
         int players = spatial.BodyCount + planar.BodyCount - live;
-        Require(players == (_phase is >= Death and < Respawn ? _count / 2 : _count), Frame, "wrong player count");
+        Require(players == expectedPlayers, Frame, "wrong player count");
         if (_phase < Rate)
             Require(players == _commands && _moving == players && _awake == players, Frame, "wrong active population");
         else

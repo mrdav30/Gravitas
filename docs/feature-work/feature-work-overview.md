@@ -29,7 +29,7 @@ instead of burying it in notes.
 ## Active Coordination
 
 - [Game-Scale Capacity and Simulation Budgeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md)
-  — **Phase 8 next.** The short planar movement screen fit the
+  — **Phase 8 in progress.** The short planar movement screen fit the
   physics cap through 2,048 units. Over 500 seconds at 32 Hz the
   2,048-unit march p99 fell on opposite sides of the 10 ms cap. [Whole-formation replacement](benchmark-signal-hardening-backlog.md#grv-benchmark-057)
   can exceed the tick interval. [Supported 3D movement](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
@@ -55,9 +55,12 @@ instead of burying it in notes.
   four batches reduced 32 Hz replacement spikes but kept the same
   construction cost. Every reused spatial impact at 128 players
   exceeded 5 ms.
-  First use and reuse gave very different peaks. Next, isolate
-  [spatial impact and sensing costs](benchmark-signal-hardening-backlog.md#grv-benchmark-060)
-  in [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8).
+  [Direct sphere surface queries](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-arena-cost)
+  reduced sensing time by about 69% at the crowded objective.
+  [Simultaneous impact physics](benchmark-signal-hardening-backlog.md#grv-benchmark-060)
+  still exceeds 5 ms at 128. Next, isolate projectile sweeps
+  and receiver motion. Track [first use](benchmark-signal-hardening-backlog.md#grv-benchmark-061)
+  separately from reuse.
   Keep registered population, simultaneous activity and local density separate.
 - [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
   — **On hold.** The [first eleven phases passed native CI](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification).

@@ -703,6 +703,26 @@ in firing order, then brake once and leave the players uncommanded for
 zone checks even at rest. Require sleep for the last 30 ticks. Wake the
 same roster on the next cycle. Keep the arena's 64-iteration CCD setting.
 
+To isolate firing costs, append one of the following schedules after
+the layout in both `sustain replay` and `sustain measure`. The default
+fires every lane together. Use the same player count and layout for
+all three. Compare replay digests within each schedule.
+
+| Schedule | What changes |
+| --- | --- |
+| Default | Fire on tick 15 of each round and hit on tick 16. Retire the projectile and victim on tick 17. Respawn on tick 27. |
+| `no-fire` | Turn to aim as usual and strafe through the impact tick. Keep everyone alive and continue all support, sensing and zone checks. |
+| `stagger` | Delay each duel by its zero-based lane index modulo four. Four equal waves hit on ticks 16–19. The last wave adds three ticks (50 ms) to firing and respawns on tick 30. |
+
+Compare the first impact opportunity (frame 24) with the full roster.
+On the second pass through the arena the schedules already have
+different registration histories. Inspect the whole burst too. With
+`stagger`, a tick labeled `impact` can also launch the next wave and
+retire the previous one. As victims leave, fewer players sense opponents.
+Sum work over complete rounds and report the delay alongside the peak.
+The `no-fire` run labels the two corresponding ticks `aim` and `strafe`
+and keeps the full roster during the period when firing would reduce it.
+
 **Read the results.** Each process runs eight warmup ticks. A timed
 process has no preceding replay. The first use of a query or weapon
 can include runtime startup and pool growth. Compare the first cycle

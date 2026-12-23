@@ -137,23 +137,34 @@ public sealed class LSSphereCollider : LSCollider
     }
 
     internal override FixedPointAnchor GetClosestSurfaceAnchor(
-        Vector3d point,
-        out Vector3d normal) =>
-        GetClosestSurfaceAnchor(point, out normal, out _);
+        Vector3d point, out Vector3d normal)
+    {
+        // A sphere has no axial offset. Keep the same component-ratio rounding as
+        // the zero-length capsule, even when point - Center exceeds Fixed64.
+        Vector3d radial = WideNormalization.GetNormalized(
+            Signed320.ExtendValue(WideArithmetic.Difference(point.X, Center.X)),
+            Signed320.ExtendValue(WideArithmetic.Difference(point.Y, Center.Y)),
+            Signed320.ExtendValue(WideArithmetic.Difference(point.Z, Center.Z)));
+        if (radial.IsZero)
+            radial = Vector3d.Right;
+
+        // The exact surface uses the original radial direction. Normalizing
+        // the reported normal must not move the anchor by a rounding unit.
+        normal = WideNormalization.GetNormalized(radial);
+        Vector3d offset = radial * ScaledRadius;
+        return new FixedPointAnchor(Center, FixedQuaternion.Identity, Vector3d.Zero, offset,
+            FixedPointAnchorTerm3d.CreateRadialSupport(radial, ScaledRadius, offset));
+    }
 
     internal override FixedPointAnchor GetClosestSurfaceAnchor(
-        Vector3d point, out Vector3d normal, out bool contained) =>
-        WideFiniteAxisIntersection
-            .GetClosestCenteredCapsuleSurfaceAnchor(
-                point,
-                Center,
-                FixedQuaternion.Identity,
-                Vector3d.Up,
-                Fixed64.Zero,
-                ScaledRadius,
-                Vector3d.Right,
-                out normal,
-                out contained);
+        Vector3d point, out Vector3d normal, out bool contained)
+    {
+        var surface = GetClosestSurfaceAnchor(point, out normal);
+        var center = new FixedPointAnchor(Center, FixedQuaternion.Identity, Vector3d.Zero);
+        var query = new FixedPointAnchor(point, FixedQuaternion.Identity, Vector3d.Zero);
+        contained = center.CompareSquaredDistance(query, surface) <= 0;
+        return surface;
+    }
 
     /// <inheritdoc/>
     public override bool ColliderOverlapsRay(RaycastSegmentWorker worker, ref SwiftList<Vector3d> outputIntersectionPoints) =>

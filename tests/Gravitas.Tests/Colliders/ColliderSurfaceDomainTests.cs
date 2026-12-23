@@ -100,6 +100,46 @@ public sealed class ColliderSurfaceDomainTests
     }
 
     [Fact]
+    public void SphereSurface_ShouldMatchZeroLengthCapsuleIncludingExactAnchorAndNormal()
+    {
+        using GravitasWorldContext context = CreatePositiveScalarFaceContext();
+        var sphere = new LSSphereCollider { Radius = Fixed64.FromFraction(5, 7) };
+        Initialize(context, sphere);
+        Vector3d center = sphere.Center;
+        Fixed64 raw = Fixed64.FromRaw(1);
+        foreach (var (point, expectedInside) in new[]
+        {
+            (center, true),
+            (center - Vector3d.Right * (sphere.ScaledRadius - raw), true),
+            (center - Vector3d.Right * sphere.ScaledRadius, true),
+            (center - Vector3d.Right * (sphere.ScaledRadius + raw), false),
+            (center + new Vector3d(raw, -raw, raw + raw), true),
+            (center + new Vector3d(-2, 0, 4), false),
+            (center + new Vector3d(-3, 5, 7), false),
+            (center + new Vector3d(-3, -5, 7), false)
+        })
+        {
+            FixedSegment.TryGetClosestCenteredCapsuleSurfaceAnchor(
+                point, center, FixedQuaternion.Identity, Vector3d.Up, Fixed64.Zero,
+                sphere.ScaledRadius, Vector3d.Right, out var expected, out var expectedNormal, out _)
+                .Should().BeTrue();
+            var anchor = sphere.GetClosestSurfaceAnchor(point, out var normal);
+            anchor.Should().Be(expected);
+            normal.Should().Be(expectedNormal);
+            sphere.GetClosestSurfaceAnchor(point, out var otherNormal, out bool contained).Should().Be(anchor);
+            otherNormal.Should().Be(normal);
+            contained.Should().Be(expectedInside);
+        }
+
+        // The same ray at a separation wider than a scalar still has an exact anchor.
+        var near = sphere.GetClosestSurfaceAnchor(center + new Vector3d(-2, 1, 0), out var nearNormal);
+        var far = new Vector3d(center.X - Fixed64.MaxValue - raw, (Fixed64)(1 << 30), Fixed64.Zero);
+        sphere.GetClosestSurfaceAnchor(far, out var farNormal, out bool inside).Should().Be(near);
+        farNormal.Should().Be(nearNormal);
+        inside.Should().BeFalse();
+    }
+
+    [Fact]
     public void FiniteRound3DSurfacesAtScalarFace_ShouldRejectOnlyUnrepresentablePoints()
     {
         using GravitasWorldContext context = CreatePositiveScalarFaceContext();

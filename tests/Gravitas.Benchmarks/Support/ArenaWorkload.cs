@@ -14,6 +14,7 @@ internal abstract partial class ArenaWorkload
     private const int MaxPlayers = 128;
     private const int Rate = 60, Warmup = 8, Last = Warmup + 2 * Rate;
     private const int Launch = 14, Impact = Launch + 1, Death = Impact + 1, Respawn = Death + 10;
+    private const int Stagger = 4;
     protected static readonly Vector2d Zone = new(Fixed64.FromFraction(63, 4), (Fixed64)16);
     protected static readonly PhysicsLayerMask Terrain = PhysicsLayerMask.FromLayer(1);
     protected static readonly Fixed64 Reach = Fixed64.FromFraction(17, 4);
@@ -30,6 +31,7 @@ internal abstract partial class ArenaWorkload
     private bool _checkMembership;
     private int _seenCount, _occupants, _awake, _moving;
     private int _phase, _shooter, _hitCount, _enters, _commands;
+    private int _waves = 1;
     private Fixed64 _offset;
 
     protected ArenaWorkload(GravitasWorldContext world, int count, bool objective)
@@ -47,10 +49,19 @@ internal abstract partial class ArenaWorkload
     protected static int Team(int i) => i % 2 == 0 ? 0 : 3;
     protected Vector2d Home(int i) => new((Fixed64)((i / 2 % 8 * 2 - 7) * _pitch / 2) + _offset,
         (Fixed64)((i / 16 * 2 + 1 - _count / 16) * _depth / 2 + (i % 2 == 0 ? -2 : 2)));
-    private bool Alive(int i) => _phase is < Death or >= Respawn || i % 2 == _shooter;
+    // Delay the entire duel, including retirement and return. Without shots
+    // the roster stays intact but both teams still turn to aim on cue.
+    private int ShotPhase(int pair) => _waves switch
+    {
+        0 => -1,
+        Stagger => _phase - pair % Stagger,
+        _ => _phase
+    };
+
+    private bool Alive(int i) => ShotPhase(i / 2) is < Death or >= Respawn || i % 2 == _shooter;
     private int Victim(int pair) => 2 * pair + (1 - _shooter);
     private int Sign => _shooter == 0 ? 1 : -1;
-    private Fixed64 Yaw(int i) => _phase is Launch or Impact
+    private Fixed64 Yaw(int i) => (_waves == 0 ? _phase : ShotPhase(i / 2)) is Launch or Impact
         ? (i % 2 == 0 ? Fixed64.Zero : -Fixed64.Pi)
         : (_phase < 30 ? -Fixed64.Pi : Fixed64.Pi) * Fixed64.Half;
 
@@ -81,9 +92,11 @@ internal abstract partial class ArenaWorkload
         if (_phase > Rate)
             return; // Brake once on entry, then send no commands.
 
-        if (_phase == Death)
+        if (_phase >= Death && _phase < Death + _waves)
             for (int pair = 0; pair < _targets.Length; pair++)
             {
+                if (ShotPhase(pair) != Death)
+                    continue;
                 Require(_targets[pair] == Id(Victim(pair)), frame, "death without hit");
                 _order.WriteInt32(Death);
                 _order.WriteInt32(Victim(pair));
@@ -97,7 +110,7 @@ internal abstract partial class ArenaWorkload
         for (int i = 0; i < _count; i++)
             if (Alive(i))
             {
-                bool spawn = _phase == Respawn && i % 2 != _shooter;
+                bool spawn = ShotPhase(i / 2) == Respawn && i % 2 != _shooter;
                 Drive(i, speed, Yaw(i), spawn);
                 if (spawn)
                 {
@@ -108,31 +121,40 @@ internal abstract partial class ArenaWorkload
                 _commands++;
             }
 
-        if (_phase == Launch)
-            for (int pair = 0; pair < _targets.Length; pair++)
-            {
-                _contacts[pair] = false;
-                Fire(pair, 2 * pair + _shooter, Sign);
-            }
+        if (_waves > 0 && _phase >= Launch && _phase < Impact + _waves)
+            ProcessShots();
+
+        _offset += speed * World.DeltaTime;
+    }
+
+    private void ProcessShots()
+    {
+        for (int pair = 0; pair < _targets.Length; pair++)
+        {
+            if (ShotPhase(pair) != Launch)
+                continue;
+            _contacts[pair] = false;
+            Fire(pair, 2 * pair + _shooter, Sign);
+        }
 
         // Sample the committed opponent poses before the step. Contact enter
         // alone misses glancing shots that separate before pair processing.
-        if (_phase is Launch or Impact)
-            for (int pair = 0; pair < _targets.Length; pair++)
+        for (int pair = 0; pair < _targets.Length; pair++)
+        {
+            int phase = ShotPhase(pair);
+            if (phase is not (Launch or Impact))
+                continue;
+            var target = Sweep(pair, Sign, PhysicsLayerMask.FromLayer(Team(Victim(pair))));
+            _targets[pair] = target;
+            Require(target == (phase == Impact ? Id(Victim(pair)) : -1), Frame, "wrong shot target");
+            if (target >= 0)
             {
-                var target = Sweep(pair, Sign, PhysicsLayerMask.FromLayer(Team(Victim(pair))));
-                _targets[pair] = target;
-                Require(target == (_phase == Impact ? Id(Victim(pair)) : -1), Frame, "wrong shot target");
-                if (target >= 0)
-                {
-                    _order.WriteInt32(Impact);
-                    _order.WriteInt32(pair);
-                    _order.WriteInt32(target);
-                    _hitCount++;
-                }
+                _order.WriteInt32(Impact);
+                _order.WriteInt32(pair);
+                _order.WriteInt32(target);
+                _hitCount++;
             }
-
-        _offset += speed * World.DeltaTime;
+        }
     }
 
     protected void Occupy(int slot, bool correctZone)
@@ -156,7 +178,7 @@ internal abstract partial class ArenaWorkload
 
     protected void Contact(int pair, int target)
     {
-        Require(_phase == Impact && !_contacts[pair] && target == _targets[pair], Frame, "wrong or duplicate impact");
+        Require(ShotPhase(pair) == Impact && !_contacts[pair] && target == _targets[pair], Frame, "wrong or duplicate impact");
         _contacts[pair] = true;
         _enters++;
         _order.WriteInt32(2); // Contact enter
@@ -169,7 +191,7 @@ internal abstract partial class ArenaWorkload
         var target = Home(Victim(pair));
         var gap = (target.Y - position.Y) * (Fixed64)sign;
         var separation = (Position(Victim(pair)) - position).Magnitude;
-        Require(gap > Fixed64.Zero && (_phase == Launch
+        Require(gap > Fixed64.Zero && (ShotPhase(pair) == Launch
             ? (gap - Fixed64.One).Abs() < Fixed64.FromFraction(1, 100) && (target.X - position.X).Abs() < Fixed64.Quarter
             : separation >= Fixed64.Half && separation < Fixed64.Half + Fixed64.Quarter),
             Frame, "projectile left its lane or crossed the target");
@@ -196,7 +218,7 @@ internal abstract partial class ArenaWorkload
                 position.X.Abs() < Zone.X * Fixed64.Half + Fixed64.Half;
             Require(inside == (_occupiedFrame[i] == Frame), Frame, "capture zone membership changed");
             var error = position - Home(i);
-            if (_phase == Impact && i % 2 != _shooter)
+            if (ShotPhase(i / 2) == Impact && i % 2 != _shooter)
                 Require(error.Y * (Fixed64)Sign > Fixed64.Zero, Frame, "missing impact recoil");
             Require(error.X.Abs() < Fixed64.FromFraction(1, 32) && error.Y.Abs() < Fixed64.FromFraction(1, 16),
                 Frame, "player left the commanded route");
