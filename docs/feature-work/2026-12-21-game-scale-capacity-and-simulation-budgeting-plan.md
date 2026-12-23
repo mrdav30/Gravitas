@@ -20,7 +20,9 @@ forward. [Projectile volleys](#phase-5) led to focused checks of
 [planar support](#planar-support-cost). [Sustained play](#phase-7)
 confirmed the spatial burst limit at 128 players. The
 [Phase 8 arena comparison](#spatial-arena-cost) separates the cost
-of sensing opponents from the physics of simultaneous hits.
+of sensing opponents from the physics of simultaneous hits. The
+[CCD follow-up](#spatial-projectile-ccd) keeps all shots synchronized
+and separates projectile work from receiver motion.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -2249,6 +2251,146 @@ configurations. Linux used the same managed builds. ARM64 remains
 a native CI check. Local logs, source pins, pending patch, frame
 summaries and temporary profiles are in `artifacts/phase-8-d65d8fa6/`.
 
+<a id="spatial-projectile-ccd"></a>
+
+#### Spatial projectile CCD and receiver continuation on 2026-12-23
+
+**Reproduction.** Built clean `d3b24ce9` on the [same Windows x64
+setup](#spatial-arena-cost). Ran the four short `arena-3d` cases
+in both orders, then `sustain measure arena-3d` for six cycles.
+On the 128-player objective, the ten synchronized impacts after
+cycle one took a median 7.71 / 7.68 ms physics in the two launches.
+At the same point in the strafe with `no-fire`, physics took
+2.56 / 2.59 ms. Keep the firing command on its original tick.
+The four waves above are a diagnostic control.
+
+**Attribution.** In temporary builds, time the searches separately
+for continuous projectiles and receivers continuing after recoil.
+The table shows ms on frame 84 of the short objective case. All
+64 shots hit. Of the receivers, 21 continued inline and 43 through
+the queue. The first impact on frame 24 queued all 64. Each group
+issued 128 static searches on each impact. Only the shots reached
+eligible dynamic candidates, one per shot. Timers include overhead.
+
+| Work on frame 84 | HEAD | Changed |
+| --- | ---: | ---: |
+| Projectile static search | 0.25 | 0.25 |
+| Projectile dynamic search | 1.30 | 0.74 |
+| Of which candidate sorting | 0.75 | 0.19 |
+| Of which relative sphere interval | 0.36 | 0.34 |
+| Dynamic response | 0.29 | 0.29 |
+| Receiver continuation, including both searches below | 1.49 | 0.82 |
+| Receiver static search | 1.03 | 0.42 |
+| Receiver dynamic search | 0.09 | 0.08 |
+
+**Candidate order.** Hits update trajectories during the same
+step. The next search could sort the growing set of changed bounds
+again, updating the ID lookup on every heap swap. The
+[spatial index](../../src/Gravitas/CollisionHandling/Continuous/Candidates/DynamicCcdCandidateIndex.cs)
+now uses SwiftCollections’ in-place sort and publishes each final
+slot once for indexes that support updates. It keeps the same
+minimum and maximum coordinates followed by dynamic ID, including
+for Mixed queries. Pure planar queries already sort their BVH
+results separately. Sorting alone yielded a 7.00 ms objective
+impact median in one six-cycle run. Moving and restoring collider
+poses together took about 0.03 ms in the frame 84 profile. Keep
+the existing relative sweep and response.
+
+**Receiver contact.** The projectile clears the floor. The receiver
+starts against it. For an identity-oriented cuboid every point of a
+representable segment has the same distance to the original box
+and its bounds clipped to the coordinate domain. The
+[sphere worker](../../src/Gravitas/Queries/3D/Sweeps/SweptSphereQueryWorker.cs)
+uses FixedMathSharp’s exact rounded box sweep in that case. The
+[cuboid](../../src/Gravitas/Colliders/3D/Shapes/LSCuboidCollider.cs)
+clamps exterior points and shares the sphere’s wide direction
+calculation. Interior and boundary face ties still use the original
+extents. Rotated boxes keep the oriented path. On frame 84 receiver
+box sweeps fell from 0.29 to 0.03 ms and contact construction
+from 0.50 to 0.04 ms within the static search. The same geometry
+serves support queries. No public API, schedule, CCD budget,
+handoff rule or replay format changed.
+
+**Controls.** Compare uninstrumented six-cycle runs in both runtime
+orders. Use ten impacts per launch after cycle one, or the same
+ten ticks with no fire. For the 128-player objective, replace the
+first pair because another build started during the HEAD run.
+
+| Players and layout | Median physics ms before | After | Median scenario ms before | After |
+| --- | ---: | ---: | ---: | ---: |
+| 64 dispersed | 2.74 / 2.76 | 2.32 / 2.25 | 3.62 / 3.65 | 2.90 / 2.81 |
+| 64 objective | 3.45 / 3.44 | 3.06 / 2.98 | 5.13 / 5.17 | 4.44 / 4.37 |
+| 128 dispersed | 6.13 / 6.13 | 4.88 / 4.89 | 7.92 / 7.89 | 6.07 / 6.08 |
+| 128 objective | 7.56 / 7.62 | 6.38 / 6.26 | 11.13 / 11.24 | 9.32 / 9.16 |
+| 128 objective, no fire | 2.58 / 2.62 | 2.59 / 2.59 | 5.14 / 5.24 | 4.57 / 4.53 |
+
+At 64 all 20 impacts per layout fit 5 ms physics. At 128 dispersed,
+misses fell from 20 to 7. At 128 on the objective, all 20 still
+missed. One changed objective impact took 28.88 ms scenario on
+frame 744, including 12.76 ms physics. The other 19 fit 16.67 ms.
+That process recorded no collections and the tick allocated nothing.
+A repeat pair took 11.47 ms on HEAD and 9.75 ms with the change
+at frame 744. Neither missed a full tick after cycle one.
+Outside impact, each runtime had one full tick miss at 64 on the
+objective and one with no fire across the two launches. None of
+those four ticks allocated. Extra pairs at 64 on the objective
+and 128 without shots did not repeat those misses.
+
+**Sustained objective.** At 128 players, run 56 cycles twice per
+build. Compare `LongHead1` with `Long3`, then `Long4` with `LongHead2`.
+Exclude `Long1` and `Long2` from timing because they overlapped
+other builds and tests. Every launch delivered 7,168 hits with
+3,946 queued receivers and 2,451,456 queries. Each recorded zero
+collections, zero impact bytes after cycle one and the same
+88 scenario bytes during registration at frame 563.
+
+| Per launch, excluding cycle one | HEAD | Changed |
+| --- | ---: | ---: |
+| Median impact physics ms | 7.61 / 7.65 | 6.32 / 6.33 |
+| Median impact scenario ms | 11.16 / 11.24 | 9.23 / 9.26 |
+| Impact ticks over 5 ms physics out of 110 | 110 / 110 | 110 / 110 |
+| Impact ticks over 16.67 ms scenario out of 110 | 0 / 1 | 0 / 1 |
+| All ticks over 16.67 ms scenario out of 9,900 | 0 / 4 | 4 / 9 |
+
+Median impact physics fell about 17%. The tails remain unresolved.
+The two slow impacts occurred at different frames, 2,724 on HEAD
+and 1,464 with the change. Neither repeated in the other launch
+of its build. Some other misses occurred outside physics, including
+38.11 ms scenario with 3.38 ms physics on approach at frame 5,062.
+Check scheduling and query time alongside physics on the next
+capture. The runs establish no improvement in worst-case latency.
+The first impact still cost 94.43 / 96.11 ms scenario with the change.
+
+**Next measurement.** In a two-cycle profile the 128-player objective
+took 2.45 / 2.56 ms in the discrete collision step at frames 204 and
+264. Dispersed fire took 1.27 / 1.20 ms there and the objective
+without shots took 1.38 / 1.43 ms. In both firing layouts all
+64 receivers continued inline at frame 204 and 51 queued at 264.
+Partition preparation took another 1.10 / 0.91 ms in both layouts.
+The biggest measured difference between the layouts is now in
+discrete collisions. Separate the work of visiting the same
+partition, admitting a pair and building a contact before changing
+that path. Keep [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060)
+active.
+
+**Verification.** The four short traces and per-frame allocations
+matched HEAD. Five six-cycle replays matched all 5,400 saved frames
+from the preceding arena comparison. Timed passes matched work,
+terminal state and warm bytes for their respective commands.
+The repeated 24,624-byte first-use variation remains with
+[061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
+A disposable comparison against the oriented path matched 32,768
+anchors, normals, containment results and sphere sweeps, split
+between the origin and a clipped box near the positive scalar limit.
+
+Windows x64 passed 10,000 Release and 9,861 ReleaseLean tests
+with full reported line, branch and executable method coverage.
+Both library targets built in each configuration. Windows x64 and
+Linux x64 under WSL agreed on all 14 shared fixtures in both
+configurations using the same managed builds. ARM64 remains a
+native CI check. Local evidence, including the source pins, patch,
+timings and disposable probes, is in `artifacts/impact-060-d3b24ce9/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -2258,10 +2400,11 @@ CCD and host work. Check the profiler's run against the uninstrumented
 control. Take these investigations in order of measured host impact.
 
 - For [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060),
-  profile the remaining [impact step](#spatial-arena-cost). Separate
-  static sweeps, dynamic candidates and receiver continuation before
-  changing CCD. Keep the [arena checks](#arena-follow-ups) for receiver
-  limits and hit ownership.
+  profile [discrete collisions on impact](#spatial-projectile-ccd)
+  at 128 players. Compare the objective with dispersed play and the
+  same strafe without shots. Separate partition refresh, candidate
+  visits, filtering, contact construction and response. Keep the
+  [arena checks](#arena-follow-ups) for receiver limits and hit ownership.
 - For [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061),
   separate first execution and pool growth from recurring gameplay.
   Verify a host warmup policy before recommending one.

@@ -141,10 +141,7 @@ public sealed class LSSphereCollider : LSCollider
     {
         // A sphere has no axial offset. Keep the same component-ratio rounding as
         // the zero-length capsule, even when point - Center exceeds Fixed64.
-        Vector3d radial = WideNormalization.GetNormalized(
-            Signed320.ExtendValue(WideArithmetic.Difference(point.X, Center.X)),
-            Signed320.ExtendValue(WideArithmetic.Difference(point.Y, Center.Y)),
-            Signed320.ExtendValue(WideArithmetic.Difference(point.Z, Center.Z)));
+        Vector3d radial = GetSurfaceDirection(Center, point);
         if (radial.IsZero)
             radial = Vector3d.Right;
 

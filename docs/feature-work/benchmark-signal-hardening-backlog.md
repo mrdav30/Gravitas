@@ -100,16 +100,35 @@ synchronized objective impacts missed the full interval. All still
 exceeded 5 ms physics. Opening impacts took 95.88 / 98.36 ms
 scenario. Keep first-use costs under [061](#grv-benchmark-061).
 
-**Still active.** At 128 on the objective, median physics was
+**Schedule control.** At 128 on the objective, median physics was
 2.50 / 2.52 ms without shots and 7.06 / 7.19 ms with 64 shots
 hitting together. Four waves delayed the last shots by 50 ms.
 Over 56 cycles the four-wave peaks on reuse reached 6.89 / 5.78 ms
 physics. Ten of 880 later impact ticks exceeded 5 ms. The first
 launch also missed three full ticks during return. Recheck the
 cluster at frames 6,530–6,533 before drawing conclusions about tails.
-Keep the synchronized case. Split static and dynamic CCD work
-by projectile and recoiling receiver before tuning either path.
-Check inline and queued continuation and preserve hit ownership.
+
+**2026-12-23 · [Spatial projectile CCD](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-projectile-ccd).**
+With 64 hits on one tick, candidate sorting cost 0.75 ms on
+`d3b24ce9` and 0.19 ms with the in-place sort and one lookup
+refresh. Exact axis-aligned cuboid sweeps and exterior surface
+points brought receiver continuation from 1.49 to 0.82 ms.
+These measurements cover frame 84 at 128 on the objective.
+
+**Still active.** At 128 dispersed, the six-cycle impact median
+fell from 6.13 to 4.88 / 4.89 ms, but 7 of 20 later impacts exceeded
+5 ms physics. At the objective, all 20 still exceeded the budget.
+Over two 56-cycle launches, median physics at objective impact
+fell from 7.61 / 7.65 to 6.32 / 6.33 ms. All 220 impacts after
+cycle one exceeded 5 ms on each build. Each build missed one full
+impact tick. Across all later ticks the misses rose from 0 / 4
+to 4 / 9 at different frames. Recheck those tails with scheduling
+and query measurements before attributing them to a runtime change.
+
+Keep firing synchronous. Profile discrete collisions after CCD
+against both dispersed fire and the no-fire strafe. Keep receiver
+limits and transient ownership as separate
+[arena checks](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-follow-ups).
 
 <a id="grv-benchmark-059"></a>
 
@@ -196,8 +215,13 @@ Warmup work changed. The time still has to be paid somewhere.
 At 64 dispersed, frame 23 also varied by 24,624 scenario bytes
 in two of 20 six-cycle runs, once before and once after the
 [sphere change](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-arena-cost).
-Both had unchanged physics bytes. If this recurs, bracket first
-registration and pre-step sweeps separately.
+Both had unchanged physics bytes. The
+[CCD follow-up](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-projectile-ccd)
+saw the same extra 24,624 scenario bytes on frame 23 with
+64 dispersed on HEAD and 64 on the objective with the change.
+One changed 128-player objective launch saw it on frame 24 instead.
+Physics bytes still matched. Bracket first registration, pre-step
+sweeps and post-step queries separately.
 
 In [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8),
 separate compilation from world and pool initialization with fresh

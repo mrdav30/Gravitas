@@ -187,6 +187,31 @@ public sealed class DynamicCcdCandidateIndexTests
     }
 
     [Fact]
+    public void Query3D_InterleavedImpacts_ShouldPreserveTiesAndRefreshByIdentity()
+    {
+        const int count = 64;
+        var index = new DynamicCcdCandidateIndex(count, supportsUpdates: true);
+        var results = new SwiftList<int>(count);
+        var lane = CreateBounds(Fixed64.Zero, Fixed64.Zero);
+        var other = CreateBounds(Fixed64.Two, Fixed64.Zero);
+        for (int id = count; id > 0; id--)
+        {
+            index.AddOrUpdate(id, lane);
+            index.Query(lane, results);
+            results.Count.Should().Be(count - id + 1);
+            results[0].Should().Be(id);
+        }
+
+        index.AddOrUpdate(32, other);
+        index.Query(other, results);
+        results.Should().Equal(32);
+        index.Remove(1).Should().BeTrue();
+        index.AddOrUpdate(32, lane);
+        index.Query(lane, results);
+        results.Should().Equal(System.Linq.Enumerable.Range(2, count - 1));
+    }
+
+    [Fact]
     public void AddOrUpdate_ShouldPreserveIdentityAcrossOrderedAndCrossingUpdates()
     {
         var index3D = new DynamicCcdCandidateIndex(2, supportsUpdates: true);

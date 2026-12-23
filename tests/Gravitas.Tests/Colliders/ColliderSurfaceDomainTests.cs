@@ -3,6 +3,7 @@ using FixedMathSharp;
 using FixedMathSharp.Geometry;
 using FluentAssertions;
 using Gravitas.Colliders;
+using Gravitas.Queries;
 using Gravitas.Tests.Support;
 using GridForge.Configuration;
 using Xunit;
@@ -97,6 +98,67 @@ public sealed class ColliderSurfaceDomainTests
                 out _,
                 out _)
             .Should().BeFalse();
+    }
+
+    [Fact]
+    public void AxisAlignedCuboid_ShouldKeepExactExteriorAnchorsAndInteriorFaceTies()
+    {
+        using var context = CreatePositiveScalarFaceContext();
+        var box = new LSCuboidCollider { Size = Vector3d.One };
+        Initialize(context, box);
+        Vector3d center = box.Center;
+        Fixed64 raw = Fixed64.FromRaw(1);
+        var diagonal = new Vector3d(-1, 1, 1);
+        var corner = center + diagonal * Fixed64.Half;
+        foreach (var (point, outward) in new[]
+        {
+            (center, Vector3d.Right),
+            (center + Vector3d.Up * Fixed64.Half, Vector3d.Up),
+            (new Vector3d(Fixed64.MaxValue, Fixed64.One, raw), Vector3d.Up),
+            (new Vector3d(Fixed64.MinValue, raw, raw), -Vector3d.Right),
+            (corner + diagonal * raw, diagonal.Normalized),
+            (corner + diagonal, diagonal.Normalized)
+        })
+        {
+            var anchor = box.GetClosestSurfaceAnchor(point, out var normal, out bool contained);
+            anchor.Should().Be(box.OrientedBox.GetClosestPointAnchor(point));
+            contained.Should().Be(box.OrientedBox.Contains(point));
+            normal.Should().Be(outward);
+        }
+    }
+
+    [Fact]
+    public void SphereSweepAgainstClippedCuboid_ShouldMatchOrientedFacesEdgesAndCorners()
+    {
+        using var context = CreatePositiveScalarFaceContext();
+        var box = new LSCuboidCollider { Size = Vector3d.One };
+        Initialize(context, box);
+        var worker = new SweptSphereQueryWorker();
+        Fixed64 radius = Fixed64.Half;
+        Fixed64 edge = Fixed64.FromFraction(3, 4);
+        Fixed64 miss = Fixed64.FromFraction(7, 8);
+        Vector3d face = box.Center + Vector3d.Up;
+        foreach (var (start, end) in new[]
+        {
+            (face, face - Vector3d.Right),
+            (face + Vector3d.Up, face),
+            (face - Vector3d.Right * edge, box.Center - Vector3d.Right * edge),
+            (face + new Vector3d(-edge, Fixed64.Zero, edge), box.Center + new Vector3d(-edge, Fixed64.Zero, edge)),
+            (face + new Vector3d(-miss, Fixed64.Zero, miss), box.Center + new Vector3d(-miss, Fixed64.Zero, miss))
+        })
+        {
+            var segment = new FixedSegment(start, end);
+            Fixed64 length = (end - start).Magnitude;
+            bool expected = segment.TryGetSweptSphereOrientedBoxIntersectionDistance(
+                box.OrientedBox, radius, length, out var distance);
+            worker.Prepare(start, end, radius);
+            worker.TrySweep(box, out var center, out var travel).Should().Be(expected);
+            if (expected)
+            {
+                travel.Should().Be(distance);
+                center.Should().Be(segment.GetPointAtDistance(distance, length));
+            }
+        }
     }
 
     [Fact]

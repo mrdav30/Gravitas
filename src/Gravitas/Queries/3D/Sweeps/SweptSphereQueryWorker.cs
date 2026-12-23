@@ -509,14 +509,13 @@ public sealed class SweptSphereQueryWorker
         impactDistance = Fixed64.Zero;
 
         var query = new FixedSegment(_start, _end);
-        if (!query.TryGetSweptSphereOrientedBoxIntersectionDistance(
-                cuboid.OrientedBox,
-                _radius,
-                _length,
-                out Fixed64 entry))
-        {
+        // Every point of the segment is in-domain. For identity orientation
+        // the clipped bounds preserve its exact distance to the cuboid.
+        bool hit = cuboid.OrientedBox.Orientation == FixedQuaternion.Identity
+            ? query.TryGetSweptSphereBoxIntersectionDistance(cuboid.Bounds, _radius, _length, out Fixed64 entry)
+            : query.TryGetSweptSphereOrientedBoxIntersectionDistance(cuboid.OrientedBox, _radius, _length, out entry);
+        if (!hit)
             return false;
-        }
 
         BuildFiniteAxisSweepHit(entry, out sphereCenterAtImpact, out impactDistance);
         return true;

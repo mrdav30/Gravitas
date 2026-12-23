@@ -166,6 +166,20 @@ public sealed class LSCuboidCollider : LSCollider
     internal override FixedPointAnchor GetClosestSurfaceAnchor(
         Vector3d point, out Vector3d normal, out bool contained)
     {
+        // For identity orientation, clipping to the coordinate domain cannot
+        // change the exterior projection of a representable point. Interior
+        // face selection still needs the original, unclipped extents.
+        if (_orientedBox.Orientation == FixedQuaternion.Identity)
+        {
+            Vector3d closest = Bounds.ClampPoint(point);
+            if (closest != point)
+            {
+                contained = false;
+                normal = GetSurfaceDirection(closest, point);
+                return new FixedPointAnchor(_orientedBox.Center, FixedQuaternion.Identity, closest - _orientedBox.Center);
+            }
+        }
+
         contained = _orientedBox.Contains(point);
         FixedPointAnchor surface = _orientedBox.GetClosestPointAnchor(point);
         // A contained start exits through its face; an exterior corner uses the closest-feature direction.

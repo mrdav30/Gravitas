@@ -872,6 +872,14 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     /// <returns>Outward surface normal in world axes.</returns>
     public abstract Vector3d GetNormalAtPoint(Vector3d point);
 
+    // Keep the exact component ratios used for anchor normals, even when
+    // subtracting two representable positions would overflow a Fixed64.
+    private protected static Vector3d GetSurfaceDirection(Vector3d origin, Vector3d point) =>
+        WideNormalization.GetNormalized(
+            Signed320.ExtendValue(WideArithmetic.Difference(point.X, origin.X)),
+            Signed320.ExtendValue(WideArithmetic.Difference(point.Y, origin.Y)),
+            Signed320.ExtendValue(WideArithmetic.Difference(point.Z, origin.Z)));
+
     /// <summary>
     /// Returns the semantic closest surface feature without requiring its
     /// world point or distance to fit in one <see cref="Fixed64"/> vector.

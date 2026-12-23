@@ -5,6 +5,7 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
 using SwiftCollections;
@@ -110,7 +111,16 @@ internal sealed class DynamicCcdCandidateIndex
     public void Sort()
     {
         if (!_isSorted && _entries.Count > 1)
-            HeapSort();
+        {
+            _entries.SortInPlace(default(EntryComparer));
+
+            // No lookup observes the sort. Publish each final slot once per refresh.
+            if (_entryIndices != null)
+            {
+                for (int i = 0; i < _entries.Count; i++)
+                    _entryIndices[_entries[i].DynamicId] = i;
+            }
+        }
 
         _isSorted = true;
     }
@@ -218,53 +228,9 @@ internal sealed class DynamicCcdCandidateIndex
             && (index == _entries.Count - 1 || Compare(entry, _entries[index + 1]) <= 0);
     }
 
-    private void HeapSort()
+    private readonly struct EntryComparer : IComparer<Entry>
     {
-        int count = _entries.Count;
-        for (int start = (count >> 1) - 1; start >= 0; start--)
-            SiftDown(start, count);
-
-        for (int end = count - 1; end > 0; end--)
-        {
-            Swap(0, end);
-            SiftDown(0, end);
-        }
-    }
-
-    private void SiftDown(int root, int count)
-    {
-        // Compute child indices only for parents so doubling root cannot overflow.
-        int firstLeaf = count >> 1;
-        while (root < firstLeaf)
-        {
-            int child = (root << 1) + 1;
-            int swapIndex = root;
-            if (Compare(_entries[swapIndex], _entries[child]) < 0)
-                swapIndex = child;
-
-            int right = child + 1;
-            if (right < count && Compare(_entries[swapIndex], _entries[right]) < 0)
-                swapIndex = right;
-
-            if (swapIndex == root)
-                return;
-
-            Swap(root, swapIndex);
-            root = swapIndex;
-        }
-    }
-
-    private void Swap(int first, int second)
-    {
-        Entry firstEntry = _entries[first];
-        Entry secondEntry = _entries[second];
-        _entries[first] = secondEntry;
-        _entries[second] = firstEntry;
-        if (_entryIndices != null)
-        {
-            _entryIndices[secondEntry.DynamicId] = first;
-            _entryIndices[firstEntry.DynamicId] = second;
-        }
+        public int Compare(Entry x, Entry y) => DynamicCcdCandidateIndex.Compare(x, y);
     }
 
     private static int Compare(Entry x, Entry y)
