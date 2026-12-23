@@ -130,6 +130,7 @@ internal sealed class PlanarArena : ArenaWorkload
     protected override int Observe(int i, Fixed64 yaw, ref ChronicleHashWriter writer)
     {
         var p = _players[i];
+        Require(!p.LastContinuousCollisionToiIterationLimitReached, Frame, "player CCD limit");
         var s = _support[i];
         Require(s.IsCurrentLifetime && s.SampledFrame == Frame && s.Hit.Collider == _rails[i / 16 * 2 + i % 2] &&
             s.Hit.Normal == Inward(i), Frame, "missing rear cover");

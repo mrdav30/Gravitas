@@ -125,6 +125,7 @@ internal sealed class SpatialArena : ArenaWorkload
     protected override int Observe(int i, Fixed64 yaw, ref ChronicleHashWriter writer)
     {
         var p = _players[i];
+        Require(!p.LastContinuousCollisionToiIterationLimitReached, Frame, "player CCD limit");
         var s = _support[i];
         Require(s.IsCurrentLifetime && s.SampledFrame == Frame && s.Hit.Collider == _floor &&
             s.Hit.Normal == Vector3d.Up && (p.Position3d.Y - Fixed64.Half).Abs() < Fixed64.FromFraction(1, 16),

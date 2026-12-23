@@ -548,7 +548,11 @@ the first round's bodies. Shots on layer 2 ignore one another, use
 continuous collision detection, a radius of 1/8, mass of 1/64 and
 speed of 120 units/s. The shared handoff queue may need to finish
 motion for every target. This scene sets `ContinuousCollisionMaxToiIterations`
-to 64 across tiers. Reject any body or queue limit stop.
+to 64 across tiers. The same setting also raises each body's time-of-impact
+limit. Check every live player and shot for a body limit and both services
+for a limit after the step. A receiver can keep its recoil velocity and
+lose remaining motion if the queue runs out. See
+[continuation after impact](../../docs/site/guides/CONTINUOUS_COLLISION_DETECTION.md#continue-after-an-impact).
 
 **Hit ownership.** Before each flight step, sweep the shot against the
 opposing team's committed poses. A hit on the second sweep identifies
@@ -576,7 +580,7 @@ CSV `players`, `awake`, `commanded` and `moving` exclude shots and scenery.
 `occupants` counts zone stays, `live` includes shots through impact,
 `queries` includes shot sweeps, `seen` counts sensor results, `hits` counts
 sweep victims and `enters` counts projectile contact entries.
-`handoffs` counts queued continuations. Receivers that have yet to step
+`handoffs` counts consumed queued continuations. Receivers that have yet to step
 can finish inline. `pairs` records planar broad-phase candidates or
 spatial player-floor contacts. `peak_dynamic` measures the busiest
 voxel touched by a player. State and occupancy snapshots come from
@@ -747,7 +751,7 @@ and `hits` counts strikes. Arena reports zone occupants, sensed opponents,
 pre-step hits, projectile contact entries and queued handoffs separately.
 Formation, volley and planar arena report broad-phase candidates in
 `pairs`. The spatial arena reports player contacts with the floor.
-Arena `handoffs` records CCD island iterations for queued receivers.
+Arena `handoffs` counts consumed queued continuations, excluding inline recoil.
 The volley uses `island_iterations`. Unused counters and event digests
 default to zero.
 

@@ -2085,12 +2085,10 @@ own controls.
   fixed while varying visibility. It compares full fire, a strafe
   without shots and four waves. Retain recoil, impact ownership,
   return motion and both firing orders in follow-up work.
-- **CCD limits.** Reproduce four versus five simultaneous queued
-  receivers, then vary queue depth and registration order through 64.
-  Count inline continuations separately. The per-body and queue budgets
-  share a setting. Check limit flags and remaining movement before
-  recommending a host setting or proposing separate controls. Leave
-  the runtime default unchanged pending that evidence.
+- **CCD limits.** The [receiver controls](#arena-receiver-continuation)
+  cover both registration orders through 64. Distinguish the queue
+  capacity needed for independent hits from the per-body iteration
+  limit needed for chains. The runtime still uses one setting.
 - **Glancing hits.** Compare centered, glancing and narrowly missing
   shots against stationary and laterally moving targets. Record the
   pre-step sweep owner, physical recoil, time of impact and discrete
@@ -2774,6 +2772,136 @@ replay fixtures. ARM64 awaits native CI. Local captures, temporary
 probes, comparison scripts and the patch are in
 `artifacts/prepare-060-ff56bd71/`.
 
+<a id="arena-receiver-continuation"></a>
+
+#### Controlled CCD receiver continuation on 2026-12-23
+
+**Question.** At the 128-player objective, does the queue itself
+account for the cost of 64 simultaneous hits? What movement does a
+receiver lose when the queue runs out?
+
+**Baseline first.** Built committed `3fc946a6` with the
+[pinned Windows x64 Release setup](#spatial-projectile-ccd).
+Both native arenas at 128 queued 64 receivers on frame 24 and
+43 on frame 84. The second round reversed the firing team.
+Keep the arena's limit of 64, all shots simultaneous and both
+teams' inputs unchanged for the timing comparison.
+
+**Control.** In a disposable copy of the driver, vary the dynamic
+slots before warmup. Give each lane three successive slots. The
+shooter comes first. Putting the victim before its shot queues
+its remaining movement. Putting the victim last lets it finish
+inline. Check the actual dynamic IDs at launch. Going from four
+queued receivers to five swaps only those two slots in one lane.
+Run in both lane orders so the fifth receiver changes ends.
+
+For each dimension and order, sweep zero through 64 queued
+receivers in single steps at limits 4 and 64. Also match the
+limit to the queue at 5, 8, 16, 32 and 48. Include the original
+all-players-first layout at both limits. Compare raw positions
+and linear velocities by lane at launch and impact. For one
+extra step, remove only the shots and let the players coast
+instead of retiring victims. Compare replay hashes only within
+the same registration order and settings. All 544 cases and
+40 repeat checks passed.
+
+**Where motion stops.** The arena's recoil check rejected the fifth
+queued receiver at the default limit. It lost forward travel.
+For expected stops only, use a diagnostic step with the same
+commands and queries in place of the normal full-motion checks. Verify every shot's target, one time-of-impact
+iteration per shot, the receiver's velocity and the exact lanes
+that lost travel against the same layout at 64.
+
+| Queue demand with limit 4 | Inline | Consumed from queue | Lost remaining motion | Service limit |
+| ---: | ---: | ---: | ---: | --- |
+| 0 | 64 | 0 | 0 | Clear |
+| 4 | 60 | 4 | 0 | Clear |
+| 5 | 59 | 4 | 1 | Set |
+| 32 | 32 | 4 | 28 | Set |
+| 64 | 0 | 4 | 60 | Set |
+
+In both dimensions each unserved victim kept the impact velocity
+but lost about 0.04291 units of strafe and 0.02467 units of
+forward recoil. The same gap remained after the coast step.
+Body limit flags stayed clear. The service flag reset and no
+work carried over. With enough queue capacity, every lane's
+position and velocity matched the original registration order
+at all three samples within its dimension.
+
+**Spatial cost.** Compare only cases that finished every
+continuation. Hold the limit at 64. Each launch used three
+warmup worlds followed by 14 fresh worlds per case, seven per
+lane order. Rotate the case order and reverse the passes on
+the second launch. Report medians in ms on frame 24. Each
+first impact allocated 199,168 physics bytes. Use separate
+instrumented launches for the last two columns.
+
+| Queued | Inline | Full physics step | Receiver simulation | Queue overhead estimate |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 64 | 4.81 / 4.65 | 0.78 / 0.79 | 0.004 / 0.004 |
+| 4 | 60 | 4.78 / 4.69 | 0.77 / 0.81 | 0.006 / 0.006 |
+| 5 | 59 | 4.77 / 4.63 | 0.79 / 0.79 | 0.006 / 0.007 |
+| 32 | 32 | 5.15 / 4.99 | 0.76 / 0.77 | 0.010 / 0.010 |
+| 64 | 0 | 4.94 / 4.68 | 0.78 / 0.75 | 0.017 / 0.015 |
+
+Time [queue admission and draining](../../src/Gravitas/Core/3D/Services/GravitasPhysicsService.ContinuousCollision.cs)
+and subtract the time inside queued receiver simulation per
+frame. The remainder includes notifications, loop work and
+timer overhead. It excludes motion before a receiver was hit.
+Receiver simulation sums inline and queued work. With the
+setting matched to four or five queued receivers, the full
+steps took 4.72 / 4.68 and 4.70 / 4.65 ms respectively.
+
+The 32-queued case was slowest in both initial runs. Shuffle
+depths 0, 16, 31, 32, 33, 48 and 64 within each of ten blocks
+covering both lane orders. Exclude the first launch because
+warmup overlapped another process. In two fresh launches, the
+medians at 31, 32 and 33 queued were 4.56, 4.73, 4.70 ms and
+4.68, 5.11, 5.27 ms respectively. The slowest depth moved from
+48 to 33. This does not isolate a threshold at 32.
+
+**Repeated fire.** In two instrumented six-cycle runs on the
+ordinary arena, the ten later impacts per run spent a median
+0.80 / 0.84 ms on receiver motion including 0.48 / 0.49 ms
+on static searches and 0.067 / 0.069 ms on dynamic searches.
+Each impact ran 128 receiver searches of each kind and found
+64 static contacts. Queue overhead measured 0.014 / 0.014 ms.
+The cost of continuing motion remains even when every receiver
+continues inline.
+
+**Decision.** Keep synchronized fire and the arena setting of
+64. At that setting every independent receiver can finish in
+either order. Keep the library default at four. Raising it
+globally also raises the per-body and retained trajectory
+limits. Before splitting the settings, compare a four-iteration
+body limit and a 64-entry queue allowance against the current
+shared setting in a scene with both independent hits and
+repeated relays. Check terminal cancellations, requeues,
+Both and Mixed service budgets, settings restore and replay.
+An independent queue control would address capacity. These
+measurements give little reason to optimize queue bookkeeping.
+
+**Repeatability.** The arena now checks each live player’s body
+limit outside the timing windows alongside the existing shot
+and service checks. Both dimensions matched HEAD on all short
+objective traces at 64 and 128 and all 1,080 six-cycle replay
+frames each at 128. The controls changed no runtime code,
+settings defaults, replay schema or dependency pins.
+
+On the same HEAD runtime, six-cycle spatial objective medians
+at 128 ranged from 4.77 to 5.71 ms over four uninstrumented
+launches. Two 56-cycle runs reproduced all 7,168 hits, 3,946
+queued continuations and 2,451,456 queries per run. Work,
+terminal state and allocations matched across 10,080 ticks.
+After cycle one, physics allocated zero bytes and the scenario
+allocated 88 bytes per run. Median impact physics took 5.98 /
+5.18 ms. Of 110 later impacts per run, 97 / 64 exceeded 5 ms
+and 2 / 0 exceeded 16.67 ms scenario. Across all 9,900 later
+ticks 10 / 0 missed the full interval. The same runtime produced
+[lower medians previously](#arena-partition-preparation).
+Treat these as timing variation and retain the raw tails.
+Local evidence is in `artifacts/receivers-060-3fc946a6/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -2783,13 +2911,12 @@ CCD and host work. Check the profiler's run against the uninstrumented
 control. Take these investigations in order of measured host impact.
 
 - For [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060),
-  follow [spatial preparation](#arena-partition-preparation) with
-  the [receiver limit checks](#arena-follow-ups). Compare four and
-  five queued receivers, then vary registration order through 64.
-  Hold shot count, trajectories and impact timing fixed within
-  each comparison. Record inline and queued CCD work, remaining
-  motion, recoil and limit flags before considering any limit change.
-  Keep transient hit ownership separate.
+  follow the [receiver controls](#arena-receiver-continuation) with a
+  profile of the two spatial static searches per recoiling receiver.
+  Separate the first floor contact from the remaining sweep. Measure
+  collection, filtering and contact work. Check a second obstacle,
+  slopes, separating motion and both firing orders before considering
+  reuse. Keep [transient hit ownership](#arena-follow-ups) separate.
 - For [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061),
   separate first execution and pool growth from recurring gameplay.
   Verify a host warmup policy before recommending one.

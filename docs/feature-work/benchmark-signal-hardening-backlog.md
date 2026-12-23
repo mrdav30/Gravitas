@@ -161,11 +161,26 @@ scenario budget. Six other ticks missed it after the change
 versus four on HEAD. First fire cost an extra 512 scenario
 bytes at 128. Later physics allocations stayed at zero.
 
-**Still active.** Keep firing synchronous. Only one later impact
-per run used exclusively inline continuation. Isolate four versus
-five queued receivers before varying registration order. Keep
-transient ownership as a separate
-[arena check](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-follow-ups).
+**2026-12-23 · [Receiver continuation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-receiver-continuation).**
+On `3fc946a6`, moving from four to five queued receivers at
+the default limit preserved all 64 hits but cost one receiver
+the rest of its movement. Its recoil velocity survived. Only
+the service reported the limit. At 64 queued, 60 lost travel.
+Both dimensions reproduced this result. The arena limit of 64
+preserved all movement in both orders.
+
+With the same runtime, two 56-cycle runs still exceeded 5 ms
+on 97 / 64 of 110 later impacts. Two impacts missed the full
+tick in the first run and none in the second. The earlier
+lower miss counts varied even with matching simulation work.
+
+**Still active.** Across two spatial profiles with 64 queued,
+queue overhead took about 0.015–0.017 ms. Receiver motion took
+0.75–0.78 ms. Keep firing synchronous and profile the two static
+searches per recoiling receiver. Separate the first floor hit
+from the remaining sweep. Keep
+[transient ownership](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-follow-ups)
+and the choice of separate queue and per-body limits distinct.
 
 <a id="grv-benchmark-059"></a>
 

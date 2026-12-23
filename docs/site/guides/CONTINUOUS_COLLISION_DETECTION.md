@@ -183,17 +183,28 @@ exact-time tie. The ordering is deterministic across repeated runs.
 
 ### Continue After an Impact
 
-An impact can change another body's motion while time remains in the step.
-The physics service queues that body to continue along its updated path. These
-handoffs let dense contact chains advance in a deterministic order.
+When a shot changes a receiver's motion partway through a fixed step, the
+receiver can spend the remaining time following its new trajectory. A receiver
+still waiting for its turn continues inline. If it already stepped, the
+physics service queues the continuation. Registration and reuse can change
+which path a receiver takes.
 
-Queue admission deduplicates a body only while it owns an unread entry. Dequeue
-releases that ownership before consumption, allowing a later same-frame relay
-to append the body again under the same deterministic iteration budget. Requeued work that exceeds the budget is explicitly discarded
-rather than left as stale continuation state. A later terminal handoff update
-(no remaining time or no resulting motion) likewise cancels any older pending
-continuation for that body; latest-state-wins includes the absence of further
-work.
+`ContinuousCollisionMaxToiIterations` defaults to four. It bounds each
+body's time-of-impact iterations and separately limits how many queued
+continuations the service can consume in a step. An inline continuation
+uses no queue slot. [Mixed mode](#mixed-ccd) shares the queue allowance.
+
+For example, suppose five independent shots each leave a moving receiver
+with time remaining. If four receivers already stepped and one continues
+inline, all five can finish at the default limit. If all five already
+stepped, the first four queued continuations can finish. The fifth retains
+its impact pose and recoil velocity. The service discards its remaining
+time. The next step starts from that pose without making up the lost travel.
+
+Only one unread entry can belong to a body at a time. Dequeue releases
+that entry before consumption, so a later impact can queue the body again
+in the same step. A newer handoff with no time or motion left cancels the
+older pending continuation.
 
 A stopped receiver keeps its impact pose. A receiver that consumes
 the remaining time keeps its final pose. The planar collider records
@@ -368,11 +379,13 @@ Only the immediate prior pair is excluded from continuation, so a deterministic
 `A -> B -> A` same-frame chain remains admissible. Candidate results are ordered
 by normalized time, target dimension, and stable collider identity.
 
-Trajectory mutation and dirty-overlay admission share a deterministic frame
-budget. If either participant cannot reserve all state required for an atomic
-pair update, Gravitas conservatively clamps before mutating either body and
-reports the CCD iteration limit. Linear-only handoffs preserve unrelated angular
-acceleration, and angular-only handoffs preserve unrelated linear acceleration.
+The iteration setting also bounds changes retained in each body's
+trajectory. Updating the candidate index for another moving body does
+not spend a queued continuation. If either participant lacks trajectory
+capacity for an atomic pair update, Gravitas clamps before applying the
+pair response and reports the CCD iteration limit. Linear-only handoffs
+preserve unrelated angular acceleration, and angular-only handoffs
+preserve unrelated linear acceleration.
 
 When an impact consumes the last iteration, a dynamic source can retain
 post-impact velocity for the next step while publishing a stationary
@@ -417,9 +430,15 @@ did and whether it reached a limit.
   - `LastContinuousCollisionIslandIterationCount`
   - `LastContinuousCollisionIslandLimitReached`
 
-The body counters are deterministic frame-local state for tuning, tests, and
-host diagnostics. The service counters track CCD island and handoff work
-without adding event-buffer traffic to the hot path.
+Read both sets of flags. A receiver can miss its queued continuation
+while its body flag stays clear. The service flag can also signal a
+trajectory limit, so it alone cannot tell you how many receivers stopped.
+
+`LastContinuousCollisionIslandCount` counts batches with consumed work.
+`LastContinuousCollisionIslandIterationCount` counts queued continuations
+consumed across those batches. With a limit of four, a count of four
+can mean the queue finished exactly or more work remained. Check the
+service flag and the receivers' final poses before tuning the setting.
 
 Active cross-frame CCD handoff state is included in the authoritative replay
 hash because it can affect the next fixed step. Rebuildable per-frame CCD
