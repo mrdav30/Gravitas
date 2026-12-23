@@ -47,6 +47,16 @@ public sealed class CollisionPairLifecycleHardeningTests
         Assert.Same(pair, GetPair(first.Collider, second.Collider));
         Assert.False(pair.Manifold.HasContact);
         Assert.Equal(1, exits);
+
+        // Separation keeps the pair eligible for updates, but a new filter still applies.
+        var physics = scenario.Context.Physics;
+        int holder = pair.ColliderB.Id;
+        int owner = pair.ColliderA.Id;
+        Assert.Same(pair, physics.GetCollisionPair(holder, owner));
+        first.Collider.IgnoredCollisionLayers = PhysicsLayerMask.FromLayer(second.Collider.Layer);
+        Assert.Null(physics.GetCollisionPair(holder, owner));
+        first.Collider.IgnoredCollisionLayers = PhysicsLayerMask.None;
+        Assert.Same(pair, physics.GetCollisionPair(owner, holder));
     }
 
     [Theory]

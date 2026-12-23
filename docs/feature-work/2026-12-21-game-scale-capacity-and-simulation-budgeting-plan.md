@@ -22,7 +22,9 @@ confirmed the spatial burst limit at 128 players. The
 [Phase 8 arena comparison](#spatial-arena-cost) separates the cost
 of sensing opponents from the physics of simultaneous hits. The
 [CCD follow-up](#spatial-projectile-ccd) keeps all shots synchronized
-and separates projectile work from receiver motion.
+and separates projectile work from receiver motion. The
+[discrete collision comparison](#arena-discrete-collisions)
+follows those same players through pair selection and response.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -2391,6 +2393,122 @@ configurations using the same managed builds. ARM64 remains a
 native CI check. Local evidence, including the source pins, patch,
 timings and disposable probes, is in `artifacts/impact-060-d3b24ce9/`.
 
+<a id="arena-discrete-collisions"></a>
+
+#### Discrete collisions during simultaneous impacts on 2026-12-23
+
+**Baseline.** Rebuilt clean `0452913a` with the [same Windows x64
+Release settings](#spatial-projectile-ccd). Ran the four short
+`arena-3d` cases and six cycles of `sustain measure arena-3d`,
+including `128 objective no-fire`. After cycle one, median physics
+at impact took 6.37 ms at 128 on the objective and 4.82 ms dispersed.
+Without shots the same objective ticks took 2.60 ms.
+
+**Where the difference came from.** The arena’s pair count reports
+player contacts with the floor. Count actual candidates in
+[partition distribution](../../src/Gravitas/Partitions/3D/PhysicsPartition.cs).
+At frame 264, both layouts delivered 64 hits, created 64 pairs
+and queued 128 discrete responses. The objective visited 33,732
+candidate pairs in 108 awake partitions. Dispersed play visited
+4,263 in 816. Of the objective visits, 27,756 passed filters but
+had disjoint bounds and no pair. Filters rejected another 3,456,
+including 3,264 with disjoint bounds. Those two groups account
+for the 31,020 visits that now skip filtering.
+
+**Change.** The [3D service](../../src/Gravitas/Core/3D/Services/GravitasPhysicsService.Pairs.cs)
+now checks both possible owners first. Only a missing pair with
+disjoint bounds can skip eligibility checks. Touching bounds still
+qualify. A retained pair still needs a separation update when its
+bounds no longer overlap. Current filters still apply. Keep ID
+order, awake gating, pair versions, callbacks and the solver unchanged.
+Planar and Mixed retain their own candidate and retirement rules.
+
+| Frame 264, 128 players | Objective | Dispersed | Objective without shots |
+| --- | ---: | ---: | ---: |
+| Eligibility checks before → after | 33,732 → 2,712 | 4,263 → 1,968 | 16,308 → 2,136 |
+| Deferred pair updates on either build | 224 | 196 | 160 |
+| Distribution excluding deferred updates, ms | 1.45 → 1.04 | 0.33 → 0.32 | 0.54 → 0.41 |
+| Partition preparation after, ms | 0.84 | 0.80 | 0.66 |
+| Contact checks after, ms | 0.50 | 0.42 | 0.46 |
+| Solve after, ms | 0.32 | 0.32 | 0.35 |
+
+Disposable timers include instrumentation. Contact checks are
+inside deferred updates. Ordered endpoint checksums, visits, new
+pairs, checks, trigger counts and response counts matched over
+1,080 profiled ticks. Two separate trials checked empty owner
+tables explicitly or delayed ID ordering. Neither showed a clear
+advantage over the smaller change.
+
+**Uninstrumented controls.** Reverse runtime order on the second
+launch pair. Each value covers ten impact ticks after cycle one
+at 60 Hz, or the same ticks of the no-fire strafe.
+
+| Players and layout | Median physics ms on HEAD | Median physics ms after |
+| --- | ---: | ---: |
+| 64 dispersed | 2.27 / 2.25 | 2.26 / 2.25 |
+| 64 objective | 2.97 / 3.00 | 2.85 / 2.78 |
+| 128 dispersed | 4.69 / 4.82 | 4.80 / 4.97 |
+| 128 objective | 6.10 / 6.18 | 5.80 / 5.77 |
+| 128 objective without shots | 2.58 / 2.55 | 2.40 / 2.40 |
+
+The short dispersed runs at 128 favored HEAD. Repeat for 20 cycles
+in both orders. The 38 later impacts per launch took 4.92 / 4.81 ms
+on HEAD and 4.80 / 4.80 ms after. Physics misses were 13 / 13 before
+and 7 / 5 after. No impact exceeded the full interval. The short
+slowdown did not repeat. Treat the dispersed difference as inconclusive.
+
+In a disposable 128-player objective build, each player ignored
+both teams’ collision layers. The same synchronized impacts took
+6.05 / 5.94 ms before and 5.74 / 5.74 ms after. This checks the
+cost of doing lookups before masks. Compare within this control
+because the masks change recorded state.
+
+Recheck [058](#spatial-distribution) with `melee-3d 256 shared sync`
+and `split sync`. Shared hold medians moved from 9.92 / 9.90 to
+10.07 / 9.48 ms physics. Split moved from 9.48 / 9.68 to
+9.51 / 9.48 ms. These results give no consistent direction.
+The 128 shared control and both 256 cases kept identical traces,
+per-frame work and allocations.
+
+**Sustained objective.** Repeat 56 cycles twice per build, reversing
+the order for the second pair. Each process delivered 7,168 hits
+with 3,946 queued receivers. Both builds matched work and terminal
+state. After cycle one each allocated the same 88 scenario bytes
+at registration on frame 563, with zero physics bytes.
+
+| 128 players, excluding cycle one | HEAD | Changed |
+| --- | ---: | ---: |
+| Median impact physics ms | 6.29 / 6.48 | 6.01 / 6.05 |
+| Median impact scenario ms | 9.15 / 9.44 | 8.92 / 8.95 |
+| Impacts exceeding 5 ms physics per 110 | 110 / 110 | 110 / 110 |
+| Impacts exceeding 16.67 ms scenario per 110 | 0 / 2 | 0 / 0 |
+| All ticks exceeding 16.67 ms scenario per 9,900 | 2 / 6 | 5 / 3 |
+
+The median improved in both orders. The number of full tick misses
+across all stages was unchanged in aggregate. No collection was
+reported. Opening impact still took 95.35 / 96.88 ms scenario with
+the change. One launch of each build again varied by 24,624 cold
+scenario bytes. Keep startup under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
+
+**Remaining visits.** Count distinct unordered pairs of collider IDs
+in a separate probe and disregard its timings. On objective frames 204 and 264 there were
+6,576 distinct pairs in 33,732 visits per frame. Of 31,020 disjoint
+rejections, 29,352 were dynamic visits to just 6,176 pairs. Dispersed
+fire visited 514 distinct pairs 4,263 times. The number of repeats
+does not predict the time saved by skipping them.
+
+**Verification.** Both builds matched the four short arena traces
+and all 5,400 six-cycle replay frames. Timed work, terminal state
+and warm allocations matched within each command. Windows x64
+passed 10,000 Release and 9,861 ReleaseLean tests with full
+reported line, branch and executable method coverage. Both
+library targets built in both configurations. Using the same
+managed builds, Linux x64 under WSL passed 94 focused tests
+per configuration and agreed with Windows x64 on all 14 shared
+replay fixtures. ARM64 remains a native CI check. Local captures,
+temporary probes, source pins and the patch are in
+`artifacts/discrete-060-0452913a/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -2400,11 +2518,12 @@ CCD and host work. Check the profiler's run against the uninstrumented
 control. Take these investigations in order of measured host impact.
 
 - For [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060),
-  profile [discrete collisions on impact](#spatial-projectile-ccd)
-  at 128 players. Compare the objective with dispersed play and the
-  same strafe without shots. Separate partition refresh, candidate
-  visits, filtering, contact construction and response. Keep the
-  [arena checks](#arena-follow-ups) for receiver limits and hit ownership.
+  measure how much [repeated candidate work](#arena-discrete-collisions)
+  can be avoided beyond the [existing partition coverage](#spatial-distribution).
+  Compare the 128-player objective, dispersed fire and 256-unit melee.
+  Preserve first visit order and live awake gates across grids. Reject
+  a shortcut if bookkeeping outweighs the savings or adds warm allocation.
+  Keep the [arena checks](#arena-follow-ups) for receiver limits and hit ownership.
 - For [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061),
   separate first execution and pool growth from recurring gameplay.
   Verify a host warmup policy before recommending one.

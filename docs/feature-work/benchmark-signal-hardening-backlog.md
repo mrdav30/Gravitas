@@ -115,7 +115,7 @@ refresh. Exact axis-aligned cuboid sweeps and exterior surface
 points brought receiver continuation from 1.49 to 0.82 ms.
 These measurements cover frame 84 at 128 on the objective.
 
-**Still active.** At 128 dispersed, the six-cycle impact median
+**CCD results.** At 128 dispersed, the six-cycle impact median
 fell from 6.13 to 4.88 / 4.89 ms, but 7 of 20 later impacts exceeded
 5 ms physics. At the objective, all 20 still exceeded the budget.
 Over two 56-cycle launches, median physics at objective impact
@@ -125,8 +125,20 @@ impact tick. Across all later ticks the misses rose from 0 / 4
 to 4 / 9 at different frames. Recheck those tails with scheduling
 and query measurements before attributing them to a runtime change.
 
-Keep firing synchronous. Profile discrete collisions after CCD
-against both dispersed fire and the no-fire strafe. Keep receiver
+**2026-12-23 · [Discrete collisions](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-discrete-collisions).**
+On objective frame 264 at 128, rejecting disjoint candidates without
+an existing pair before filtering reduced eligibility checks from
+33,732 to 2,712. All 224 deferred updates kept their order. Two
+56-cycle runs on `0452913a` took 6.29 / 6.48 ms median impact physics
+versus 6.01 / 6.05 ms after the change. All 220 later impacts still
+exceeded 5 ms. Full tick misses on impact fell from two to zero,
+but both builds missed eight full ticks across all later stages.
+The dispersed comparison changed direction over longer runs.
+
+**Still active.** Keep firing synchronous. Check repeated dynamic
+visits next. At the objective, 29,352 disjoint dynamic visits reached
+only 6,176 distinct pairs on each profiled impact. Preserve first
+visit order, separation events and the melee control. Keep receiver
 limits and transient ownership as separate
 [arena checks](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-follow-ups).
 
