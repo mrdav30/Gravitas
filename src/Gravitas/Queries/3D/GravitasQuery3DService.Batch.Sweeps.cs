@@ -732,8 +732,7 @@ public sealed partial class GravitasQuery3DService
     private int SweepSphereAllBatchRequest(PhysicsSweepSphere3DRequest request, SwiftList<Physics3DHit> results)
     {
         results.Clear();
-        if (!Vector3d.TrySubtract(request.End, request.Start, out Vector3d segment)
-            || !Vector3d.TryGetMagnitude(segment, out Fixed64 segmentLength)
+        if (!TryGetSweepSegment(request.Start, request.End, out Vector3d segment, out Fixed64 segmentLength)
             || segmentLength <= Fixed64.Epsilon
             || request.Radius <= Fixed64.Zero)
         {
@@ -747,9 +746,10 @@ public sealed partial class GravitasQuery3DService
                 request.Start,
                 request.End,
                 request.Radius,
+                segmentLength,
                 request.LayerMask,
                 request.ExcludedCollider);
-            AddAllSweepHits(request.Start, request.End, segment.Normalized, request.Radius, results);
+            TraceSweepForAllHits(request.Start, request.End, request.Radius, segment.Normalized, results);
             Physics3DHitSorter.SortByDistance(results);
             return results.Count;
         }

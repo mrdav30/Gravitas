@@ -11,7 +11,6 @@ using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
 using Gravitas.Support;
 using GridForge.Grids;
-using GridForge.Utility;
 using SwiftCollections;
 using SwiftCollections.Query;
 
@@ -197,8 +196,6 @@ public sealed partial class GravitasQuery3DService
             _currentIncludeTriggers = includeTriggers;
             NextCircleVersion();
             ResetLastQueryCounters();
-            _redundantColliderCheck.Clear();
-            _redundantVoxelCheck.Clear();
 
             if (_context.Collisions.StaticStyleMembershipCount == 0)
                 return 0;
@@ -210,7 +207,7 @@ public sealed partial class GravitasQuery3DService
             for (int i = 0; i < _coveredVoxels.Count; i++)
             {
                 Voxel voxel = _coveredVoxels[i];
-                if (!GridTraversal.TryGetUniquePartition(voxel, _redundantVoxelCheck, out PhysicsPartition? partition))
+                if (!voxel.TryGetPartition(out PhysicsPartition? partition))
                     continue;
 
                 ProcessPartitionForAllSphereHits(partition!, sphere, bounds, results);

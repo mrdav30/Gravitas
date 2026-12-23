@@ -156,7 +156,6 @@ public partial class SolidBody
         out Physics3DHit hit)
     {
         Vector3d displacement = proposedPosition - startPosition;
-        Vector3d direction = displacement.Normalized;
         bool found = false;
         Physics3DHit best = default;
         for (int i = 0; i < hitCount; i++)
@@ -183,7 +182,7 @@ public partial class SolidBody
             }
             else if (hitsAreShapeExact)
                 refined = ApplyShapeExactContinuousContactSlop(candidate);
-            else if (TryRefineShapeExactContinuousCollisionHit(candidate, displacement, direction, out Physics3DHit exactHit, out bool exactSupported))
+            else if (TryRefineShapeExactContinuousCollisionHit(candidate, displacement, out Physics3DHit exactHit, out bool exactSupported))
                 refined = exactHit;
             else if (exactSupported)
                 continue;
@@ -367,7 +366,6 @@ public partial class SolidBody
     private bool TryRefineShapeExactContinuousCollisionHit(
         Physics3DHit candidate,
         Vector3d displacement,
-        Vector3d direction,
         out Physics3DHit refined,
         out bool exactSupported)
     {
@@ -380,7 +378,7 @@ public partial class SolidBody
         if (candidate.Collider is not LSSphereCollider targetSphere)
             return false;
 
-        return TryRefineContinuousCollisionAgainstTargetSphere(targetSphere, displacement, direction, out refined, out exactSupported);
+        return TryRefineContinuousCollisionAgainstTargetSphere(targetSphere, displacement, candidate.Direction, out refined, out exactSupported);
     }
 
     private bool TryRefineContinuousCollisionAgainstTargetSphere(

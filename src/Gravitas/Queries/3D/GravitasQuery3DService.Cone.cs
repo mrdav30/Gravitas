@@ -11,7 +11,6 @@ using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
 using Gravitas.Support;
 using GridForge.Grids;
-using GridForge.Utility;
 using SwiftCollections;
 using SwiftCollections.Query;
 
@@ -47,7 +46,6 @@ public sealed partial class GravitasQuery3DService
         NextCircleVersion();
         ResetLastQueryCounters();
         _redundantColliderCheck.Clear();
-        _redundantVoxelCheck.Clear();
 
         bool found = false;
         Physics3DHit closestHit = default;
@@ -102,7 +100,6 @@ public sealed partial class GravitasQuery3DService
         ResetLastQueryCounters();
         results.Clear();
         _redundantColliderCheck.Clear();
-        _redundantVoxelCheck.Clear();
 
         TraceConeForAllHits(origin, end, normalizedDirection, length, endRadius, results);
         Physics3DHitSorter.SortByDistance(results);
@@ -135,7 +132,7 @@ public sealed partial class GravitasQuery3DService
             for (int i = 0; i < _coveredVoxels.Count; i++)
             {
                 Voxel voxel = _coveredVoxels[i];
-                if (!GridTraversal.TryGetUniquePartition(voxel, _redundantVoxelCheck, out PhysicsPartition? partition))
+                if (!voxel.TryGetPartition(out PhysicsPartition? partition))
                     continue;
 
                 ProcessConePartitionForClosestHit(
@@ -171,7 +168,7 @@ public sealed partial class GravitasQuery3DService
             for (int i = 0; i < _coveredVoxels.Count; i++)
             {
                 Voxel voxel = _coveredVoxels[i];
-                if (!GridTraversal.TryGetUniquePartition(voxel, _redundantVoxelCheck, out PhysicsPartition? partition))
+                if (!voxel.TryGetPartition(out PhysicsPartition? partition))
                     continue;
 
                 ProcessConePartitionForAllHits(partition!, origin, baseCenter, direction, length, endRadius, results);

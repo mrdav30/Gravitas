@@ -49,11 +49,7 @@ public sealed class SweptSphereQueryWorker
     /// </remarks>
     public void Prepare(Vector3d start, Vector3d end, Fixed64 radius)
     {
-        _start = start;
-        _end = end;
-        _radius = radius;
-        _finiteAxisPrepared = false;
-
+        SetSegment(start, end, radius);
         if (!Vector3d.TrySubtract(end, start, out Vector3d segment)
             || !Vector3d.TryGetMagnitude(segment, out _length))
         {
@@ -61,27 +57,35 @@ public sealed class SweptSphereQueryWorker
             return;
         }
 
-        SweepBoundsUtility.CreateSweptSphereBounds(
-            start,
-            end,
-            radius,
-            BoundsTolerance,
-            out _sweptBoundsMin,
-            out _sweptBoundsMax);
+        PrepareBounds(radius);
+    }
+
+    internal void Prepare(Vector3d start, Vector3d end, Fixed64 radius, Fixed64 length)
+    {
+        SetSegment(start, end, radius);
+        _length = length;
+        PrepareBounds(radius);
+    }
+
+    private void SetSegment(Vector3d start, Vector3d end, Fixed64 radius)
+    {
+        _start = start;
+        _end = end;
+        _radius = radius;
+        _finiteAxisPrepared = false;
+    }
+
+    private void PrepareBounds(Fixed64 radius)
+    {
+        SweepBoundsUtility.CreateSweptSphereBounds(_start, _end, radius, BoundsTolerance,
+            out _sweptBoundsMin, out _sweptBoundsMax);
         ChronicleGuard.ThrowIfArgument(radius < Fixed64.Zero, nameof(radius), "Sphere sweep radius cannot be negative.");
     }
 
     internal void PrepareSupport(in Physics3DSupportQuery request, Vector3d end)
     {
-        // End is already checked. Parameterize by the requested travel:
-        // the rounded diagonal chord can have a different raw length.
-        _start = request.Center;
-        _end = end;
-        _radius = request.Radius;
-        _length = request.Distance;
-        _finiteAxisPrepared = false;
-        SweepBoundsUtility.CreateSweptSphereBounds(_start, _end, _radius, BoundsTolerance,
-            out _sweptBoundsMin, out _sweptBoundsMax);
+        // A rounded diagonal chord can differ from the requested travel.
+        Prepare(request.Center, end, request.Radius, request.Distance);
     }
 
     /// <summary>

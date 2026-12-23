@@ -10,6 +10,7 @@ using Gravitas.Support;
 using Gravitas.Tests.Support;
 using GridForge.Configuration;
 using GridForge.Grids;
+using GridForge.Grids.Topology;
 using SwiftCollections;
 using Xunit;
 
@@ -578,6 +579,37 @@ public sealed class GravitasQuery3DServiceSweepTests
         hits.Should().Contain(hit => ReferenceEquals(hit.Collider, kinematic));
         hits.Should().Contain(hit => ReferenceEquals(hit.Collider, immovable));
         hits.Should().Contain(hit => ReferenceEquals(hit.Collider, bodyless));
+    }
+
+    [Fact]
+    public void StaticSweeps_ShouldAdmitEachColliderOnceAcrossVoxelsAndVersionWrap()
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        context.World.TryAddGrid(new GridConfiguration(
+            -Vector3d.One * 8, Vector3d.One * 8,
+            topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)2)), out _)
+            .Should().BeTrue();
+        var wall = CreateDynamicCollider(context,
+            new LSCuboidCollider { Size = new Vector3d(Fixed64.One, (Fixed64)6, (Fixed64)6) }, Vector3d.Zero, immovable: true);
+        wall.PartitionCoordinates!.Count.Should().BeGreaterThan(1);
+        var trigger = CreateBodylessCollider(context, Vector3d.Right * 3);
+        trigger.IsTrigger = true;
+        var hits = new SwiftList<Physics3DHit>();
+        Vector3d end = Vector3d.Right * 5;
+
+        context.Query3D.SweepSphereAgainstStaticAll(
+            -end, end, Fixed64.Half, IncludeLayerZero, hits, includeTriggers: false).Should().Be(1);
+        context.Query3D.LastQueryCandidateCount.Should().Be(1);
+        hits[0].Collider.Should().BeSameAs(wall);
+        hits[0].Direction.Should().Be(Vector3d.Right);
+
+        context.Query3D.RaycastVersion = uint.MaxValue;
+        context.Query3D.SweepSphereAgainstStaticAll(
+            end, -end, Fixed64.Half, IncludeLayerZero, hits, includeTriggers: true).Should().Be(2);
+        context.Query3D.LastQueryCandidateCount.Should().Be(2);
+        hits[0].Collider.Should().BeSameAs(trigger);
+        hits[1].Collider.Should().BeSameAs(wall);
+        hits[1].Direction.Should().Be(-Vector3d.Right);
     }
 
     [Fact]
@@ -2986,6 +3018,9 @@ public sealed class GravitasQuery3DServiceSweepTests
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         LSSphereCollider target = CreateDynamicCollider(context, new LSSphereCollider(), Vector3d.Zero);
         var worker = new SweptSphereQueryWorker();
+
+        worker.Prepare(-Vector3d.Right * 2, Vector3d.Right * 2, Fixed64.Half);
+        worker.TrySweep(target, out _, out _).Should().BeTrue();
 
         worker.Prepare(
             new Vector3d(Fixed64.MinValue, Fixed64.Zero, Fixed64.Zero),

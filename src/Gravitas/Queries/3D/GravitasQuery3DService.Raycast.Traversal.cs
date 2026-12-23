@@ -8,7 +8,6 @@
 using FixedMathSharp;
 using Gravitas.Colliders;
 using GridForge.Grids;
-using GridForge.Utility;
 using SwiftCollections;
 
 namespace Gravitas.Queries;
@@ -60,6 +59,8 @@ public sealed partial class GravitasQuery3DService
         }
     }
 
+    // Resident coverage visits physical voxels once. A collider can span
+    // several of them, so sweep admission still checks its query version.
     private void TraceSweepForClosestHit(
         Vector3d start,
         Vector3d end,
@@ -73,7 +74,6 @@ public sealed partial class GravitasQuery3DService
         for (int i = 0; i < _coveredVoxels.Count; i++)
             ProcessSweepVoxelForClosestHit(
                 _coveredVoxels[i],
-                start,
                 direction,
                 ref found,
                 ref closestHit);
@@ -89,7 +89,7 @@ public sealed partial class GravitasQuery3DService
         PrepareSweepBounds(start, end, radius, out Vector3d coverageMin, out Vector3d coverageMax);
         ResidentGridTracer.GetCoveredVoxelsInto(_context.World, coverageMin, coverageMax, _coveredVoxels, _traceScratch);
         for (int i = 0; i < _coveredVoxels.Count; i++)
-            ProcessSweepVoxelForAllHits(_coveredVoxels[i], start, direction, results);
+            ProcessSweepVoxelForAllHits(_coveredVoxels[i], direction, results);
     }
 
     private void TraceConvexSweepForClosestHit(
@@ -176,19 +176,17 @@ public sealed partial class GravitasQuery3DService
 
     private void ProcessSweepVoxelForClosestHit(
         Voxel voxel,
-        Vector3d origin,
         Vector3d direction,
         ref bool found,
         ref Physics3DHit closestHit)
     {
-        if (!GridTraversal.TryGetUniquePartition(voxel, _redundantVoxelCheck, out PhysicsPartition? partition))
+        if (!voxel.TryGetPartition(out PhysicsPartition? partition))
         {
             return;
         }
 
         ProcessPartitionForClosestSweepHit(
             partition!,
-            origin,
             direction,
             ref found,
             ref closestHit);
@@ -196,16 +194,15 @@ public sealed partial class GravitasQuery3DService
 
     private void ProcessSweepVoxelForAllHits(
         Voxel voxel,
-        Vector3d origin,
         Vector3d direction,
         SwiftList<Physics3DHit> results)
     {
-        if (!GridTraversal.TryGetUniquePartition(voxel, _redundantVoxelCheck, out PhysicsPartition? partition))
+        if (!voxel.TryGetPartition(out PhysicsPartition? partition))
         {
             return;
         }
 
-        ProcessPartitionForAllSweepHits(partition!, origin, direction, results);
+        ProcessPartitionForAllSweepHits(partition!, direction, results);
     }
 
     private void ProcessConvexSweepVoxelForClosestHit(
@@ -213,7 +210,7 @@ public sealed partial class GravitasQuery3DService
         ref bool found,
         ref Physics3DHit closestHit)
     {
-        if (!GridTraversal.TryGetUniquePartition(voxel, _redundantVoxelCheck, out PhysicsPartition? partition))
+        if (!voxel.TryGetPartition(out PhysicsPartition? partition))
         {
             return;
         }
@@ -228,7 +225,7 @@ public sealed partial class GravitasQuery3DService
         Voxel voxel,
         SwiftList<Physics3DHit> results)
     {
-        if (!GridTraversal.TryGetUniquePartition(voxel, _redundantVoxelCheck, out PhysicsPartition? partition))
+        if (!voxel.TryGetPartition(out PhysicsPartition? partition))
         {
             return;
         }
@@ -317,28 +314,24 @@ public sealed partial class GravitasQuery3DService
 
     private void ProcessPartitionForClosestSweepHit(
         PhysicsPartition partition,
-        Vector3d origin,
         Vector3d direction,
         ref bool found,
         ref Physics3DHit closestHit)
     {
         ProcessColliderListForClosestSweepHit(
             partition.ContainedDynamicObjects,
-            origin,
             direction,
             ref found,
             ref closestHit);
 
         ProcessColliderListForClosestSweepHit(
             partition.ContainedKinematicObjects,
-            origin,
             direction,
             ref found,
             ref closestHit);
 
         ProcessColliderListForClosestSweepHit(
             partition.ContainedStaticObjects,
-            origin,
             direction,
             ref found,
             ref closestHit);
@@ -346,7 +339,6 @@ public sealed partial class GravitasQuery3DService
 
     private void ProcessColliderListForClosestSweepHit(
         SwiftSortedList<int>? colliderIds,
-        Vector3d origin,
         Vector3d direction,
         ref bool found,
         ref Physics3DHit closestHit)
@@ -356,7 +348,8 @@ public sealed partial class GravitasQuery3DService
 
         foreach (int colliderId in colliderIds)
         {
-            if (!TryBuildSweepHitForCollider(colliderId, origin, direction, out Physics3DHit hit)
+            if (!TryGetSweepCandidate(colliderId, out LSCollider? collider)
+                || !TryBuildSweepHit(collider!, direction, out Physics3DHit hit)
                 || !PhysicsHitSelectionPolicy.ShouldReplace(hit, found, closestHit))
             {
                 continue;
@@ -369,15 +362,14 @@ public sealed partial class GravitasQuery3DService
 
     private void ProcessPartitionForAllSweepHits(
         PhysicsPartition partition,
-        Vector3d origin,
         Vector3d direction,
         SwiftList<Physics3DHit> results)
     {
         if (!_currentStaticSweepTargetsOnly)
-            ProcessColliderListForAllSweepHits(partition.ContainedDynamicObjects, origin, direction, results);
+            ProcessColliderListForAllSweepHits(partition.ContainedDynamicObjects, direction, results);
 
-        ProcessColliderListForAllSweepHits(partition.ContainedKinematicObjects, origin, direction, results);
-        ProcessColliderListForAllSweepHits(partition.ContainedStaticObjects, origin, direction, results);
+        ProcessColliderListForAllSweepHits(partition.ContainedKinematicObjects, direction, results);
+        ProcessColliderListForAllSweepHits(partition.ContainedStaticObjects, direction, results);
     }
 
     private void ProcessPartitionForClosestConvexSweepHit(
@@ -414,7 +406,6 @@ public sealed partial class GravitasQuery3DService
 
     private void ProcessColliderListForAllSweepHits(
         SwiftSortedList<int>? colliderIds,
-        Vector3d origin,
         Vector3d direction,
         SwiftList<Physics3DHit> results)
     {
@@ -423,7 +414,8 @@ public sealed partial class GravitasQuery3DService
 
         foreach (int colliderId in colliderIds)
         {
-            if (TryBuildSweepHitForCollider(colliderId, origin, direction, out Physics3DHit hit))
+            if (TryGetSweepCandidate(colliderId, out LSCollider? collider)
+                && TryBuildSweepHit(collider!, direction, out Physics3DHit hit))
                 results.Add(hit);
         }
     }

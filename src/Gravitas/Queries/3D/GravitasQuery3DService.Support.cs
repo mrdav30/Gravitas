@@ -8,7 +8,6 @@
 using FixedMathSharp;
 using Gravitas.Colliders;
 using GridForge.Grids;
-using GridForge.Utility;
 using SwiftCollections;
 
 namespace Gravitas.Queries;
@@ -37,12 +36,11 @@ public sealed partial class GravitasQuery3DService
         try
         {
             _redundantColliderCheck.Clear();
-            _redundantVoxelCheck.Clear();
             _sweepWorker.PrepareSupport(request, end);
             ResidentGridTracer.GetCoveredVoxelsInto(_context.World, min, max, _coveredVoxels, _traceScratch);
             foreach (Voxel voxel in _coveredVoxels.AsReadOnlySpan())
             {
-                if (!GridTraversal.TryGetUniquePartition(voxel, _redundantVoxelCheck, out PhysicsPartition? partition))
+                if (!voxel.TryGetPartition(out PhysicsPartition? partition))
                     continue;
 
                 ConsiderSupportMembers(partition!.ContainedKinematicObjects, request, ref support);

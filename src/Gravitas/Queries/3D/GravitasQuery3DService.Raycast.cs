@@ -107,7 +107,6 @@ public sealed partial class GravitasQuery3DService
     private void BeginRaycastTrace(Vector3d start, Vector3d end)
     {
         _redundantColliderCheck.Clear();
-        _redundantVoxelCheck.Clear();
         _bufferIntersectionPoints.FastClear();
         _currentExcludedCollider = null;
         _currentSweepSourceCollider = null;

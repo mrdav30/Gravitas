@@ -174,11 +174,32 @@ on 97 / 64 of 110 later impacts. Two impacts missed the full
 tick in the first run and none in the second. The earlier
 lower miss counts varied even with matching simulation work.
 
-**Still active.** Across two spatial profiles with 64 queued,
-queue overhead took about 0.015–0.017 ms. Receiver motion took
-0.75–0.78 ms. Keep firing synchronous and profile the two static
-searches per recoiling receiver. Separate the first floor hit
-from the remaining sweep. Keep
+Across two spatial profiles with 64 queued, queue overhead took
+about 0.015–0.017 ms. Receiver motion took 0.75–0.78 ms.
+
+**2026-12-23 · [Spatial static searches](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-static-searches).**
+On `5181fafc`, run `sustain measure arena-3d 128 objective`
+with the same profile. Both receiver sweeps found the floor,
+but only the first blocked travel. Removing redundant traversal
+checks and reusing checked motion within each sweep brought
+median search and selection for all 64 receivers from
+0.480 / 0.498 to 0.381 / 0.434 ms per impact. Both sweeps
+still run. Across seven alternating six-cycle pairs, median
+impact physics fell from 4.63 to 4.49 ms. Each build exceeded
+5 ms on four of 70 later impacts.
+
+The 56-cycle runs matched work and terminal state. In the first set,
+67 of 110 later impacts exceeded 5 ms on HEAD and 66 / 57
+afterward. Full scenario misses on those impacts rose from
+zero to two / three. Two additional HEAD runs overlapped other
+jobs and also missed three impacts each. A quieter repeat
+measured 4.72 to 4.45 ms and 21 to 10 physics misses out of
+110. Both builds missed one full tick outside impact.
+
+**Still active.** Keep synchronized fire. Separate CPU work
+from scheduling delays on slow ticks. Split the projectile
+dynamic search by segment to distinguish sorting changed
+bounds from relative sphere tests. Keep
 [transient ownership](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-follow-ups)
 and the choice of separate queue and per-body limits distinct.
 

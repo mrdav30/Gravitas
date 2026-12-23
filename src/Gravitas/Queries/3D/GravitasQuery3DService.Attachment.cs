@@ -12,7 +12,6 @@ using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
 using Gravitas.Support;
 using GridForge.Grids;
-using GridForge.Utility;
 using SwiftCollections;
 using SwiftCollections.Query;
 
@@ -31,14 +30,13 @@ public sealed partial class GravitasQuery3DService
         Vector3d extent = new(radius, radius, radius);
         var bounds = new FixedBoundVolume(center - extent, center + extent);
         _redundantColliderCheck.Clear();
-        _redundantVoxelCheck.Clear();
 
         try
         {
             ResidentGridTracer.GetCoveredVoxelsInto(_context.World, bounds.Min, bounds.Max, _coveredVoxels, _traceScratch);
             foreach (Voxel voxel in _coveredVoxels.AsReadOnlySpan())
             {
-                if (!GridTraversal.TryGetUniquePartition(voxel, _redundantVoxelCheck, out PhysicsPartition? partition))
+                if (!voxel.TryGetPartition(out PhysicsPartition? partition))
                     continue;
 
                 CollectAttachmentOverlapCandidates(partition!.ContainedDynamicObjects, sphere, bounds, mask, owner, results);

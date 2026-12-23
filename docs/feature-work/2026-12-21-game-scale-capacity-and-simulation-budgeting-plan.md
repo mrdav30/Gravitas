@@ -29,6 +29,9 @@ The [voxel comparison](#arena-repeated-visits) measures how often
 the same dynamic pair returns at another height. The
 [preparation profile](#arena-partition-preparation) separates
 shape, inertia and membership updates before pair distribution.
+The [receiver controls](#arena-receiver-continuation) isolate
+the handoff limit. The [static sweep profile](#arena-static-searches)
+follows the receiver through floor contact and the rest of its step.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -2902,6 +2905,128 @@ ticks 10 / 0 missed the full interval. The same runtime produced
 Treat these as timing variation and retain the raw tails.
 Local evidence is in `artifacts/receivers-060-3fc946a6/`.
 
+<a id="arena-static-searches"></a>
+
+#### Spatial static searches during receiver continuation on 2026-12-23
+
+**Question.** Can we make the two static searches cheaper while
+keeping simultaneous fire and checking the new path after recoil?
+Start at `5181fafc` on Windows x64, i7-9700K, .NET SDK 10.0.405,
+Release, pinned stack sources and tiering off. Run
+`sustain measure arena-3d 128 objective` with
+`GRAVITAS_STRATEGY_FRAME_CSV=1` and set
+`GRAVITAS_STRATEGY_SOAK_CYCLES` to 6 or 56. Exclude the first
+cycle from warm timings. Keep both firing orders and the arena
+limit of 64.
+
+**What repeats.** In each of the ten later impacts per six-cycle
+profile, 64 receivers swept toward the floor. Together they
+made 864 voxel visits and 1,374 partition membership visits.
+Each sweep tested the same floor once. All 64 hits qualified.
+The redirected sweeps repeated those counts but accepted zero
+hits. The floor was no longer blocking motion. Each of the two
+projectile passes made 512 voxel visits and 832 membership
+visits, tested the same floor 64 times and found no static hits.
+
+**Change.** Keep both searches. A slope can redirect the
+receiver into a different obstacle. GridForge already visits
+each resident voxel once, and each sweep stamps admitted
+colliders before testing geometry. Remove the extra voxel set
+from the shared 3D queries and the extra collider set from
+sweeps. Reject ineligible entries before constructing a hit.
+Pass the checked chord length to the sphere worker and use the
+hit’s original direction for reverse refinement. Support probes
+keep their requested distance even when the rounded chord differs.
+No change to bounded work charges, query order, diagnostics,
+CCD limits or host APIs.
+
+**Profile.** Median milliseconds per impact in two paired
+launches, reversing runtime order for the second pair. Time
+static search through hit selection. The smaller intervals
+overlap the totals. Temporary timers add overhead.
+
+| Work | HEAD | Changed |
+| --- | ---: | ---: |
+| Receiver approach | 0.256 / 0.270 | 0.207 / 0.246 |
+| Receiver remainder | 0.220 / 0.228 | 0.170 / 0.184 |
+| Both receiver searches | 0.480 / 0.498 | 0.381 / 0.434 |
+| Visiting receiver partitions including hit construction | 0.230 / 0.240 | 0.179 / 0.199 |
+| Receiver hit selection | 0.055 / 0.056 | 0.021 / 0.025 |
+| Both projectile searches | 0.271 / 0.302 | 0.215 / 0.250 |
+
+**Controls.** The 128-frame objective trace and all 1,080 frames
+of `sustain replay arena-3d 128 objective` matched HEAD. Work
+and terminal hashes matched in six-cycle controls. Median impact
+physics moved from 2.36 to 2.23 ms at 64 on the objective and
+from 4.86 to 4.59 ms at 128 dispersed. Each is a single pair.
+Use the no-fire control for work only because another build
+overlapped its changed run.
+
+**Alternating launches.** Reverse the order for each of eight
+six-cycle pairs at 128 on the objective. A build overlapped
+the changed run of the first pair. Across the remaining seven
+pairs, five had lower median impact physics with the change.
+Pooling 70 later impacts per build gives 4.63 to 4.49 ms physics
+and 7.51 to 7.33 ms scenario. The median paired change in launch
+medians was −0.13 ms. Both builds exceeded 5 ms four times and
+neither missed the full tick. Including the first pair gives
+4.64 to 4.53 ms physics, 11 to 12 physics misses and zero to
+one full scenario miss out of 80.
+
+**Sustained load.** At 56 cycles, the initial clean HEAD run and two
+changed runs agreed on all 10,080 ticks of work and the terminal
+hash. Each had 7,168 hits, 3,946 queued continuations and
+2,451,456 queries. First fire used 408 fewer scenario bytes.
+After cycle one each run allocated zero physics bytes and 88
+scenario bytes in total.
+
+| Per run, excluding cycle one | HEAD | Changed |
+| --- | ---: | ---: |
+| Median impact physics ms | 5.22 | 5.25 / 5.01 |
+| Median impact scenario ms | 8.50 | 8.88 / 8.45 |
+| Impact ticks over 5 ms physics out of 110 | 67 | 66 / 57 |
+| Impact ticks over 16.67 ms scenario out of 110 | 0 | 2 / 3 |
+| All ticks over 16.67 ms scenario out of 9,900 | 0 | 4 / 6 |
+
+Two more HEAD runs overlapped other .NET jobs. They measured
+5.29 / 5.93 ms impact physics and missed 12 / 15 full ticks.
+Keep these as timing context only. The changed runs' five slow
+impacts occurred on different frames.
+
+Repeat the 56-cycle pair after the other test jobs finish.
+Median impact physics fell from 4.72 to 4.45 ms and scenario
+from 7.64 to 7.21 ms. Physics exceeded 5 ms on 21 versus 10
+of 110 later impacts. Both runs missed one full tick outside
+impact and matched the earlier work and allocation results.
+The variation between HEAD runs exceeds the measured improvement.
+Keep 060 active. The direct savings are repeatable, but the
+5 ms allowance and worst-case latency remain unresolved.
+
+The projectile dynamic search took 0.68 / 0.69 ms on HEAD
+and 0.69 / 0.86 ms after the change in the two instrumented
+pairs. The second pair also showed longer geometry and tracing
+times. Recheck dynamic work separately before attributing the
+difference to the sweep changes.
+
+**Physical controls.** Compare 0, 4, 5, 32 and 64 queued receivers
+in both registration orders at limits 4 and 64. All 20 cases
+matched HEAD through the next step, including lost travel when
+the queue filled. Run a sphere against ramps at 0, ±10 and ±25
+degrees in both travel directions, approaching or separating,
+with and without a second wall. Lift the fixture’s fall speed
+limit so the sphere reaches the ramp. The ten approaches with
+a wall each took two impacts. Separating motion only hit the
+wall when present. All 80 step hashes, poses, velocities and
+iteration counts matched.
+
+**Validation.** Windows x64 passed 10,004 Release and 9,865
+ReleaseLean tests with full reported line, branch and executable
+method coverage. Linux x64 under WSL passed 652 and 650 focused
+tests respectively. All 14 shared replay fixtures matched across
+the four runs. On Linux x64, both builds also matched all 1,080
+Windows arena replay frames. Local logs, temporary probes and
+frame comparisons are in `artifacts/static-060-5181fafc/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -2911,12 +3036,12 @@ CCD and host work. Check the profiler's run against the uninstrumented
 control. Take these investigations in order of measured host impact.
 
 - For [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060),
-  follow the [receiver controls](#arena-receiver-continuation) with a
-  profile of the two spatial static searches per recoiling receiver.
-  Separate the first floor contact from the remaining sweep. Measure
-  collection, filtering and contact work. Check a second obstacle,
-  slopes, separating motion and both firing orders before considering
-  reuse. Keep [transient hit ownership](#arena-follow-ups) separate.
+  after the [static sweep comparison](#arena-static-searches),
+  separate CPU time from scheduling delays on slow impact ticks.
+  Recheck both layouts and a no-fire control on an idle host.
+  Within physics, split the projectile dynamic search by segment
+  and measure updated-bound sorting and relative sphere tests.
+  Keep [transient hit ownership](#arena-follow-ups) separate.
 - For [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061),
   separate first execution and pool growth from recurring gameplay.
   Verify a host warmup policy before recommending one.

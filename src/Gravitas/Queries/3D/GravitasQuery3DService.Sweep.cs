@@ -475,8 +475,7 @@ public sealed partial class GravitasQuery3DService
             nameof(radius), "Effective geometry reach must not exceed 4,096 world units.");
 
         results.Clear();
-        if (!Vector3d.TrySubtract(end3d, start3d, out Vector3d segment)
-            || !Vector3d.TryGetMagnitude(segment, out Fixed64 segmentLength)
+        if (!TryGetSweepSegment(start3d, end3d, out Vector3d segment, out Fixed64 segmentLength)
             || segmentLength <= Fixed64.Epsilon
             || radius <= Fixed64.Zero)
         {
@@ -486,8 +485,8 @@ public sealed partial class GravitasQuery3DService
 
         try
         {
-            BeginSweepTrace(start3d, end3d, radius, layerMask, excludedCollider, includeTriggers, staticTargetsOnly);
-            AddAllSweepHits(start3d, end3d, segment.Normalized, radius, results);
+            BeginSweepTrace(start3d, end3d, radius, segmentLength, layerMask, excludedCollider, includeTriggers, staticTargetsOnly);
+            TraceSweepForAllHits(start3d, end3d, radius, segment.Normalized, results);
             Physics3DHitSorter.SortByDistance(results);
             _context.Diagnostics.EmitRayQuery(
                 start3d,
@@ -597,8 +596,6 @@ public sealed partial class GravitasQuery3DService
         _currentSweepSourceCollider = source;
         _currentIncludeTriggers = includeTriggers;
         _currentStaticSweepTargetsOnly = staticTargetsOnly;
-        _redundantColliderCheck.Clear();
-        _redundantVoxelCheck.Clear();
         ResetLastQueryCounters();
         NextRaycastVersion();
     }
@@ -607,6 +604,7 @@ public sealed partial class GravitasQuery3DService
         Vector3d start,
         Vector3d end,
         Fixed64 radius,
+        Fixed64 segmentLength,
         PhysicsLayerMask layerMask,
         LSCollider? excludedCollider,
         bool includeTriggers = true,
@@ -617,11 +615,9 @@ public sealed partial class GravitasQuery3DService
         _currentSweepSourceCollider = null;
         _currentIncludeTriggers = includeTriggers;
         _currentStaticSweepTargetsOnly = staticTargetsOnly;
-        _redundantColliderCheck.Clear();
-        _redundantVoxelCheck.Clear();
         ResetLastQueryCounters();
         NextRaycastVersion();
-        _sweepWorker.Prepare(start, end, radius);
+        _sweepWorker.Prepare(start, end, radius, segmentLength);
     }
 
     private bool SweepSphere(
@@ -651,7 +647,7 @@ public sealed partial class GravitasQuery3DService
         Vector3d direction = segment.Normalized;
         try
         {
-            BeginSweepTrace(start, end, radius, layerMask, excludedCollider);
+            BeginSweepTrace(start, end, radius, segmentLength, layerMask, excludedCollider);
             return TryFindClosestSweepHit(start, end, radius, direction, out sweepHit);
         }
         finally
@@ -684,16 +680,6 @@ public sealed partial class GravitasQuery3DService
         return found;
     }
 
-    private void AddAllSweepHits(
-        Vector3d start,
-        Vector3d end,
-        Vector3d direction,
-        Fixed64 radius,
-        SwiftList<Physics3DHit> results)
-    {
-        TraceSweepForAllHits(start, end, radius, direction, results);
-    }
-
     private bool TryFindClosestConvexSweepHit(
         LSCollider source,
         Vector3d displacement,
@@ -716,23 +702,18 @@ public sealed partial class GravitasQuery3DService
         TraceConvexSweepForAllHits(source, displacement, results);
     }
 
-    private bool TryBuildSweepHitForCollider(
-        int colliderId,
-        Vector3d origin,
-        Vector3d direction,
-        out Physics3DHit hit)
+    private bool TryGetSweepCandidate(int colliderId, out LSCollider? current)
     {
-        hit = default;
-        return _context.Physics.TryGetColliderById(colliderId, out LSCollider? current)
-            && IsSweepCandidate(current!)
-            && TryBuildSweepHit(current!, origin, direction, out hit);
+        if (!_context.Physics.TryGetColliderById(colliderId, out current))
+            return false;
+
+        return IsSweepCandidate(current!);
     }
 
     private bool TryBuildConvexSweepHitForCollider(int colliderId, out Physics3DHit hit)
     {
         hit = default;
-        if (!_context.Physics.TryGetColliderById(colliderId, out LSCollider? current)
-            || !IsSweepCandidate(current!))
+        if (!TryGetSweepCandidate(colliderId, out LSCollider? current))
         {
             return false;
         }
@@ -746,7 +727,6 @@ public sealed partial class GravitasQuery3DService
 
     private bool TryBuildSweepHit(
         LSCollider collider,
-        Vector3d origin,
         Vector3d direction,
         out Physics3DHit sweepHit)
     {
@@ -778,21 +758,16 @@ public sealed partial class GravitasQuery3DService
 
     private bool IsSweepCandidate(LSCollider current)
     {
-        if (ReferenceEquals(current, _currentExcludedCollider)
+        if (current.RaycastVersion == RaycastVersion
+            || (!_currentIncludeTriggers && current.IsTrigger)
+            || ReferenceEquals(current, _currentExcludedCollider)
             || ReferenceEquals(current, _currentSweepSourceCollider)
-            || IsExcludedByCurrentSweepSource(current)
             || !_currentLayerMask.Includes(current.Layer)
-            || current.RaycastVersion == RaycastVersion
-            || !_redundantColliderCheck.Add(current.Id))
+            || (_currentStaticSweepTargetsOnly && !IsStaticStyleSweepTarget(current))
+            || IsExcludedByCurrentSweepSource(current))
         {
             return false;
         }
-
-        if (!_currentIncludeTriggers && current.IsTrigger)
-            return false;
-
-        if (_currentStaticSweepTargetsOnly && !IsStaticStyleSweepTarget(current))
-            return false;
 
         current.RaycastVersion = RaycastVersion;
         LastQueryCandidateCount++;

@@ -10,7 +10,6 @@ using FixedMathSharp;
 using Gravitas.Colliders;
 using Gravitas.Support;
 using GridForge.Grids;
-using GridForge.Spatial;
 using SwiftCollections;
 
 namespace Gravitas.Queries;
@@ -29,7 +28,7 @@ public sealed partial class GravitasQuery3DService
     private readonly SwiftList<int> _meshTriangleCandidates = new(16);
     private readonly SwiftList<int> _planarCircleCandidates = new();
     private readonly SwiftHashSet<int> _redundantColliderCheck = new();
-    private readonly SwiftHashSet<WorldVoxelIndex> _redundantVoxelCheck = new();
+    // Resident traces enumerate voxels. A collider can still span several of them.
     private readonly SwiftList<Voxel> _coveredVoxels = new();
     private readonly GridTraceScratch _traceScratch = new();
 
@@ -87,7 +86,6 @@ public sealed partial class GravitasQuery3DService
         _planarCircleCandidates.FastClear();
         _batch3DHits.Clear();
         _redundantColliderCheck.Clear();
-        _redundantVoxelCheck.Clear();
     }
 
     private void EndQuery()
