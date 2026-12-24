@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-24 · Phase 8 in progress · Island wake-up**
+**2026-12-24 · Phase 8 in progress · Planar single-contact response**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -54,6 +54,8 @@ searches during flight and impact. The
 [tree profile](#planar-tree-scaling) measures nodes visited per search as
 the volley doubles. The [island profile](#island-wake) measures
 how many bodies the solver visits before each independent contact.
+The [single-contact profile](#single-contact-response) checks how much
+response work remains after continuous collision detection (CCD).
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -4370,6 +4372,110 @@ projectile schedule and controls fixed. For
 [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056), keep the 3D
 floor contacts and check the remaining cost of pair distribution.
 
+<a id="single-contact-response"></a>
+
+#### 2026-12-24 · Planar single-contact response
+
+**Finding.** CCD had already stopped the projectile's motion into the surface.
+All 768 contacts in each 1,024-shot impact still took the exact normal path. The
+small circles have high inverse inertia, outside the compact solver's range.
+Neither participant was spinning. Each nonzero component of the normal saw equal
+velocities. There was no bounce, friction, cached load or depth beyond the
+penetration allowance. Every normal solve returned zero change. Both smaller
+volleys showed the same pattern.
+
+**Change.** In the planar exact fallback, skip building exact levers and solving
+for a normal impulse only when each velocity term is individually zero,
+restitution is zero, the normal is valid and the cached load is nonnegative. A
+rounded projection can lose a small approach. Cancellation between terms, any
+spin or possible bounce still goes through the full calculation. The shortcut
+returns a representable zero delta. Recovery, position correction, warm starts,
+friction and cache writes keep their order. Solver rows retain the combined
+material coefficients and drop the two unused material copies.
+
+**Profile.** Build Windows x64 Release from `7d992207` and the four CI pins on
+the i7-9700K with .NET 10.0.16, tiering off and frame CSV enabled. Time the
+standalone planar solve in disposable copies of
+`volley-2d <shots> sync continuous`. Each cell shows median milliseconds across
+ticks 30 and 94, including timer overhead. Preparation includes the position
+correction check. Total includes friction and cache writes.
+
+| Shots | Contacts | Incoming capture |   Preparation | Normal impulse |   Total solve |
+| ----: | -------: | ---------------: | ------------: | -------------: | ------------: |
+|   128 |       96 |    0.102 → 0.104 | 0.031 → 0.028 |  0.246 → 0.017 | 0.410 → 0.177 |
+|   512 |      384 |    0.551 → 0.416 | 0.197 → 0.111 |  1.453 → 0.065 | 2.402 → 0.706 |
+| 1,024 |      768 |    0.902 → 0.850 | 0.304 → 0.226 |  1.923 → 0.127 | 3.409 → 1.432 |
+
+At 1,024 shots the correction check took 0.019 → 0.021 ms and friction plus
+cache writes took 0.116 → 0.100 ms. The shortcut alone measured 1.42 ms for the
+total solve. Dropping the unused copies reduces row size without a separate
+measurable timing win. Capture was unchanged in code. Use the full-step runs
+below to judge the budget.
+
+**Full steps.** Alternate six pairs of fresh launches per planar size, three in
+each order, with the probes removed. Retain the same 256 units, 32 moving
+targets, projectile schedule and one miss in four. Use four launch pairs for the
+spatial control. Report median physics milliseconds on the impact ticks. The 10
+ms budget excludes scenario and host work.
+
+| Workload           | Impacts per build | HEAD ms | Changed ms | Over 10 ms |
+| ------------------ | ----------------: | ------: | ---------: | ---------: |
+| 512 planar shots   |                12 |    7.92 |       6.99 |      1 → 0 |
+| 1,024 planar shots |                12 |   16.15 |      14.81 |    12 → 12 |
+| 128 spatial shots  |                 8 |    6.62 |       6.91 |      0 → 0 |
+
+The median of each launch's two planar impacts fell in all six pairs at both
+sizes. At 1,024 shots median firing time rose from 7.50 to 8.10 ms and flight
+from 7.86 to 7.93 ms. One changed flight tick reached 10.43 ms. The initial HEAD
+launch before profiling took 22.78 and 20.39 ms on impact. Compare the paired
+launches to limit the effect of changes in machine load.
+
+**Simulation thread.** In four further pairs of launches pinned to one CPU,
+sample `QueryThreadCycleTime` around `Simulate` and `LateSimulate`. Across eight
+impacts per build the median fell from 28.81 to 25.91 million cycles at 512 and
+from 56.13 to 49.61 million at 1,024. Median elapsed physics in those runs was
+8.85 → 7.90 ms and 16.21 → 14.48 ms respectively. The spatial control moved from
+24.25 to 24.46 million cycles. The saving is specific to the planar response.
+
+**Controls.** Work, ordered traces and frame allocation counts matched in the
+synchronized, spread, no-fire and spatial cases. The first planar impact
+allocated 1,038,736 bytes at 512 and 2,125,576 bytes at 1,024 on both builds.
+The second allocated zero. Repeat the adjacent and interleaved
+`PlanarCcdFrameBenchmarks` controls with 1, 32 and 128 pairs. All timed batches
+allocated zero bytes. At 128 pairs the median went from 2.91 to 2.92 ms with
+adjacent IDs and from 3.08 to 3.07 ms with interleaved IDs.
+
+**Sustained play.** Run three `sustain measure volley-2d` launches per build
+with 31 rehearsal frames and 250 cycles each. At 128 shots, across 750 impacts
+per build, median physics fell from 2.26 to 2.01 ms and pooled p99 from 3.66 to
+3.48 ms. Every one of the 48,000 ticks per build met both budgets. The worst
+tick rose from 6.84 ms on impact to 7.79 ms in flight. A separate 250-cycle
+sample measured 8.08 → 7.31 million median thread cycles on impact and 4.96 →
+5.09 in flight. Work and allocations matched. All 2,048 frames of the 32-cycle
+`sustain replay volley-2d` run matched HEAD.
+
+**Verification.** Run the focused response, CCD, island and mixed tests against
+both HEAD and the candidate. The 893 cases include a sliding projectile with
+exactly zero or one raw unit of closing speed. A cached impulse that stops the
+approach must still supply load for friction and allow bounce from the incoming
+speed. With incoming speed 1, cached impulse 1 and unit restitution the shot
+leaves at speed 1 in the opposite direction and stores impulse 2.
+
+Windows x64 and Linux x64 (Ubuntu under WSL) each passed 10,042 Release and
+9,903 ReleaseLean tests with full reported line, branch and executable method
+coverage. All 14 shared replay fixtures matched across the four runs. ARM64 was
+not run locally. The source patch, logs, probes and replay captures are under
+`artifacts/scalar-059-7d992207/`.
+
+**Decision.** Keep
+[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059) active. Incoming
+capture accounts for 0.85 of the remaining 1.43 ms in the 1,024-shot solve.
+Separate the cost of retaining cached impulses, sampling motion and constructing
+the first contact levers. Check whether the exact offset calculation is
+necessary for common unrotated anchors. Preserve composite offsets, rotation,
+pivots, overflow handling and pre-correction geometry. Even removing all capture
+work would leave the 1,024-shot impact over budget. Keep the full-step controls.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -4390,9 +4496,10 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  after [tree grouping](#planar-tree-scaling) and [island wake-up](#island-wake),
-  split the single-contact solve into preparation, impulse and correction
-  at 512 and 1,024. Retain the earlier [circle](#planar-circle-sweeps),
+  follow [tree grouping](#planar-tree-scaling), [island wake-up](#island-wake)
+  and [single-contact response](#single-contact-response) with a breakdown of
+  incoming motion and contact lever capture at 512 and 1,024 shots. Retain
+  the earlier [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial
   control and sustained 128-shot timing with thread cycles.

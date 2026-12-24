@@ -311,6 +311,20 @@ public static partial class CollisionResponse2D
         out ContactNormalImpulseResult2D result,
         in ContactResponseSnapshot impact)
     {
+        // CCD may already have stopped the approach. Prove zero speed term by
+        // term before building exact levers. A rounded dot can hide motion,
+        // and restitution can still produce bounce from the incoming velocity.
+        if (contact.Restitution == Fixed64.Zero
+            & angularVelocityA == Fixed64.Zero & angularVelocityB == Fixed64.Zero
+            & (contact.Normal.X == Fixed64.Zero | linearVelocityA.X == linearVelocityB.X)
+            & (contact.Normal.Y == Fixed64.Zero | linearVelocityA.Y == linearVelocityB.Y)
+            & contact.CachedNormalImpulse >= Fixed64.Zero
+            & ExactContactLever2D.ToSpatial(contact.Normal).IsNormalized())
+        {
+            result = ContactNormalImpulse2D.Zero(Fixed64.Zero);
+            return true;
+        }
+
         GetExactLevers(
             pair,
             contact,

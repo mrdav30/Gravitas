@@ -382,6 +382,17 @@ comparison. Elapsed times disagreed under load. At 1,024 the median went from
 active. Repeat on an idle host and profile the single-contact solve at 512 and
 1,024.
 
+**2026-12-24 ·
+[Single-contact response](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#single-contact-response).**
+Against `7d992207`, all 768 planar contacts at 1,024 shots already had zero
+normal speed after CCD. Proving that before building exact levers cut the
+measured solve from 3.41 to 1.43 ms. Across 12 impacts per build and size,
+median physics fell from 7.92 to 6.99 ms at 512 and from 16.15 to 14.81 ms at
+1,024. All 12 larger impacts still missed 10 ms. Sustained 128-shot impact p99
+fell from 3.66 to 3.48 ms. Work, allocations and replay matched. Keep 059 active
+and split the remaining 0.85 ms of incoming capture at 1,024 into warm-start
+retention, motion and lever costs.
+
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup

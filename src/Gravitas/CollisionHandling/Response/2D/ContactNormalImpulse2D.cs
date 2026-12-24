@@ -572,7 +572,7 @@ internal static class ContactNormalImpulse2D
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ContactNormalImpulseResult2D Zero(Fixed64 normalVelocity) =>
+    internal static ContactNormalImpulseResult2D Zero(Fixed64 normalVelocity) =>
         new(
             normalVelocity,
             Fixed64.Zero,

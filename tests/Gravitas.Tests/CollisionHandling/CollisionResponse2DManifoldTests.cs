@@ -620,6 +620,59 @@ public sealed partial class CollisionResponse2DManifoldTests
         moving.LinearVelocity.Y.Should().Be(tangentialVelocity);
     }
 
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(1L)]
+    public void Resolve_WithSlidingProjectile_ShouldCacheOnlyRemainingNormalImpulse(long closingSpeedRaw)
+    {
+        using GravitasWorldContext context = Physics2DTestWorld.CreateContext();
+        var (shot, pair) = CreateProjectileContact(context, PhysicsMaterial.Frictionless);
+        Fixed64 closingSpeed = Fixed64.FromRaw(closingSpeedRaw);
+        shot.ApplyCollisionLinearVelocityDelta(new Vector2d(closingSpeed, Fixed64.One));
+
+        CollisionResponse2D.Resolve(pair);
+
+        shot.LinearVelocity.Should().Be(Vector2d.Forward);
+        shot.AngularVelocity.Should().Be(Fixed64.Zero);
+        pair.TryGetWarmStartImpulse(default, pair.Manifold.PrimaryContact.ContactId, out var impulse).Should().BeTrue();
+        impulse.NormalImpulse.Should().Be(closingSpeed);
+        impulse.TangentImpulse.Should().Be(Fixed64.Zero);
+    }
+
+    [Fact]
+    public void Resolve_WhenWarmStartStopsNormalMotion_ShouldStillBounceFromIncomingVelocity()
+    {
+        using GravitasWorldContext context = Physics2DTestWorld.CreateContext();
+        var (shot, pair) = CreateProjectileContact(context, new PhysicsMaterial(Fixed64.Zero, Fixed64.Zero, Fixed64.One));
+        shot.ApplyCollisionLinearVelocityDelta(Vector2d.Right);
+        ulong id = pair.Manifold.PrimaryContact.ContactId;
+        pair.StoreWarmStartImpulse(default, id, Fixed64.One, Fixed64.Zero);
+
+        CollisionResponse2D.Resolve(pair);
+
+        shot.LinearVelocity.Should().Be(-Vector2d.Right);
+        pair.TryGetWarmStartImpulse(default, id, out var impulse).Should().BeTrue();
+        impulse.NormalImpulse.Should().Be((Fixed64)2);
+    }
+
+    [Fact]
+    public void Resolve_WhenWarmStartStopsNormalMotion_ShouldStillApplyFrictionFromCachedLoad()
+    {
+        using GravitasWorldContext context = Physics2DTestWorld.CreateContext();
+        var (shot, pair) = CreateProjectileContact(context, new PhysicsMaterial(Fixed64.One, Fixed64.One, Fixed64.Zero));
+        shot.ApplyCollisionLinearVelocityDelta(new Vector2d(Fixed64.One, (Fixed64)4));
+        ulong id = pair.Manifold.PrimaryContact.ContactId;
+        pair.StoreWarmStartImpulse(default, id, Fixed64.One, Fixed64.Zero);
+
+        CollisionResponse2D.Resolve(pair);
+
+        shot.LinearVelocity.Should().Be(Vector2d.Forward * (Fixed64)3);
+        shot.AngularVelocity.Should().BeLessThan(Fixed64.Zero);
+        pair.TryGetWarmStartImpulse(default, id, out var impulse).Should().BeTrue();
+        impulse.NormalImpulse.Should().Be(Fixed64.One);
+        impulse.TangentImpulse.Abs().Should().Be(Fixed64.One);
+    }
+
     [Fact]
     public void Resolve_WithNearZeroTangentMobility_ShouldPreserveTangentialVelocity()
     {
@@ -1693,6 +1746,20 @@ public sealed partial class CollisionResponse2DManifoldTests
             .GetValue(context.Physics2D)!;
         queued.Add(pair);
         return queued;
+    }
+
+    private static (SolidBody2D Shot, CollisionPair2D Pair) CreateProjectileContact(
+        GravitasWorldContext context, PhysicsMaterial material)
+    {
+        // The small circle's high inverse inertia requires an exact normal solve.
+        Fixed64 radius = Fixed64.FromFraction(1, 32);
+        SolidBody2D shot = CreateBody(context, new LSCircleCollider2D(radius), Vector2d.Zero);
+        SolidBody2D wall = CreateBox(context, Vector2d.Right * (Fixed64.One + radius), immovable: true);
+        shot.Collider.Material = wall.Collider.Material = material;
+        var pair = new CollisionPair2D(shot.Collider, wall.Collider);
+        Vector2d point = Vector2d.Right * radius;
+        pair.Manifold.SetContact(point, point, Fixed64.Zero, Vector2d.Right);
+        return (shot, pair);
     }
 
     private static SolidBody2D CreateBox(
