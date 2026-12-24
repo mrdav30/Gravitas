@@ -225,8 +225,42 @@ internal static partial class CollisionDetection2D
         return true;
     }
 
+    private static bool TryCircleBoxFaceContact(
+        LSCircleCollider2D circle, LSAABBoxCollider2D box, out Contact2D contact)
+    {
+        // Bounds overlap already proves reach and keeps the center difference
+        // within the sum of the two admitted extents, even at the world limits.
+        Vector2d offset = circle.Center - box.Center;
+        Vector2d half = box.ScaledHalfExtents;
+        int axis = offset.X.Abs() > half.X ? 0 : 1;
+        int tangent = 1 - axis;
+        Fixed64 gap = offset[axis].Abs() - half[axis];
+        if (gap <= Fixed64.Zero || offset[tangent].Abs() >= half[tangent])
+        {
+            contact = default;
+            return false;
+        }
+
+        // The center projects strictly inside one face. Keep the radial term
+        // separate from the zero-length circle core, as in the convex solver.
+        Vector2d normal = Vector2d.Zero;
+        normal[axis] = offset[axis] > Fixed64.Zero ? -Fixed64.One : Fixed64.One;
+        offset[axis] = -normal[axis] * half[axis];
+        contact = new Contact2D(
+            new ContactAnchor2D(FixedSegment2d.GetCenteredCapsuleSupportAnchor(
+                circle.Center, Fixed64.Zero, Vector2d.Right, Fixed64.Zero, circle.ScaledRadius, normal)),
+            new ContactAnchor2D(box.Center, offset),
+            normal,
+            circle.ScaledRadius - gap);
+        return true;
+    }
+
     private static bool TryCircleConvex(LSCircleCollider2D circle, LSCollider2D convex, out Contact2D contact)
     {
+        if (convex is LSAABBoxCollider2D box && circle.Rotation == Fixed64.Zero
+            && TryCircleBoxFaceContact(circle, box, out contact))
+            return true;
+
         Span<Vector2d> convexOffsets = stackalloc Vector2d[4];
         ReadOnlySpan<Vector2d> convexVertexOffsets =
             GetConvexVertexOffsets(convex, convexOffsets);

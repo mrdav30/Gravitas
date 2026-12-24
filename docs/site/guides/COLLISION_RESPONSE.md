@@ -325,6 +325,12 @@ and above, the target is zero. Later sweeps use live velocity to measure
 the remaining error against that same target. A cached impulse that
 would exceed the speed limit is discarded before solving its row.
 
+At exactly zero normal speed, the exact solver can retain the load for friction
+without computing effective mass if there is no saved impact or restitution is
+zero. A speed that rounds to zero can still require an impulse. A saved impact
+with positive restitution can also require a bounce after the live speed reaches
+zero.
+
 Two samples with the same normal in one group share a normal solve.
 The two rows include translation along free axes and torque about each
 mass center. The solver removes the previous normal contributions from

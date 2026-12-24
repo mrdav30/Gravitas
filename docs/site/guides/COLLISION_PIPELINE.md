@@ -144,6 +144,13 @@ rotational CCD, use the first pair in deterministic geometric order. Reversing
 collider order may select a different valid endpoint; the witnesses belong to
 the selected finite features rather than unrelated support endpoints.
 
+For a circle with an unrotated anchor frame outside an axis-aligned box, a
+center projecting strictly inside one face gives a unique closest point. After
+bounds overlap, the face normal and the gap give both anchors and the
+penetration directly. The circle keeps its radial displacement separate from its
+center. Corners, centers on or inside the box and rotated circle frames use the
+general convex calculation.
+
 `ContactManifold2D` preserves independent finite surface groups, with up to two
 samples per group. Its flat enumeration follows structural group order, then
 contact identity. Group boundaries and supplier materials remain meaningful when

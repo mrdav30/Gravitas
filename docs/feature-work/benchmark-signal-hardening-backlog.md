@@ -335,6 +335,20 @@ those frames by phase with the same targets, thin plate and rear box, misses and
 hit order. At 1,024, physics on the firing tick also exceeded 10 ms. Keep
 [cold start](#grv-benchmark-061) and host reserve separate.
 
+**2026-12-24 ·
+[512-shot impacts](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-burst-impact).**
+Across eight synchronized planar impacts per build, median physics fell from
+18.13 ms on `888a48c5` to 12.76 ms with direct circle–box face contacts and
+11.84 ms after also skipping exact normal solves at zero speed without bounce.
+The same 384 hits and 128 misses still exceeded 10 ms every time. First impact
+allocated 1,038,736 physics bytes and reuse zero, unchanged. At 128, warmed
+impact p99 fell from 6.15 to 4.20 ms over 250 cycles. Keep 059 active. A
+disposable probe skipped the search for rotating targets and still missed on six
+of eight 512-shot impacts. Test a safe way to avoid duplicate searches,
+including targets that start turning mid-step. At 1,024, one paired run brought
+impacts under 31.25 ms. Firing, flight and impact each still cost over 10 ms.
+Flight alone took 16.58–17.58 ms per frame. Host reserve remains unassessed.
+
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup

@@ -7,9 +7,14 @@ namespace Gravitas.Tests.CollisionHandlingTests;
 /// <content>Checks retained contact impulses at materialization and final-motion boundaries.</content>
 public sealed partial class ExactContactResponseKernelCoulombTests
 {
-    [Fact]
-    public void RetainedNormalResponse_ShouldPreserveRestingImpulseAndExposeItsReleasedZero()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RetainedNormalResponse_ShouldPreserveRestingImpulseAndExposeItsReleasedZero(bool snapshot)
     {
+        ContactResponseSnapshot incoming = snapshot
+            ? new ContactResponseSnapshot(null, null, Vector3d.Right, Vector3d.Zero, Vector3d.Zero, Vector3d.Zero)
+            : default;
         ExactContactImpulseState? state = null;
         Fixed64 inverse = Fixed64.MinIncrement * Fixed64.Two;
         ExactNormalResponse3D impact = Solve(Vector3d.Right * (Fixed64)8, Vector3d.Zero);
@@ -35,7 +40,7 @@ public sealed partial class ExactContactResponseKernelCoulombTests
                 CreateTangentOperand(CreateLever(), firstVelocity, Vector3d.Left, inverse),
                 CreateTangentOperand(CreateLever(), secondVelocity, Vector3d.Right, inverse),
                 Vector3d.Right, Fixed64.Zero, Fixed64.Zero, Fixed64.Zero,
-                Fixed64.One, Fixed64.One, out ExactNormalResponse3D response, default, ref state));
+                Fixed64.One, Fixed64.One, out ExactNormalResponse3D response, incoming, ref state));
             return response;
         }
     }

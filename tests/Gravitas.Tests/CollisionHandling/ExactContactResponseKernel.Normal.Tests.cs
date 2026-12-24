@@ -22,6 +22,53 @@ public sealed class ExactContactResponseKernelNormalTests
         Assert.Equal(Vector3d.Right * Fixed64.MaxValue, delta);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ZeroCurrentNormalSpeed_ShouldKeepLoadAndHonorIncomingBounce(bool bounce)
+    {
+        ExactLever3D lever = CreateLever(Vector3d.Zero, Vector3d.Zero);
+        var first = new ExactContactResponseOperand3D(lever, Vector3d.Up, Vector3d.Zero,
+            Vector3d.Left, Fixed64.One, Fixed3x3.Zero);
+        var second = new ExactContactResponseOperand3D(lever, Vector3d.Zero, Vector3d.Zero,
+            Vector3d.Right, Fixed64.One, Fixed3x3.Zero);
+        var impact = new ContactResponseSnapshot(null, null,
+            Vector3d.Right * Fixed64.Two, Vector3d.Zero, Vector3d.Zero, Vector3d.Zero);
+
+        Assert.True(ExactContactResponseKernel.TryGetAccumulatedNormalResponse(first, second,
+            Vector3d.Right, bounce ? Fixed64.One : Fixed64.Zero, Fixed64.Zero,
+            Fixed64.Half, Fixed64.One, Fixed64.One, out var response, impact));
+
+        Fixed64 added = bounce ? Fixed64.One : Fixed64.Zero;
+        Assert.Equal(bounce, response.HasAppliedImpulse);
+        Assert.True(response.TryGetAccumulatedImpulse(out var load));
+        Assert.Equal(Fixed64.Half + added, load);
+        Assert.Equal(Vector3d.Left * added, response.FirstLinearVelocityDelta);
+        Assert.Equal(Vector3d.Right * added, response.SecondLinearVelocityDelta);
+    }
+
+    [Fact]
+    public void ClosingSpeedBelowOneRawUnit_ShouldStillApplyAnImpulse()
+    {
+        // The lever turns one raw unit of angular speed into a quarter-raw
+        // closing speed. Dividing by the inverse mass restores one raw unit.
+        var first = new ExactContactResponseOperand3D(
+            CreateLever(Vector3d.Up * Fixed64.Quarter, Vector3d.Zero),
+            Vector3d.Zero, Vector3d.Backward * Fixed64.MinIncrement,
+            Vector3d.Left, Fixed64.Quarter, Fixed3x3.Zero);
+        var second = new ExactContactResponseOperand3D(CreateLever(Vector3d.Zero, Vector3d.Zero),
+            Vector3d.Zero, Vector3d.Zero, Vector3d.Right, Fixed64.Zero, Fixed3x3.Zero);
+
+        Assert.True(ExactContactResponseKernel.TryGetAccumulatedNormalResponse(first, second,
+            Vector3d.Right, Fixed64.Zero, Fixed64.Zero, Fixed64.Zero,
+            Fixed64.One, Fixed64.One, out var response));
+        Assert.True(response.TryGetNormalVelocity(out var speed));
+        Assert.Equal(Fixed64.Zero, speed);
+        Assert.True(response.IsClosing);
+        Assert.True(response.TryGetAppliedImpulse(out var impulse));
+        Assert.Equal(Fixed64.MinIncrement, impulse);
+    }
+
     [Fact]
     public void AccumulatedNormal_ShouldBounceWhenFrozenImpactSpeedExceedsFixedRange()
     {

@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-24 · Phase 8 in progress · Planar moving targets**
+**2026-12-24 · Phase 8 in progress · 512-shot planar impacts**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -46,7 +46,9 @@ world initialization and reuse across two games in one process.
 The [volley trace](#volley-tiers) follows the code that runs during the
 first two impacts as the runtime optimizes it. The
 [moving-target comparison](#planar-relative-sweeps) measures
-the cost of repeated hits after warmup.
+the cost of repeated hits after warmup. The
+[512-shot profile](#planar-burst-impact) separates continuous searches
+from contact construction and response on the impact tick.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -3956,6 +3958,104 @@ and 1,024 exceeds the entire 31.25 ms step. Profile the remaining impact work at
 coincident capsule endpoints repeat sweeps in FixedMathSharp only if general
 sweeps dominate there.
 
+<a id="planar-burst-impact"></a>
+
+#### 2026-12-24 · 512-shot planar impacts
+
+**Question.** Where does time go on frames 30 and 94 after the
+[moving-target change](#planar-relative-sweeps)? Run
+`volley-2d 512 sync continuous` on an isolated Release archive of `888a48c5` and
+its four CI pins. Keep 256 marchers, 32 moving targets, the thin plate and rear
+box, 384 hits, 128 misses and 384 time-of-impact iterations. Use Windows x64,
+i7-9700K, .NET 10.0.16, tiering off and frame CSV. The short run includes eight
+warmup frames and checks its own replay. Assess [cold entry](#volley-tiers)
+separately.
+
+**Attribution.** Time nested calls in disposable builds. Read each pair as first
+/ reused milliseconds. The original distribution pass took 7.52 / 9.64,
+including 5.78 / 7.99 in 384 circle–box contacts. The continuous sweeps had
+already placed those circles against the boxes. Constructing the discrete
+contacts still used the general convex solver. Candidate searches took 4.39 /
+4.76, partition preparation 1.99 / 2.72, discrete response 3.28 / 4.37 and
+untouched pair cleanup 0.02 / 0.02. These inclusive samples overlap and include
+timer overhead.
+
+**Changes.** For an unrotated circle frame projecting strictly inside one box
+face, use the face gap and normal to construct both
+[finite anchors](../site/guides/COLLISION_PIPELINE.md#planar-contact-samples).
+That left 0.07 / 0.05 ms in the contact calculation. In the shared exact solver,
+skip effective mass only at exactly zero normal speed with no possible bounce.
+Retain the load for friction. The 384 exact normal calculations fell from 1.72 /
+1.74 to 0.99 / 0.92 ms in separate probes.
+
+**Comparison.** A first uninstrumented HEAD run during concurrent tests took
+25.71 / 27.29 ms. Repeat after that load cleared. Interleave four launches per
+build with only `Gravitas.dll` changed. Report medians in physics ms, with range
+and misses across the eight impacts per build.
+
+| Build         | First | Reused | Pooled median |       Range | Over 10 ms |
+| ------------- | ----: | -----: | ------------: | ----------: | ---------: |
+| HEAD          | 18.60 |  17.48 |         18.13 | 16.67–19.29 |        8/8 |
+| Face contacts | 13.02 |  12.32 |         12.76 | 11.84–15.53 |        8/8 |
+| Both changes  | 11.84 |  11.81 |         11.84 | 11.17–12.50 |        8/8 |
+
+Work, hit order, replay trace and allocation counts matched every measured
+frame. First impact allocated 1,038,736 physics bytes and reuse allocated zero.
+Firing remained separate. Physics on frames 27 and 91 took 6.43–8.57 ms with
+both changes. In a separate probe of the command window, registering bodies and
+colliders took 0.82 / 0.62 ms within 3.25 / 1.42 ms of launch work. At 1,024 it
+took 1.47 / 1.42 within 9.00 / 3.28 ms. Launch includes creation or
+reinitialization and impulse. These times sit outside the physics budget.
+
+**Controls.** Single paired runs at 128 synchronized shots went from 3.85 / 3.95
+to 2.70 / 2.71 ms planar and 7.04 / 8.18 to 7.91 / 6.97 ms spatial. The latter
+moved in both directions. Planar spread at 128 and 512 and the no-fire control
+also matched their traces, work and allocation counts. At 1,024 synchronized
+planar shots, impacts fell from 40.71 / 38.02 to 28.17 / 26.02 ms, while firing
+still cost 17.38 / 16.97 ms in physics. All four flight frames also exceeded the
+cap at 16.58–17.58 ms. Registration alone cannot explain those misses. One
+paired run below 31.25 ms cannot establish room for the host.
+
+For 128 simultaneous shots over 250 cycles of `sustain measure volley-2d` with a
+disposable 31-frame rehearsal, impact p50 / p99 fell from 4.06 / 6.15 to 2.63 /
+4.20 ms. No impact exceeded 10 ms. HEAD missed once on a march frame. All 16,000
+measured frames matched work and allocation counts, with equal terminal state. A
+separate 32-cycle replay matched all 2,048 frame hashes.
+
+**Checks.** A disposable comparison of 8,000 circles against boxes and
+equivalent polygons matched hit status and the complete contact. Vary face
+direction, size, radius, gap and one-raw offsets near corners. The 203 focused
+tests passed against both HEAD and the changed runtime. They include reversed
+anchors, rotated frames, saved bounce, retained loads and a closing speed below
+one raw unit.
+
+On Windows and Linux x64 (Ubuntu under WSL), Release passed 10,026 tests and
+ReleaseLean passed 9,887 per platform with full reported line, branch and
+executable method coverage. All 14 shared fixtures matched across those four
+lanes. ARM64 was not run locally. Logs, probes, the source patch and captures
+are in `artifacts/burst-059-888a48c5/`.
+
+**Remaining cost.** In the instrumented build the updated reused impact spent
+3.56 ms in 1,024 planar candidate searches. Each shot checked for rotating
+targets before the translational search. The original and dirty indexes together
+took 3.10 ms across 2,048 tree queries, with 0.08 ms sorting.
+
+In a disposable build alternate four launches per setting. In the control, fail
+if the rotational check ever finds a target. In the other setting assume the
+same negative answer. Both matched the original work, allocations and replay.
+Compare within this experiment because its control ran slower than the
+uninstrumented comparison. At 512, median impact fell from 13.77 to 11.94 ms,
+still over budget on six of eight frames. At 1,024, median flight fell from
+19.03 to 14.68 ms and impact from 31.02 to 24.91 ms. The bypass is unsafe in
+general and stays out of the runtime.
+
+**Decision.** Keep both measured contact changes and keep
+[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059) active. The
+median fell 35%, leaving roughly 1.84 ms over budget. Test whether the first
+search can be ruled out safely when no eligible target turns. Include a target
+that starts turning after a handoff and a mixed target. Preserve ownership,
+filtering, candidate order and refresh after trajectory changes.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -3978,10 +4078,11 @@ control. Take these investigations in order of measured host impact.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
   after [circle reuse](#planar-circle-sweeps),
   [static collection](#planar-static-collection) and
-  [moving targets](#planar-relative-sweeps), profile 512 simultaneous
-  planar shots. Separate candidate gathering, hit processing, partition
-  updates and pair cleanup on frames 30 and 94. Keep the 128-shot
-  and spatial controls and measure registration independently.
+  [moving targets](#planar-relative-sweeps), the
+  [512-shot impact](#planar-burst-impact) still exceeds 10 ms.
+  Investigate repeated candidate searches on frames 30 and 94.
+  Keep the 128-shot and spatial controls. At 1,024, separate the remaining
+  flight searches from impact work and check the cost of waking each island.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
   isolate discrete off-center motion first, then vary the share of
   continuous sources on matched paths.

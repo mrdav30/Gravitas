@@ -119,6 +119,21 @@ internal static partial class ExactContactResponseKernel
             velocityDenominator,
             0,
             out Fixed64 normalVelocity);
+
+        // An exact zero speed needs no normal correction unless the incoming
+        // motion can still produce bounce. Preserve any accumulated load for
+        // friction without building the effective mass or dividing by it.
+        if (velocitySign == 0 && (!impact.IsValid || restitution == Fixed64.Zero))
+        {
+            response = CreateZeroResponse(
+                isClosing: false,
+                hasNormalVelocity,
+                normalVelocity,
+                includeAccumulator,
+                accumulatedImpulse, exactImpulse);
+            return true;
+        }
+
         Span<ulong> effectiveNumerator =
             stackalloc ulong[MaxResponseWords];
         Span<ulong> effectiveDenominator =
@@ -139,17 +154,6 @@ internal static partial class ExactContactResponseKernel
 
             response = CreateZeroResponse(
                 velocitySign < 0,
-                hasNormalVelocity,
-                normalVelocity,
-                includeAccumulator,
-                accumulatedImpulse, exactImpulse);
-            return true;
-        }
-
-        if (velocitySign == 0 && !impact.IsValid)
-        {
-            response = CreateZeroResponse(
-                isClosing: false,
                 hasNormalVelocity,
                 normalVelocity,
                 includeAccumulator,

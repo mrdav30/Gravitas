@@ -10,6 +10,63 @@ namespace Gravitas.Tests.Physics2D;
 
 public sealed partial class CollisionDetection2DTests
 {
+    [Theory]
+    [InlineData(1, 0, 0)]
+    [InlineData(-1, 0, 1)]
+    [InlineData(0, 1, 1)]
+    [InlineData(0, -1, 0)]
+    public void CircleBoxFace_ShouldPreserveBothLocalAnchorsAtTheEdge(int x, int y, int depthRaw)
+    {
+        using var context = Create2DContext();
+        Vector2d outward = new(x, y);
+        Vector2d lateral = outward.RotatedRight * (Fixed64.One - Fixed64.MinIncrement);
+        Vector2d origin = new(3, -2);
+        Fixed64 depth = Fixed64.FromRaw(depthRaw);
+        Vector2d center = origin + lateral + outward * (Fixed64.Two - depth);
+        var box = CreateCollider(ColliderType2D.AABox);
+        var circle = CreateCollider(ColliderType2D.Circle);
+        CreateBody(context, box, origin);
+        CreateBody(context, circle, center);
+
+        CollisionDetection2D.TryCollide(circle, box, out Contact2D hit).Should().BeTrue();
+        hit.Normal.Should().Be(-outward);
+        hit.Depth.Should().Be(depth);
+        hit.DepthIsClamped.Should().BeFalse();
+        hit.AnchorA.Should().Be(new ContactAnchor2D(center, Fixed64.Zero, Vector2d.Zero, -outward));
+        hit.AnchorB.Should().Be(new ContactAnchor2D(origin, lateral + outward));
+
+        var (collided, manifold) = BuildManifold(box, circle);
+        collided.Should().BeTrue();
+        manifold.PrimaryContact.Normal.Should().Be(outward);
+        manifold.PrimaryContact.Depth.Should().Be(depth);
+        manifold.PrimaryContact.AnchorA.Should().Be(hit.AnchorB);
+        manifold.PrimaryContact.AnchorB.Should().Be(hit.AnchorA);
+    }
+
+    [Theory]
+    [InlineData(1, 0, false)]
+    [InlineData(0, 0, false)]
+    [InlineData(1, 1, false)]
+    [InlineData(-1, 1, true)]
+    public void CircleBoxContact_ShouldMatchPolygonAtCornerOrWithRotatedAnchor(
+        int lateralRaw, int depthRaw, bool rotate)
+    {
+        using var context = Create2DContext();
+        var box = CreateCollider(ColliderType2D.AABox);
+        var polygon = CreateCollider(ColliderType2D.ConvexPolygon);
+        var circle = CreateCollider(ColliderType2D.Circle);
+        CreateBody(context, box, Vector2d.Zero);
+        CreateBody(context, polygon, Vector2d.Zero);
+        CreateBody(context, circle, new Vector2d(
+            Fixed64.One + Fixed64.FromRaw(lateralRaw), Fixed64.Two - Fixed64.FromRaw(depthRaw)),
+            rotate ? Fixed64.Half : Fixed64.Zero);
+
+        bool expected = CollisionDetection2D.TryCollide(circle, polygon, out var polygonHit);
+        expected.Should().Be(lateralRaw <= 0 || depthRaw > 0);
+        CollisionDetection2D.TryCollide(circle, box, out var boxHit).Should().Be(expected);
+        boxHit.Should().Be(polygonHit);
+    }
+
     public static TheoryData<ColliderType2D, ColliderType2D, Vector2d, Fixed64, Vector2d, Fixed64> OverlappingBoundsSeparatedPairs =>
         new()
         {
