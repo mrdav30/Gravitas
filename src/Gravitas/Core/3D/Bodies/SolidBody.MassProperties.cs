@@ -73,6 +73,9 @@ public partial class SolidBody
         ? Fixed64.One / Mass
         : Fixed64.Zero;
 
+    // Translation preserves world inertia. Presentation can consume its own
+    // rotation flags before the solver needs the new tensor orientation.
+    private bool _inertiaOrientationDirty;
     private Fixed3x3 _inertiaTensor;
     private Fixed3x3 _worldInertiaTensor;
     private Fixed3x3 _inverseLocalInertiaTensor;
@@ -119,8 +122,12 @@ public partial class SolidBody
 
     private void UpdateInertiaTensorOrientation()
     {
+        if (!_inertiaOrientationDirty)
+            return;
+
         CalculateInertiaTensorOrientation(_inertiaTensor, _inverseLocalInertiaTensor,
             out _worldInertiaTensor, out _inverseInertiaTensor);
+        _inertiaOrientationDirty = false;
     }
 
     private void CalculateInertiaTensorOrientation(
@@ -167,6 +174,7 @@ public partial class SolidBody
         _inverseLocalInertiaTensor = state.InverseLocal;
         _worldInertiaTensor = state.World;
         _inverseInertiaTensor = state.InverseWorld;
+        _inertiaOrientationDirty = false;
     }
 
 }

@@ -916,7 +916,7 @@ public partial class SolidBody
     //  gyroscopic precession is a correction to the object's angular velocity based on its rotation
     private void ApplyGyroscopicPrecession(Vector3d angularVelocityStateStart)
     {
-        if (!CanRotate)
+        if (_angularVelocity == Vector3d.Zero || !CanRotate)
             return;
 
         Vector3d gyroscopicCorrection = ProjectAngularMotion(

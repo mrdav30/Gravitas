@@ -487,6 +487,28 @@ public sealed class SolidBodyMotionHardeningTests
         body.Body.AngularSpeed.Should().Be(angularSpeed);
         body.Body.AngularAcceleration.Should().Be(angularAcceleration);
         body.Body.Rotation.Should().Be(expectedRotation);
+
+        body.Body.InverseInertiaTensor.Should().Be(GetInverseWorldInertia(body.Body));
+    }
+
+    [Fact]
+    public void TranslationAfterMassChange_ShouldUseNewInertiaAtTheSameOrientation()
+    {
+        using PhysicsScenarioBuilder scenario = CreateMotionScenario();
+        FixedQuaternion rotation = FixedQuaternion.FromAxisAngle(Vector3d.Up, Fixed64.PiOver4);
+        var shape = new LSCuboidCollider { Size = new Vector3d(2, 4, 6) };
+        SolidBody body = scenario.CreateBody(shape, Vector3d.Zero, rotation).Body;
+        FixedQuaternion originalRotation = body.Rotation;
+        Fixed3x3 original = body.InverseInertiaTensor;
+        body.Mass *= 2;
+        body.AddLinearImpulse(Vector3d.Right);
+        scenario.Context.Simulate();
+        scenario.Context.LateSimulate();
+
+        body.Position3d.X.Should().BeGreaterThan(Fixed64.Zero);
+        body.Rotation.Should().Be(originalRotation);
+        body.InverseInertiaTensor.Should().NotBe(original);
+        body.InverseInertiaTensor.Should().Be(GetInverseWorldInertia(body));
     }
 
     [Fact]
@@ -559,6 +581,11 @@ public sealed class SolidBodyMotionHardeningTests
         scenario.Context.Environment.DampingFactor = Fixed64.Zero;
         return scenario;
     }
+
+    private static Fixed3x3 GetInverseWorldInertia(SolidBody body) =>
+        body.Rotation.Conjugate().ToMatrix3x3()
+        * InertiaTensorMath.InvertForSolver(body.Collider.CalculateInertiaTensor(body.Mass, body.LocalCenterOfMassOffset))
+        * body.Rotation.ToMatrix3x3();
 
     private static Fixed3x3 GetWorldInertia(SolidBody body) =>
         body.Rotation.Conjugate().ToMatrix3x3()

@@ -227,9 +227,21 @@ physics went from 4.71 to 4.67 ms, but p99 rose from 6.44 to
 impacts. All later scenario ticks fit 16.67 ms. Work and
 per-tick bytes matched.
 
-**Still active.** Keep synchronized fire. Compare phase costs
-and simulation-thread cycles on late and on-time impacts with
-identical work, in both firing orders. Keep
+**2026-12-23 · [Impact variability](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-impact-variability).**
+At `b079417f` with FixedMathSharp `64b1aba`, identical ticks
+could cross 5 ms as several phases slowed together under
+concurrent load. The largest wall-time spikes far exceeded
+the increase in thread cycles. Reuse world inertia during
+translation and skip gyroscopic correction at zero angular
+velocity. All six short pairs improved with synchronized fire.
+Across two 56-cycle runs per build, median impact physics
+fell from 4.04 to 3.84 ms and p99 from 5.04 to 4.76 ms.
+Three of 220 later impacts exceeded 5 ms on HEAD and none
+with the change. All 19,800 later scenario ticks fit 16.67 ms
+with the change. Work and per-tick bytes matched.
+
+**Still active.** Isolate the 160 cuboid–sphere checks per
+impact (0.44–0.45 ms) by physical role and box orientation. Keep
 [transient ownership](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-follow-ups)
 and the choice of separate queue and per-body limits distinct.
 
@@ -325,6 +337,16 @@ saw the same extra 24,624 scenario bytes on frame 23 with
 One changed 128-player objective launch saw it on frame 24 instead.
 Physics bytes still matched. Bracket first registration, pre-step
 sweeps and post-step queries separately.
+
+The [impact comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-impact-variability)
+also saw the extra 24,624 bytes **inside physics** at frame 23.
+Run `sustain measure arena-2d 128 objective` for one cycle per
+fresh process on Windows x64 Release with tiering off. Physics
+rose from 50,456 to 75,080 bytes once in six launches on
+`b079417f` and twice in six with inertia reuse. Scenario bytes
+rose by the same amount. Work matched. Trace the allocation
+stack on first fire in both dimensions before assuming a
+common cause.
 
 In [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8),
 separate compilation from world and pool initialization with fresh

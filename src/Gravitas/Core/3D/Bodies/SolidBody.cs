@@ -333,6 +333,7 @@ public partial class SolidBody : IRecordable
             if (_rotation == value)
                 return;
             _rotation = value;
+            _inertiaOrientationDirty = true;
             _rotationMutated = true;
         }
     }
