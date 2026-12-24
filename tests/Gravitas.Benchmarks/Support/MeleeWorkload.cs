@@ -174,7 +174,8 @@ internal sealed partial class MeleeWorkload
             run.Record(f, stage, timing, new SustainedWork(count, row.Awake, commanded, row.Moving,
                 row.Partitions, row.Contacts, row.Scans, query, Peak: peak, Hits: row.Strikes, Seen: row.Hits, Occupants: row.Engaged));
         }
-        Console.WriteLine($"{run.Last - Warmup} ticks. Maximum residual {residual}, maximum slot displacement {displacement}");
+        if (!run.Rehearsing)
+            Console.WriteLine($"{run.Last - Warmup} ticks. Maximum residual {residual}, maximum slot displacement {displacement}");
     }
 
     internal static int Verify(string[] args, bool spatial)

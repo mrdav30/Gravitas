@@ -252,9 +252,11 @@ fell from 3.78 to 3.53 ms per impact. Impact p99 rose from
 on different frames. All 39,600 later scenario ticks per build
 fit 16.67 ms. Work, allocations and replay matched.
 
-**Still active.** Recheck both layouts after the math change
-lands and the dependency pin advances. Prioritize
-[first use](#grv-benchmark-061) before further warm tuning. Keep
+**2026-12-23 · [Pinned check](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#first-gameplay-action).**
+Gravitas `669a7ab9` pins FixedMathSharp `7aa5c59`.
+Both layouts ran with synchronized fire. Keep
+[first use](#grv-benchmark-061) separate. Resume warm tuning
+on a repeatable miss with an identified phase. Keep
 [transient ownership](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-follow-ups)
 and the choice of separate queue and per-body limits distinct.
 
@@ -324,7 +326,7 @@ isolating these charges from shot registration.
 
 <a id="grv-benchmark-061"></a>
 
-#### GRV-Benchmark-061 — First gameplay actions stall after idle warmup
+#### GRV-Benchmark-061 — First gameplay actions stall after initial warmup
 
 **2026-12-23 · Active · [Phase 7](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-7).** Use Windows x64 Release
 on `ce0ed519` with the [session commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#sustained-load-and-recovery).
@@ -367,11 +369,28 @@ for the whole scenario on the first impact tick. Use
 `sustain measure arena-3d 128 objective` with eight warmup ticks
 as a spatial control.
 
-In [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8),
-separate compilation from world and pool initialization with fresh
-processes, fresh worlds within a process and reused worlds. Measure
-loading time and the first real command. Preserve the starting state,
-event order and subsequent costs before prescribing host preparation.
+**2026-12-23 ·
+[First-action comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#first-gameplay-action).**
+On `669a7ab9` with tiering off, stepping-thread compilation took 90.62 of 97.96
+ms on the first spatial impact and 415.31 of 425.47 ms on the first volley
+impact. In a separate probe, the 24,624-byte jump coincided with CoreCLR
+cast-cache growth during spatial registration or sweeps and during planar
+registration or late simulation. Keep those bytes in cold totals.
+
+Use two cycles and compare `GRAVITAS_STRATEGY_REHEARSAL_FRAMES=0` with 35 for
+either 128-player objective, 31 for the volley and 25 for the 32 Hz formation.
+Each prefix runs in a disposable world. Replay, work and terminal state matched
+HEAD. On the first two reversed pairs with tiering off, spatial impact fell to
+6.07–7.27 ms and volley impact to 7.18–7.83 ms. Loading rose by hundreds of
+milliseconds. The new match still allocated storage on first use.
+
+**Still active.** At runtime defaults the same prepared bursts still took
+18.34–24.29 and 41.36–49.52 ms respectively. In two shared-machine checks a full
+cycle of rehearsal brought spatial impact inside the scenario interval but still
+exceeded 5 ms physics. The volley still took 49.50–50.12 ms. Trace tier
+promotion and thread scheduling on volley frames 30 and 94 with 31 and 72
+rehearsal frames. Keep recurring formation replacement under
+[057](#grv-benchmark-057).
 
 <a id="grv-benchmark-058"></a>
 

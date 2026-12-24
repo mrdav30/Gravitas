@@ -26,8 +26,10 @@ internal sealed class SustainedRun
     private readonly Process _process;
     private readonly long _startupBytes = GC.GetAllocatedBytesForCurrentThread();
     private int _frame;
+    private long _loadStart, _loadBytes, _readyTicks, _readyBytes;
 
     internal GravitasWorldContext World { get; private set; }
+    internal bool Rehearsing { get; private set; }
     internal int Last { get; private set; }
     internal int Rate { get; }
     internal bool Measured { get; }
@@ -89,29 +91,64 @@ internal sealed class SustainedRun
                 Console.Error.WriteLine("GRAVITAS_STRATEGY_SOAK_CYCLES must be an integer from 1 to 4096.");
                 return 1;
             }
+            int rehearsal = 0;
+            string prefix = Environment.GetEnvironmentVariable("GRAVITAS_STRATEGY_REHEARSAL_FRAMES");
+            if (prefix != null && (!int.TryParse(prefix, NumberStyles.None, CultureInfo.InvariantCulture, out rehearsal)
+                || rehearsal != 0 && (rehearsal < Warmup || rehearsal > Warmup + cycle)))
+            {
+                Console.Error.WriteLine($"GRAVITAS_STRATEGY_REHEARSAL_FRAMES must be 0 or {Warmup} through {Warmup + cycle}.");
+                return 1;
+            }
             using var process = Process.GetCurrentProcess();
             var run = new SustainedRun(process, args[1] == "measure", rate, cycle, cycles);
             string id = $"sustain-{string.Join('-', args[2..])}-{cycles}-v1";
             Console.WriteLine($"{id} {args[1]} {cycles} x {cycle} ticks, {rate} Hz, {Warmup} warmup");
-            run.Capture(play);
+            run.Capture(play, rehearsal);
             run.Report(id);
             return 0;
         }
     }
 
-    private void Capture(Action<SustainedRun> play)
+    private void Capture(Action<SustainedRun> play, int rehearsal)
     {
+        int fullLength = Last;
+        _loadBytes = GC.GetAllocatedBytesForCurrentThread();
+        _loadStart = Stopwatch.GetTimestamp();
+        WeakReference practice = null;
+        if (rehearsal > 0)
+        {
+            // Exercise the same commands in a disposable world. Never advance
+            // the match clock or include practice frames in its work or replay.
+            Rehearsing = true;
+            Last = rehearsal;
+            practice = Play(play);
+            Last = fullLength;
+            Rehearsing = false;
+        }
+        long practiceTicks = Stopwatch.GetTimestamp() - _loadStart;
+        long practiceBytes = GC.GetAllocatedBytesForCurrentThread() - _loadBytes;
         if (Detailed)
+        {
             Memory("before");
+            Require(practice == null || !practice.IsAlive, rehearsal, "rehearsal context retained");
+        }
         var previous = Play(play);
+        if (rehearsal > 0)
+        {
+            Console.WriteLine($"Rehearsal {rehearsal} frames including warmup");
+            if (Measured)
+                Console.WriteLine(FormattableString.Invariant($"Rehearsal including disposal {Milliseconds(practiceTicks):F3} ms, {practiceBytes} B"));
+        }
         if (Measured)
+        {
+            Console.WriteLine(FormattableString.Invariant($"Load through match warmup {Milliseconds(_readyTicks):F3} ms, {_readyBytes} B"));
             return;
+        }
 
         Memory("disposed");
         Require(!previous.IsAlive, Last, "disposed context retained");
         // Keep the same sample storage and pools. Check one complete new
         // cycle against the start of the long session before reporting.
-        int fullLength = Last;
         Last = Warmup + _cycle;
         var fresh = Play(play);
         Last = fullLength;
@@ -140,6 +177,8 @@ internal sealed class SustainedRun
     {
         _frame++;
         Require(frame == _frame, frame, "missing sustained tick");
+        if (Rehearsing)
+            return;
         if (Measured && frame == Last)
             Console.WriteLine($"Measured collections {GC.CollectionCount(0) - _gen0}/{GC.CollectionCount(1) - _gen1}/{GC.CollectionCount(2) - _gen2}");
         var row = new Row(stage, timing, work, Detailed || frame == Last ? World.ComputeReplayHash() : default);
@@ -158,6 +197,8 @@ internal sealed class SustainedRun
         }
         else if (frame == Warmup)
         {
+            _readyTicks = Stopwatch.GetTimestamp() - _loadStart;
+            _readyBytes = GC.GetAllocatedBytesForCurrentThread() - _loadBytes;
             _gen0 = GC.CollectionCount(0);
             _gen1 = GC.CollectionCount(1);
             _gen2 = GC.CollectionCount(2);

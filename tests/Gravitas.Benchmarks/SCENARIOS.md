@@ -655,6 +655,7 @@ $dll = 'tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll'
 $env:DOTNET_TieredCompilation = '0'
 $env:GRAVITAS_STRATEGY_FRAME_CSV = '1'
 Remove-Item Env:GRAVITAS_STRATEGY_SOAK_CYCLES -ErrorAction SilentlyContinue
+Remove-Item Env:GRAVITAS_STRATEGY_REHEARSAL_FRAMES -ErrorAction SilentlyContinue
 dotnet $dll sustain replay arena-3d 128 objective > replay-a.log
 dotnet $dll sustain replay arena-3d 128 objective > replay-b.log
 dotnet $dll sustain measure arena-3d 128 objective > measure-a.log
@@ -727,7 +728,42 @@ Sum work over complete rounds and report the delay alongside the peak.
 The `no-fire` run labels the two corresponding ticks `aim` and `strafe`
 and keeps the full roster during the period when firing would reduce it.
 
-**Read the results.** Each process runs eight warmup ticks. A timed
+**Rehearse the first action.** To test a loading policy, run the same opening
+commands in a disposable world before creating the match. Set
+`GRAVITAS_STRATEGY_REHEARSAL_FRAMES` to a frame number from 8 through the end of
+cycle one, including the eight warmup ticks. Unset it or use zero for the
+original cold start.
+
+```powershell
+$env:GRAVITAS_STRATEGY_SOAK_CYCLES = '2'
+foreach ($frames in 0, 8, 35) {
+    $env:GRAVITAS_STRATEGY_REHEARSAL_FRAMES = "$frames"
+    dotnet $dll sustain replay arena-3d 128 objective > "replay-$frames.log"
+    dotnet $dll sustain measure arena-3d 128 objective > "measure-$frames.log"
+}
+Remove-Item Env:GRAVITAS_STRATEGY_REHEARSAL_FRAMES, Env:GRAVITAS_STRATEGY_SOAK_CYCLES
+```
+
+With 8 frames the arena repeats only movement and sensing. Frame 35 includes
+synchronized fire, impact, retirement and respawn. Try 31 for `volley-2d`
+through retirement or 25 for `formation 32` through the first wake. Repeat with
+the host's actual runtime settings. A different compilation policy can change
+both loading and later ticks.
+
+Rehearsal uses the selected roster and schedule. It never contributes rows to
+the match. Check the same scenario ID, `Work` and terminal state across
+preparations, plus the full `Replay` digest in replay runs. Replay checks that
+the rehearsal context can be collected before the match. Its `before` heap
+sample follows rehearsal.
+
+In `measure`, **Load through match warmup** includes any rehearsal and its
+disposal, fresh match setup and the first eight ticks including checks. The
+rehearsal line breaks out part of that total. Both report wall time and
+stepping-thread bytes. Process startup, argument handling and sample storage
+allocation precede the window. Compare the loading cost, first command, return
+burst and later misses together.
+
+**Read the results.** Each match runs eight warmup ticks. A timed
 process has no preceding replay. The first use of a query or weapon
 can include runtime startup and pool growth. Compare the first cycle
 with reuse before interpreting peaks.

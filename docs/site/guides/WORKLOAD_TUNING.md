@@ -60,6 +60,27 @@ floor support, projectile stops, connected encounters, and ordered query hits.
 Changing a setting can legitimately change the trace. Check reproducibility
 within that setting and compare behavior against the intended physical bounds.
 
+## Check The First Gameplay Action
+
+Time the first shot in a fresh process. A match that has already moved players
+and scanned for opponents can still compile code and grow storage on the first
+projectile hit. Compare the next shot in that match with the first shot in a new
+world in the same process. If the new world still allocates, budget for that
+growth separately.
+
+If the first action stalls, try rehearsing it during loading. Create a separate
+[owned context](HOST_INTEGRATION.md#context-and-grid) with its own settings,
+agents, transforms and event handlers. Run the same commands through launch,
+impact, retirement and respawn, including queries and both simulation phases.
+Keep these events out of the match, network and save stream. Dispose of the
+rehearsal context before creating the match at its original starting frame.
+
+Measure loading including disposal. Then check the first and subsequent bursts
+on the deployment build. Compare the starting state, ordered events and replay
+hashes with an unrehearsed run. Keep preparation optional and specific to the
+actions that benefit. A rehearsal can move compilation into loading while
+leaving later runtime optimization and per-world allocations in play.
+
 ## Compare Partition Cell Sizes
 
 Start with cells that suit the collider extents and local spacing. Hold the

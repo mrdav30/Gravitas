@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-23 · Phase 8 in progress · Spatial arena investigation**
+**2026-12-23 · Phase 8 in progress · First gameplay actions**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -40,7 +40,9 @@ of finding the shared root and rounding each crossing.
 The [impact timing comparison](#arena-impact-variability) checks
 where elapsed time and simulation-thread cycles diverge.
 The [cuboid–sphere profile](#arena-box-sphere) separates
-floor contacts from trigger checks.
+floor contacts from trigger checks. The
+[first-action comparison](#first-gameplay-action) separates compilation,
+world initialization and reuse across two games in one process.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -3540,6 +3542,176 @@ Local logs and disposable probes are in
 `artifacts/cuboid-060-dad8d791/`. Land the FixedMathSharp
 change first, then update the Gravitas build-and-test pin.
 
+<a id="first-gameplay-action"></a>
+
+#### 2026-12-23 · First gameplay actions and loading
+
+[061](benchmark-signal-hardening-backlog.md#grv-benchmark-061) concerns the
+first use of a gameplay path. Eight warmup frames already move and sense in the
+arena. They never fire a projectile. A host can pay much of the first-shot cost
+during loading by rehearsing the action in a separate world. Keep this optional.
+The same policy can cost more in loading than it saves in play.
+
+**Baseline.** Windows x64, i7-9700K, SDK 10.0.405, .NET 10.0.16, Release.
+Archive `669a7ab9` and its CI dependencies, including FixedMathSharp `7aa5c59`.
+Build with `UseLocalLsfStack=true`. Use the
+[sustained commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#sustained-load-and-recovery)
+with two cycles, frame CSV and a fresh process per run. On unchanged HEAD, the
+first 128-player spatial objective impact took 97.47–99.76 ms across three
+launches with tiering off and 53.20–83.94 ms at defaults. The first 128-shot
+planar volley took 379.05–478.00 and 105.49–133.48 ms respectively. These are
+whole scenario times. The second volley still took 42.68–53.29 ms at defaults,
+despite zero impact bytes.
+
+**Attribution.** In a disposable build, sample stepping-thread `JitInfo` time
+and method count, timestamp and allocated bytes around commands, each simulation
+phase and queries. Split arena registration from pre-step sweeps. With tiering
+off, one cold run per scene gave the following results. JIT time falls inside
+the elapsed window.
+
+| First action                        | Scenario ms | Thread JIT ms | Methods | Scenario bytes |
+| ----------------------------------- | ----------: | ------------: | ------: | -------------: |
+| Spatial objective 128, fire on 23   |       54.35 |         47.90 |      56 |      2,031,672 |
+| Spatial objective 128, impact on 24 |       97.96 |         90.62 |      84 |        199,168 |
+| Planar objective 128, impact on 24  |       71.87 |         66.07 |      69 |        119,016 |
+| Planar volley, impact on 30         |      425.47 |        415.31 |     300 |        297,504 |
+| Formation 32 Hz, first queries on 9 |       84.81 |         80.44 |      61 |         33,112 |
+
+The first spatial impact spent 32.50 ms compiling during sweeps and 58.11 ms in
+late simulation. The 2.03 MB on the previous frame was almost entirely
+registration. In the same process after a 16-player rehearsal through respawn,
+the fresh 128-player world still allocated 2,031,672 and 199,168 bytes. Both
+ticks compiled zero methods on that thread. Return impact in the match allocated
+zero bytes. Treat process preparation and world capacity separately.
+
+**Controls.** In two launches per variant, rehearse the same 35 frames with 16
+players and enter a new 128-player objective match. Without shots the spatial
+impact still took 98.22–98.69 ms. Including shots brought it to 5.74–6.55 ms.
+Clearing the benchmark's GridForge and selected SwiftCollections pools after
+rehearsal gave 5.92–6.19 ms. The planar equivalents were 71.80–77.24, 4.95–5.75
+and 4.90–5.09 ms. This control covers only those pools. A small scene can
+exercise the relevant code here, but a different roster may miss a shape, query
+or response path.
+
+**Matched runs.** The opt-in `GRAVITAS_STRATEGY_REHEARSAL_FRAMES` setting reuses
+each scenario's actual opening schedule and population. Compare zero with 35 for
+either objective arena, 31 for the volley and 25 for formation. Count the eight
+initial ticks in each prefix. The next match always starts from frame one.
+Measure from the start of capture through match frame eight, including
+rehearsal, teardown, setup and checks. Process launch and sample array
+allocation precede this window. Keep the match's first-use allocations in its
+frame CSV.
+
+Two pairs per scene, reversing order, produced these ranges with tiering off.
+All times are milliseconds. The action column covers the entire scenario tick,
+including queries. The first formation action is a selection and targeting
+query, before movement.
+
+| Scene                               | Load cold | Load with rehearsal | First action cold | First action after rehearsal |
+| ----------------------------------- | --------: | ------------------: | ----------------: | ---------------------------: |
+| Spatial 128 objective, impact 24    |   814–828 |         1,185–1,628 |      96.90–106.20 |                    6.07–7.27 |
+| Planar 128 objective, impact 24     |   635–666 |             898–972 |       72.20–81.38 |                    4.91–5.92 |
+| Planar volley, impact 30            |   504–512 |         1,056–1,095 |     388.02–421.69 |                    7.18–7.83 |
+| Formation 2,048 at 32 Hz, queries 9 |   447–487 |             674–707 |       72.97–76.61 |                    2.41–3.00 |
+
+In the spatial case loading allocations rose from 6.53 to 15.22 MB on the
+stepping thread. The first return impact took 6.22–7.64 ms after rehearsal.
+Other ticks still missed. One rehearsed spatial session peaked at 18.29 ms in
+cycle two, one planar session reached 61.56 ms and a formation march reached
+75.85 ms with zero bytes. Replacing the whole formation at frame 169 still took
+36.72–37.20 ms and allocated about 14.88 MB. Keep
+[057](benchmark-signal-hardening-backlog.md#grv-benchmark-057) separate.
+
+Two further spatial and volley pairs overlapped other builds. Spatial impact
+still fell from 184.43–270.58 ms to 11.28–12.19 ms, but the prepared runs had 48
+and 39 scenario misses versus 29 and 36 without preparation. The slowest
+prepared return impact reached 54.31 ms. Keep these runs separate from the first
+two pairs. They cannot establish a sustained improvement.
+
+**Repeat after the competing builds.** Other applications remained active. Two
+more reversed pairs with tiering off reproduced the first-impact drop. Spatial
+went from 131.36–148.14 to 6.26–6.95 ms, planar from 93.81–95.74 to 5.52–6.27 ms
+and volley from 489.94–498.47 to 8.07–10.91 ms. Two later frames missed. An
+unrehearsed spatial run reached 18.60 ms on frame 50 and a rehearsed planar run
+reached 35.96 ms on frame 127. Rehearsing just eight ticks still left spatial
+impact at 111.92–118.15 ms and volley at 445.73–454.79 ms.
+
+For [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060), compare HEAD
+with the 35-frame rehearsal over six cycles at 128 in each spatial layout. All
+1,080 measured frames per layout matched work and terminal state. After cycle
+one, physics allocated zero bytes, with 88 scenario bytes on the objective and
+zero dispersed in each run. Of ten later impacts per run, peak physics was 6.23
+/ 5.33 ms on the objective and 4.94 / 4.62 ms dispersed (HEAD / rehearsal). Only
+HEAD missed a later scenario interval, at 29.70 ms on frame 317. These small
+samples on a shared machine cannot establish a change in sustained performance.
+
+**Runtime controls.** Remove `DOTNET_TieredCompilation` for runtime defaults. In
+two reversed pairs the same first spatial impact fell from 67.34–67.93 to
+18.34–24.29 ms. The planar volley fell from 111.05–111.13 to 41.36–49.52 ms.
+Both still missed the full interval. Planar arena impact fell from 32.66–36.46
+to 14.21–14.24 ms. In a separate default-tier volley probe the second impact
+spent 40.26 ms with zero stepping-thread compilation. This probe cannot assign
+background compilation or scheduling time.
+
+At defaults on the shared machine, two further launches rehearsed a complete
+cycle. At 188 frames, loading the spatial objective took 2.58 seconds. The first
+impact took 9.31–11.51 ms and both sessions fit the scenario interval, though
+first-impact physics still exceeded 5 ms at 5.57–8.22 ms. With 72 frames of
+volley rehearsal, loading took 816–833 ms and impacts still missed at
+49.50–50.12 ms on frame 30 and 39.77–48.42 ms on frame 94. More rehearsal alone
+is unreliable.
+
+A disposable publish comparison used `-f net10.0 -r win-x64`,
+`--self-contained false` and `PublishReadyToRun=true` versus `false` without
+rehearsal. At defaults, precompilation brought the first volley from 107.02 to
+25.31 ms, but spatial impact still took 19.82 ms and the return hit took 18.28
+ms. With tiering off, spatial return rose from 5.92 to 13.17 ms. Treat this
+single pair per policy as a deployment experiment. Keep the runtime defaults and
+packaging decisions with the host.
+
+**The 24,624 bytes.** In a disposable .NET 10.0.16 x64 probe, read the length of
+the CoreCLR `CastHelpers.s_table` array and thread bytes at the same phase
+boundaries starting on frame 22. In 36 fresh spatial 64 dispersed launches it
+grew from 3,078 to 6,150 integers four times during frame 23 registration and
+five times during frame 24 pre-step sweeps. In each case that phase gained
+exactly 24,624 bytes. The sweep otherwise allocated zero.
+
+The first 36 planar 128 objective launches showed no expansion on those frames.
+To vary runtime type layout, resolve 1 through 90 unrelated empty types before
+the run, one count per process. Six launches caught the same increase in
+registration and two in `LateSimulate` on frame 23. Physics went from 50,456 to
+75,080 bytes in those two. Work and terminal hashes matched within each probe
+through frame 25. These tests locate the charge. Production frequency remains
+unknown. Instrumentation itself can move the expansion.
+
+The
+[runtime allocation](https://github.com/dotnet/runtime/blob/v10.0.16/src/coreclr/vm/castcache.cpp#L35)
+uses a new array. Its 6,150 four-byte elements plus the x64 array header account
+for all 24,624 bytes. Keep the bytes in measurements. No Gravitas pool change or
+dependency on private runtime fields is warranted. Historical runs without a
+trace cannot be attributed from size alone. The first two cold volley launches
+also differed by 24,624 bytes on frame 30 (297,504 and 322,128 bytes). Trace the
+volley separately if it recurs outside startup.
+
+**Verification.** Compare `Work`, terminal state and each observed match frame
+against HEAD. Separate replay processes also matched every recorded state and
+occupancy, including the full digest over the initial eight frames, with the
+four prefixes above. Both melee dimensions matched with zero and 18 rehearsal
+frames. ReleaseLean also matched the spatial objective and volley replays.
+Replay checked disposal and repeated the first cycle in another fresh world.
+Local captures are in `artifacts/startup-061-669a7ab9/`.
+
+**Decision.** Use
+[action-specific preparation](../site/guides/WORKLOAD_TUNING.md#check-the-first-gameplay-action)
+as a host experiment. Keep the authoritative world untouched and check later
+frame tails alongside loading cost. No changes to runtime defaults, collision
+response or projectile scheduling. Keep
+[061](benchmark-signal-hardening-backlog.md#grv-benchmark-061) active for
+deployment settings that still miss. Trace tier promotion and thread scheduling
+on volley frames 30 and 94 at runtime defaults. Compare the 31- and 72-frame
+prefixes with matched work and an uninstrumented control before choosing a
+deployment policy.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -3549,14 +3721,17 @@ CCD and host work. Check the profiler's run against the uninstrumented
 control. Take these investigations in order of measured host impact.
 
 - For [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060),
-  verify the [box contact change](#arena-box-sphere) with the
-  updated dependency pin. Keep synchronized fire and both layouts.
+  retain the [pinned comparison](#first-gameplay-action) of the
+  [box contact change](#arena-box-sphere) in both layouts with
+  synchronized fire.
   Resume tuning on a repeatable warm miss with matching work and
   an identified phase. Keep [transient hit ownership](#arena-follow-ups)
   and the queue versus per-body limits separate.
 - For [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061),
-  separate first execution and pool growth from recurring gameplay.
-  Verify a host warmup policy before recommending one.
+  follow the [first-action comparison](#first-gameplay-action)
+  with deployment-runtime traces of the planar volley and spatial
+  objective. Check later bursts and host reserve before choosing a
+  loading policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
   after [circle reuse](#planar-circle-sweeps) and
   [static collection](#planar-static-collection), profile relative
