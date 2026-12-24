@@ -39,6 +39,8 @@ those trajectories into FixedMathSharp and compares the cost
 of finding the shared root and rounding each crossing.
 The [impact timing comparison](#arena-impact-variability) checks
 where elapsed time and simulation-thread cycles diverge.
+The [cuboid–sphere profile](#arena-box-sphere) separates
+floor contacts from trigger checks.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -3405,6 +3407,139 @@ ragdolls and continuation controls matched on Windows.
 Local measurements, probe scripts and replay captures are in
 `artifacts/impact-060-b079417f/`.
 
+<a id="arena-box-sphere"></a>
+
+#### Cuboid–sphere contacts on 2026-12-23
+
+**Baseline.** Use Gravitas `dad8d791`, FixedMathSharp `64b1aba`
+and the other pinned siblings. Repeat the [synchronized objective
+and dispersed controls](#arena-impact-variability) on Windows x64
+Release with tiering off. The first six-cycle HEAD runs at 128
+measured 4.00 and 3.48 ms median impact physics respectively.
+One of ten later impacts exceeded 5 ms in each layout.
+
+**Where the time goes.** Time only `FixedOrientedBox.TryGetSphereContact`
+inside [cuboid detection](../../src/Gravitas/CollisionHandling/Detection/3D/CollisionDetection.Cuboid.cs).
+On each later objective impact, all 128 physical checks hit the
+floor with the center outside just one face. Half the spheres
+had a nonidentity rotation. The remaining 32 checks were
+trigger hits with centers inside the objective box. Dispersed
+play had the same floor work and two trigger hits. Both boxes
+were axis aligned. Triggers still need their manifold for
+diagnostics and replay.
+
+**Decision.** Keep the calculation in FixedMathSharp. When the
+center lies outside one face, its signed clearance is negative
+and wins the existing nearest-face selection. Adding the radius
+gives exact depth before rounding. Reject negative depth and
+accept tangency. The outward axis is parallel to the original
+center-to-face displacement. Preserve the radial normalization
+for exterior contacts and direct axis rounding for containment.
+Edges and corners still use the full distance calculation.
+
+An unrotated box already has exact local coordinates after
+clamping. If the sphere rotates about the face normal, its
+local support direction is unchanged and the radial displacement
+has no rounding residual. Other rotations keep the exact
+projection into the sphere frame. Pure 2D uses separate geometry.
+No public call, save format, shot schedule or CCD limit changes.
+
+**Profile.** In exploratory runs, sharing the face calculation
+alone brought the median floor cost from 341 to 233 µs per
+impact. Converting the identity box coordinates directly brought
+it to 200 µs. Another process overlapped that intermediate
+sample. Retaining cardinal support directly brought it to
+107 µs. Use the repeated final pairs below to estimate savings.
+
+| Median µs per objective impact, two launch orders | HEAD | Changed |
+| --- | ---: | ---: |
+| 128 physical floor contacts | 339 / 332 | 102 / 101 |
+| 32 objective trigger contacts | 56 / 54 | 27 / 27 |
+
+Each launch sampled the first impact of each volley after
+cycle one, ten ticks in total. In the dispersed control the
+128 floor contacts went from 337 to 100 µs. These timers
+include probe overhead.
+
+**Uninstrumented arena.** Alternate launch order over six
+six-cycle pairs. All six had a lower median impact cost. The
+paired saving ranged from 0.158 to 0.376 ms with a median of
+0.216 ms. Across 60 later impacts per build, median physics
+fell from 3.68 to 3.43 ms and median scenario time from 6.19
+to 5.96 ms. The maximum physics step on those impacts rose
+from 4.02 to 4.18 ms. Both builds fit the 5 ms allowance.
+
+Single six-cycle controls measured 3.32 to 3.07 ms median
+impact physics at 128 dispersed, 1.85 to 1.71 ms at 64 on the
+objective and 1.66 to 1.54 ms at 64 dispersed. The planar
+objective control at 128 measured 2.25 to 2.28 ms. Its
+geometry is unchanged. Work and per-tick bytes matched.
+
+**Sustained load.** With 128 on the objective, run 56 cycles
+twice per build in opposite launch orders. The median impact
+cost improved in both orders, but p99 rose in both. Across 220
+impacts, p99 is the third slowest sample. The slowest frames
+differed even between repeats of the same binary.
+
+Repeat both orders to check the tail. Pool all four runs
+per build below. Each had 7,168 hits, 3,946 queued
+continuations and 2,451,456 queries. After cycle one, physics
+allocated zero bytes and the scenario allocated 88 bytes per
+run.
+
+| Objective at 128 after cycle one | HEAD | Changed |
+| --- | ---: | ---: |
+| Median impact physics ms over 440 impacts | 3.78 | 3.53 |
+| P95 impact physics ms | 4.09 | 3.87 |
+| P99 impact physics ms | 4.41 | 4.46 |
+| Impacts over 5 ms physics | 1 | 1 |
+| Median impact scenario ms | 6.31 | 6.07 |
+| P99 physics ms over all 39,600 ticks | 3.68 | 3.43 |
+| Ticks over 16.67 ms scenario | 0 | 0 |
+
+Impact p99 moved from 4.17 to 4.36 ms in the first two pairs
+and 4.41 to 4.51 ms in the repeat. The maximum rose from
+5.19 to 5.50 ms. HEAD missed on frame 2,724 and the changed
+build on 5,244. Neither miss repeated on the same frame.
+Taking the median across the four launches at each of the
+110 impact positions, all 110 improved. Keep the change for
+its lower typical cost. The tail remains unresolved.
+
+A single 56-cycle pair at 128 dispersed measured 3.36 to
+3.11 ms median impact physics and 4.04 to 3.72 ms p99 over
+110 impacts per build. All 9,900 later ticks met both budgets
+on each build.
+
+**Thread cycles.** In two 24-cycle pairs with reversed launch
+order, 92 later objective impacts per build measured 13.60 to
+12.74 million median physics cycles. Collision distribution
+including contacts fell from 4.08 to 3.15 million cycles
+(1.14 to 0.88 ms). Body motion including CCD and the separate
+continuation queue were each within 0.01 ms of HEAD.
+
+**Correctness.** A disposable comparison against the original
+contact routine matched 64,000 cases including 26,277 hits and
+466 clamped depths. It checked both anchors including their
+exact local terms, normal, depth and clamp flag. Direct axis
+rounding would have changed 2,140 exterior normals in the
+near-tangent sample. The same cases passed on Windows and
+Linux x64 under .NET 10 with both math targets. Four tests
+cover a one-raw-unit normal difference, a tiny sphere tilt,
+tangency across the scalar range and the radial edge boundary.
+
+Windows x64 passed 7,722 / 7,700 FixedMathSharp core tests,
+49 bridge tests in each configuration and 10,007 / 9,868
+Gravitas tests (Release / ReleaseLean). Both full coverage
+gates passed in both repositories. Linux x64 under WSL passed
+276 focused math tests per configuration and 1,229 / 1,228
+physics tests. All 14 shared fixtures agreed across the four
+lanes. The 1,080-frame objective replay matched across both
+builds and systems. Windows quality traces matched HEAD.
+
+Local logs and disposable probes are in
+`artifacts/cuboid-060-dad8d791/`. Land the FixedMathSharp
+change first, then update the Gravitas build-and-test pin.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -3414,13 +3549,10 @@ CCD and host work. Check the profiler's run against the uninstrumented
 control. Take these investigations in order of measured host impact.
 
 - For [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060),
-  follow the [impact timing comparison](#arena-impact-variability)
-  into cuboid–sphere checks. Count physical and trigger pairs
-  separately. Measure how often the box is axis aligned and
-  the sphere center is outside just one face. Time the shared
-  FixedMathSharp contact calculation before specializing it.
-  Preserve both local anchors, depth and normal on tangencies,
-  edges, corners and rotated boxes. Keep [transient hit ownership](#arena-follow-ups)
+  verify the [box contact change](#arena-box-sphere) with the
+  updated dependency pin. Keep synchronized fire and both layouts.
+  Resume tuning on a repeatable warm miss with matching work and
+  an identified phase. Keep [transient hit ownership](#arena-follow-ups)
   and the queue versus per-body limits separate.
 - For [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061),
   separate first execution and pool growth from recurring gameplay.

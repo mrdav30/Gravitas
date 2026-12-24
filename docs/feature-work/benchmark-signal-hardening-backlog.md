@@ -240,8 +240,21 @@ Three of 220 later impacts exceeded 5 ms on HEAD and none
 with the change. All 19,800 later scenario ticks fit 16.67 ms
 with the change. Work and per-tick bytes matched.
 
-**Still active.** Isolate the 160 cuboid–sphere checks per
-impact (0.44–0.45 ms) by physical role and box orientation. Keep
+**2026-12-23 · [Cuboid–sphere contacts](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-box-sphere).**
+On `dad8d791` with FixedMathSharp `64b1aba`, 128 floor
+contacts and 32 triggers accounted for all 160 checks. Sharing
+signed face clearance and retaining exact cardinal support
+reduced floor time from 332–339 to 101–102 µs per impact.
+All six short pairs improved under synchronized fire.
+Across four 56-cycle objective runs per build, median physics
+fell from 3.78 to 3.53 ms per impact. Impact p99 rose from
+4.41 to 4.46 ms. Both builds exceeded 5 ms once in 440 impacts,
+on different frames. All 39,600 later scenario ticks per build
+fit 16.67 ms. Work, allocations and replay matched.
+
+**Still active.** Recheck both layouts after the math change
+lands and the dependency pin advances. Prioritize
+[first use](#grv-benchmark-061) before further warm tuning. Keep
 [transient ownership](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-follow-ups)
 and the choice of separate queue and per-body limits distinct.
 
@@ -347,6 +360,12 @@ rose from 50,456 to 75,080 bytes once in six launches on
 rose by the same amount. Work matched. Trace the allocation
 stack on first fire in both dimensions before assuming a
 common cause.
+
+The [box contact comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-box-sphere)
+on `dad8d791` with the math change still measured 94.15–95.17 ms
+for the whole scenario on the first impact tick. Use
+`sustain measure arena-3d 128 objective` with eight warmup ticks
+as a spatial control.
 
 In [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8),
 separate compilation from world and pool initialization with fresh
