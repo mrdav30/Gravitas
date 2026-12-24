@@ -44,6 +44,59 @@ public sealed partial class ContinuousCollision2DTests
     }
 
     [Fact]
+    public void RepeatedPlanarSweep_ShouldCheckEachBoundAndCurrentParticipation()
+    {
+        using GravitasWorldContext context = CreateContext(frameRate: 1);
+        var target = CreateBody(context, new LSCircleCollider2D(Fixed64.Half), Vector2d.Zero, immovable: false);
+        var physics = context.Physics2D;
+        Fixed64 edge = target.ResolveContinuousCollisionProxyRadius();
+        Fixed64 outside = edge + Fixed64.MinIncrement;
+        Fixed64 far = edge + Fixed64.One;
+
+        // Move just one side of the sweep from separated to touching.
+        Check(new(outside, -far, far, far), new(edge, -far, far, far));
+        Check(new(-far, outside, far, far), new(-far, edge, far, far));
+        Check(new(-far, -far, -outside, far), new(-far, -far, -edge, far));
+        Check(new(-far, -far, far, -outside), new(-far, -far, far, -edge));
+
+        var bounds = new DynamicCcdPlanarBounds(-far, -far, far, far);
+        physics.QueryPlanarContinuousCollisionCandidates(bounds).Should().Equal(target.DynamicId);
+        target.Collider.IsActive = false;
+        physics.QueryPlanarContinuousCollisionCandidates(bounds).Should().BeEmpty();
+        target.Collider.IsActive = true;
+        physics.QueryPlanarContinuousCollisionCandidates(bounds).Should().Equal(target.DynamicId);
+
+        void Check(DynamicCcdPlanarBounds separated, DynamicCcdPlanarBounds touching)
+        {
+            physics.QueryPlanarContinuousCollisionCandidates(separated).Should().BeEmpty();
+            physics.QueryPlanarContinuousCollisionCandidates(touching).Should().Equal(target.DynamicId);
+        }
+    }
+
+    [Fact]
+    public void RepeatedPlanarSweep_ShouldRecoverAfterMixedQueryAndAdmitNewTrajectory()
+    {
+        using GravitasWorldContext context = CreateContext(frameRate: 1);
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+        var physics = context.Physics2D;
+        var target = CreateBody(context, new LSCircleCollider2D(Fixed64.Half), Vector2d.Zero, immovable: false);
+        var far = Vector2d.Right * (Fixed64)8;
+        var stationary = CreateBody(context, new LSCircleCollider2D(Fixed64.Half), far, immovable: false);
+        var bounds = DynamicCcdCandidateIndex2D.CreateBoundsBetween(far, far, Fixed64.One);
+        var mixed = DynamicCcdCandidateIndex.CreateSweptSphereBounds(Vector3d.Zero, Vector3d.Zero, Fixed64.One);
+
+        physics.QueryPlanarContinuousCollisionCandidates(bounds).Should().Equal(stationary.DynamicId);
+        physics.QueryMixedContinuousCollisionCandidates(mixed).Should().Equal(target.DynamicId);
+        physics.QueryPlanarContinuousCollisionCandidates(bounds).Should().Equal(stationary.DynamicId);
+
+        target.ApplyContinuousCollisionHandoffState(Vector2d.Zero, Fixed64.Zero,
+            far * Fixed64.Two, Fixed64.Zero, Fixed64.Half).Should().BeTrue();
+        // The unchanged candidate precedes the updated path, even with a higher ID.
+        physics.QueryPlanarContinuousCollisionCandidates(bounds).Should().Equal(stationary.DynamicId, target.DynamicId);
+        physics.QueryPlanarContinuousCollisionCandidates(bounds).Should().Equal(stationary.DynamicId, target.DynamicId);
+    }
+
+    [Fact]
     public void PreparedContinuousCollisionIndexes_MotionTypeTransitions_ShouldRebuildCurrentRole2D()
     {
         using GravitasWorldContext context = CreateContext(frameRate: 1);

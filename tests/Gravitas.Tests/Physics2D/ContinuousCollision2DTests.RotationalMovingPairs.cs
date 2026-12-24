@@ -291,6 +291,49 @@ public sealed partial class ContinuousCollision2DTests
     }
 
     [Fact]
+    public void RotationalCandidateSearch_ShouldFollowHandoffAndReplacementAtSameImpactTime()
+    {
+        using GravitasWorldContext context = CreateContext(frameRate: 1);
+        SolidBody2D source = CreateRotationalMovingPairTarget2D(context);
+        SolidBody2D blade = CreateRotationalMovingPairBlade2D(context, isKinematic: false);
+
+        bool FindsTurningBlade() => source.HasNearbyRotationalContinuousCollisionTarget(
+            source.Position, Vector2d.Zero, source.ResolveContinuousCollisionProxyRadius());
+
+        FindsTurningBlade().Should().BeFalse();
+        blade.ApplyContinuousCollisionHandoffState(
+            Vector2d.Zero, Fixed64.Zero, Vector2d.Zero,
+            RotationalMovingPairQuarterTurn2D * Fixed64.Two, Fixed64.Half).Should().BeTrue();
+        FindsTurningBlade().Should().BeTrue();
+
+        // Replacing the same half-step removes the entire turning segment.
+        blade.ApplyContinuousCollisionHandoffState(
+            Vector2d.Zero, Fixed64.Zero, Vector2d.Zero, Fixed64.Zero, Fixed64.Half).Should().BeTrue();
+        FindsTurningBlade().Should().BeFalse();
+    }
+
+    [Fact]
+    public void RotationalCandidateSearch_ShouldResampleKinematicBladeAfterSameFramePoseReset()
+    {
+        using GravitasWorldContext context = CreateContext(frameRate: 1);
+        SolidBody2D source = CreateRotationalMovingPairTarget2D(context);
+        SolidBody2D blade = CreateRotationalMovingPairBlade2D(context, isKinematic: true);
+        blade.ContinuousCollisionMode = ContinuousCollisionMode.Discrete;
+
+        bool FindsTurningBlade() => source.HasNearbyRotationalContinuousCollisionTarget(
+            source.Position, Vector2d.Zero, source.ResolveContinuousCollisionProxyRadius());
+
+        FindsTurningBlade().Should().BeFalse();
+        blade.ResetPosition();
+        blade.Agent.Transform.LocalRotationXZRadians = RotationalMovingPairQuarterTurn2D;
+        FindsTurningBlade().Should().BeTrue();
+
+        blade.ResetPosition();
+        blade.Agent.Transform.LocalRotationXZRadians = Fixed64.Zero;
+        FindsTurningBlade().Should().BeFalse();
+    }
+
+    [Fact]
     public void DirtyCandidateBounds_ShouldRetainEveryEffectiveTrajectorySegment()
     {
         using GravitasWorldContext context = CreateContext(frameRate: 1);

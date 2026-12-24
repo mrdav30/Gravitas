@@ -16,6 +16,10 @@ namespace Gravitas;
 /// <content>Maintains planar sweep candidates and coordinates continuous collision handoffs and iteration limits.</content>
 public sealed partial class GravitasPhysics2DService
 {
+    // The rotational preflight and the following sweep often cover identical bounds.
+    // Reuse the spatial lookup only. Lifetimes, shadowing and motion still need checking.
+    private DynamicCcdPlanarBounds? _lastPlanarQuery;
+
     internal void PrepareContinuousCollisionFrame()
     {
         long token = _context.LateSimulateToken;
@@ -26,6 +30,7 @@ public sealed partial class GravitasPhysics2DService
             return;
         }
 
+        _lastPlanarQuery = null;
         _planarContinuousCollisionCandidates.Clear();
         _dirtyPlanarContinuousCollisionCandidates.Clear();
         _dirtyPlanarContinuousCollisionBodies.FastClear();
@@ -45,6 +50,8 @@ public sealed partial class GravitasPhysics2DService
         if (buildMixedIndex)
             _mixedContinuousCollisionCandidates.Sort();
 
+        // Ground callbacks during preparation can themselves use query scratch.
+        _lastPlanarQuery = null;
         _continuousCollisionPreparedToken = token;
         _continuousCollisionPreparedMixedIndex = buildMixedIndex;
     }
@@ -72,20 +79,32 @@ public sealed partial class GravitasPhysics2DService
             body.ResolveMixedContinuousCollisionTrajectoryBounds(planarRadius));
     }
 
-
+    /// <summary>Returns borrowed IDs. Read without modifying until the next planar or mixed query.</summary>
     internal SwiftList<int> QueryPlanarContinuousCollisionCandidates(DynamicCcdPlanarBounds sourceBounds)
     {
         PrepareContinuousCollisionFrame();
-        _planarContinuousCollisionCandidates.Query(sourceBounds, _continuousCollisionCandidateIds);
-        _dirtyPlanarContinuousCollisionCandidates.Query(sourceBounds, _dirtyContinuousCollisionCandidateIds);
+        if (!MatchesLastPlanarQuery(sourceBounds))
+        {
+            _lastPlanarQuery = null;
+            _planarContinuousCollisionCandidates.Query(sourceBounds, _continuousCollisionCandidateIds);
+            _dirtyPlanarContinuousCollisionCandidates.Query(sourceBounds, _dirtyContinuousCollisionCandidateIds);
+            _lastPlanarQuery = sourceBounds;
+        }
+
         return MergeContinuousCollisionCandidateIds();
     }
+
+    private bool MatchesLastPlanarQuery(DynamicCcdPlanarBounds bounds) =>
+        _lastPlanarQuery is { } previous
+        && previous.MinX == bounds.MinX && previous.MinZ == bounds.MinZ
+        && previous.MaxX == bounds.MaxX && previous.MaxZ == bounds.MaxZ;
 
     internal void RefreshContinuousCollisionCandidate(SolidBody2D body)
     {
         Fixed64 radius = body.ResolveContinuousCollisionProxyRadius();
         TryReserveContinuousCollisionCandidateRefresh(body);
 
+        _lastPlanarQuery = null;
         _dirtyPlanarContinuousCollisionCandidates.AddOrUpdate(
             body.DynamicId,
             body.ResolveContinuousCollisionTrajectoryBounds(radius));
@@ -116,6 +135,7 @@ public sealed partial class GravitasPhysics2DService
             return;
 
         _dirtyPlanarContinuousCollisionBodies.Remove(body);
+        _lastPlanarQuery = null;
         _dirtyPlanarContinuousCollisionCandidates.Remove(dynamicId);
         _dirtyMixedContinuousCollisionCandidates.Remove(dynamicId);
     }
@@ -151,6 +171,7 @@ public sealed partial class GravitasPhysics2DService
 
     internal SwiftList<int> QueryMixedContinuousCollisionCandidates(FixedBoundVolume sourceBounds)
     {
+        _lastPlanarQuery = null;
         if (!_context.Settings.RuntimeMode.RunsMixedContacts())
         {
             _continuousCollisionCandidateIds.FastClear();
@@ -171,11 +192,17 @@ public sealed partial class GravitasPhysics2DService
         for (int i = 0; i < _continuousCollisionCandidateIds.Count; i++)
         {
             int dynamicId = _continuousCollisionCandidateIds[i];
-            if (TryGetContinuousCollisionCandidate(dynamicId, out SolidBody2D body)
-                && !_dirtyPlanarContinuousCollisionBodySet.Contains(body))
+            if (!TryGetContinuousCollisionCandidate(dynamicId, out SolidBody2D body))
             {
-                _continuousCollisionCandidateIds[retainedCount++] = dynamicId;
+                // Compaction loses the ID. Reactivation needs a fresh spatial lookup.
+                _lastPlanarQuery = null;
+                continue;
             }
+
+            // On reuse this also removes the prior dirty suffix. Dirty bodies
+            // shadow their original entries until removal invalidates the lookup.
+            if (!_dirtyPlanarContinuousCollisionBodySet.Contains(body))
+                _continuousCollisionCandidateIds[retainedCount++] = dynamicId;
         }
 
         while (_continuousCollisionCandidateIds.Count > retainedCount)

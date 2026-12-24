@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-24 · Phase 8 in progress · 512-shot planar impacts**
+**2026-12-24 · Phase 8 in progress · Planar candidate reuse**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -48,7 +48,9 @@ first two impacts as the runtime optimizes it. The
 [moving-target comparison](#planar-relative-sweeps) measures
 the cost of repeated hits after warmup. The
 [512-shot profile](#planar-burst-impact) separates continuous searches
-from contact construction and response on the impact tick.
+from contact construction and response on the impact tick. The
+[candidate comparison](#planar-candidate-reuse) measures repeated
+searches during flight and impact.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -4056,6 +4058,85 @@ search can be ruled out safely when no eligible target turns. Include a target
 that starts turning after a handoff and a mixed target. Preserve ownership,
 filtering, candidate order and refresh after trajectory changes.
 
+<a id="planar-candidate-reuse"></a>
+
+#### 2026-12-24 · Planar candidate reuse
+
+**Question.** Can the [512-shot volley](#planar-burst-impact) avoid a second
+tree search without assuming the targets keep moving in a straight line? A
+handoff can start or stop a turn mid-step. A kinematic pose reset can also
+change motion without changing the bounds of the search.
+
+**Change.** Keep both rotation and translation decisions. Reuse the previous
+[planar lookup](../site/guides/CONTINUOUS_COLLISION_DETECTION.md) when all four
+fixed-point bounds match. The service checks current lifetimes and removes
+superseded entries again, including the previous list of updated paths. It then
+appends the current updates in index order. Rebuilds, index edits, mixed use of
+the buffers and loss of an inactive ID invalidate reuse. This requires one
+optional bounds value per service and no extra result buffer. The spatial and
+mixed searches keep their existing behavior.
+
+**Attribution.** In disposable builds, count lookups and time nested tree
+queries. At 512, both impact frames still made 1,024 requests. Each fresh lookup
+visits the frame-start and updated indexes. The first prototype reused only
+untouched lists and reduced tree queries from 2,048 to 1,216. Rechecking updated
+bodies reduced that to 1,024. At 1,024 shots the corresponding counts were
+4,096, 2,496 and 2,048. On frame 94, time in the two index queries, including
+sorting, fell from 3.91 to 2.06 ms at 512 and 9.32 to 5.14 ms at 1,024. Use
+uninstrumented processes for acceptance.
+
+**Comparison.** Start with an isolated Release archive of `9e9c4193` and its
+four CI pins on Windows x64, i7-9700K, .NET 10.0.16. Disable tiered compilation
+and enable frame CSV. Alternate four pairs of fresh
+`volley-2d <shots> sync continuous` processes, changing only `Gravitas.dll`.
+Compare median physics ms across eight firing, sixteen flight and eight impact
+frames per build and size. Keep the moving targets, thin plate, rear box, shot
+schedule and order. At 512, 384 shots hit and 128 missed. At 1,024 the counts
+doubled.
+
+| Shots |        Firing |        Flight |        Impact | Updated impact range | Impacts over 10 ms |
+| ----: | ------------: | ------------: | ------------: | -------------------: | -----------------: |
+|   512 |   7.08 → 5.29 |   6.86 → 5.14 |  11.58 → 9.42 |           8.81–11.80 |              8 → 2 |
+| 1,024 | 19.06 → 12.88 | 17.57 → 12.98 | 29.30 → 23.35 |          21.09–24.59 |              8 → 8 |
+
+At 512, firing and flight stayed below 10 ms with the change. At 1,024, all
+three stages exceeded 10 ms every time. No short scenario crossed 31.25 ms. The
+host remains unmeasured. Across four paired 512-shot spread runs after a slower
+first spread sample (2.66 → 3.82 ms), median impact fell from 2.94 to 2.50 ms
+across 32 impacts per build. The 128-shot planar synchronized and spread
+controls, spatial synchronized control and no-fire run also matched their work,
+ordering, replay traces and allocations.
+
+**Sustained play.** Repeat `sustain measure volley-2d` three times per build
+with a 31-frame rehearsal and 250 cycles per launch. Across 750 128-shot impacts
+per build, median physics moved from 2.70 to 2.56 ms. The pooled p99 went the
+other way, from 4.64 to 5.82 ms. The three p99 pairs were 4.52 → 6.38, 5.10 →
+4.67 and 4.50 → 3.49 ms. HEAD stayed within budget. The changed runs missed 12
+times across 48,000 ticks, including one 17.03 ms impact and one 37.10 ms march.
+All work, allocation counts and terminal states matched. A separate replay
+matched all 2,048 frame hashes.
+
+A separate 250-cycle comparison measured simulation-thread cycles on Windows.
+Median / p99 impact work fell from 10.61 / 15.11 to 9.74 / 13.40 million cycles.
+The changed run's slowest march took 13.17 ms but used only 3.84 million cycles.
+Elapsed outliers did not consistently follow the change. These samples cannot
+establish a tail improvement or explain the earlier 17 ms impact.
+
+**Verification.** All 295 focused tests passed on HEAD. Added cases check a
+target starting and stopping a turn after a handoff or pose reset, one-raw
+changes at each bound, reactivation, shared mixed scratch and the order of
+unchanged and redirected targets. On Windows x64 and Linux x64 (Ubuntu under
+WSL), Release passed 10,030 tests and ReleaseLean passed 9,891 per platform. All
+four runs reported full line, branch and executable method coverage. All 14
+shared replay fixtures agreed across those runs. ARM64 was not run locally.
+Logs, the source patch and captures are in `artifacts/turn-059-9e9c4193/`.
+
+**Decision.** Keep the lookup reuse. Keep
+[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059) active. Check how
+many nodes each remaining tree traversal visits as the shot count doubles.
+Compare tree shape, candidate counts and update cost with the same actors and
+valid trajectories. Recheck sustained tails separately.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -4079,10 +4160,11 @@ control. Take these investigations in order of measured host impact.
   after [circle reuse](#planar-circle-sweeps),
   [static collection](#planar-static-collection) and
   [moving targets](#planar-relative-sweeps), the
-  [512-shot impact](#planar-burst-impact) still exceeds 10 ms.
-  Investigate repeated candidate searches on frames 30 and 94.
-  Keep the 128-shot and spatial controls. At 1,024, separate the remaining
-  flight searches from impact work and check the cost of waking each island.
+  [512-shot profile](#planar-burst-impact) and
+  [candidate reuse](#planar-candidate-reuse), measure tree visits
+  at 512 and 1,024 during flight and impact. Check the cost of waking
+  each island. Retain the 128-shot and spatial controls and repeat
+  sustained timing with thread-cycle measurements.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
   isolate discrete off-center motion first, then vary the share of
   continuous sources on matched paths.

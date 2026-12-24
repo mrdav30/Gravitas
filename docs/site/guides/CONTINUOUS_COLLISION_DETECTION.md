@@ -154,6 +154,15 @@ target segments that overlap the source's remaining interval, clip the source
 sweep to each segment, and map segment-local hits back to the source's global
 time of impact.
 
+For a planar source, checking for rotating targets and sweeping against moving
+targets can cover exactly the same region. When all four bounds match, the
+service can reuse its last spatial lookup. It checks registration, activity,
+motion and pair eligibility again. Unchanged entries retain their order,
+followed by the current entries for bodies with updated paths. Frame
+preparation, index edits and mixed queries that share the buffers discard the
+lookup. Removing an inactive entry also discards it so that a reactivated
+collider can return on the next sweep.
+
 Handoff boundaries are right-continuous: when a target reverses exactly at a
 shared boundary, the successor segment owns that instant. Because canonical
 segments are chronological and non-overlapping, the first admitted non-boundary

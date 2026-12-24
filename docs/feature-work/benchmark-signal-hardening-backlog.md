@@ -349,6 +349,17 @@ including targets that start turning mid-step. At 1,024, one paired run brought
 impacts under 31.25 ms. Firing, flight and impact each still cost over 10 ms.
 Flight alone took 16.58–17.58 ms per frame. Host reserve remains unassessed.
 
+**2026-12-24 ·
+[Planar candidate reuse](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-candidate-reuse).**
+Against `9e9c4193`, rechecking the same candidates halved tree traversals while
+preserving both rotation and translation decisions. Across eight synchronized
+impacts per size, median physics fell from 11.58 to 9.42 ms at 512 and 29.30 to
+23.35 ms at 1,024. Two and eight impacts respectively still exceeded 10 ms.
+Work, allocations and replay matched. Over 750 128-shot impacts, pooled p99 rose
+from 4.64 to 5.82 ms despite lower median time and lower thread cycles in a
+separate probe. Retest that tail. Keep 059 active and profile node visits per
+remaining search as the burst doubles.
+
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup

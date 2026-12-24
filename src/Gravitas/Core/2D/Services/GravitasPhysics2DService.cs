@@ -380,6 +380,7 @@ public sealed partial class GravitasPhysics2DService
         _discreteResponseBodyQueue.FastClear();
         _discreteIslandNodes.Clear(clearRetainedReferences: true);
         _discreteIslandConstraints.Clear(clearRetainedReferences: true);
+        _lastPlanarQuery = null;
         _planarContinuousCollisionCandidates.Clear();
         _dirtyPlanarContinuousCollisionCandidates.Clear();
         _dirtyPlanarContinuousCollisionBodies.Clear(clearRetainedReferences: true);
