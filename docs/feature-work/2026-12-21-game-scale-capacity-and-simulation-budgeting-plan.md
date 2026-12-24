@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-24 · Phase 8 in progress · Planar tree scaling**
+**2026-12-24 · Phase 8 in progress · Island wake-up**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -52,7 +52,8 @@ from contact construction and response on the impact tick. The
 [candidate comparison](#planar-candidate-reuse) measures repeated
 searches during flight and impact. The
 [tree profile](#planar-tree-scaling) measures nodes visited per search as
-the volley doubles.
+the volley doubles. The [island profile](#island-wake) measures
+how many bodies the solver visits before each independent contact.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -4235,6 +4236,140 @@ acceptance results, source patch and replay captures.
 the remaining 1,024-shot impact, starting with the cost of waking independent
 islands. Retain the 512-shot tail check and the 128-shot and spatial controls.
 
+<a id="island-wake"></a>
+
+#### 2026-12-24 · Island wake-up during synchronized impacts
+
+**Why doubling the volley hurt.** Each solver island checked the prefix of the
+entire node list up to its first awake member, then scanned the whole list again
+to wake that island. In the planar volley each hit produced a separate island
+with one movable body. For N such islands the two scans read N(N + 1)/2 + N²
+nodes. The same pattern appeared in
+[spatial formation movement](#spatial-formation-cost) with one floor contact per
+actor.
+
+**Change.** Finish the contact and joint rows before grouping the nodes. The
+pure 2D and 3D solvers consume the same root keys in ascending order. Check
+current wake eligibility immediately before each solve. Keep the single-pair
+shortcut and the
+[mixed wake and friction passes](../site/guides/COLLISION_PIPELINE.md) separate.
+The union pass skips both node lookups if either endpoint cannot move. The row
+still participates in response. No host, dependency or replay changes are
+required.
+
+**Profile.** Use disposable counters in both response services and the shared
+graph utility. Count node inspections to find an awake body and calls to wake
+members separately from grouping and range selection. Include grouping in build
+time and range selection in wake time. The times below are physics milliseconds
+spent inside wake-up, including timer overhead. Use the median of the two
+impacts or the 144 formation ticks with 1,024 independent islands.
+
+| Workload             | Islands | HEAD node inspections + wake scan | New eligibility checks + wake calls |       Wake ms |
+| -------------------- | ------: | --------------------------------: | ----------------------------------: | ------------: |
+| 128 planar shots     |      96 |                     4,656 + 9,216 |                             96 + 96 | 0.019 → 0.005 |
+| 512 planar shots     |     384 |                  73,920 + 147,456 |                           384 + 384 | 0.254 → 0.023 |
+| 1,024 planar shots   |     768 |                 295,296 + 589,824 |                           768 + 768 | 1.021 → 0.074 |
+| 128 spatial shots    |     352 |                  62,128 + 123,904 |                           352 + 352 | 0.232 → 0.032 |
+| 1,024 spatial actors |   1,024 |               524,800 + 1,048,576 |                       1,024 + 1,024 | 1.682 → 0.120 |
+
+In a separate comparison, skipping the searches for endpoints that cannot
+connect two islands reduced median formation build time from 0.365 to 0.292 ms.
+The final run measured 0.341 ms. Treat that smaller saving as diagnostic.
+
+**Comparison.** Build Release from `f5f47854` and its four CI pins on Windows
+x64, i7-9700K, .NET 10.0.16. Disable tiered compilation and enable frame CSV.
+Alternate six pairs of fresh `volley-2d <shots> sync continuous` launches per
+size. Keep the 128-shot spatial control, spread and no-fire cases, and compare
+`scale-formation-3d 1024 shared mass 16` in both orders.
+
+**Tradeoff.** Compare grouping against a prototype that reused compressed parent
+indices as circular member lists. The two were close on independent impacts.
+Keep the ordered ranges. They leave the union representation alone until all
+searches are finished. A linear order check skips sorting when bodies are
+already grouped. Interleaved memberships require one in-place sort by root and
+body key, O(N log N), followed by a forward scan. This is separate from sorting
+the constraints. Mixed response still needs the original parent links for its
+friction pass.
+
+Under concurrent machine load, a 512-shot HEAD flight tick reached 108.11 ms and
+an impact reached 278.70 ms. Keep the raw medians below as observations under
+contention. A single pair of earlier HEAD impacts took 8.46 and 8.25 ms at 512
+and 16.31 and 15.28 ms at 1,024. Compare like-for-like process pairs only. The
+10 ms budget covers physics alone.
+
+| Workload             | Impact or passage ticks per build | Median physics ms | Above 10 ms |
+| -------------------- | --------------------------------: | ----------------: | ----------: |
+| 512 planar shots     |                                12 |     16.15 → 15.31 |     12 → 11 |
+| 1,024 planar shots   |                                12 |     25.43 → 22.75 |     12 → 12 |
+| 128 spatial shots    |                                 8 |     11.55 → 12.23 |       5 → 5 |
+| 1,024 spatial actors |                               132 |     24.30 → 21.26 |   132 → 132 |
+
+The firing and flight controls varied too. At 1,024 planar shots median flight
+went from 12.34 to 13.00 ms. Work, ordered traces and physics allocations agreed
+across all four workloads. Scenario allocation on formation respawn tick 137
+varied by up to 1,328 bytes with zero in physics. Warm passage after reset
+matched across all 44 samples per build.
+
+**Simulation thread.** In four further pairs of launches on one CPU, sample
+`QueryThreadCycleTime` around `Simulate` and `LateSimulate`. Across eight
+impacts per build, median work fell from 33.32 to 32.99 million cycles at 512
+and 70.56 to 65.60 million at 1,024. The spatial control moved from 28.62 to
+27.94 million. Individual launch pairs overlapped. Elapsed impact medians went
+from 9.61 to 9.84 ms at 512, 35.29 to 21.69 ms at 1,024 and 8.66 to 8.37 ms for
+the spatial control. A thread-cycle sample can still reflect cache contention
+and CPU placement.
+
+The uninstrumented repeat on that CPU under heavy load reversed the planar
+elapsed result. Across four paired launches, median impact rose from 14.81 to
+22.47 ms at 512 and 29.70 to 32.42 ms at 1,024. All eight impacts per size and
+build missed 10 ms. The 128-shot spatial control fell from 17.81 to 11.45 ms.
+Flight, which has no projectile impacts, also rose from 6.98 to 7.99 ms at 512
+and 11.50 to 15.04 ms at 1,024. These measurements support removing the repeated
+scans but do not establish a whole-frame speedup or a budget change. Repeat on
+an otherwise idle host.
+
+**Sustained play.** Run three `sustain measure volley-2d` launches per build
+with a 31-frame rehearsal and 250 cycles. Across 750 impacts of 128 shots per
+build, median physics moved from 3.26 to 3.21 ms and pooled p99 from 18.79 to
+10.26 ms. The full 48,000 ticks had 164 → 17 physics misses. Do not attribute
+these tails to the change. HEAD also recorded a 185 ms flight tick. A separate
+250-cycle thread measurement went the other way. Median impact rose from 10.72
+to 11.54 million cycles while flight rose from 6.98 to 7.58 million. Work,
+allocations and terminal states matched, as did all 2,048 frames from
+`sustain replay volley-2d`.
+
+**Interleaved controls.** In a disposable copy of `PlanarCcdFrameBenchmarks`,
+register all left bodies before the right bodies and retain the same commands,
+full steps and post-step queries. At 128 pairs the unpinned median moved from
+3.80 to 4.42 ms, while adjacent registration moved from 3.87 to 3.75 ms. Repeat
+on one CPU in six balanced launch pairs, reversing layout order. The interleaved
+median moved from 3.67 to 3.57 ms and from 11.50 to 11.42 million thread cycles.
+Adjacent pairs took 3.37 → 3.30 ms. All verification checks passed and timed
+batches at 1, 32 and 128 pairs allocated zero bytes. The slower interleaved
+result did not repeat.
+
+**Verification.** The new public-step tests pass on HEAD and the changed build.
+Interleave the IDs of three joint islands with a gap, register joints in reverse
+order, and switch which islands sleep on the next tick. Check that dormant
+bodies stay put while an awake peer wakes its connected root. A graph test
+checks the actual order of wake calls across a transitive union, missing keys
+and a skipped root.
+
+Windows x64 and Linux x64 (Ubuntu under WSL) each passed 10,038 Release and
+9,899 ReleaseLean tests with full line, branch and executable method coverage.
+All 14 shared replay fixtures matched across the four runs. ARM64 was not run
+locally. The source patch, logs, disposable probes and replay captures are under
+`artifacts/wake-059-f5f47854/`.
+
+**Decision.** Keep
+[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059) active. At 1,024
+shots the two instrumented planar solves still took 3.32 and 3.23 ms after
+wake-up. Separate contact preparation, impulse calculation and position
+correction inside the single-contact solve. Keep the target motion, hit count,
+projectile schedule and controls fixed. For
+[056](benchmark-signal-hardening-backlog.md#grv-benchmark-056), keep the 3D
+floor contacts and check the remaining cost of pair distribution.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -4255,13 +4390,12 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  use the [512-shot profile](#planar-burst-impact) to isolate island
-  wake-up at 512 and 1,024 after [candidate reuse](#planar-candidate-reuse)
-  and [tree grouping](#planar-tree-scaling). Retain the earlier
-  [circle](#planar-circle-sweeps), [static](#planar-static-collection)
-  and [moving-target](#planar-relative-sweeps) controls. Recheck the
-  512-shot impact tail, the spatial control and sustained 128-shot
-  timing alongside thread cycles.
+  after [tree grouping](#planar-tree-scaling) and [island wake-up](#island-wake),
+  split the single-contact solve into preparation, impulse and correction
+  at 512 and 1,024. Retain the earlier [circle](#planar-circle-sweeps),
+  [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)
+  controls. Repeat the [512-shot profile](#planar-burst-impact), spatial
+  control and sustained 128-shot timing with thread cycles.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
   isolate discrete off-center motion first, then vary the share of
   continuous sources on matched paths.

@@ -71,6 +71,15 @@ internal static class IslandGraphUtility
         return -1;
     }
 
+    public static void UnionByKey<TNode>(SwiftList<TNode> nodes, int keyA, int keyB)
+        where TNode : struct, IIslandNodeState
+    {
+        int nodeA = Find(nodes, keyA);
+        int nodeB = Find(nodes, keyB);
+        if (nodeA >= 0 && nodeB >= 0)
+            Union(nodes, nodeA, nodeB);
+    }
+
     public static void Union<TNode>(SwiftList<TNode> nodes, int nodeA, int nodeB)
         where TNode : struct, IIslandNodeState
     {
@@ -131,30 +140,57 @@ internal static class IslandGraphUtility
         return nodeB >= 0 ? nodes[nodeB].RootKey : -1;
     }
 
-    public static bool WakeBodies<TNode>(SwiftList<TNode> nodes, int rootKey)
+    public static void GroupForWake<TNode>(SwiftList<TNode> nodes)
         where TNode : struct, IIslandNodeState
     {
-        bool hasAwakeBody = false;
-        for (int i = 0; i < nodes.Count; i++)
+        // Once rows have their root keys, node indices are no longer used.
+        // Singletons and already contiguous components need no second sort.
+        for (int i = 1; i < nodes.Count; i++)
         {
-            TNode node = nodes[i];
-            if (node.RootKey == rootKey && node.IsAwakeForCollision)
+            if (nodes[i - 1].RootKey > nodes[i].RootKey)
             {
-                hasAwakeBody = true;
-                break;
+                nodes.SortInPlace(new WakeOrder<TNode>());
+                return;
             }
         }
+    }
 
-        if (!hasAwakeBody)
+    // Consume the rows in ascending root-key order. A row without a movable
+    // endpoint has no matching group and must not advance past a later root.
+    public static bool WakeBodies<TNode>(SwiftList<TNode> nodes, int rootKey, ref int start)
+        where TNode : struct, IIslandNodeState
+    {
+        while (start < nodes.Count && nodes[start].RootKey < rootKey)
+            start++;
+
+        int first = start;
+        while (start < nodes.Count && nodes[start].RootKey == rootKey)
+            start++;
+
+        return WakeRange(nodes, first, start);
+    }
+
+    private static bool WakeRange<TNode>(SwiftList<TNode> nodes, int first, int end)
+        where TNode : struct, IIslandNodeState
+    {
+        int index = first;
+        while (index < end && !nodes[index].IsAwakeForCollision)
+            index++;
+        if (index == end)
             return false;
 
-        for (int i = 0; i < nodes.Count; i++)
-        {
-            TNode node = nodes[i];
-            if (node.RootKey == rootKey)
-                node.WakeFromCollision();
-        }
-
+        for (int i = first; i < end; i++)
+            nodes[i].WakeFromCollision();
         return true;
+    }
+
+    private readonly struct WakeOrder<TNode> : IComparer<TNode>
+        where TNode : struct, IIslandNodeState
+    {
+        public int Compare(TNode a, TNode b)
+        {
+            int order = a.RootKey.CompareTo(b.RootKey);
+            return order != 0 ? order : a.BodyKey.CompareTo(b.BodyKey);
+        }
     }
 }

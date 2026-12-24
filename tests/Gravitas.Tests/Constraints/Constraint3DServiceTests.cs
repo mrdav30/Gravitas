@@ -1583,6 +1583,53 @@ public sealed class Constraint3DServiceTests
     }
 
     [Fact]
+    public void ConstraintIslands_WithInterleavedBodyIds_ShouldWakeOnlyConnectedMembersEachStep()
+    {
+        using PhysicsScenarioBuilder scenario = CreateConstraintScenario();
+        // An unlinked body leaves a gap between the first and middle roots.
+        SolidBody first = scenario.CreateSphere(new Vector3d(-9, 0, 0)).Body;
+        _ = scenario.CreateSphere(new Vector3d(10, 0, 0)).Body;
+        SolidBody middle = scenario.CreateSphere(new Vector3d(-3, 0, 0)).Body;
+        SolidBody last = scenario.CreateSphere(new Vector3d(3, 0, 0)).Body;
+        SolidBody firstPeer = scenario.CreateSphere(new Vector3d(-7, 0, 0)).Body;
+        SolidBody middlePeer = scenario.CreateSphere(new Vector3d(-1, 0, 0)).Body;
+        SolidBody lastPeer = scenario.CreateSphere(new Vector3d(5, 0, 0)).Body;
+        Joint3D lastJoint = scenario.Context.Constraints3D.RegisterJoint(CreateBallSocket(last, lastPeer));
+        Joint3D middleJoint = scenario.Context.Constraints3D.RegisterJoint(CreateBallSocket(middle, middlePeer));
+        Joint3D firstJoint = scenario.Context.Constraints3D.RegisterJoint(CreateBallSocket(first, firstPeer));
+        first.Sleep();
+        middle.Sleep();
+        middlePeer.Sleep();
+        last.Sleep();
+
+        Step(scenario.Context, 1);
+
+        first.IsSleeping.Should().BeFalse();
+        last.IsSleeping.Should().BeFalse();
+        firstJoint.LastSolvedRowCount.Should().BeGreaterThan(0);
+        lastJoint.LastSolvedRowCount.Should().BeGreaterThan(0);
+        middle.IsSleeping.Should().BeTrue();
+        middlePeer.IsSleeping.Should().BeTrue();
+        middle.Position3d.Should().Be(new Vector3d(-3, 0, 0));
+        middlePeer.Position3d.Should().Be(new Vector3d(-1, 0, 0));
+        middleJoint.LastSolvedRowCount.Should().Be(0);
+
+        first.Sleep();
+        firstPeer.Sleep();
+        last.Sleep();
+        lastPeer.Sleep();
+        middlePeer.Wake();
+        Step(scenario.Context, 1);
+
+        middle.IsSleeping.Should().BeFalse();
+        middleJoint.LastSolvedRowCount.Should().BeGreaterThan(0);
+        first.IsSleeping.Should().BeTrue();
+        firstPeer.IsSleeping.Should().BeTrue();
+        last.IsSleeping.Should().BeTrue();
+        lastPeer.IsSleeping.Should().BeTrue();
+    }
+
+    [Fact]
     public void ConstraintSolver_WithOnlyFrozenBodies_ShouldKeepJointRegisteredWithoutRows()
     {
         using PhysicsScenarioBuilder scenario = CreateConstraintScenario();

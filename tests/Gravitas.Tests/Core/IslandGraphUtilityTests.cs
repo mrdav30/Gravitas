@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using FluentAssertions;
 using SwiftCollections;
 using Xunit;
@@ -44,11 +45,44 @@ public sealed class IslandGraphUtilityTests
         IslandGraphUtility.ResolveConstraintRootKey(nodes, -1, node6).Should().Be(2);
         IslandGraphUtility.ResolveConstraintRootKey(nodes, -1, -1).Should().Be(-1);
 
-        IslandGraphUtility.WakeBodies(nodes, rootKey: 99).Should().BeFalse();
-        IslandGraphUtility.WakeBodies(nodes, rootKey: 2).Should().BeTrue();
+        IslandGraphUtility.GroupForWake(nodes);
+        int start = 0;
+        IslandGraphUtility.WakeBodies(nodes, -1, ref start).Should().BeFalse();
+        IslandGraphUtility.WakeBodies(nodes, 2, ref start).Should().BeTrue();
+        IslandGraphUtility.WakeBodies(nodes, 99, ref start).Should().BeFalse();
         nodes[0].Body.WakeCount.Should().Be(1);
         nodes[1].Body.WakeCount.Should().Be(1);
         nodes[2].Body.WakeCount.Should().Be(1);
+    }
+
+    [Fact]
+    public void WakeBodies_ShouldKeepBodyOrderAndSkipUnrelatedRoots()
+    {
+        var order = new List<int>();
+        var nodes = new SwiftList<TestIslandNode>
+        {
+            new(1, new TestIslandBody(false), order),
+            new(3, new TestIslandBody(false), order),
+            new(5, new TestIslandBody(true), order),
+            new(7, new TestIslandBody(false), order),
+            new(9, new TestIslandBody(true), order)
+        };
+        IslandGraphUtility.SortAndDeduplicate(nodes, new IslandNodeKeyComparer<TestIslandNode>());
+        IslandGraphUtility.UnionByKey(nodes, 7, 9);
+        IslandGraphUtility.UnionByKey(nodes, 1, 7);
+        IslandGraphUtility.UnionByKey(nodes, 3, 8);
+        IslandGraphUtility.UnionByKey(nodes, 8, 5);
+        IslandGraphUtility.CompressRoots(nodes);
+        IslandGraphUtility.GroupForWake(nodes);
+
+        // The only awake member of the first island comes last.
+        int start = 0;
+        IslandGraphUtility.WakeBodies(nodes, 1, ref start).Should().BeTrue();
+        order.Should().Equal(1, 7, 9);
+
+        // Skip the dormant root without waking or consuming its neighbor.
+        IslandGraphUtility.WakeBodies(nodes, 5, ref start).Should().BeTrue();
+        order.Should().Equal(1, 7, 9, 5);
     }
 
     private sealed class TestIslandBody
@@ -71,8 +105,11 @@ public sealed class IslandGraphUtilityTests
 
     private struct TestIslandNode : IIslandNodeState
     {
-        public TestIslandNode(int bodyKey, TestIslandBody body)
+        private readonly List<int>? _order;
+
+        public TestIslandNode(int bodyKey, TestIslandBody body, List<int>? order = null)
         {
+            _order = order;
             BodyKey = bodyKey;
             Body = body;
             ParentIndex = -1;
@@ -89,6 +126,10 @@ public sealed class IslandGraphUtilityTests
 
         public bool IsAwakeForCollision => Body.IsAwake;
 
-        public void WakeFromCollision() => Body.Wake();
+        public void WakeFromCollision()
+        {
+            _order?.Add(BodyKey);
+            Body.Wake();
+        }
     }
 }

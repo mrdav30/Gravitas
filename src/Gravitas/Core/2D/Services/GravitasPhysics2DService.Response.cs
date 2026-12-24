@@ -96,6 +96,8 @@ public sealed partial class GravitasPhysics2DService
 
         _discreteIslandConstraints.SortInPlace(IslandConstraintComparer);
 
+        IslandGraphUtility.GroupForWake(_discreteIslandNodes);
+        int nodeStart = 0;
         int start = 0;
         while (start < _discreteIslandConstraints.Count)
         {
@@ -107,7 +109,7 @@ public sealed partial class GravitasPhysics2DService
                 end++;
             }
 
-            if (WakeIslandBodies(rootKey))
+            if (IslandGraphUtility.WakeBodies(_discreteIslandNodes, rootKey, ref nodeStart))
                 SolveDiscreteIslandRange(start, end);
 
             start = end;
@@ -135,10 +137,7 @@ public sealed partial class GravitasPhysics2DService
         for (int i = 0; i < _discreteResponsePairs.Count; i++)
         {
             CollisionPair2D pair = _discreteResponsePairs[i];
-            int nodeA = FindIslandNode(pair.ColliderA.Body);
-            int nodeB = FindIslandNode(pair.ColliderB.Body);
-            if (nodeA >= 0 && nodeB >= 0)
-                UnionIslandNodes(nodeA, nodeB);
+            UnionIslandBodies(pair.ColliderA.Body, pair.ColliderB.Body);
         }
 
         UnionJointIslandNodes();
@@ -186,10 +185,7 @@ public sealed partial class GravitasPhysics2DService
             if (!constraints.TryGetJointForSolver(jointId, out Joint2D? joint))
                 continue;
 
-            int nodeA = FindIslandNode(joint!.BodyA);
-            int nodeB = FindIslandNode(joint.BodyB);
-            if (nodeA >= 0 && nodeB >= 0)
-                UnionIslandNodes(nodeA, nodeB);
+            UnionIslandBodies(joint!.BodyA, joint.BodyB);
         }
     }
 
@@ -233,17 +229,20 @@ public sealed partial class GravitasPhysics2DService
         return IslandGraphUtility.Find(_discreteIslandNodes, body!.DynamicId);
     }
 
-    private void UnionIslandNodes(int nodeA, int nodeB) =>
-        IslandGraphUtility.Union(_discreteIslandNodes, nodeA, nodeB);
+    private void UnionIslandBodies(SolidBody2D? first, SolidBody2D? second)
+    {
+        // Only two movable endpoints can connect islands.
+        if (!IsMovableIslandBody(first) || !IsMovableIslandBody(second))
+            return;
+
+        IslandGraphUtility.UnionByKey(_discreteIslandNodes, first!.DynamicId, second!.DynamicId);
+    }
 
     private void CompressIslandRoots() =>
         IslandGraphUtility.CompressRoots(_discreteIslandNodes);
 
     private int ResolveConstraintRootKey(int nodeA, int nodeB) =>
         IslandGraphUtility.ResolveConstraintRootKey(_discreteIslandNodes, nodeA, nodeB);
-
-    private bool WakeIslandBodies(int rootKey) =>
-        IslandGraphUtility.WakeBodies(_discreteIslandNodes, rootKey);
 
     // Keep up to 6.25 KiB of incoming motion local. Larger islands reuse
     // one context buffer. These value-only rows are overwritten before use.

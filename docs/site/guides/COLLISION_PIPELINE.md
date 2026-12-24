@@ -624,6 +624,13 @@ accepted shape change.
 - solve bounded iterations from `PhysicsSettings.DiscreteSolverIterations`.
 - update sleep state after response.
 
+The pure solvers finish building contact and joint rows before grouping bodies
+by island. They process islands by the lowest dynamic body ID and check for an
+awake member immediately before solving each one. When a member is awake, the
+solver wakes sleeping members in ascending body ID order. An entirely sleeping
+island stays asleep. A contact with an immovable endpoint can still affect the
+movable body without joining otherwise independent islands.
+
 Mixed response is constrained: 2D participants receive planar X/Z correction,
 planar velocity deltas, and scalar yaw angular deltas. Vertical Y impulse is
 constrained out of the 2D body model.

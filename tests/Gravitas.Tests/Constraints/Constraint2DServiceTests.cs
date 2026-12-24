@@ -773,6 +773,53 @@ public sealed partial class Constraint2DServiceTests
     }
 
     [Fact]
+    public void ConstraintIslands_WithInterleavedBodyIds_ShouldWakeOnlyConnectedMembersEachStep()
+    {
+        using GravitasWorldContext context = CreateConstraintContext();
+        // An unlinked body leaves a gap between the first and middle roots.
+        SolidBody2D first = CreateBody(context, new Vector2d(-9, 0));
+        _ = CreateBody(context, new Vector2d(10, 0));
+        SolidBody2D middle = CreateBody(context, new Vector2d(-3, 0));
+        SolidBody2D last = CreateBody(context, new Vector2d(3, 0));
+        SolidBody2D firstPeer = CreateBody(context, new Vector2d(-7, 0));
+        SolidBody2D middlePeer = CreateBody(context, new Vector2d(-1, 0));
+        SolidBody2D lastPeer = CreateBody(context, new Vector2d(5, 0));
+        Joint2D lastJoint = context.Constraints2D.RegisterJoint(CreatePin(last, lastPeer));
+        Joint2D middleJoint = context.Constraints2D.RegisterJoint(CreatePin(middle, middlePeer));
+        Joint2D firstJoint = context.Constraints2D.RegisterJoint(CreatePin(first, firstPeer));
+        first.Sleep();
+        middle.Sleep();
+        middlePeer.Sleep();
+        last.Sleep();
+
+        Step(context);
+
+        first.IsSleeping.Should().BeFalse();
+        last.IsSleeping.Should().BeFalse();
+        firstJoint.LastSolvedRowCount.Should().BeGreaterThan(0);
+        lastJoint.LastSolvedRowCount.Should().BeGreaterThan(0);
+        middle.IsSleeping.Should().BeTrue();
+        middlePeer.IsSleeping.Should().BeTrue();
+        middle.Position.Should().Be(new Vector2d(-3, 0));
+        middlePeer.Position.Should().Be(new Vector2d(-1, 0));
+        middleJoint.LastSolvedRowCount.Should().Be(0);
+
+        first.Sleep();
+        firstPeer.Sleep();
+        last.Sleep();
+        lastPeer.Sleep();
+        middlePeer.Wake();
+        Step(context);
+
+        middle.IsSleeping.Should().BeFalse();
+        middleJoint.LastSolvedRowCount.Should().BeGreaterThan(0);
+        first.IsSleeping.Should().BeTrue();
+        firstPeer.IsSleeping.Should().BeTrue();
+        last.IsSleeping.Should().BeTrue();
+        lastPeer.IsSleeping.Should().BeTrue();
+    }
+
+    [Fact]
     public void ConstraintIsland_WithOnlySleepingBodies_ShouldSkipSolvingAndRemainUnchanged()
     {
         using GravitasWorldContext context = CreateConstraintContext();

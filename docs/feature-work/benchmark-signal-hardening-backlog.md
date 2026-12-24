@@ -371,6 +371,17 @@ less, and warm allocations, work and replay matched. The 128-shot impact p99
 fell from 2.79 to 2.63 ms. A separate thread-cycle sample had a higher p99. Keep
 059 active and isolate island wake-up during synchronized impacts.
 
+**2026-12-24 ·
+[Island wake-up](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#island-wake).**
+Against `f5f47854`, the 1,024-shot planar impact kept 768 independent islands.
+Grouping nodes reduced the measured wake pass from 1.02 to 0.07 ms. Median
+whole-impact work fell from 70.56 to 65.60 million thread cycles in a separate
+comparison. Elapsed times disagreed under load. At 1,024 the median went from
+25.43 to 22.75 ms, then 29.70 to 32.42 ms pinned to one CPU. All impacts missed
+10 ms at that size. Work, physics allocations and replay matched. Keep 059
+active. Repeat on an idle host and profile the single-contact solve at 512 and
+1,024.
+
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup
@@ -616,6 +627,15 @@ visits against 257 in one connected fight. Their wake times averaged
 0.124 and 0.001 ms, while distribution averaged 2.26 and 4.30 ms.
 Prioritize pair distribution over wake scans for movement. Track the
 larger connected solve separately in [058](#grv-benchmark-058).
+
+**2026-12-24 ·
+[Independent floor contacts](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#island-wake).**
+At 1,024 actors and 16-unit cells, the wake pass dropped from 1,573,376 node
+visits per tick to 1,024 eligibility checks and 1,024 wake calls, plus a linear
+grouping and range scan. Median wake time over 144 active ticks fell from 1.68
+to 0.12 ms against `f5f47854`. The 132 passage ticks per build retained all
+floor contacts and missed 10 ms under concurrent load. Keep 056 active and
+isolate [pair distribution](#grv-benchmark-033).
 
 <a id="grv-benchmark-057"></a>
 
