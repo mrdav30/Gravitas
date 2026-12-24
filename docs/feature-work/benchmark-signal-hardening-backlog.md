@@ -294,8 +294,8 @@ static collection time. Computing perpendicular box-face hits directly
 reduced synchronized impact medians from 19.17 to 7.44 ms at 128 and
 79.65 to 31.79 ms at 512. Four groups of 128 peaked at 8.59 and
 8.17 ms. The first 128 sync trial reached 11.41 ms on reuse. Only
-face-interior crossings with an exact axial length qualify. Preserve
-the general path for corners, oblique segments and starting overlaps.
+face-interior crossings with an exact axial length qualified in this
+pass. Oblique segments still used the general solver.
 The [Phase 6 control](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-6)
 at `f74c9f5c` took 11.82 ms on reuse and 7.78 ms on repeat. Include
 the 128-shot burst in the sustained check. The [060](#grv-benchmark-060)
@@ -306,8 +306,8 @@ control on `9f3bf8ec` again reached 10.89 ms on reuse.
 Five of eight synchronized impacts at 512 exceeded the 31.25 ms step.
 Static collection averaged 1.20 ms there, down from 49.01 ms.
 Searching moving targets still averaged 16.95 ms with 128 oblique
-sweeps. If bursts remain the limit, vary lateral speed and angle.
-Keep the plate and rear target, misses and ordered contact checks.
+sweeps. The [relative sweep comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-relative-sweeps)
+below follows up on that cost.
 Trace the 872 physics bytes on planar reuse at 128 sync against 152
 without fire. The spatial formation control also showed a 1,864-byte
 first-use variation on HEAD at frame 26.
@@ -323,6 +323,17 @@ allocated zero bytes on impact. In both launches, scenario work
 after cycle one allocated 3,832 bytes including 3,424 in physics.
 The last charge was at frame 615. Include formation movement when
 isolating these charges from shot registration.
+
+**2026-12-24 ·
+[Moving targets](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-relative-sweeps).**
+Against `c4989ab1`, solving oblique circle hits inside a box face removed all 32
+general polygon sweeps per synchronized planar impact at 128 shots. With tiering
+off and a 31-frame rehearsal, physics p99 across 250 impacts fell from 15.40 to
+6.34 ms. Work, ordering, allocations and terminal state matched. Keep 059
+active. At 512, first and reused impacts still took 16.23 and 16.91 ms. Profile
+those frames by phase with the same targets, thin plate and rear box, misses and
+hit order. At 1,024, physics on the firing tick also exceeded 10 ms. Keep
+[cold start](#grv-benchmark-061) and host reserve separate.
 
 <a id="grv-benchmark-061"></a>
 
@@ -384,13 +395,31 @@ HEAD. On the first two reversed pairs with tiering off, spatial impact fell to
 6.07–7.27 ms and volley impact to 7.18–7.83 ms. Loading rose by hundreds of
 milliseconds. The new match still allocated storage on first use.
 
-**Still active.** At runtime defaults the same prepared bursts still took
+At runtime defaults the same prepared bursts still took
 18.34–24.29 and 41.36–49.52 ms respectively. In two shared-machine checks a full
 cycle of rehearsal brought spatial impact inside the scenario interval but still
-exceeded 5 ms physics. The volley still took 49.50–50.12 ms. Trace tier
-promotion and thread scheduling on volley frames 30 and 94 with 31 and 72
-rehearsal frames. Keep recurring formation replacement under
-[057](#grv-benchmark-057).
+exceeded 5 ms physics. The volley still took 49.50–50.12 ms. Keep recurring
+formation replacement under [057](#grv-benchmark-057).
+
+**2026-12-24 ·
+[Volley compilation and scheduling](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#volley-tiers).**
+On Windows x64 Release `c4989ab1`, both 31 and 72 rehearsal frames fire once.
+With .NET 10.0.16 defaults, the stepping thread compiled no methods on match
+impacts in eight probes, but early samples still executed quick-compiled code.
+Frame 30 needed a median 172 million thread cycles versus 28 million with Quick
+JIT off. Switches also varied under load. Waiting alone left both impacts over
+budget.
+
+Compare `sustain measure volley-2d` for two cycles after 31 versus 991 rehearsal
+frames. Sixteen rehearsed volleys at defaults kept the first two scenario
+impacts within 31.25 ms across four launches. Loading took 2.37–3.13 seconds.
+With `DOTNET_TC_QuickJit=0` and one rehearsed volley, loading took 1.25–1.71
+seconds. Physics still exceeded 10 ms on seven and five of eight impacts
+respectively.
+
+**Still active.** Verify loading, early and late bursts, other first actions and
+host reserve in the deployment build. Keep compiler policy with the host. Use
+warmed comparisons for [059](#grv-benchmark-059).
 
 <a id="grv-benchmark-058"></a>
 

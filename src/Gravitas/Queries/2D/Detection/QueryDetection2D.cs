@@ -323,25 +323,20 @@ internal static partial class QueryDetection2D
             authoredDisplacement: true);
     }
 
-    // Find the face distance along an exact axis. Segment callers have already
-    // checked reach with SweepBoundsOverlap. Support checks its own travel limit.
-    // With perpendicular travel and the whole circle inside the face span,
-    // no corner can compete and the transverse coordinate stays constant.
+    // SweepBoundsOverlap has checked reach. Support supplies a unit direction
+    // and checks its own travel limit. Only segments can take the oblique path.
     private static bool TryGetCircleBoxFaceHit(
-        Vector2d start, Vector2d travel, Fixed64 expectedMagnitude,
+        Vector2d start, Vector2d travel, Fixed64? segmentLength,
         Fixed64 radius, LSAABBoxCollider2D box, out Physics2DHit hit)
     {
         hit = default;
-        int axis = travel.X == Fixed64.Zero ? 1 : 0;
+        int axis = travel.X.Abs() >= travel.Y.Abs() ? 0 : 1;
         int tangent = 1 - axis;
-        if (travel[tangent] != Fixed64.Zero || radius <= Fixed64.Zero
-            || travel[axis].Abs() != expectedMagnitude)
-            return false;
-
         Vector2d center = box.Center;
         Vector2d half = box.ScaledHalfExtents;
         Fixed64 lateral = start[tangent] - center[tangent];
-        if (lateral.Abs() >= half[tangent] - radius)
+        Fixed64 clearance = half[tangent] - radius;
+        if (radius <= Fixed64.Zero || lateral.Abs() >= clearance)
             return false;
 
         // Subtract the two supports without rounding or clipping a world point.
@@ -349,14 +344,37 @@ internal static partial class QueryDetection2D
         bool forward = travel[axis] > Fixed64.Zero;
         _ = Fixed64.TrySubtractSums(forward ? center[axis] : start[axis], -half[axis],
             forward ? start[axis] : center[axis], radius, out Fixed64 distance);
-        if (distance <= Fixed64.Zero)
+        if (distance <= Fixed64.Zero || !TryProjectBoxFaceHit(
+                travel[axis].Abs(), travel[tangent], segmentLength, clearance, ref distance, ref lateral))
             return false;
 
-        Vector2d normal = -Vector2d.Sign(travel);
+        Vector2d normal = Vector2d.Zero;
+        normal[axis] = forward ? -Fixed64.One : Fixed64.One;
         Vector2d offset = Vector2d.Zero;
         offset[axis] = normal[axis] * half[axis];
         offset[tangent] = lateral;
         hit = new Physics2DHit(box, new ContactAnchor2D(center, offset), normal, distance);
+        return true;
+    }
+
+    private static bool TryProjectBoxFaceHit(
+        Fixed64 advance, Fixed64 drift, Fixed64? segmentLength, Fixed64 clearance,
+        ref Fixed64 distance, ref Fixed64 lateral)
+    {
+        if (drift == Fixed64.Zero)
+            return advance == (segmentLength ?? Fixed64.One);
+
+        // Strict clearance at both ends excludes every corner along the chord.
+        // A near-unit length can snap below the axial component. In that case
+        // let the general solver reconstruct the normal at the rounded distance.
+        if (segmentLength is not Fixed64 length || advance > length || (lateral + drift).Abs() >= clearance)
+            return false;
+
+        // Bounds admission proves gap <= advance, so both ratios fit. Match the
+        // convex solver: round the distance, then translate at that distance.
+        _ = Fixed64.TryMultiplyDivide(distance, length, advance, out distance);
+        _ = Fixed64.TryMultiplyDivide(drift, distance, length, out Fixed64 shift);
+        lateral += shift;
         return true;
     }
 

@@ -39,6 +39,47 @@ public sealed class PreparedSegmentQuery2DTests
         all[0].Should().Be(hit);
     }
 
+    [Theory]
+    [InlineData(1, 0, 2, 2, 1)]
+    [InlineData(-1, 0, 6, 8, 5)]
+    [InlineData(0, 1, 6, 8, 5)]
+    [InlineData(0, -1, 2, 2, 1)]
+    public void ObliqueCircleSweep_ShouldTranslateAtTheRoundedDistance(
+        int x, int y, int gap, int distance, int shift)
+    {
+        using var context = Physics2DTestWorld.CreateContext();
+        Vector2d axis = new(x, y);
+        Vector2d tangent = axis.RotatedRight;
+        Vector2d center = new(3, -2);
+        var box = new LSAABBoxCollider2D(new Vector2d(8, 8));
+        box.InitializeWithNoBody(new TestMatterAgent(context,
+            new FixedTransform(center.ToVector3d(Fixed64.Zero), FixedQuaternion.Identity, Vector3d.One)));
+
+        // Length 5, axial travel 4. Gaps of 2 and 6 raw round to even at
+        // 2.5 and 7.5. Interpolating at the exact fraction would give 2 and 4.
+        Vector2d start = center - axis * ((Fixed64)4 + Fixed64.Quarter + Fixed64.FromRaw(gap));
+        Vector2d end = start + axis * (Fixed64)4 + tangent * (Fixed64)3;
+        context.Query2D.SweepCircle(start, end, Fixed64.Quarter, out var hit).Should().BeTrue();
+        hit.Distance.Should().Be(Fixed64.FromRaw(distance));
+        hit.Normal.Should().Be(-axis);
+        hit.Anchor.Origin.Should().Be(center);
+        hit.Anchor.LocalPoint.Should().Be(tangent * Fixed64.FromRaw(shift) - axis * (Fixed64)4);
+        var all = new SwiftList<Physics2DHit>();
+        context.Query2D.SweepCircleAll(start, end, Fixed64.Quarter, all).Should().Be(1);
+        all[0].Should().Be(hit);
+    }
+
+    [Fact]
+    public void ObliqueCircleSweep_LeavingTheFaceSpan_ShouldMissTheExpandedCorner()
+    {
+        using var context = Physics2DTestWorld.CreateContext();
+        CreateCollider(context, ColliderType2D.AABox);
+        Fixed64 reach = Fixed64.Half + Fixed64.Quarter;
+        context.Query2D.SweepCircle(new Vector2d(0, -2), new Vector2d(reach, -reach),
+            Fixed64.Quarter, out _).Should().BeFalse();
+        context.Query2D.LastQueryCandidateCount.Should().Be(1);
+    }
+
     [Fact]
     public void CircleSweep_JustBeyondTheFace_ShouldMissAtTheExpandedPlane()
     {
@@ -52,13 +93,15 @@ public sealed class PreparedSegmentQuery2DTests
         context.Query2D.LastQueryCandidateCount.Should().Be(1);
     }
 
-    [Fact]
-    public void NearUnitCircleSweep_ShouldMeasureDistanceInTheRoundedSegmentLength()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void NearUnitCircleSweep_ShouldMeasureDistanceInTheRoundedSegmentLength(int lateralRaw)
     {
         using var context = Physics2DTestWorld.CreateContext();
         CreateCollider(context, ColliderType2D.AABox);
         Vector2d end = new(-Fixed64.FromFraction(3, 4), Fixed64.Zero);
-        Vector2d start = end - Vector2d.Right * (Fixed64.One + Fixed64.FromRaw(1));
+        Vector2d start = end - new Vector2d(Fixed64.One + Fixed64.MinIncrement, Fixed64.FromRaw(lateralRaw));
 
         context.Query2D.SweepCircle(start, end, Fixed64.Quarter, out var hit).Should().BeTrue();
         hit.Distance.Should().Be(Fixed64.One);

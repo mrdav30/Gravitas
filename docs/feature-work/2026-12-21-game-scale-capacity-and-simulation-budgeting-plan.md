@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-23 · Phase 8 in progress · First gameplay actions**
+**2026-12-24 · Phase 8 in progress · Planar moving targets**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -43,6 +43,10 @@ The [cuboid–sphere profile](#arena-box-sphere) separates
 floor contacts from trigger checks. The
 [first-action comparison](#first-gameplay-action) separates compilation,
 world initialization and reuse across two games in one process.
+The [volley trace](#volley-tiers) follows the code that runs during the
+first two impacts as the runtime optimizes it. The
+[moving-target comparison](#planar-relative-sweeps) measures
+the cost of repeated hits after warmup.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -3707,10 +3711,250 @@ as a host experiment. Keep the authoritative world untouched and check later
 frame tails alongside loading cost. No changes to runtime defaults, collision
 response or projectile scheduling. Keep
 [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061) active for
-deployment settings that still miss. Trace tier promotion and thread scheduling
-on volley frames 30 and 94 at runtime defaults. Compare the 31- and 72-frame
-prefixes with matched work and an uninstrumented control before choosing a
-deployment policy.
+deployment settings that still miss. The [volley investigation](#volley-tiers)
+compares tier promotion and thread scheduling on frames 30 and 94.
+
+<a id="volley-tiers"></a>
+
+#### 2026-12-24 · Planar volley compilation and scheduling
+
+[061](benchmark-signal-hardening-backlog.md#grv-benchmark-061) has two distinct
+costs. A single rehearsal moves first-use compilation into loading. The same
+thread can still execute slow code for several volleys. Interruptions add
+variability on a busy machine.
+
+**Baseline.** Archive `c4989ab1` with its CI pins. Use Windows x64, i7-9700K,
+Release, SDK 10.0.405, .NET 10.0.16 and the
+[sustained volley](../../tests/Gravitas.Benchmarks/SCENARIOS.md#volley-compilation)
+at 32 Hz. Run two cycles per fresh process. Compare frame 30 with frame 30 and
+94 with 94 across policies. Both have 96 hits and 32 clear lanes. The second
+reuses projectiles and allocates zero impact bytes. Report scenario milliseconds
+against 31.25 ms and check physics separately against 10 ms. Include disposable
+world setup and teardown in loading.
+
+Before edits, four default launches per preparation in balanced order gave these
+ranges in milliseconds. Both nonzero prefixes fire exactly once.
+
+| Rehearsal frames | Load through warmup |      Frame 30 |    Frame 94 |
+| ---------------: | ------------------: | ------------: | ----------: |
+|                0 |             277–416 | 117.03–169.58 | 42.77–54.51 |
+|               31 |             558–805 |   40.47–60.36 | 15.31–49.99 |
+|               72 |             716–988 |   41.26–55.46 | 14.53–29.96 |
+
+**What executed.** Bracket complete scenario ticks in a disposable copy with
+stepping-thread `JitInfo`, Windows dispatch counters, `QueryThreadCycleTime` and
+timestamps. Validate dispatch counting with a deliberate sleep outside gameplay.
+Across four launches per prefix (31 and 72) and policy (defaults, Quick JIT off,
+tiering off), no measured impact compiled a method on the stepping thread or saw
+a Gen 0 collection. At defaults, median thread cycles were 172 million on frame
+30 and 120 million on 94. Disabling Quick JIT gave 28 and 29 million. Frame 94
+at defaults had zero process-wide method completions in all eight probes. A zero
+count alone cannot establish which code version was executing.
+
+In separate EventPipe runs, match the sampled instruction pointer on the
+stepping thread to native address ranges in earlier verbose method-load events.
+In one 31-frame trace all 23 resolved samples on frame 30 and 15 of 16 on 94
+were quick-compiled, including instrumented versions. For example,
+FixedMathSharp's `ShiftLeftMagnitude` loaded quick code at 550 ms, instrumented
+quick code at 1,021 ms and optimized tier 1 at 1,994 ms. Match impacts started
+at 870 and 1,109 ms. In a repeat the same method reached tier 1 at 4,962 ms.
+Later impacts used a mix of tiers. These sparse samples identify execution
+modes. Treat the stacks as leads for follow-up.
+
+In the first trace, 78 of 182 impact samples across 16 match cycles included
+both `TryGetDynamicRelativeContinuousCollisionHit` and `TrySweepCircleConvex`.
+That includes 14 of 48 samples in the last eight cycles. A 72-frame trace also
+showed both calls in 14 of 45 later samples. A second 31-frame trace yielded
+just three later samples, none with both. This supports checking
+[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059) after promotion.
+It does not quantify the savings available.
+
+**Scheduling.** Dispatch counts record interruptions without giving their
+duration. In two 31-frame controls paced from match frame 9 against absolute 32
+Hz deadlines, frame 30 cost 124–127 million thread cycles but took 39–256 ms
+with 94–247 switches under load. Across all four paced 31-frame defaults, frame
+30 missed every time. A 1.5-second wait after disposal also left both prefixes
+over budget in two launches each. Keep cycles and elapsed time separate. Other
+builds and tests overlapped portions of this investigation.
+
+**Host settings.** On uninstrumented HEAD, change one process variable at a
+time. Reverse policy order for a second pass. The table combines two launches at
+31 and two at 72 frames per setting. Values are medians in milliseconds. The
+delay override is a diagnostic control.
+
+| Setting                           |  Load | Frame 30 | Frame 94 |
+| --------------------------------- | ----: | -------: | -------: |
+| Runtime defaults                  |   723 |    50.96 |    33.59 |
+| `DOTNET_TieredPGO=0`              |   648 |    38.47 |    22.49 |
+| `DOTNET_TC_CallCountingDelayMs=0` |   589 |    31.38 |    29.39 |
+| `DOTNET_TC_QuickJitForLoops=0`    |   840 |    27.75 |    25.14 |
+| `DOTNET_TC_QuickJit=0`            | 1,166 |     8.37 |     7.77 |
+| `DOTNET_TieredCompilation=0`      | 1,200 |     8.49 |     9.04 |
+
+With Quick JIT disabled, both impacts fit both budgets across this four-launch
+comparison. The extra loading time matters. Disabling
+[Quick JIT](https://learn.microsoft.com/en-us/dotnet/core/runtime-config/compilation#quick-jit)
+makes non-precompiled methods optimize on first use. Unrehearsed paths can still
+stall. The host owns this process-wide choice.
+
+With 31 rehearsal frames, an initial 32-cycle HEAD comparison gave 8.49 / 7.95
+ms median impact over the last 16 cycles at defaults / Quick JIT off. Two
+further pairs during contention gave 28.02 / 14.71 and 13.29 / 14.01 ms. A Quick
+JIT off impact reached 102.57 ms. Treat these as burst observations. No
+sustained gain or guaranteed frame time follows.
+
+**Time or calls?** In a separate disposable control, start the match nine
+seconds after starting preparation. Rehearse either one volley through frame 31
+or 16 through frame 991 in one world, dispose of it and wait out the difference.
+Keep both matches at two cycles under runtime defaults. Nine seconds is an
+experimental control. An earlier 4.2-second window proved too short under
+contention. All four long prefixes exceeded it before disposal and one return
+impact took 37.29 ms.
+
+Four pairs with two in each order gave the following results. Match setup and
+eight warmups followed the common deadline. All loads through warmup took
+9.008–9.061 seconds. Impact allocations matched at 296,808 bytes on frame 30 and
+zero on 94.
+
+| Volleys rehearsed | Frame 30 scenario ms | Frame 94 scenario ms | Median thread cycles on 30 / 94 |
+| ----------------: | -------------------: | -------------------: | ------------------------------: |
+|                 1 |          57.95–73.42 |          36.35–39.21 |               198 / 123 million |
+|                16 |            6.68–9.10 |            6.34–8.25 |                 27 / 25 million |
+
+Waiting alone left both bursts over the tick interval. Repeated use gave the
+runtime opportunities to count calls, profile them and execute optimized code.
+These probes cannot prescribe a universal number of repetitions.
+
+**Without a timed wait.** Let `GRAVITAS_STRATEGY_REHEARSAL_FRAMES` span multiple
+cycles independently of the two measured cycles. Use the existing 4,096-cycle
+session limit. The benchmark still stores only match observations. Compare the
+same Release benchmark with identical runtime DLLs across four fresh launches
+per row on the shared machine, reversing run order. The 991-frame case starts
+the match immediately after rehearsal and disposal.
+
+| Preparation              |     Load ms | Frame 30 ms | Frame 94 ms | Impacts over 10 ms physics |
+| ------------------------ | ----------: | ----------: | ----------: | -------------------------: |
+| Default, 31 frames       |     773–842 | 53.11–58.59 | 36.35–64.45 |                        8/8 |
+| Default, 72 frames       |   969–1,035 | 55.97–66.91 | 36.28–43.80 |                        8/8 |
+| Default, 991 frames      | 2,373–3,131 |  9.52–18.35 | 11.26–14.46 |                        7/8 |
+| Quick JIT off, 31 frames | 1,248–1,708 |  8.01–12.53 |  9.09–27.77 |                        5/8 |
+
+All 512 scenario ticks per row fit 31.25 ms in the last two rows. For the same
+31- and 72-frame controls on HEAD the first impact took 47.18–77.89 and
+41.09–59.68 ms. All eight still missed. The extra rehearsal changes preparation
+only. The 991-frame load allocated 9,296,968 bytes on the stepping thread. The
+first actual impact still allocated 296,808 bytes and the second zero.
+
+In one additional 32-cycle run each, median impact over the last 16 cycles was
+10.89 ms (default, 31), 10.31 ms (default, 991) and 11.55 ms (Quick JIT off,
+31). All three allocated 3,424 physics bytes after cycle one. With Quick JIT off
+and no rehearsal, a separate first impact reached 587.71 ms.
+
+**Verification.** Use the same runtime DLLs from HEAD with the changed benchmark
+and disposable probes. Compare every match row, ordered work, terminal state and
+separate replay captures. Prefixes 0, 31, 72, 73 and 991 matched the original
+two-cycle volley replay. ReleaseLean matched at 991 frames. Both melee and arena
+dimensions and the 32 Hz formation also matched with rehearsal longer than the
+measured session. Invalid and out-of-range inputs failed before play. Captures
+are in `artifacts/tier-061-c4989ab1/`. This is Windows x64 evidence only.
+
+**Decision.** For
+[061](benchmark-signal-hardening-backlog.md#grv-benchmark-061), test one
+representative rehearsal with Quick JIT off in a dedicated .NET host that
+controls its runtime policy. Where the process is shared or defaults must stay,
+compare repeated representative actions during loading. Charge preparation and
+check the first unrehearsed action too. Keep clocks, scheduling and compiler
+policy outside Gravitas. Verify the actual host reserve in [Phase 9](#phase-9).
+For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059), profile
+moving targets after promotion so startup cannot masquerade as recurring CCD
+cost.
+
+<a id="planar-relative-sweeps"></a>
+
+#### 2026-12-24 · Planar moving targets
+
+**Question.** Does sideways target motion still explain the cost of
+[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059) after the
+[first-use work](#volley-tiers)? Build an isolated Release archive of `c4989ab1`
+with its four CI source pins. Repeat with only the Gravitas runtime DLL changed.
+Use Windows x64, i7-9700K, .NET 10.0.16, `DOTNET_TieredCompilation=0` and frame
+CSV. Run
+[`sustain measure volley-2d`](../../tests/Gravitas.Benchmarks/SCENARIOS.md#volley-compilation)
+with a 31-frame rehearsal. Keep all 256 marchers, the 128 simultaneous shots, 96
+ordered hits, 32 misses and the plate ahead of the rear box.
+
+**Attribution.** Time the relative search and its nested convex sweeps in a
+disposable build. Use 32 cycles and take the median of the 31 reused impacts.
+Change only the alternating target offset from ±1/16 to ±1/32 and ±1/8 unit.
+These give 4, 2 and 8 units/s at 32 Hz. All three produced 32 relative searches
+and 32 general sweeps per impact. At 4 units/s, 3.06 of 3.39 ms went to the
+general solver. The other speeds spent 3.10 and 3.16 ms there. A first probe of
+the face calculation removed all 32 general sweeps at each speed and brought the
+entire search to 0.17–0.18 ms. Work and terminal hashes matched each
+corresponding control.
+
+**Change.** Extend the existing circle path in
+[`QueryDetection2D`](../../src/Gravitas/Queries/2D/Detection/QueryDetection2D.cs).
+After bounds admission, require a positive gap and strict clearance for the full
+circle across the face at both endpoints. Linear motion then excludes corner
+hits throughout the segment. For an oblique crossing, use FixedMathSharp's fused
+ratios to round physical distance once and translate the local anchor at that
+rounded distance. Keep the full solver for uncertain normals, initial contacts
+and possible corners. Support probes have a separate travel limit and retain
+their perpendicular shortcut only. No public API, dependency, trajectory,
+ordering or host policy changed.
+
+**Uninstrumented results.** Compare first and reused physics frames in ms with
+the
+[volley runner](../../tests/Gravitas.Benchmarks/SCENARIOS.md#projectile-volleys-at-32-hz)
+and continuous detection. The spawn columns measure physics on frames 27 and 91.
+Commands and registration precede physics and count toward the scenario window.
+At 1,024 shots the new spawn ticks cost 23.47 / 19.34 ms including commands. The
+two impact frames are 30 and 94.
+
+| Synchronized shots  |    HEAD spawn |     New spawn |   HEAD impact |    New impact |
+| ------------------- | ------------: | ------------: | ------------: | ------------: |
+| 128 planar          |   2.51 / 3.07 |   1.62 / 1.56 |   7.33 / 7.19 |   4.39 / 3.85 |
+| 512 planar          |   6.53 / 7.76 |   7.48 / 6.36 | 31.96 / 31.20 | 16.23 / 16.91 |
+| 1,024 planar        | 19.06 / 17.57 | 16.74 / 15.75 | 68.92 / 66.27 | 37.81 / 37.01 |
+| 128 spatial control |   4.82 / 5.24 |   4.82 / 4.82 |   7.17 / 6.63 |   6.48 / 6.44 |
+
+With four groups, peak planar impact physics went from 3.01 to 2.05 ms at 128
+and from 9.32 to 4.28 ms at 512. The seven short comparisons including no fire
+matched traces, frame work and both allocation columns. Treat spawn and spatial
+timings as controls. Neither path was the target of this change.
+
+**Sustained comparison.** At 128 synchronized shots the 250-impact physics p50 /
+p95 / p99 / maximum fell from 8.295 / 10.414 / 15.400 / 16.870 to 4.003 / 5.377
+/ 6.344 / 7.859 ms. Impacts over 10 ms fell from 18 to zero. The first impact
+allocated 296,808 bytes in each run and every reused impact allocated zero. All
+16,000 measured ticks matched work, event order and allocation counts. Both
+ended at `a3b5410409eaba777c00fe8a445efa7b`. The 3,424 physics bytes after cycle
+one remain outside impact. One march frame on HEAD took 39 ms. The candidate
+stayed under the tick ceiling in this run. Scheduling and the integrated host
+budget remain separate questions.
+
+**Checks.** The separate 32-cycle replay matched every state and occupancy
+sample. A disposable comparison of 32,000 circle sweeps against equivalent boxes
+and polygons matched hit status, distance, normal, anchor and point, including
+one-raw offsets around corners and travel near the scalar limits. Tests cover
+half-even distance ties in four directions, moving anchors, a snapped length, a
+corner miss and a support probe that travels beyond a face. Treating the probe
+direction as a unit segment in a temporary build produced a false hit and failed
+the new assertion. Restoring the direction contract passed all 104 focused
+tests.
+
+On Windows and Linux x64 (Ubuntu under WSL), Release passed 10,014 tests and
+ReleaseLean passed 9,875 per platform. Both configurations had full reported
+line, branch and method coverage. All 14 shared fixtures matched across those
+four lanes. ARM64 was not run locally. Captures and the source patch are in
+`artifacts/relative-059-c4989ab1/`.
+
+**Decision.** Keep synchronized shots. The 512-shot impact still exceeds 10 ms
+and 1,024 exceeds the entire 31.25 ms step. Profile the remaining impact work at
+512 before changing another solver. For corner-heavy scenes, check whether
+coincident capsule endpoints repeat sweeps in FixedMathSharp only if general
+sweeps dominate there.
 
 #### Remaining Phase 8 work
 
@@ -3728,16 +3972,16 @@ control. Take these investigations in order of measured host impact.
   an identified phase. Keep [transient hit ownership](#arena-follow-ups)
   and the queue versus per-body limits separate.
 - For [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061),
-  follow the [first-action comparison](#first-gameplay-action)
-  with deployment-runtime traces of the planar volley and spatial
-  objective. Check later bursts and host reserve before choosing a
-  loading policy.
+  carry the [volley comparison](#volley-tiers) into the host
+  alongside the spatial objective. Check loading cost, later bursts
+  and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  after [circle reuse](#planar-circle-sweeps) and
-  [static collection](#planar-static-collection), profile relative
-  motion against lateral targets. Hold the shot lanes and hit ownership
-  fixed. Vary target speed and include off-axis shots and corner grazes.
-  Separate first-use registration from repeated impact in both dimensions.
+  after [circle reuse](#planar-circle-sweeps),
+  [static collection](#planar-static-collection) and
+  [moving targets](#planar-relative-sweeps), profile 512 simultaneous
+  planar shots. Separate candidate gathering, hit processing, partition
+  updates and pair cleanup on frames 30 and 94. Keep the 128-shot
+  and spatial controls and measure registration independently.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
   isolate discrete off-center motion first, then vary the share of
   continuous sources on matched paths.
@@ -3781,6 +4025,22 @@ Account for work already inside the physics window once. Compare scripted
 and integrated inputs and explain changes in actual work. Verify the
 resolved provider and consumer revisions together. If upstream changes
 land, update downstream CI build and test pins after landing.
+
+**Optional warmup during loading.** Compare a direct start with a short
+rehearsal, using the [volley results](#volley-tiers) as a starting point. Launch
+a fresh process for each trial. In the warmup trial, keep the rehearsal and
+match in the same process. Let the host choose representative work such as
+moving a small formation, making contact, querying, firing and reusing
+projectiles. Repeat bursts if needed. No prediction of player inputs is
+required. Measure capacity reservation separately.
+
+Use a disposable world with its own settings, handlers and random streams. Keep
+it isolated from saves, networking and presentation. Start the match fresh and
+compare replay hashes and event order with a direct start. Measure loading time
+and memory alongside first and later bursts on each shipping runtime, including
+AOT where applicable. Leave runtime policy with the host. Consider a shared LSF
+helper only if an integrated trial shows a worthwhile benefit over a host
+running the same loop directly.
 
 **Exit.** Report tested limits by scene, rate, dimension, hardware and
 quality settings. Give the last passing and first failing tiers, worst

@@ -84,19 +84,24 @@ internal sealed class SustainedRun
 
         int Run(int rate, int cycle, int cycles, Action<SustainedRun> play)
         {
+            const int MaxCycles = 4096;
             string count = Environment.GetEnvironmentVariable("GRAVITAS_STRATEGY_SOAK_CYCLES");
             if (count != null && (!int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out cycles)
-                || cycles is < 1 or > 4096))
+                || cycles is < 1 or > MaxCycles))
             {
-                Console.Error.WriteLine("GRAVITAS_STRATEGY_SOAK_CYCLES must be an integer from 1 to 4096.");
+                Console.Error.WriteLine($"GRAVITAS_STRATEGY_SOAK_CYCLES must be an integer from 1 to {MaxCycles}.");
                 return 1;
             }
+
+            // A rehearsal may need more bursts than the match we want to measure.
+            // Record skips its samples, so the match storage stays the same size.
+            int maxRehearsal = Warmup + cycle * MaxCycles;
             int rehearsal = 0;
             string prefix = Environment.GetEnvironmentVariable("GRAVITAS_STRATEGY_REHEARSAL_FRAMES");
             if (prefix != null && (!int.TryParse(prefix, NumberStyles.None, CultureInfo.InvariantCulture, out rehearsal)
-                || rehearsal != 0 && (rehearsal < Warmup || rehearsal > Warmup + cycle)))
+                || rehearsal != 0 && (rehearsal < Warmup || rehearsal > maxRehearsal)))
             {
-                Console.Error.WriteLine($"GRAVITAS_STRATEGY_REHEARSAL_FRAMES must be 0 or {Warmup} through {Warmup + cycle}.");
+                Console.Error.WriteLine($"GRAVITAS_STRATEGY_REHEARSAL_FRAMES must be 0 or {Warmup} through {maxRehearsal}.");
                 return 1;
             }
             using var process = Process.GetCurrentProcess();

@@ -950,10 +950,17 @@ public sealed class Physics2DSupportQueryTests
             Fixed64.Half, up, (Fixed64)3, Fixed64.Half, PhysicsLayerMask.All);
         context.Query2D.QuerySupport(admitted, out var support).Should().Be(Physics2DSupportQueryStatus.Found);
         support.Hit.Normal.Should().Be(Vector2d.Right);
+        support.Hit.Point.Should().Be(new Vector2d(Fixed64.Half, -Fixed64.One));
         var rejected = new Physics2DSupportQuery(source.Collider, admitted.Center, admitted.Radius,
             up, admitted.Distance, Fixed64.One, PhysicsLayerMask.All);
         context.Query2D.QuerySupport(rejected, out var absent).Should().Be(Physics2DSupportQueryStatus.NoSupport);
         absent.IsCurrentLifetime.Should().BeFalse();
+
+        // The first unit of travel stays inside the span, but the full probe
+        // reaches the face plane below the wall. Up is only a direction.
+        var below = new Physics2DSupportQuery(source.Collider, Vector2d.Right * (Fixed64)9,
+            Fixed64.Half, up, (Fixed64)13, Fixed64.Half, PhysicsLayerMask.All);
+        context.Query2D.QuerySupport(below, out _).Should().Be(Physics2DSupportQueryStatus.NoSupport);
     }
 
     [Fact]

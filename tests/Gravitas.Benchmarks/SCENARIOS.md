@@ -731,8 +731,8 @@ and keeps the full roster during the period when firing would reduce it.
 **Rehearse the first action.** To test a loading policy, run the same opening
 commands in a disposable world before creating the match. Set
 `GRAVITAS_STRATEGY_REHEARSAL_FRAMES` to a frame number from 8 through the end of
-cycle one, including the eight warmup ticks. Unset it or use zero for the
-original cold start.
+cycle 4,096, including the eight warmup ticks. The rehearsal can exceed the
+measured session length. Unset it or use zero for the original cold start.
 
 ```powershell
 $env:GRAVITAS_STRATEGY_SOAK_CYCLES = '2'
@@ -762,6 +762,38 @@ rehearsal line breaks out part of that total. Both report wall time and
 stepping-thread bytes. Process startup, argument handling and sample storage
 allocation precede the window. Compare the loading cost, first command, return
 burst and later misses together.
+
+<a id="volley-compilation"></a>
+
+**Compare compilation during planar volleys.** Run each case in a fresh process.
+Use a fresh PowerShell session to avoid inheriting the tiering override above.
+Keep two measured cycles in every case. In this workload rehearsing through
+frame 31 fires once. Frame 72 adds recovery but no more shots. Frame 991 reaches
+retirement after 16 volleys (`31 + 15 × 64`). The match still fires on its
+original schedule.
+
+```powershell
+$dll = 'tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll'
+$env:GRAVITAS_STRATEGY_SOAK_CYCLES = '2'
+$env:GRAVITAS_STRATEGY_FRAME_CSV = '1'
+foreach ($frames in 0, 31, 72, 991) {
+    $env:GRAVITAS_STRATEGY_REHEARSAL_FRAMES = "$frames"
+    dotnet $dll sustain replay volley-2d > "volley-replay-$frames.log"
+    dotnet $dll sustain measure volley-2d > "volley-measure-$frames.log"
+}
+Remove-Item Env:GRAVITAS_STRATEGY_REHEARSAL_FRAMES, Env:GRAVITAS_STRATEGY_SOAK_CYCLES
+```
+
+Compare the load total, impact frames 30 and 94, physics and scenario misses and
+the per-frame work. Repeat in reverse order. A longer prefix costs loading time
+and allocations. The runner executes as fast as possible. A 32 Hz simulation
+step does not pace the process at 32 Hz.
+
+For a separate host configuration check, repeat the 31-frame case with
+`DOTNET_TC_QuickJit=0` in the benchmark process environment. Keep other runtime
+settings at their defaults. This changes compilation across the process. Test
+cold entry and later bursts on the deployment build before applying any setting
+to a game.
 
 **Read the results.** Each match runs eight warmup ticks. A timed
 process has no preceding replay. The first use of a query or weapon

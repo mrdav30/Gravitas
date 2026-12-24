@@ -13,6 +13,30 @@ namespace Gravitas.Tests.Physics2D;
 public sealed partial class ContinuousCollision2DTests
 {
     [Fact]
+    public void RelativeSweep_ShouldPlaceTheAnchorOnTheMovingBoxAtImpact()
+    {
+        using var context = CreateContext(frameRate: 1, extent: 64);
+        context.Environment.Gravity = Fixed64.Zero;
+        var source = CreateBody(context, new LSCircleCollider2D(Fixed64.Half), Vector2d.Zero, immovable: false);
+        var target = CreateBody(context, new LSAABBoxCollider2D(new Vector2d(1, 6)), new Vector2d(3, 1), immovable: false);
+        target.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+        target.ApplyCollisionLinearVelocityDelta(new Vector2d(0, -2));
+        context.AdvanceLateSimulateToken();
+        context.Physics2D.PrepareContinuousCollisionFrame();
+
+        source.TryGetDynamicRelativeContinuousCollisionHit(target, source.Position, new Vector2d(4, 0),
+            Fixed64.Half, (Fixed64)4, Fixed64.Zero, out var hit, out var closingSpeed).Should().BeTrue();
+        hit.Collider.Should().BeSameAs(target.Collider);
+        hit.Distance.Should().Be(Fixed64.Two);
+        closingSpeed.Should().Be((Fixed64)4);
+        hit.Normal.Should().Be(Vector2d.Left);
+        hit.Anchor.Origin.Should().Be(new Vector2d(3, 0));
+        hit.Anchor.LocalPoint.Should().Be(Vector2d.Left * Fixed64.Half);
+        hit.Point.Should().Be(Vector2d.Right * Fixed64.FromFraction(5, 2));
+        target.Collider.Center.Should().Be(new Vector2d(3, 1));
+    }
+
+    [Fact]
     public void DynamicRelativeCircleHit_ShouldNotConstructSyntheticEndpoint()
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
