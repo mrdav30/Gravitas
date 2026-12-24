@@ -154,6 +154,16 @@ target segments that overlap the source's remaining interval, clip the source
 sweep to each segment, and map segment-local hits back to the source's global
 time of impact.
 
+The planar service captures each swept bound in body preparation order. A second
+admission of the same dynamic slot replaces its path. The first planar lookup
+sorts these paths by minimum X, minimum Z, maximum X, maximum Z and dynamic ID.
+When all paths fit in one group, the service checks them directly. Otherwise
+each tree leaf encloses a consecutive group of paths. The query visits matching
+groups in sorted order and checks each path against the original query bounds,
+including touching endpoints. A group can span empty space, so a matching leaf
+alone cannot admit a body. Same-frame changes stay in a separate tree with one
+path per leaf.
+
 For a planar source, checking for rotating targets and sweeping against moving
 targets can cover exactly the same region. When all four bounds match, the
 service can reuse its last spatial lookup. It checks registration, activity,

@@ -12,17 +12,15 @@ using SwiftCollections.Query;
 
 namespace Gravitas.CollisionHandling;
 
-/// <summary>Indexes planar bounds while preserving CCD and projected-query candidate order.</summary>
+/// <summary>Indexes individually updated CCD paths and projected query candidates.</summary>
 internal sealed class DynamicCcdCandidateIndex2D
 {
     private readonly SwiftFixedBVH2D<int> _index;
-    private readonly bool _supportsUpdates;
     private readonly CandidateComparer _comparer;
 
-    public DynamicCcdCandidateIndex2D(int capacity = 0, bool supportsUpdates = false)
+    public DynamicCcdCandidateIndex2D(int capacity = 0)
     {
         _index = new SwiftFixedBVH2D<int>(capacity > 0 ? checked(capacity * 2) : 1);
-        _supportsUpdates = supportsUpdates;
         _comparer = new CandidateComparer(_index);
     }
 
@@ -30,30 +28,20 @@ internal sealed class DynamicCcdCandidateIndex2D
 
     public void Clear() => _index.Clear();
 
-    public void Add(int dynamicId, DynamicCcdPlanarBounds bounds) =>
-        _index.Insert(dynamicId, ToVolume(bounds));
-
-    public void AddOrUpdate(int dynamicId, DynamicCcdPlanarBounds bounds)
-    {
-        ChronicleGuard.ThrowIfTrue(!_supportsUpdates, nameof(DynamicCcdCandidateIndex2D),
-            "Candidate index was not configured for updates.");
-        _index.Insert(dynamicId, ToVolume(bounds));
-    }
+    public void AddOrUpdate(int dynamicId, DynamicCcdPlanarBounds bounds) =>
+        _index.Insert(dynamicId, bounds.ToVolume());
 
     public bool Contains(int dynamicId) => _index.FindEntry(dynamicId) >= 0;
 
-    public bool Remove(int dynamicId) => _supportsUpdates && _index.Remove(dynamicId);
+    public bool Remove(int dynamicId) => _index.Remove(dynamicId);
 
     public void Query(DynamicCcdPlanarBounds queryBounds, SwiftList<int> results)
     {
         results.FastClear();
-        _index.Query(ToVolume(queryBounds), results);
+        _index.Query(queryBounds.ToVolume(), results);
         if (results.Count > 1)
             results.SortInPlace(_comparer);
     }
-
-    private static FixedBoundVolume2D ToVolume(DynamicCcdPlanarBounds bounds) =>
-        new(new Vector2d(bounds.MinX, bounds.MinZ), new Vector2d(bounds.MaxX, bounds.MaxZ));
 
     public static DynamicCcdPlanarBounds CreateSweptCircleBounds(Vector2d start, Vector2d displacement, Fixed64 radius)
         => CreateBoundsBetween(start, start + displacement, radius);
@@ -80,14 +68,7 @@ internal sealed class DynamicCcdCandidateIndex2D
         {
             FixedBoundVolume2D a = _index.NodePool[_index.FindEntry(first)].Bounds;
             FixedBoundVolume2D b = _index.NodePool[_index.FindEntry(second)].Bounds;
-            int result = a.Min.X.CompareTo(b.Min.X);
-            if (result != 0) return result;
-            result = a.Min.Y.CompareTo(b.Min.Y);
-            if (result != 0) return result;
-            result = a.Max.X.CompareTo(b.Max.X);
-            if (result != 0) return result;
-            result = a.Max.Y.CompareTo(b.Max.Y);
-            return result != 0 ? result : first.CompareTo(second);
+            return DynamicCcdPlanarBounds.CompareCandidates(first, a, second, b);
         }
     }
 }

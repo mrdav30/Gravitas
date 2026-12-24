@@ -24,7 +24,7 @@ public sealed class DynamicCcdCandidateIndexTests
         var warmIndex = new DynamicCcdCandidateIndex2D(1);
         var warmResults = new SwiftList<int>(count);
         for (int i = count - 1; i >= 0; i--)
-            warmIndex.Add(i, CreatePlanarBounds((Fixed64)(i * 8), Fixed64.Zero));
+            warmIndex.AddOrUpdate(i, CreatePlanarBounds((Fixed64)(i * 8), Fixed64.Zero));
         // Warm sorting and query machinery on another owner; the measured index remains unqueried.
         warmIndex.Query(new DynamicCcdPlanarBounds(-Fixed64.One, -Fixed64.One,
             (Fixed64)(count * 8), Fixed64.One), warmResults);
@@ -37,7 +37,7 @@ public sealed class DynamicCcdCandidateIndexTests
         {
             int idOffset = generation * 1000;
             for (int i = count - 1; i >= 0; i--)
-                index.Add(idOffset + i, CreatePlanarBounds((Fixed64)(i * 8), Fixed64.Zero));
+                index.AddOrUpdate(idOffset + i, CreatePlanarBounds((Fixed64)(i * 8), Fixed64.Zero));
 
             long before = System.GC.GetAllocatedBytesForCurrentThread();
             index.Query(query, results);
@@ -48,6 +48,119 @@ public sealed class DynamicCcdCandidateIndexTests
             for (int i = 0; i < results.Count; i++)
                 results[i].Should().Be(idOffset + (allHits ? i : 31));
             index.Clear();
+        }
+    }
+
+    [Fact]
+    public void PlanarFrame_FirstQueryAndRebuild_ShouldUseOnlyReservedStorage()
+    {
+        const int count = 257;
+        var whole = new DynamicCcdPlanarBounds(Fixed64.MinValue, Fixed64.MinValue, Fixed64.MaxValue, Fixed64.MaxValue);
+        var hits = new SwiftList<int>(count);
+        var warm = new PlanarCcdFrameIndex();
+        Fill(warm);
+        warm.Query(whole, hits);
+        _ = System.GC.GetAllocatedBytesForCurrentThread();
+
+        var frame = new PlanarCcdFrameIndex();
+        for (int generation = 0; generation < 2; generation++)
+        {
+            frame.Clear();
+            Fill(frame);
+            long before = System.GC.GetAllocatedBytesForCurrentThread();
+            frame.Query(whole, hits);
+            long allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
+            allocated.Should().Be(0);
+            hits.Count.Should().Be(count);
+            hits[0].Should().Be(count - 1);
+            hits[count - 1].Should().Be(0);
+        }
+
+        static void Fill(PlanarCcdFrameIndex index)
+        {
+            for (int i = 0; i < count; i++)
+                index.Add(i, CreatePlanarBounds((Fixed64)(count - i), Fixed64.Zero));
+        }
+    }
+
+    [Fact]
+    public void PlanarFrame_ShouldRefreshMatchesWhenGrowingAndReturningToOneGroup()
+    {
+        var frame = new PlanarCcdFrameIndex();
+        var hits = new SwiftList<int>(17);
+        var near = CreatePlanarBounds(Fixed64.Zero, Fixed64.Zero);
+        var far = CreatePlanarBounds((Fixed64)16, Fixed64.Zero);
+        for (int i = 0; i < 16; i++)
+            frame.Add(i, near);
+        frame.Query(far, hits);
+        hits.Should().BeEmpty();
+
+        frame.Add(16, far);
+        frame.Query(far, hits);
+        hits.Should().Equal(16);
+
+        frame.Clear();
+        frame.Add(7, near);
+        frame.Query(near, hits);
+        hits.Should().Equal(7);
+        frame.Query(far, hits);
+        hits.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void PlanarFrame_RepeatedAdmissionAfterQuery_ShouldReplaceTheOldPath()
+    {
+        var frame = new PlanarCcdFrameIndex();
+        var hits = new SwiftList<int>(2);
+        var first = CreatePlanarBounds(Fixed64.Zero, Fixed64.Zero);
+        var next = CreatePlanarBounds((Fixed64)16, Fixed64.Zero);
+        frame.Add(8, first);
+        frame.Add(3, next);
+        frame.Query(first, hits);
+        hits.Should().Equal(8);
+
+        // A grounding callback can prepare the frame before the outer pass resumes.
+        frame.Add(8, next);
+        frame.Count.Should().Be(2);
+        frame.Query(first, hits);
+        hits.Should().BeEmpty();
+        frame.Query(next, hits);
+        hits.Should().Equal(3, 8);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlanarFrame_ShouldReturnOnlyTouchingPathsInCanonicalOrder(bool clusteredX)
+    {
+        const int count = 131;
+        var frame = new PlanarCcdFrameIndex();
+        var hits = new SwiftList<int>(count);
+        frame.Query(default, hits);
+        hits.Should().BeEmpty();
+
+        // Permute registration. Equal coordinates must break ties by ID.
+        for (int i = 0; i < count; i++)
+        {
+            int id = i * 37 % count;
+            Fixed64 offset = (Fixed64)(id / 2);
+            frame.Add(id, clusteredX
+                ? new DynamicCcdPlanarBounds(-Fixed64.One, offset, Fixed64.One, offset + Fixed64.One)
+                : new DynamicCcdPlanarBounds(offset, -Fixed64.One, offset + Fixed64.One, Fixed64.One));
+        }
+
+        var whole = new DynamicCcdPlanarBounds(Fixed64.MinValue, Fixed64.MinValue, Fixed64.MaxValue, Fixed64.MaxValue);
+        frame.Query(whole, hits);
+        hits.Count.Should().Be(count);
+        for (int i = 0; i < count; i++)
+            hits[i].Should().Be(i);
+
+        for (int edge = 1; edge < count / 2; edge++)
+        {
+            Fixed64 x = clusteredX ? Fixed64.Zero : (Fixed64)edge;
+            Fixed64 z = clusteredX ? (Fixed64)edge : Fixed64.Zero;
+            frame.Query(new DynamicCcdPlanarBounds(x, z, x, z), hits);
+            hits.Should().Equal(2 * edge - 2, 2 * edge - 1, 2 * edge, 2 * edge + 1);
         }
     }
 
@@ -126,13 +239,13 @@ public sealed class DynamicCcdCandidateIndexTests
     public void Query2D_ShouldIncludeTargetsWhoseSweptBoundsOverlapAfterMovement()
     {
         var index = new DynamicCcdCandidateIndex2D(4);
-        index.Add(
+        index.AddOrUpdate(
             dynamicId: 7,
             DynamicCcdCandidateIndex2D.CreateSweptCircleBounds(
                 new Vector2d((Fixed64)5, Fixed64.Zero),
                 -Vector2d.Right * (Fixed64)5,
                 Fixed64.Half));
-        index.Add(
+        index.AddOrUpdate(
             dynamicId: 11,
             DynamicCcdCandidateIndex2D.CreateSweptCircleBounds(
                 new Vector2d((Fixed64)5, (Fixed64)16),
@@ -155,9 +268,9 @@ public sealed class DynamicCcdCandidateIndexTests
     public void Query2D_ShouldUseStableBoundsThenDynamicIdOrdering()
     {
         var index = new DynamicCcdCandidateIndex2D(4);
-        index.Add(30, CreatePlanarBounds(Fixed64.One, Fixed64.Zero));
-        index.Add(10, CreatePlanarBounds(Fixed64.One, Fixed64.Zero));
-        index.Add(20, CreatePlanarBounds(-Fixed64.One, Fixed64.Zero));
+        index.AddOrUpdate(30, CreatePlanarBounds(Fixed64.One, Fixed64.Zero));
+        index.AddOrUpdate(10, CreatePlanarBounds(Fixed64.One, Fixed64.Zero));
+        index.AddOrUpdate(20, CreatePlanarBounds(-Fixed64.One, Fixed64.Zero));
 
         var results = new SwiftList<int>(4);
         index.Query(new DynamicCcdPlanarBounds((Fixed64)(-4), -Fixed64.One, (Fixed64)4, Fixed64.One), results);
@@ -172,11 +285,11 @@ public sealed class DynamicCcdCandidateIndexTests
     public void Query2D_ShouldUseFullBoundsTupleOrdering()
     {
         var index = new DynamicCcdCandidateIndex2D(6);
-        index.Add(50, new DynamicCcdPlanarBounds(Fixed64.Zero, Fixed64.Zero, Fixed64.One, Fixed64.One));
-        index.Add(40, new DynamicCcdPlanarBounds(Fixed64.Zero, Fixed64.Zero, Fixed64.One, (Fixed64)2));
-        index.Add(30, new DynamicCcdPlanarBounds(Fixed64.Zero, Fixed64.Zero, (Fixed64)2, Fixed64.One));
-        index.Add(20, new DynamicCcdPlanarBounds(Fixed64.Zero, Fixed64.Half, Fixed64.One, Fixed64.One));
-        index.Add(10, new DynamicCcdPlanarBounds(-Fixed64.Half, Fixed64.Zero, Fixed64.One, Fixed64.One));
+        index.AddOrUpdate(50, new DynamicCcdPlanarBounds(Fixed64.Zero, Fixed64.Zero, Fixed64.One, Fixed64.One));
+        index.AddOrUpdate(40, new DynamicCcdPlanarBounds(Fixed64.Zero, Fixed64.Zero, Fixed64.One, (Fixed64)2));
+        index.AddOrUpdate(30, new DynamicCcdPlanarBounds(Fixed64.Zero, Fixed64.Zero, (Fixed64)2, Fixed64.One));
+        index.AddOrUpdate(20, new DynamicCcdPlanarBounds(Fixed64.Zero, Fixed64.Half, Fixed64.One, Fixed64.One));
+        index.AddOrUpdate(10, new DynamicCcdPlanarBounds(-Fixed64.Half, Fixed64.Zero, Fixed64.One, Fixed64.One));
 
         var results = new SwiftList<int>(6);
         index.Query(
@@ -281,9 +394,9 @@ public sealed class DynamicCcdCandidateIndexTests
         index3D.AddOrUpdate(7, CreateBounds(Fixed64.One, Fixed64.Zero));
         index3D.Query(CreateBounds(Fixed64.One, Fixed64.Zero), results3D);
 
-        var index2D = new DynamicCcdCandidateIndex2D(2, supportsUpdates: true);
-        index2D.Add(11, CreatePlanarBounds(Fixed64.Zero, Fixed64.Zero));
-        index2D.Add(13, CreatePlanarBounds((Fixed64)4, Fixed64.Zero));
+        var index2D = new DynamicCcdCandidateIndex2D(2);
+        index2D.AddOrUpdate(11, CreatePlanarBounds(Fixed64.Zero, Fixed64.Zero));
+        index2D.AddOrUpdate(13, CreatePlanarBounds((Fixed64)4, Fixed64.Zero));
         var results2D = new SwiftList<int>(2);
         index2D.AddOrUpdate(11, CreatePlanarBounds(Fixed64.One, Fixed64.Zero));
         index2D.Query(CreatePlanarBounds(Fixed64.One, Fixed64.Zero), results2D);
@@ -317,10 +430,10 @@ public sealed class DynamicCcdCandidateIndexTests
         index3D.Remove(9).Should().BeFalse();
         new DynamicCcdCandidateIndex(1).Remove(1).Should().BeFalse();
 
-        var index2D = new DynamicCcdCandidateIndex2D(3, supportsUpdates: true);
-        index2D.Add(1, CreatePlanarBounds(Fixed64.Zero, Fixed64.Zero));
-        index2D.Add(2, CreatePlanarBounds(Fixed64.One, Fixed64.Zero));
-        index2D.Add(3, CreatePlanarBounds(Fixed64.Two, Fixed64.Zero));
+        var index2D = new DynamicCcdCandidateIndex2D(3);
+        index2D.AddOrUpdate(1, CreatePlanarBounds(Fixed64.Zero, Fixed64.Zero));
+        index2D.AddOrUpdate(2, CreatePlanarBounds(Fixed64.One, Fixed64.Zero));
+        index2D.AddOrUpdate(3, CreatePlanarBounds(Fixed64.Two, Fixed64.Zero));
         index2D.Remove(1).Should().BeTrue();
         index2D.Remove(3).Should().BeTrue();
         index2D.Remove(9).Should().BeFalse();
@@ -346,7 +459,7 @@ public sealed class DynamicCcdCandidateIndexTests
 
         Fixed64 radius2D = new Vector2d((Fixed64)60000, (Fixed64)80000).Magnitude;
         var index2D = new DynamicCcdCandidateIndex2D(1);
-        index2D.Add(11, DynamicCcdCandidateIndex2D.CreateSweptCircleBounds(Vector2d.Zero, Vector2d.Zero, radius2D));
+        index2D.AddOrUpdate(11, DynamicCcdCandidateIndex2D.CreateSweptCircleBounds(Vector2d.Zero, Vector2d.Zero, radius2D));
         var results2D = new SwiftList<int>(1);
         index2D.Query(CreatePlanarBounds((Fixed64)75000, Fixed64.Zero), results2D);
 
@@ -384,9 +497,9 @@ public sealed class DynamicCcdCandidateIndexTests
         index3D.AddOrUpdate(7, updatedFullDomainBounds3D);
         var results3D = new SwiftList<int>(1);
 
-        var index2D = new DynamicCcdCandidateIndex2D(2, supportsUpdates: true);
-        index2D.Add(9, CreatePlanarBounds(Fixed64.Zero, Fixed64.Zero));
-        index2D.Add(
+        var index2D = new DynamicCcdCandidateIndex2D(2);
+        index2D.AddOrUpdate(9, CreatePlanarBounds(Fixed64.Zero, Fixed64.Zero));
+        index2D.AddOrUpdate(
             11,
             new DynamicCcdPlanarBounds(
                 Fixed64.MinValue,

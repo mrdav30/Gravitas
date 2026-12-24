@@ -40,8 +40,7 @@ public sealed class GravitasCollisionService
     // An ID can occupy several voxels and several mobility roles within one voxel.
     private readonly SwiftDictionary<int, long> _planarMembershipCounts = new();
     private readonly SwiftSparseSet _pendingPlanarRemovals = new();
-    private readonly DynamicCcdCandidateIndex2D _planarQueryCandidates =
-        new(capacity: 0, supportsUpdates: true);
+    private readonly DynamicCcdCandidateIndex2D _planarQueryCandidates = new();
     private readonly Action<PhysicsPartition> _releaseRetainedPartition;
     private readonly object _cullDistributorLock = new();
 

@@ -46,9 +46,8 @@ public sealed partial class GravitasPhysics2DService
     private readonly SwiftList<int> _discreteResponseBodyQueue = new();
     private readonly SwiftList<DiscreteIslandNode2D> _discreteIslandNodes = new();
     private readonly SwiftList<DiscreteIslandConstraint2D> _discreteIslandConstraints = new();
-    private readonly DynamicCcdCandidateIndex2D _planarContinuousCollisionCandidates = new();
-    private readonly DynamicCcdCandidateIndex2D _dirtyPlanarContinuousCollisionCandidates =
-        new(supportsUpdates: true);
+    private readonly PlanarCcdFrameIndex _planarContinuousCollisionCandidates = new();
+    private readonly DynamicCcdCandidateIndex2D _dirtyPlanarContinuousCollisionCandidates = new();
     private readonly SwiftList<SolidBody2D> _dirtyPlanarContinuousCollisionBodies = new();
     private readonly SwiftHashSet<SolidBody2D> _dirtyPlanarContinuousCollisionBodySet = new();
     private readonly DynamicCcdCandidateIndex _mixedContinuousCollisionCandidates = new();

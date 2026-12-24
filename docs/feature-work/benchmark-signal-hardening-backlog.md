@@ -360,6 +360,17 @@ from 4.64 to 5.82 ms despite lower median time and lower thread cycles in a
 separate probe. Retest that tail. Keep 059 active and profile node visits per
 remaining search as the burst doubles.
 
+**2026-12-24 ·
+[Planar tree scaling](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-tree-scaling).**
+Compared with `fed23c12`, grouping frame-start paths cut first-impact node
+visits at 1,024 from 621,044 to 72,012 plus 22,496 individual checks. Both
+returned 3,072 paths. Median synchronized impact fell from 8.94 to 7.22 ms at
+512 and 20.23 to 15.07 ms at 1,024. All eight larger impacts exceeded 10 ms.
+Firing and flight cleared that budget at both sizes. First firing allocated
+less, and warm allocations, work and replay matched. The 128-shot impact p99
+fell from 2.79 to 2.63 ms. A separate thread-cycle sample had a higher p99. Keep
+059 active and isolate island wake-up during synchronized impacts.
+
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup

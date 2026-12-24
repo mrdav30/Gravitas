@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-24 · Phase 8 in progress · Planar candidate reuse**
+**2026-12-24 · Phase 8 in progress · Planar tree scaling**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -50,7 +50,9 @@ the cost of repeated hits after warmup. The
 [512-shot profile](#planar-burst-impact) separates continuous searches
 from contact construction and response on the impact tick. The
 [candidate comparison](#planar-candidate-reuse) measures repeated
-searches during flight and impact.
+searches during flight and impact. The
+[tree profile](#planar-tree-scaling) measures nodes visited per search as
+the volley doubles.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -4137,6 +4139,102 @@ many nodes each remaining tree traversal visits as the shot count doubles.
 Compare tree shape, candidate counts and update cost with the same actors and
 valid trajectories. Recheck sustained tails separately.
 
+<a id="planar-tree-scaling"></a>
+
+#### 2026-12-24 · Planar tree scaling
+
+**Why the search grew.** After [candidate reuse](#planar-candidate-reuse), a
+source still queried two trees. Instrument the frame-start tree separately from
+the tree of same-frame updates. At the first synchronized impact, depth stayed
+at 13 on HEAD across all three loads. Yet each lookup visited 173, 419 and 606
+nodes on average for little more than one to three returned paths. Overlapping
+branches made even a shallow tree expensive. At 1,024 shots the update tree
+accounted for another 23,024 visits.
+
+| Shots | Frame-start paths | Flight visits, frame 28 | Impact visits, frame 30 | New individual checks at impact | Returned paths, both builds |
+| ----: | ----------------: | ----------------------: | ----------------------: | ------------------------------: | --------------------------: |
+|   128 |               416 |          22,022 → 3,270 |          22,206 → 3,270 |                           2,592 |                         160 |
+|   512 |               800 |        214,838 → 26,436 |        214,308 → 26,436 |                          10,928 |                       1,408 |
+| 1,024 |             1,312 |        622,548 → 71,176 |        621,044 → 72,012 |                          22,496 |                       3,072 |
+
+**Change.** The planar service captures frame-start paths as before. The first
+lookup sorts them in candidate order. Up to 16 paths are checked directly. For
+larger frames, each leaf of the existing SwiftCollections tree contains a group
+of up to 16 neighboring paths. Each matching group still requires an inclusive
+bounds check per path. Sorting matching groups restores the exact original
+order. This works because the service tracks later movement in a separate
+mutable tree. The same-frame updates, projected queries and 3D searches keep
+their individual leaves. No host, replay format or dependency change is
+required.
+
+**Alternatives.** In disposable builds, finer area scoring still took 621,848
+visits at 1,024. Relaxing the upstream balance rule cut visits to 159,208 but
+increased depth to 23. Reordering individual inserts reduced visits further but
+added 40,984 B at first firing at 512. Grouping limits tree storage. Compare
+groups of 8, 16 and 32 on both uniform and clustered X layouts. Sixteen gave
+near-best time on both at 128 pairs. Paths with nearby X and distant Z can still
+produce broad groups. A prototype reading the sparse map by key added 1,360,320
+B on the first 512-shot impact. The retained version sorts dense offsets and
+reads the backing arrays for the lifetime of the build.
+
+**Comparison.** Start from the Release archive of `fed23c12` with the four CI
+pins on Windows x64, i7-9700K, .NET 10.0.16. Disable tiered compilation and
+enable frame CSV. Alternate four pairs of uninstrumented
+`volley-2d <shots> sync continuous` launches per size. Include path collection,
+tree construction and exact checks in physics time. Compare medians across eight
+firing, sixteen flight and eight impact ticks per build and size.
+
+| Shots |    Firing ms |    Flight ms |     Impact ms | New impact range, ms | Impacts over 10 ms |
+| ----: | -----------: | -----------: | ------------: | -------------------: | -----------------: |
+|   512 |  5.02 → 3.53 |  4.92 → 3.35 |   8.94 → 7.22 |            6.66–8.07 |              0 → 0 |
+| 1,024 | 11.49 → 6.49 | 11.24 → 6.38 | 20.23 → 15.07 |          13.79–18.58 |              8 → 8 |
+
+At 1,024, firing and flight went from 24 budget misses to zero. No short
+scenario crossed 31.25 ms. These times exclude host work. First firing used
+112,008 / 336,144 fewer physics bytes at 512 / 1,024. All other tick allocations
+matched. Each 512-shot impact retained 384 hits and 128 misses. Both counts
+doubled at 1,024. Work and traces also matched on planar spread at 128 and 512,
+planar and spatial synchronized at 128 and the no-fire control.
+
+The spatial control's two impact samples were slower on the changed build. In
+four further pairs of launches, median 3D impact went from 5.99 to 6.16 ms. Two
+launches were faster and two slower. The ranges overlapped at 5.72–6.42 and
+5.78–6.80 ms. This control does not use the grouped index. Recheck across fresh
+launches before attributing a 3D timing change.
+
+**Small frames.** Time the existing `PlanarCcdFrameBenchmarks.RunFrame` after 24
+settling frames and verify the results. Grouping without a shortcut added about
+0.3 µs to a single pair in a three-way comparison across all six launch orders.
+The direct check avoided the extra work. In eight final pairs of launches pinned
+to one CPU, one pair took 33.09 → 33.16 µs on a uniform grid and 33.41 → 32.75
+µs on clustered X. In the unpinned frame checks, results at one pair varied by
+layout. At 128 pairs, uniform fell from 2.97 to 2.68 ms and clustered X from
+3.03 to 2.65 ms. All measured batches at 1, 32 and 128 pairs allocated zero
+bytes.
+
+**Sustained play.** Repeat `sustain measure volley-2d` three times per build
+with 31 rehearsal frames and 250 cycles. Across 750 impacts of 128 shots, median
+/ pooled p99 fell from 2.32 / 2.79 to 2.10 / 2.63 ms. Neither build missed
+budget in 48,000 ticks. Work, allocations and terminal states matched, as did
+all 2,048 replay frames. An earlier grouped prototype had one 10.67 ms march. In
+a separate 250-cycle pair on the final builds, median impact work fell from 8.45
+to 7.70 million simulation-thread cycles while p99 rose from 9.76 to 10.20
+million. Keep measuring the tail across launches.
+
+**Verification.** The focused checks cover permuted IDs, touching endpoints,
+repeat admission, first-query allocation with reserved output and a transition
+from 16 to 17 paths and back to one. On Windows x64 and Linux x64 (Ubuntu under
+WSL), Release passed 10,035 tests and ReleaseLean passed 9,896 per platform. All
+four runs reported full line, branch and executable method coverage. All 14
+shared replay fixtures agreed. ARM64 was not run locally. The profiles and
+experiments are under `artifacts/tree-059-fed23c12/`. See `final/` there for the
+acceptance results, source patch and replay captures.
+
+**Decision.** Keep the grouped tree and leave
+[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059) active. Profile
+the remaining 1,024-shot impact, starting with the cost of waking independent
+islands. Retain the 512-shot tail check and the 128-shot and spatial controls.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -4157,14 +4255,13 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  after [circle reuse](#planar-circle-sweeps),
-  [static collection](#planar-static-collection) and
-  [moving targets](#planar-relative-sweeps), the
-  [512-shot profile](#planar-burst-impact) and
-  [candidate reuse](#planar-candidate-reuse), measure tree visits
-  at 512 and 1,024 during flight and impact. Check the cost of waking
-  each island. Retain the 128-shot and spatial controls and repeat
-  sustained timing with thread-cycle measurements.
+  use the [512-shot profile](#planar-burst-impact) to isolate island
+  wake-up at 512 and 1,024 after [candidate reuse](#planar-candidate-reuse)
+  and [tree grouping](#planar-tree-scaling). Retain the earlier
+  [circle](#planar-circle-sweeps), [static](#planar-static-collection)
+  and [moving-target](#planar-relative-sweeps) controls. Recheck the
+  512-shot impact tail, the spatial control and sustained 128-shot
+  timing alongside thread cycles.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
   isolate discrete off-center motion first, then vary the share of
   continuous sources on matched paths.

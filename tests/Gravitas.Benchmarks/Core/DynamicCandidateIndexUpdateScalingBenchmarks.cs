@@ -26,17 +26,17 @@ public class DynamicCandidateIndexUpdateScalingBenchmarks
     public void Setup()
     {
         _index3D = new DynamicCcdCandidateIndex(CandidateCount, supportsUpdates: true);
-        _index2D = new DynamicCcdCandidateIndex2D(CandidateCount, supportsUpdates: true);
+        _index2D = new DynamicCcdCandidateIndex2D(CandidateCount);
         _results3D = new SwiftList<int>(1);
         _results2D = new SwiftList<int>(1);
         _index3D.Add(0, CreateBounds3D(Fixed64.Zero, Fixed64.Two));
-        _index2D.Add(0, CreateBounds2D(Fixed64.Zero, Fixed64.Two));
+        _index2D.AddOrUpdate(0, CreateBounds2D(Fixed64.Zero, Fixed64.Two));
 
         for (int i = 1; i < CandidateCount; i++)
         {
             Fixed64 center = (Fixed64)(i + 8);
             _index3D.Add(i, CreateBounds3D(center, Fixed64.Half));
-            _index2D.Add(i, CreateBounds2D(center, Fixed64.Half));
+            _index2D.AddOrUpdate(i, CreateBounds2D(center, Fixed64.Half));
         }
     }
 
