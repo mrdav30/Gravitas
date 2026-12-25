@@ -16,35 +16,26 @@ namespace Gravitas.CollisionHandling;
 internal struct ContactWarmStartGroup2D
 {
     internal ContactGroupKey Key;
-    private ulong _contactId0;
-    private ulong _contactId1;
-    private ContactWarmStartImpulse _impulse0;
-    private ContactWarmStartImpulse _impulse1;
+
+    // Planar rows need one tangent. Expand to the shared impulse only on read
+    // so the solver and replay writer still see zero for the spatial fields.
+    private (ulong Id, Fixed64 Normal, Fixed64 Tangent) _first, _second;
 
     public int Count { get; private set; }
 
     public void Set(ulong contactId, Fixed64 normalImpulse, Fixed64 tangentImpulse)
     {
-        ContactWarmStartImpulse impulse = new(normalImpulse, tangentImpulse);
-        for (int i = 0; i < Count; i++)
+        if (Count == 0 || _first.Id == contactId)
         {
-            if (GetContactId(i) != contactId)
-                continue;
-
-            SetImpulseUnchecked(i, impulse);
+            _first = (contactId, normalImpulse, tangentImpulse);
+            if (Count == 0)
+                Count = 1;
             return;
         }
 
-        if (Count < ContactManifold2D.MaxContactsPerGroup)
-        {
-            SetContactIdUnchecked(Count, contactId);
-            SetImpulseUnchecked(Count, impulse);
-            Count++;
-            return;
-        }
-
-        SetContactIdUnchecked(ContactManifold2D.MaxContactsPerGroup - 1, contactId);
-        SetImpulseUnchecked(ContactManifold2D.MaxContactsPerGroup - 1, impulse);
+        // A third distinct contact replaces the second row, preserving the first.
+        _second = (contactId, normalImpulse, tangentImpulse);
+        Count = 2;
     }
 
     public bool TryGet(ulong contactId, out ContactWarmStartImpulse impulse)
@@ -64,57 +55,26 @@ internal struct ContactWarmStartGroup2D
 
     public bool Remove(ulong contactId)
     {
-        for (int i = 0; i < Count; i++)
-        {
-            if (GetContactId(i) != contactId)
-                continue;
+        if (Count == 0)
+            return false;
 
-            Count--;
-            for (int shift = i; shift < Count; shift++)
-            {
-                SetContactIdUnchecked(
-                    shift,
-                    GetContactId(shift + 1));
-                SetImpulseUnchecked(
-                    shift,
-                    GetImpulseUnchecked(shift + 1));
-            }
+        if (_first.Id == contactId)
+            _first = _second;
+        else if (Count < 2 || _second.Id != contactId)
+            return false;
 
-            SetContactIdUnchecked(Count, 0UL);
-            SetImpulseUnchecked(Count, default);
-            return true;
-        }
-
-        return false;
+        _second = default;
+        Count--;
+        return true;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal ulong GetContactId(int index) => index == 0 ? _contactId0 : _contactId1;
+    internal ulong GetContactId(int index) => index == 0 ? _first.Id : _second.Id;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal ContactWarmStartImpulse GetImpulseUnchecked(int index) => index == 0 ? _impulse0 : _impulse1;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void SetContactIdUnchecked(int index, ulong contactId)
+    internal ContactWarmStartImpulse GetImpulseUnchecked(int index)
     {
-        if (index == 0)
-        {
-            _contactId0 = contactId;
-            return;
-        }
-
-        _contactId1 = contactId;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void SetImpulseUnchecked(int index, ContactWarmStartImpulse impulse)
-    {
-        if (index == 0)
-        {
-            _impulse0 = impulse;
-            return;
-        }
-
-        _impulse1 = impulse;
+        var row = index == 0 ? _first : _second;
+        return new ContactWarmStartImpulse(row.Normal, row.Tangent);
     }
 }

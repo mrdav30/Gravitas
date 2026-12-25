@@ -169,6 +169,34 @@ public sealed class CollisionWarmStartTests
     }
 
     [Fact]
+    public void WarmStartGroup2D_ShouldKeepImpulseComponentsWithTheirIdsWhenRowsMove()
+    {
+        ContactWarmStartGroup2D group = default;
+        group.Remove(0).Should().BeFalse();
+        group.Set(0, Fixed64.One, Fixed64.Half);
+        group.Set(7, Fixed64.One, Fixed64.One);
+        group.Set(7, Fixed64.Two, -Fixed64.Half);
+        group.Set(0, (Fixed64)3, -Fixed64.One);
+
+        group.Count.Should().Be(2);
+        group.GetContactId(0).Should().Be(0);
+        group.GetImpulseUnchecked(0).NormalImpulse.Should().Be((Fixed64)3);
+        group.GetImpulseUnchecked(0).TangentImpulse.Should().Be(-Fixed64.One);
+        group.Remove(9).Should().BeFalse();
+        group.Remove(0).Should().BeTrue();
+
+        group.Count.Should().Be(1);
+        group.GetContactId(0).Should().Be(7);
+        group.TryGet(7, out var moved).Should().BeTrue();
+        moved.NormalImpulse.Should().Be(Fixed64.Two);
+        moved.TangentImpulse.Should().Be(-Fixed64.Half);
+        moved.Normal.Should().Be(Vector3d.Zero);
+        moved.SecondaryTangentImpulse.Should().Be(Fixed64.Zero);
+        group.Remove(7).Should().BeTrue();
+        group.TryGet(0, out _).Should().BeFalse();
+    }
+
+    [Fact]
     public void WarmStartCache2D_ShouldRetainIndependentGroupImpulsesAndPruneVanishedRows()
     {
         ContactWarmStartCache2D cache = default;

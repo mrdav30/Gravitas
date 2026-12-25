@@ -358,8 +358,6 @@ public sealed partial class ContactManifold2D : IEnumerable<ManifoldContact2D>
     {
         if (GroupCount == 0)
         {
-            // BeginUpdate already cleared the inline group; avoid clearing its
-            // two large anchors again on every ordinary first contact.
             _firstGroup.Key = key;
             _count = _firstGroup.Add(contact);
             GroupCount = 1;
@@ -438,7 +436,9 @@ public sealed partial class ContactManifold2D : IEnumerable<ManifoldContact2D>
     {
         _count = GroupCount = 0;
         NeedsSurfaceRecovery = false;
-        _firstGroup = default;
+        // Both samples contain only values. The indexer checks this count
+        // first, and the next admission overwrites the key and first sample.
+        _firstGroup.Count = 0;
         _additionalGroups?.FastClear();
     }
 

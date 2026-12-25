@@ -444,9 +444,23 @@ tests finished, median first impact rose from 5.67 to 7.18 ms at 512 and
 and narrowed the differences. In eight 64-cycle worlds per build at 512
 shots, first-impact medians were 4.77 → 5.49 ms. Across all 512 impacts
 per build, misses fell from three to one and later impacts allocated zero.
-Keep 059 active. Preserve the first-use timing risk when isolating the
-remaining 724,992 B of pair construction at 1,024, including contact manifold
-and warm-start storage. Track repeat-impact rotational search separately.
+
+**2026-12-25 ·
+[Planar pair construction and manifold reuse](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-pair-construction).**
+Against `2b5e7f4d`, each new planar pair uses 880 B instead of 944 B.
+At 1,024 shots, storing only planar impulses saved 49,152 B across 768
+pairs. The first impact fell from 1,159,584 to 1,110,432 B. At 512 shots
+it fell from 536,616 to 512,040 B. Both points stay inline. Resetting
+counts and writing the first point directly reduced isolated update work
+without adding a second-point allocation. Repeat impacts allocated zero.
+
+In ten fresh pairs after competing tests finished, median first impact
+at 1,024 took 9.819 → 9.445 ms, with 4 → 3 over 10 ms. The six-frame
+scenario median rose from 35.78 to 36.20 ms. At 512, the first impact
+improved in five of ten pairs. In eight sustained 512-shot worlds per
+build, first impacts took 4.33 → 4.23 ms and repeats 4.35 → 4.23 ms
+at the median. Keep 059 active. Retain the allocation savings. Reprofile
+repeat-impact rotational searches before revisiting the two inline points.
 
 <a id="grv-benchmark-061"></a>
 

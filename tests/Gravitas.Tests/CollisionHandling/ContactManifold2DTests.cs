@@ -116,6 +116,42 @@ public sealed class ContactManifold2DTests
         manifold.LastUpdatedFrame.Should().Be(42);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ClearAndReuse_ShouldExposeOnlyNewContacts(bool reset)
+    {
+        var manifold = new ContactManifold2D();
+        var key = new ContactGroupKey(1, 2, region: 3);
+        manifold.AddContact(key, new ManifoldContact2D(7, Vector2d.Zero, Vector2d.Right,
+            Fixed64.One, Vector2d.Right));
+        var second = new ManifoldContact2D(8, Vector2d.Zero, Vector2d.Forward,
+            Fixed64.Two, Vector2d.Forward);
+
+        long before = System.GC.GetAllocatedBytesForCurrentThread();
+        manifold.AddContact(key, second);
+        long allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
+        allocated.Should().Be(0);
+
+        manifold.AddContact(new ContactGroupKey(2, 3), manifold[0]);
+        manifold.Count.Should().Be(3);
+
+        if (reset) manifold.Reset();
+        else manifold.BeginUpdate(42);
+
+        manifold.Should().BeEmpty();
+        Assert.Throws<System.IndexOutOfRangeException>(() => manifold[0]);
+        manifold.AddContact(Vector2d.Right, Vector2d.Zero, Fixed64.Half, -Vector2d.Right);
+        Assert.Throws<System.IndexOutOfRangeException>(() => manifold[1]);
+
+        var copy = new ContactManifold2D();
+        copy.CopyFrom(manifold, 43);
+        copy.GroupCount.Should().Be(1);
+        copy.GetGroup(0).Key.Should().Be(default(ContactGroupKey));
+        copy.PrimaryContact.Depth.Should().Be(Fixed64.Half);
+        copy.Single().Normal.Should().Be(-Vector2d.Right);
+    }
+
     [Fact]
     public void AddContact_ShouldStoreOneContact()
     {

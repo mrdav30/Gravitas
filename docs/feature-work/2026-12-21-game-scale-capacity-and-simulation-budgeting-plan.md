@@ -5016,6 +5016,130 @@ and warm-start storage before changing their layout. Protect two-contact
 and multi-surface response, pooling, callback lifetimes and replay.
 Keep rotational search separate for repeat impacts.
 
+<a id="planar-pair-construction"></a>
+
+#### 2026-12-25 · Planar pair construction and manifold reuse
+
+**Baseline.** Before editing, build `2b5e7f4d` with the workflow pins on
+Windows x64, Release, .NET 10, tiering off. Run `volley-2d N sync continuous`
+with frame CSV. At 1,024 shots the first impact took 10.98 ms and allocated
+1,159,584 B. The repeat took 10.02 ms and allocated nothing. At 512 the
+same ticks took 13.12 and 5.82 ms. These are single runs.
+
+**Where the bytes went.** In a disposable build, measure current-thread
+allocation around new [pairs](../../src/Gravitas/CollisionHandling/Pairs/2D/CollisionPair2D.cs)
+and their nested [manifolds](../../src/Gravitas/CollisionHandling/Contacts/2D/ContactManifold2D.cs).
+At 1,024 shots, 768 new pairs cost 724,992 B. Of the 944 B per pair, 624 B
+belonged to the manifold and 320 B to the pair itself, including 176 B of
+inline warm-start storage. No new pairs were needed on frame 94.
+
+Each planar [warm-start row](../../src/Gravitas/CollisionHandling/Contacts/2D/ContactWarmStartGroup2D.cs)
+now holds the contact ID, normal impulse and one signed tangent impulse.
+Reading the shared impulse restores the zero spatial normal and second
+tangent. Both rows stay inline. This reduces the cache to 112 B and the
+pair with its manifold to 880 B. Spatial and mixed contacts retain their
+own impulse data.
+
+| Shots | New pairs | Construction B | First impact B | Saved B |
+| ----: | --------: | -------------: | -------------: | ------: |
+| 128 | 96 | 90,624 → 84,480 | 149,504 → 143,360 | 6,144 |
+| 512 | 384 | 362,496 → 337,920 | 536,616 → 512,040 | 24,576 |
+| 1,024 | 768 | 724,992 → 675,840 | 1,159,584 → 1,110,432 | 49,152 |
+
+**Manifold reuse.** The first group holds two 264 B samples. Deferring
+storage for the second could move allocation into a later two-point
+contact. Keep both inline. On each 1,024-shot impact, the probe counted
+1,536 clears and 768 additions, all first points. Clear the active counts
+and overwrite the key and first sample on insertion. The inactive samples
+contain only values. A second point still uses the existing ordering and
+reduction rules. The manifold still costs 479,232 B across all new pairs.
+
+**Isolated cost.** Pin a disposable probe to CPU 4. Traverse 768
+manifolds or caches 256 times per batch. Use prebuilt contacts and
+check the sum of contact IDs or signed impulse matches per batch. Rotate
+the order over four launches per build. Discard the first two of eight batches
+and take the median of launch medians. Each column adds one change.
+Values are thread cycles per operation. No sampled loop allocated.
+
+| Operation | HEAD | Smaller cache | Reset counts | Direct first add |
+| --------- | ---: | ------------: | -----------: | ---------------: |
+| Clear, add one, read | 158 | 156 | 115 | 97 |
+| Clear, add two in reverse ID order, read | 362 | 362 | 315 | 289 |
+| Clear cache, set one, read | 179 | 166 | 167 | 166 |
+| Update two cached rows, read one | 270 | 244 | 242 | 238 |
+
+**Timing controls.** Other tests ran during the initial instrumented
+1,024-shot comparison (first-impact medians 16.96 → 28.08 ms). The
+first six fresh launch pairs also overlapped other work at the start.
+First-impact medians were 5.54 → 6.35 ms at 512 and 14.67 → 14.59 ms
+at 1,024. Retain those readings as evidence of variability.
+
+After the other tests finished, alternate ten fresh launch pairs per size,
+reversing order each time. Physics columns show median tick times. Misses
+count first and repeat ticks over 10 ms separately. Burst sums scenario
+time for frames 27–32. All work and traces matched. Only frame 30 changed
+allocation.
+
+| Shots | First ms | Repeat ms | First misses | Repeat misses | Burst ms |
+| ----: | -------: | --------: | -----------: | ------------: | -------: |
+| 512 | 4.604 → 4.469 | 4.377 → 4.378 | 0 → 0 | 0 → 0 | 17.63 → 17.72 |
+| 1,024 | 9.819 → 9.445 | 9.477 → 8.981 | 4 → 3 | 2 → 2 | 35.78 → 36.20 |
+
+The first impact improved in five of ten pairs at 512 and seven at
+1,024. Neither size showed a consistent whole-burst speedup.
+
+In a separate 1,024-shot control, alternate four launch pairs with
+12 measured worlds per launch and force collection after frame 8.
+Use default scheduling. No impact collected. Median first impact fell
+from 33.94 to 33.26 million thread cycles (9.58 → 9.27 ms, 15 → 12
+misses out of 48). Repeats took 32.87 → 32.44 million cycles
+(9.17 → 9.05 ms, 9 → 8 misses). All four solver-cache hashes at
+frames 30, 31, 94 and 95 matched HEAD in the reference runs.
+
+**Sustained volleys.** Repeat the [512-shot control](#compact-pair-storage)
+with 31 rehearsal frames and four alternating pairs of 64-cycle worlds
+per scheduling mode. Require 384 hits and 128 misses per cycle. Each row
+covers 256 impacts per build. No measured collections occurred.
+
+| Scheduling | Median ms | p99 ms | Median million thread cycles | Over 10 ms |
+| ---------- | --------: | -----: | ---------------------------: | ---------: |
+| Default | 4.26 → 4.24 | 5.77 → 5.50 | 15.25 → 15.21 | 0 → 0 |
+| CPU 4 | 4.43 → 4.20 | 9.07 → 6.74 | 15.86 → 15.09 | 1 → 0 |
+
+Across both modes the eight first impacts per build took 4.33 → 4.23 ms
+at the median. The 504 repeats took 4.35 → 4.23 ms and allocated zero.
+Work and terminal hashes matched. At 128 shots, three uninstrumented
+250-cycle worlds per build gave 750 impacts with medians of
+1.31 → 1.30 ms and p99 of 2.26 → 2.18 ms. No impact exceeded 10 ms.
+Four other ticks on HEAD exceeded 10 ms. Neither build exceeded the
+31.25 ms scenario ceiling across 48,000 ticks.
+
+In four further pairs on CPU 4, median impact cycles at 128 shots
+were 4.62 → 4.60 million. The p99 rose from 2.00 to 2.69 ms.
+All 1,000 impacts per build met the budget.
+
+**Controls.** All 2,048 sustained volley replay rows matched HEAD.
+At 1,024 shots spread over four waves, only frame 30 saved bytes
+(12,288 B). No-fire and 128-shot spatial traces and allocations held.
+Across 2,048 melee ticks, planar allocation fell by 12,032 B on frame
+16 and 2,112 B on frame 17. Spatial allocation held. Melee work and
+terminal hashes matched, as did strict ragdoll duration, chain and
+work-energy results.
+
+**Verification.** All 546 focused tests passed. The new cases cover signed
+impulses moving with their IDs, empty and reused manifolds, copying and
+allocation-free second points. Windows x64 and Linux x64 (Ubuntu under WSL)
+each passed 10,078 Release and 9,939 ReleaseLean tests with full reported
+line, branch and executable-method coverage. All 14 replay fixtures matched
+across the four lanes. ARM64 was not run locally. Local probes and logs
+are in `artifacts/construction-2b5e7f4d/`.
+
+**Decision.** Keep [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)
+active. Retain both inline points and the smaller planar cache. New pairs
+use 6.8% fewer bytes and the first impact allocates 4.2% less at 1,024 shots.
+Later impacts already allocate zero. Reprofile the time spent searching
+rotating targets on those ticks before another storage change.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -5036,9 +5160,10 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  isolate first-use pair construction and manifold storage. Recheck the
-  [512-shot timing risk](#compact-pair-storage) on both the first volley
-  and later volleys in one world. Retain the earlier [circle](#planar-circle-sweeps),
+  follow the [pair construction measurements](#planar-pair-construction)
+  with a breakdown of repeat-impact sweeps at 1,024 shots. Separate
+  rotational candidate search from exact hit tests. Keep the 512-shot
+  first-use and sustained comparisons, plus the [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial
   control and sustained 128-shot timing with thread cycles.

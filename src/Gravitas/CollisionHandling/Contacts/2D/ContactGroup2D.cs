@@ -20,6 +20,13 @@ internal struct ContactGroup2D
 
     internal int Add(in ManifoldContact2D contact)
     {
+        if (Count == 0)
+        {
+            _contact0 = contact;
+            Count = 1;
+            return 1;
+        }
+
         ulong contactId = contact.ContactId;
         for (int i = 0; i < Count; i++)
         {
