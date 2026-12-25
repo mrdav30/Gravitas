@@ -415,9 +415,19 @@ million at 512. Work counts, allocations and replay matched. After concurrent
 tests ended, median impact fell from 11.63 to 9.38 ms at 1,024. Every first
 impact still missed 10 ms and all four repeats passed. Of 2,125,576 first-impact
 bytes, pair creation and registration used 1,301,856 and static sweep result
-writes used 706,560. Keep 059 active. With
-[206](issue-tracker.md#grv-issue-206) fixed locally, measure the two first-use
-costs separately.
+writes used 706,560. [206](issue-tracker.md#grv-issue-206) is fixed locally.
+
+**2026-12-24 ·
+[First-impact storage](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#first-impact-storage).**
+Against `6f527da2`, preparing all three resources spent 1,971,480 B before
+impact. Sharing short-lived planar sweep results instead removed 705,640 B at
+1,024 shots and kept repeat impacts allocation-free. Median first impact fell
+from 10.36 to 9.66 ms, with 8 → 2 of 10 over budget. At 512 shots a collection
+moved from warmup to spawn. The sustained 128-shot sample had one 23.49 ms
+impact. A separate pinned control had 5 → 0 impact misses in 1,000 per
+build. Tail timing remains uncertain. Keep 059 active. Split local collider
+registration from global pair table growth, starting with 768 single-owner
+holders. Preserve allocation-free role reversal and callback order.
 
 <a id="grv-benchmark-061"></a>
 

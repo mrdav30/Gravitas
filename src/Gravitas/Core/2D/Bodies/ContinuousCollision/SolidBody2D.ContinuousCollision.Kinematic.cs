@@ -9,7 +9,6 @@ using FixedMathSharp;
 using FixedMathSharp.Geometry;
 using Gravitas.CollisionHandling;
 using Gravitas.Queries;
-using Gravitas.Support;
 using SwiftCollections;
 
 namespace Gravitas;
@@ -79,30 +78,8 @@ public sealed partial class SolidBody2D
             _position = startPosition;
             Collider.RebuildRuntimeShapeOnly();
 
-            int hitCount = Context.Query2D.SweepCircleAgainstStaticAll(
-                startPosition,
-                proposedPosition,
-                proxyRadius,
-                PhysicsLayerMask.All,
-                _continuousCollisionHits,
-                Collider,
-                includeTriggers: false);
-            int mixedHitCount = Context.Settings.RuntimeMode.RunsMixedContacts()
-                ? Context.QueryMixed.SweepCircleAgainstStatic3DAll(
-                    startPosition,
-                    proposedPosition,
-                    proxyRadius,
-                    Collider.MixedSlabCenterY,
-                    Collider.MixedHalfThickness,
-                    PhysicsLayerMask.All,
-                    _continuousMixedCollisionHits,
-                    Collider,
-                    includeTriggers: false,
-                    cacheTargetPartitions: true,
-                    requireClosingContact: true)
-                : 0;
-
-            bool found2D = TryGetFirstValidContinuousCollisionHit(startPosition, proposedPosition, proxyRadius, hitCount, out Physics2DHit hit2D);
+            bool found2D = TryGetFirstStaticContinuousCollisionHit(
+                startPosition, proposedPosition, proxyRadius, out Physics2DHit hit2D, out int mixedHitCount);
             bool foundMixed = TryGetFirstValidMixedContinuousCollisionHit(startPosition, proposedPosition, mixedHitCount, out PhysicsMixedHit hitMixed);
             if (found2D
                 && (!foundMixed
@@ -149,6 +126,7 @@ public sealed partial class SolidBody2D
             proxyRadius,
             maxDistance,
             sourceLength);
+        _continuousCollisionHitCount = _continuousCollisionHits.Count;
         GatherKinematicDynamicMixed3DContinuousCollisionHits(
             startPosition,
             proposedPosition,

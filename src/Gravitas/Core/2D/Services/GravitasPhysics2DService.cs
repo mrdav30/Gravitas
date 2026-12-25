@@ -46,6 +46,8 @@ public sealed partial class GravitasPhysics2DService
     private readonly SwiftList<int> _discreteResponseBodyQueue = new();
     private readonly SwiftList<DiscreteIslandNode2D> _discreteIslandNodes = new();
     private readonly SwiftList<DiscreteIslandConstraint2D> _discreteIslandConstraints = new();
+    // Linear static sweeps consume their hits before a response can start another sweep.
+    internal readonly SwiftList<Queries.Physics2DHit> LinearStaticHits = new();
     private readonly PlanarCcdFrameIndex _planarContinuousCollisionCandidates = new();
     private readonly DynamicCcdCandidateIndex2D _dirtyPlanarContinuousCollisionCandidates = new();
     private readonly SwiftList<SolidBody2D> _dirtyPlanarContinuousCollisionBodies = new();

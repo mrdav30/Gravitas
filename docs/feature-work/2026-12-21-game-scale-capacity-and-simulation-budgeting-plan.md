@@ -4732,6 +4732,134 @@ full reported line, branch and executable method coverage. All 14 replay
 fixtures agreed across the four runs. ARM64 was not run locally. Local logs,
 disposable probes, patch and captures are in `artifacts/tick-059-6c64edd9/`.
 
+<a id="first-impact-storage"></a>
+
+#### 2026-12-24 · First-impact pair and sweep storage
+
+**Baseline.** Start at `6f527da2` with the CI revisions and the same Windows
+x64 Release settings as the [impact profile](#impact-tick). Run
+`volley-2d 1024 sync continuous` before instrumentation. Physics took 9.54 ms
+and 2,125,576 B on frame 30, then 8.16 ms and zero bytes on frame 94.
+At 512 shots the corresponding figures were 4.72 ms and 1,038,736 B, then
+4.19 ms and zero bytes.
+
+**Isolation.** Use the untimed reference to record collider IDs and storage
+capacities at first impact. In fresh worlds after frame 27, independently
+prepare three resources. At 1,024 shots the switches work as follows.
+
+- Seed the existing pool with 768 unregistered pairs without collision
+  detection or notifications.
+- Reserve the global pair table and both local roles for 96 owners and 768
+  holders. Each owner has eight contacts and each holder has one.
+- Reserve eight `Physics2DHit` slots on each of the 768 projectiles that need
+  static sweep results.
+
+Combine the switches in all eight ways, using eight rotated orders per size
+in one process. Use normal GC for this series and measure retained heap
+separately with forced collections. Charge preparation separately from the
+measured tick. This probe assumes knowledge of future contacts and changes
+the temporary pool count. Use it only to estimate costs.
+
+Median times in ms at 1,024 shots. Retirement includes the host command.
+The last column sums scenario time over frames 27–32 plus preparation before
+taking the median.
+
+| Prepared        |   Setup B | Setup ms |  Impact B | Impact ms | Repeat ms | Retire ms | Burst ms |
+| --------------- | --------: | -------: | --------: | --------: | --------: | --------: | -------: |
+| None            |         0 |     0.00 | 2,125,576 |      9.86 |      8.84 |      1.67 |    41.94 |
+| Pair objects    |   724,992 |     0.18 | 1,400,584 |      9.57 |      9.05 |      1.58 |    37.15 |
+| Registration    |   539,928 |     0.15 | 1,548,712 |      9.48 |      8.94 |      1.55 |    35.66 |
+| Both pair costs | 1,264,920 |     0.17 |   823,720 |      9.17 |      8.81 |      1.63 |    37.82 |
+| Sweep arrays    |   706,560 |     0.29 | 1,419,016 |      9.80 |      8.84 |      1.61 |    35.41 |
+| All three       | 1,971,480 |     0.76 |   117,160 |      8.83 |      9.05 |      1.63 |    36.36 |
+
+Each switch removed exactly its attributed bytes in every combination.
+Direct reservation avoided 36,936 B of intermediate table growth. All three
+together retained 1,971,264 extra live bytes after spawn and zero extra after
+retirement. At 512 shots, preparation spent 970,008 B to leave 64,840 B at
+impact. Across the 32 matched comparisons per switch at 1,024 shots, median
+impact savings were 0.27 ms for construction, 0.36 ms for registration and
+0.16 ms for sweeps. Of 32 comparisons, 18, 21 and 18 respectively improved.
+Timing depends on GC placement. Forcing a collection before each fresh run
+changed the 1,024-shot burst comparison from 41.94 → 36.36 to 33.58 → 33.71 ms.
+The byte split is much more reliable than the time split.
+
+**Change.** The
+[linear sweep](../../src/Gravitas/Core/2D/Bodies/ContinuousCollision/SolidBody2D.ContinuousCollision.Hits.cs)
+consumes its sorted static hits before response or handoff. Reuse one planar
+service list for these dynamic sweeps and clear it in `finally`. Keep
+body-owned storage for kinematic pushes and rotational refinement. Once that
+storage has grown, reuse it on linear sweeps too so old references are
+cleared. A first rotational gather can still allocate its own array after
+linear sweeps. Preserve each body's last gather count for solver-cache replay.
+Mixed and spatial result buffers retain their own lifetimes. No host changes.
+
+At 1,024 shots this replaces 768 first-use arrays of 920 B with one. First
+impact falls to 1,419,936 B without moving any allocations to the spawn
+frame. Median live heap on frame 136 falls by 705,512 B. At 512 shots impact
+falls to 686,376 B. Both sizes retained zero repeat-impact allocations.
+A separate four-launch trial skipping redundant resets in new pairs saved
+no bytes and gave overlapping times. Leave pair initialization and pooling
+unchanged.
+
+**Whole steps.** Alternate fresh uninstrumented launch pairs, reversing the
+starting build. Each entry is the median in ms on HEAD → candidate. The last
+column counts first impacts above the 10 ms physics budget.
+
+| Shots | Pairs | First impact | Repeat impact | Scenario frames 27–32 | Over budget |
+| ----- | ----: | -----------: | ------------: | --------------------: | ----------: |
+| 512   |     6 |  4.71 → 4.69 |   4.25 → 4.18 |         16.57 → 17.83 |       0 → 0 |
+| 1,024 |    10 | 10.36 → 9.66 |   9.04 → 8.73 |         34.45 → 33.50 |       8 → 2 |
+
+At 1,024, nine first-impact pairs improved. At 512 all six changed launches
+spent longer spawning shots (median scenario 5.46 → 6.46 ms) despite identical
+spawn allocations. Two additional instrumented pairs on logical CPU 4 placed
+a generation-zero collection in warmup frame 1 on HEAD and spawn frame 27
+on the candidate. The verifier runs two untimed worlds before timing a third.
+
+In six more pairs per size, collect after frame 8 in both builds and sample
+`QueryThreadCycleTime`. The 512-shot spawn no longer collected and used
+16.05 → 16.02 million cycles through physics. First impact used 16.79 → 16.90
+million at 512 and 40.89 → 38.52 million at 1,024. At 1,024 both builds
+collected during spawn. Burst scenario time was 36.37 → 36.32 ms. Retain the
+uncontrolled spawn result as a timing risk. Avoid prescribing GC or warmup.
+
+**Controls.** Replay, contact order and work matched across the synchronized
+volleys, a 1,024-shot spread, no fire and 128-shot planar and spatial controls.
+The 32-cycle sustained replay matched all 2,048 frames. Three 250-cycle
+`sustain measure volley-2d` launches with 31 rehearsal frames per build gave
+750 impacts each at 128 shots. The first impact allocated 296,808 → 209,408 B.
+Median impact took 1.36 → 1.34 ms and pooled p99 was 2.42 → 2.82 ms. One
+changed impact took 23.49 ms with zero measured allocations. Across 48,000
+ticks per build this was the only physics miss. No scenario exceeded 31.25 ms.
+
+**Sustained timing control.** Pin four further alternating pairs to logical
+CPU 4, recording thread cycles in a preallocated array. Across 1,000
+impacts per build, median and p99 cycles fell from 5.46 to 4.96 million and
+9.29 to 7.73 million. Median and p99 wall time were 1.55 → 1.40 ms and
+8.01 → 4.54 ms. Impact budget misses reversed direction (5 → 0). No measured
+collections occurred. One baseline flight frame took 35.82 ms. The samples
+do not establish a predictable tail or a 1,024-shot capacity guarantee.
+
+**Verification.** At 1,024 shots, `AuthoritativeWithSolverCaches` matched
+HEAD at both impacts and retirements (frames 30, 31, 94 and 95).
+Windows x64 and Linux x64 (Ubuntu under WSL) each
+passed 10,069 Release and 9,930 ReleaseLean tests with full reported line,
+branch and executable-method coverage. All 14 replay fixtures matched across
+the four lanes. ARM64 was not run locally. The
+[per-body replay test](../../tests/Gravitas.Tests/Physics2D/ContinuousCollision2DTests.cs)
+passed on HEAD and the candidate. Local logs, disposable probes, patch and
+captures are in `artifacts/first-impact-6f527da2/`.
+
+**Decision.** Keep
+[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059) active.
+Pair creation and registration now account for 1,301,856 of 1,419,936 B at
+1,024 shots. Start with the 768 holders that each store just one owner ID.
+Measure the cost of both local roles separately from global table growth.
+Protect allocation-free role reversal, enumeration and callback order,
+separation and pooled reuse before changing storage. Keep rotational search
+as a separate repeat-impact investigation.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -4752,8 +4880,8 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow the [impact profile](#impact-tick) into first-use pair creation,
-  registration and sweep result storage. Measure reuse separately. Retain
+  follow the [first-impact split](#first-impact-storage) into single-neighbor
+  holder storage and pair registration. Retain
   the earlier [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial

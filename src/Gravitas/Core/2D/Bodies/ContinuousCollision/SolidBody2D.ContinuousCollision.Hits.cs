@@ -11,6 +11,7 @@ using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
 using Gravitas.Queries;
 using Gravitas.Support;
+using SwiftCollections;
 
 namespace Gravitas;
 
@@ -36,30 +37,8 @@ public sealed partial class SolidBody2D
             _position = startPosition;
             Collider.RebuildRuntimeShapeOnly();
 
-            int hitCount = Context.Query2D.SweepCircleAgainstStaticAll(
-                startPosition,
-                proposedPosition,
-                proxyRadius,
-                PhysicsLayerMask.All,
-                _continuousCollisionHits,
-                Collider,
-                includeTriggers: false);
-            int mixedHitCount = Context.Settings.RuntimeMode.RunsMixedContacts()
-                ? Context.QueryMixed.SweepCircleAgainstStatic3DAll(
-                    startPosition,
-                    proposedPosition,
-                    proxyRadius,
-                    Collider.MixedSlabCenterY,
-                    Collider.MixedHalfThickness,
-                    PhysicsLayerMask.All,
-                    _continuousMixedCollisionHits,
-                    Collider,
-                    includeTriggers: false,
-                    cacheTargetPartitions: true,
-                    requireClosingContact: true)
-                : 0;
-
-            bool found2D = TryGetFirstValidContinuousCollisionHit(startPosition, proposedPosition, proxyRadius, hitCount, out Physics2DHit hit2D);
+            bool found2D = TryGetFirstStaticContinuousCollisionHit(
+                startPosition, proposedPosition, proxyRadius, out Physics2DHit hit2D, out int mixedHitCount);
             ContinuousCollisionTargetKind hit2DKind = found2D
                 ? ContinuousCollisionTargetKind.Static2D
                 : ContinuousCollisionTargetKind.None;
@@ -144,11 +123,61 @@ public sealed partial class SolidBody2D
         return false;
     }
 
+    // Solver-cache replay records the last gather size on each body, even when
+    // the result storage belongs to the world and has already been reused.
+    private int _continuousCollisionHitCount;
+
+    private bool TryGetFirstStaticContinuousCollisionHit(
+        Vector2d startPosition,
+        Vector2d proposedPosition,
+        Fixed64 proxyRadius,
+        out Physics2DHit hit,
+        out int mixedHitCount)
+    {
+        // Kinematic pushes and rotational refinements need body-owned storage.
+        // Reuse it once allocated so a linear pass also releases its previous targets.
+        var hits = IsKinematic || _continuousCollisionHits.Capacity != 0
+            ? _continuousCollisionHits
+            : Context.Physics2D.LinearStaticHits;
+        try
+        {
+            Context.Query2D.SweepCircleAgainstStaticAll(
+                startPosition,
+                proposedPosition,
+                proxyRadius,
+                PhysicsLayerMask.All,
+                hits,
+                Collider,
+                includeTriggers: false);
+            mixedHitCount = Context.Settings.RuntimeMode.RunsMixedContacts()
+                ? Context.QueryMixed.SweepCircleAgainstStatic3DAll(
+                    startPosition,
+                    proposedPosition,
+                    proxyRadius,
+                    Collider.MixedSlabCenterY,
+                    Collider.MixedHalfThickness,
+                    PhysicsLayerMask.All,
+                    _continuousMixedCollisionHits,
+                    Collider,
+                    includeTriggers: false,
+                    cacheTargetPartitions: true,
+                    requireClosingContact: true)
+                : 0;
+
+            return TryGetFirstValidContinuousCollisionHit(startPosition, proposedPosition, proxyRadius, hits, out hit);
+        }
+        finally
+        {
+            _continuousCollisionHitCount = hits.Count;
+            hits.Clear();
+        }
+    }
+
     private bool TryGetFirstValidContinuousCollisionHit(
         Vector2d startPosition,
         Vector2d proposedPosition,
         Fixed64 proxyRadius,
-        int hitCount,
+        SwiftList<Physics2DHit> hits,
         out Physics2DHit hit)
     {
         Vector2d displacement = proposedPosition - startPosition;
@@ -156,9 +185,9 @@ public sealed partial class SolidBody2D
             && proxyRadius == circle.ScaledRadius;
         bool found = false;
         Physics2DHit best = default;
-        for (int i = 0; i < hitCount; i++)
+        for (int i = 0; i < hits.Count; i++)
         {
-            Physics2DHit candidate = _continuousCollisionHits[i];
+            Physics2DHit candidate = hits[i];
             if (!IsValidContinuousCollisionHit(candidate))
                 continue;
 

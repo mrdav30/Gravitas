@@ -447,6 +447,7 @@ public sealed partial class SolidBody2D
             && ReferenceEquals(Context.Physics2D.GetColliderByServiceIndex(0), Collider))
         {
             _continuousCollisionHits.Clear();
+            _continuousCollisionHitCount = 0;
             return 0;
         }
 
@@ -467,6 +468,7 @@ public sealed partial class SolidBody2D
                 Collider,
                 includeTriggers: false);
 
+        _continuousCollisionHitCount = staticHitCount;
         SwiftList<int> candidateIds = Context.Physics2D.QueryPlanarContinuousCollisionCandidates(
             DynamicCcdCandidateIndex2D.CreateSweptCircleBounds(
                 startPosition,

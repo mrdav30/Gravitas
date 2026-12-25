@@ -93,7 +93,7 @@ public sealed partial class SolidBody2D
         writer.WriteBool(LastContinuousCollisionToiIterationLimitReached);
         writer.WriteFixed64(_momentOfInertia);
         writer.WriteFixed64(_inverseMomentOfInertia);
-        writer.WriteInt32(_continuousCollisionHits.Count);
+        writer.WriteInt32(_continuousCollisionHitCount);
         writer.WriteInt32(_continuousMixedCollisionHits.Count);
     }
 

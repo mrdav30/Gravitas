@@ -1,4 +1,5 @@
 using System;
+using Chronicler.Hashing;
 using FixedMathSharp;
 using FluentAssertions;
 using Gravitas.Colliders;
@@ -227,6 +228,60 @@ public sealed partial class ContinuousCollision2DTests
         mover.Position.X.Should().BeLessThanOrEqualTo(contactPosition);
         (contactPosition - mover.Position.X).Should().BeLessThanOrEqualTo(Fixed64.Epsilon);
         mover.LinearVelocity.X.Should().Be(Fixed64.Zero);
+    }
+
+    [Fact]
+    public void LinearSweeps_ShouldRetainEachMoversOwnSolverCacheCount()
+    {
+        var single = Sweep(secondWall: false, otherHits: false);
+        var multiple = Sweep(secondWall: true, otherHits: false);
+        var both = Sweep(secondWall: true, otherHits: true);
+
+        // An extra wall behind the blocker affects only the first body's cached hit count.
+        Assert.Equal(single.State, multiple.State);
+        Assert.NotEqual(single.Caches, multiple.Caches);
+        Assert.Equal(multiple, both);
+        Assert.Equal(single, Sweep(secondWall: false, otherHits: false, gatherFirst: true));
+
+        static (ChronicleHash State, ChronicleHash Caches) Sweep(bool secondWall, bool otherHits, bool gatherFirst = false)
+        {
+            using var context = CreateContext(frameRate: 1);
+            var first = Launch(0);
+            var other = Launch(4);
+            Wall(4, 0);
+            if (secondWall)
+                Wall(6, 0);
+            if (otherHits)
+                Wall(5, 4);
+            if (gatherFirst)
+            {
+                // Start with body-owned rotational candidates, then switch to a linear sweep.
+                Assert.True(first.GatherRotationalContinuousCollisionCandidates(
+                    Vector2d.Zero, Vector2d.Zero, Vector2d.Zero, (Fixed64)6) > 0);
+            }
+
+            context.Simulate();
+            context.LateSimulate();
+
+            Assert.Equal(new Vector2d(3, 0), first.Position);
+            Assert.Equal(new Vector2d(otherHits ? 4 : 8, 4), other.Position);
+            var state = new ChronicleHashWriter();
+            var caches = new ChronicleHashWriter();
+            first.ContributeReplayHash(ref state, GravitasReplayHashMode.Authoritative);
+            first.ContributeReplayHash(ref caches, GravitasReplayHashMode.AuthoritativeWithSolverCaches);
+            return (state.ToHash(), caches.ToHash());
+
+            SolidBody2D Launch(int lane)
+            {
+                var mover = CreateBody(context, new LSCircleCollider2D(Fixed64.Half), new Vector2d(0, lane), immovable: false);
+                mover.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+                mover.AddLinearImpulse(new Vector2d(8, 0));
+                return mover;
+            }
+
+            void Wall(int x, int lane) =>
+                CreateBody(context, new LSAABBoxCollider2D(Vector2d.One), new Vector2d(x, lane), immovable: true);
+        }
     }
 
     [Fact]
