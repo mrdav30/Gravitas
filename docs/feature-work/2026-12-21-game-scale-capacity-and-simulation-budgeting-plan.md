@@ -5140,6 +5140,153 @@ use 6.8% fewer bytes and the first impact allocates 4.2% less at 1,024 shots.
 Later impacts already allocate zero. Reprofile the time spent searching
 rotating targets on those ticks before another storage change.
 
+<a id="planar-ordered-ranges"></a>
+
+#### 2026-12-25 · Rotational preflight and ordered planar paths
+
+**Baseline.** Run the committed `ce145a59` archive before editing.
+Use Release on Windows x64 (i7-9700K, .NET 10), the workflow pins,
+tiering off and frame CSV. In `volley-2d 1024 sync continuous` the first
+and repeat impacts took 20.57 and 21.86 ms and allocated 1,110,432 and
+0 B. At 512 shots they took 9.69 and 6.08 ms. These single readings
+varied considerably from the paired measurements below.
+
+**Where the time went.** On the repeat impact at 1,024 shots, the
+rotation check and the subsequent sweep made 2,048 requests but already
+[shared 1,024 spatial lookups](#planar-candidate-reuse). No shot needed
+rotational sampling. Skipping the check would still leave the lookup for
+translation and risk missing a target that starts turning after a handoff.
+
+**Change.** Keep the [frame-start paths](../../src/Gravitas/CollisionHandling/Continuous/Candidates/PlanarCcdFrameIndex.cs)
+in their existing bounds and ID order. The first query divides the sorted
+groups of up to 16 paths in half until each leaf holds one group. Store
+each range before its children, with its combined bounds and the index
+after its descendants. On a miss, jump to that index. On a hit, descend
+in order. This removes mutable tree insertion and the second sort of
+matching groups. Within each leaf, stop once minimum X exceeds the query
+maximum. Keep touching paths and check both axes for every candidate.
+
+The frame index reserves space during admission. The build depth is
+bounded by 28 levels for 32-bit path counts. Queries walk iteratively.
+[Same-frame changes](../site/guides/CONTINUOUS_COLLISION_DETECTION.md)
+retain their separate mutable tree, lifetime checks and shadowing rules.
+Spatial and mixed indexes keep their existing traversal.
+
+**Attribution.** Alternate four pairs of disposable instrumented builds
+with identical timer placement. Compare medians at frame 94. Timings are
+inclusive and overlap. Both builds returned the same work and traces.
+
+| Work at 1,024 shots | Calls | HEAD ms | Changed ms |
+| ------------------- | ----: | ------: | ---------: |
+| Rotation check including lookup | 1,024 | 1.365 | 0.850 |
+| Spatial lookup inside that check | 1,024 | 1.214 | 0.722 |
+| Frame-start index including build | 1,024 | 0.770 | 0.301 |
+| Build sorted paths and groups | 1 | 0.108 | 0.095 |
+| Updated path index | 1,024 | 0.173 | 0.166 |
+| Merge and lifetime checks | 2,048 | 0.252 | 0.231 |
+| Static hit search | 1,024 | 1.151 | 1.139 |
+| Moving-box circle interval | 256 | 0.581 | 0.570 |
+| Exact mover sweep | 256 | 0.046 | 0.048 |
+
+The frame-start search took less time in all four pairs. The rotation
+decision excluding lookup took 0.155 → 0.128 ms. Earlier, a prototype
+with a single-group hierarchy reduced index time from 0.81 to 0.42 ms
+but whole-tick time rose from 11.03 to 12.39 ms. The final version checks
+small frames directly, reads ranges by reference and stops at the X bound.
+
+**Isolated index.** On CPU 4, rebuild the frame index and issue one
+query per path. Check the ordered result checksum and zero warm
+allocation. Across 12 alternating launch pairs, compare medians of
+launch medians in thread cycles per query, including the rebuild share.
+At 1,312 paths the spread-X case fell from 2,010 to 690 cycles, equal X
+from 2,099 to 806, permuted Z from 2,026 to 668 and all hits from
+36,577 to 32,468. The 16-path all-hit case rose from 603 to 634 in the
+first four pairs. Across all twelve it was 603 → 586, faster in six
+of twelve. That small case is inconclusive.
+
+**Fresh processes.** Initial comparisons overlapped other test activity.
+Across ten alternating pairs, repeat medians at 512 and 1,024 shots were
+4.65 → 4.71 ms and 11.19 → 11.05 ms respectively. Both builds missed
+seven of ten repeats at 1,024. Exclude a separate stale incremental build
+that loaded HEAD twice. Rebuild and verify the runtime DLL against the
+focused tests and each uninstrumented or cycle-counting benchmark.
+
+Repeat with no competing tests observed. Alternate ten fresh launch
+pairs per size, reversing order each time. Physics columns show median
+impact ticks. Each burst sums scenario time over six frames from spawn
+through the tick after retirement. All work, ordering and traces matched.
+
+| Shots | First impact ms | Repeat impact ms | First burst ms | Repeat burst ms |
+| ----: | --------------: | ---------------: | -------------: | --------------: |
+| 512 | 4.40 → 4.26 | 4.15 → 3.87 | 16.89 → 16.41 | 13.76 → 13.00 |
+| 1,024 | 9.17 → 8.69 | 8.54 → 7.88 | 33.09 → 31.56 | 27.52 → 25.77 |
+
+At 1,024, all ten first impacts and nine repeats improved. Two first
+impacts and one repeat exceeded 10 ms on HEAD. All 20 changed impacts
+met the budget. At 512 all 20 impacts met it on both builds. No scenario
+tick exceeded 31.25 ms. Only the first spawn changed allocation, saving
+5,704 B at 512 and 17,040 B at 1,024. Repeat impacts allocated zero.
+
+**Controlled 1,024-shot comparison.** Pin to CPU 4 and force a collection
+after frame 8 as in the [earlier control](#compact-pair-storage).
+Alternate four launch pairs of 12 measured worlds each. No impact
+collected. Median first-impact time fell from 8.73 to 7.89 ms and
+thread cycles from 31.37 to 28.29 million. On the repeat, time fell
+from 8.34 to 7.66 ms and cycles from 29.92 to 27.46 million. Each
+launch pair used fewer median impact cycles. Misses fell from six to
+zero on the first impact and five to one on the repeat. Reference
+solver-cache hashes matched at frames 30, 31, 94 and 95. This isolates
+work under one scheduling and collection policy.
+
+**Sustained 512-shot worlds.** Use the [same 64-cycle probe](#compact-pair-storage)
+with four alternating launch pairs each under default scheduling and
+on CPU 4. Work and terminal hashes matched. Neither build collected in
+measurement. At the median, eight first impacts took 4.28 → 3.93 ms and
+504 repeat impacts took 4.17 → 3.91 ms. Repeat work fell from 14.99 to
+14.06 million thread cycles. Across all 512 impacts per build, p99
+was 5.56 → 5.60 ms. Each build exceeded 10 ms once. The default p99
+improved (5.56 → 5.22 ms) and the pinned p99 rose (5.80 → 6.25 ms).
+
+**Smaller workloads.** During other test activity, three 250-cycle
+128-shot worlds per build gave 750 impacts. Their median rose from
+1.30 to 1.36 ms and p99 from 2.08 to 3.27 ms. Both stayed within
+budget on impact. Across 48,000 ticks each, physics misses rose from
+four to seven, including a 17.01 ms flight tick. Scenario misses fell
+from two to one. Two additional pinned launch pairs under load missed
+28 → 19 times in 500 impacts per build.
+
+After other tests finished, repeat the three 250-cycle launches.
+Neither build missed either budget in 48,000 ticks. Impact median
+fell from 1.30 to 1.28 ms and p99 rose from 1.66 to 1.75 ms. Flight
+p99 also rose, from 1.13 to 1.22 ms. In four further pairs on CPU 4,
+median impact cycles fell from 4.89 to 4.62 million, p99 time fell
+from 2.11 to 1.98 ms and misses fell from one to zero in 1,000 impacts
+per build. These measurements do not establish a tail-latency gain.
+
+**Verification.** The new 97-path case checks separated hits across
+skipped groups, a partial tail, one-raw misses and path replacement.
+All 26 index tests passed against HEAD. The verified candidate passed
+4,128 focused tests. All 2,048 sustained volley replay rows matched.
+The 128-shot planar, no-fire and spatial controls kept their work,
+traces and allocations. Spreading 1,024 shots saved 5,704 B at spawn.
+Melee work, allocations and terminal hashes matched across 2,048 ticks
+per dimension. Strict ragdoll duration, chain and work-energy results
+matched too.
+
+Windows x64 and Linux x64 (Ubuntu under WSL) each passed 10,079 Release
+and 9,940 ReleaseLean tests with full reported line, branch and
+executable-method coverage. All 14 replay fixtures agreed across those
+four lanes. ARM64 was not run locally. Formatting, DocFX and the Pages
+check passed. Local probes, logs and captures are in
+`artifacts/rotsearch-ce145a59/`.
+
+**Decision.** Keep [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)
+active. Retain the ordered ranges. The rotation check still protects
+against mid-frame turns and the frame index now takes less time than
+moving-box proxy admission. Before changing the exact shape sweep,
+measure how much of the proxy cost comes from finding distances and
+constructing impact data that only the circle-pair path consumes.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -5160,10 +5307,11 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow the [pair construction measurements](#planar-pair-construction)
-  with a breakdown of repeat-impact sweeps at 1,024 shots. Separate
-  rotational candidate search from exact hit tests. Keep the 512-shot
-  first-use and sustained comparisons, plus the [circle](#planar-circle-sweeps),
+  follow the [rotational preflight profile](#planar-ordered-ranges)
+  by separating moving-box proxy admission from contact data used
+  only for circle pairs. Preserve tangency, range failures, time of
+  impact and exact shape selection. Keep the 512-shot first-use and
+  sustained comparisons, plus the [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial
   control and sustained 128-shot timing with thread cycles.

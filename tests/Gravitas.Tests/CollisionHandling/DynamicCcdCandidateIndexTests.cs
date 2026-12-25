@@ -128,6 +128,31 @@ public sealed class DynamicCcdCandidateIndexTests
         hits.Should().Equal(3, 8);
     }
 
+    [Fact]
+    public void PlanarFrame_ShouldSkipSeparatedGroupsAndRebuildAfterReadmission()
+    {
+        var frame = new PlanarCcdFrameIndex();
+        var hits = new SwiftList<int>(97);
+        var query = new DynamicCcdPlanarBounds(Fixed64.Zero, Fixed64.Zero, (Fixed64)96, Fixed64.Zero);
+
+        // The first group and the partial last group touch opposite ends.
+        // All intervening paths overlap on X but miss by one raw unit on Z.
+        for (int id = 96; id >= 0; id--)
+        {
+            Fixed64 z = id == 0 || id == 96 ? Fixed64.Zero : Fixed64.MinIncrement;
+            frame.Add(id, new DynamicCcdPlanarBounds((Fixed64)id, z, (Fixed64)id, Fixed64.One));
+        }
+
+        frame.Query(query, hits);
+        hits.Should().Equal(0, 96);
+
+        // Move the first path past the last and admit a previously skipped path.
+        frame.Add(0, new DynamicCcdPlanarBounds((Fixed64)97, Fixed64.Zero, (Fixed64)98, Fixed64.One));
+        frame.Add(64, new DynamicCcdPlanarBounds((Fixed64)64, -Fixed64.One, (Fixed64)64, Fixed64.Zero));
+        frame.Query(query, hits);
+        hits.Should().Equal(64, 96);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -20,8 +20,9 @@ internal sealed class PlanarCcdFrameIndex
 
     private readonly SwiftSparseMap<FixedBoundVolume2D> _paths = new();
     private readonly SwiftList<int> _order = new();
-    private readonly SwiftFixedBVH2D<int> _leaves = new(1);
-    private readonly SwiftList<int> _matches = new();
+
+    // Each range precedes its children. Next skips the entire range on a miss.
+    private readonly SwiftList<(FixedBoundVolume2D Bounds, int First, int Next)> _ranges = new();
     private bool _built;
 
     public int Count => _paths.Count;
@@ -43,8 +44,9 @@ internal sealed class PlanarCcdFrameIndex
         {
             int leaves = 1 + _paths.Count / PathsPerLeaf;
             _order.EnsureCapacity(leaves * PathsPerLeaf);
-            _matches.EnsureCapacity(leaves);
-            _leaves.EnsureCapacity(2 * leaves);
+
+            // A binary split of N leaves needs N - 1 internal ranges.
+            _ranges.EnsureCapacity(2 * leaves - 1);
         }
     }
 
@@ -60,53 +62,82 @@ internal sealed class PlanarCcdFrameIndex
 
         results.FastClear();
         FixedBoundVolume2D query = bounds.ToVolume();
-        if (count > PathsPerLeaf)
+        if (count <= PathsPerLeaf)
         {
-            _matches.FastClear();
-            _leaves.Query(query, _matches);
-            _matches.SortInPlace();
+            CheckPaths(0, ids, paths, query, results);
+            return;
         }
 
-        // Leaf starts sort in the same order as their paths. A leaf overlap
-        // alone never admits an individual path.
-        for (int i = 0; i < _matches.Count; i++)
+        // Visiting left before right preserves candidate order without sorting matches.
+        // Only a leaf has no children between itself and Next.
+        var ranges = _ranges.AsReadOnlySpan();
+        for (int i = 0; i < ranges.Length;)
         {
-            int first = _matches[i];
-            int end = Math.Min(first + PathsPerLeaf, count);
-            for (int j = first; j < end; j++)
-            {
-                int slot = _order[j];
-                if (query.Intersects(paths[slot]))
-                    results.Add(ids[slot]);
-            }
+            ref readonly var range = ref ranges[i++];
+            if (!query.Intersects(range.Bounds))
+                i = range.Next;
+            else if (i == range.Next)
+                CheckPaths(range.First, ids, paths, query, results);
         }
     }
 
+    private void CheckPaths(
+        int first,
+        int[] ids,
+        FixedBoundVolume2D[] paths,
+        FixedBoundVolume2D query,
+        SwiftList<int> results)
+    {
+        int end = LeafEnd(first);
+        for (int i = first; i < end; i++)
+        {
+            int slot = _order[i];
+            // Min X is the primary sort key. Touching edges still qualify.
+            if (paths[slot].Min.X > query.Max.X)
+                break;
+            if (query.Intersects(paths[slot]))
+                results.Add(ids[slot]);
+        }
+    }
+
+    private int LeafEnd(int first) => first + Math.Min(PathsPerLeaf, _order.Count - first);
+
     private void Build(int[] ids, FixedBoundVolume2D[] paths, int count)
     {
-        _leaves.Clear();
         _order.FastClear();
         for (int i = 0; i < count; i++)
             _order.Add(i);
         _order.SortInPlace(new PathComparer(ids, paths));
 
-        // A single group always goes straight to the exact path checks.
-        if (count <= PathsPerLeaf)
-        {
-            _matches.FastClear();
-            if (count > 0)
-                _matches.Add(0);
-            return;
-        }
+        _ranges.FastClear();
+        if (count > PathsPerLeaf)
+            BuildRange(paths, 0, 1 + (count - 1) / PathsPerLeaf);
+    }
 
-        for (int first = 0; first < count; first += PathsPerLeaf)
+    // Halving the leaf count bounds recursion to 28 levels even at int.MaxValue paths.
+    private FixedBoundVolume2D BuildRange(FixedBoundVolume2D[] paths, int first, int leaves)
+    {
+        int index = _ranges.Count;
+        _ranges.Add(default);
+        FixedBoundVolume2D bounds;
+        if (leaves == 1)
         {
-            FixedBoundVolume2D bounds = paths[_order[first]];
-            int end = Math.Min(first + PathsPerLeaf, count);
+            bounds = paths[_order[first]];
+            int end = LeafEnd(first);
             for (int i = first + 1; i < end; i++)
                 bounds = bounds.Union(paths[_order[i]]);
-            _leaves.Insert(first, bounds);
         }
+        else
+        {
+            int leftLeaves = leaves / 2;
+            int middle = first + leftLeaves * PathsPerLeaf;
+            var left = BuildRange(paths, first, leftLeaves);
+            var right = BuildRange(paths, middle, leaves - leftLeaves);
+            bounds = left.Union(right);
+        }
+
+        _ranges[index] = (bounds, first, _ranges.Count);
+        return bounds;
     }
 
     private readonly struct PathComparer : IComparer<int>

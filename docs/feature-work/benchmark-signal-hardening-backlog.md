@@ -459,8 +459,28 @@ at 1,024 took 9.819 → 9.445 ms, with 4 → 3 over 10 ms. The six-frame
 scenario median rose from 35.78 to 36.20 ms. At 512, the first impact
 improved in five of ten pairs. In eight sustained 512-shot worlds per
 build, first impacts took 4.33 → 4.23 ms and repeats 4.35 → 4.23 ms
-at the median. Keep 059 active. Retain the allocation savings. Reprofile
-repeat-impact rotational searches before revisiting the two inline points.
+at the median.
+
+**2026-12-25 ·
+[Rotational preflight and ordered planar paths](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-ordered-ranges).**
+Against `ce145a59`, the 1,024-shot repeat still made 1,024 spatial
+lookups shared by the rotation and translation checks. Traversing
+ordered ranges brought the frame-start index from 0.770 to 0.301 ms
+and the full rotation check from 1.365 to 0.850 ms in four instrumented
+pairs. Spawn saved 17,040 B. Repeat impacts remained allocation-free.
+
+In 48 worlds per build on CPU 4 with collection after warmup, median
+repeat work fell from 29.92 to 27.46 million thread cycles. Misses
+fell from five to one. Across 504 sustained 512-shot repeats, median
+time fell from 4.17 to 3.91 ms with little change in p99.
+
+After competing tests finished, ten fresh pairs at 1,024 gave median
+first impacts of 9.17 → 8.69 ms and repeats of 8.54 → 7.88 ms.
+Three of 20 impacts missed 10 ms on HEAD and none did with the change.
+An earlier series during other test activity missed seven of ten repeats
+on both builds. At 128, the quieter 48,000-tick sample stayed in budget
+but impact p99 rose from 1.66 to 1.75 ms. Keep 059 active. Investigate
+moving-box proxy admission separately from exact shape sweeps.
 
 <a id="grv-benchmark-061"></a>
 
