@@ -57,6 +57,8 @@ public sealed class LSCuboidCollider : LSCollider
         return ColliderScalePolicy.ScalePositive(Size, ownerScale, partScale, Fixed64.Two);
     }
 
+    internal Vector3d PreparedHalfExtents => _preparedOrientedBox.HalfExtents;
+
     internal override ExactMassWeight CalculatePreparedMassPropertyWeight()
     {
         Vector3d halfExtents = _preparedOrientedBox.HalfExtents;

@@ -4647,8 +4647,9 @@ and overlap the stages above.
 **Safety.** A blanket skip failed two cases that passed on HEAD. After a scale
 change during handoff, resumed motion kept the old pivot. After an
 unrepresentable compound moment, the next move silently used stale inertia. Both
-pass with the pending refresh. The original failure to reject an invalid
-explicit pose atomically remains [206](issue-tracker.md#grv-issue-206).
+pass with the pending refresh. The separate
+[206 fix](issue-tracker.md#grv-issue-206) now rejects an invalid compound
+inertia before an explicit pose change can commit in either dimension.
 
 **Whole steps under load.** Alternate six fresh launch pairs per planar size,
 three in each order, and four pairs of `volley-3d 128 sync continuous`. Measure
@@ -4716,8 +4717,8 @@ respectively. The repeat reused and registered 768 pairs at 1,024 and allocated
 zero. Attribution of bytes alone cannot establish the time saved by reuse.
 
 **Decision.** Keep
-[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059) active. Address
-[206](issue-tracker.md#grv-issue-206) first. Then isolate the first-use cost of
+[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059) active. With
+[206](issue-tracker.md#grv-issue-206) fixed locally, isolate the first-use cost of
 pair construction and registration from static sweep result growth. Compare a
 fresh world with reuse of each resource separately. Measure setup, retained
 memory, impact and recovery together before recommending any host warmup.

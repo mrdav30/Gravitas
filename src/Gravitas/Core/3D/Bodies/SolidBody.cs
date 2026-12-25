@@ -833,7 +833,7 @@ public partial class SolidBody : IRecordable
     private bool CanSleep => SleepEnabled && HasSolverMobility;
 
 
-    private void SetTransformWorldPose(Vector3d position, FixedQuaternion rotation)
+    private Fixed3x3? SetTransformWorldPose(Vector3d position, FixedQuaternion rotation)
     {
         Vector3d originalLocalPosition = _positionTransform.LocalPosition;
         FixedQuaternion originalLocalRotation = _positionTransform.LocalRotation;
@@ -844,13 +844,8 @@ public partial class SolidBody : IRecordable
 
         try
         {
-            if (Active)
-            {
-                ChronicleGuard.ThrowIfTrue(
-                    !Collider.TryPrepareBodyPose(position, rotation),
-                    nameof(position),
-                    "The requested body pose produces collider geometry outside the representable coordinate domain.");
-            }
+            return PrepareExplicitBodyPose(position, rotation, nameof(position),
+                "The requested body pose produces collider geometry outside the representable coordinate domain.");
         }
         catch
         {
@@ -891,18 +886,20 @@ public partial class SolidBody : IRecordable
     {
         FixedQuaternion normalizedRotation = AdmitRotation(targetRotation, nameof(targetRotation));
         PreflightPoseChange();
-        bool preparedPose = PrepareExplicitBodyPose(
+        // Read host state before staging a tensor that depends on the current mass.
+        bool interacting = Agent.IsInteracting;
+        var inertia = PrepareExplicitBodyPose(
             Position3d,
             normalizedRotation,
             nameof(targetRotation),
             "The requested target rotation produces collider geometry outside the representable coordinate domain.");
         _rotationInterpoleSpeed = bufferInterpolation;
-        _rotationSpeed = Agent.IsInteracting
+        _rotationSpeed = interacting
             ? InteractionRotationSpeed
             : DefaultRotationSpeed;
         bool poseChanged = Rotation != normalizedRotation;
         Rotation = normalizedRotation;
-        PublishExplicitBodyPose(preparedPose, poseChanged);
+        PublishExplicitBodyPose(inertia, poseChanged);
     }
 
     /// <summary>
@@ -990,7 +987,7 @@ public partial class SolidBody : IRecordable
     {
         FixedQuaternion normalizedRotation = AdmitRotation(rotation, nameof(rotation));
         PreflightPoseChange();
-        SetTransformWorldPose(position, normalizedRotation);
+        var inertia = SetTransformWorldPose(position, normalizedRotation);
         InvalidateContinuousCollisionTrajectory();
         ClearMotionForSleep();
         bool wasSleeping = _isSleeping;
@@ -1006,7 +1003,7 @@ public partial class SolidBody : IRecordable
 
         _visualRotation = normalizedRotation;
 
-        PublishExplicitBodyPose(Active, poseChanged: true);
+        PublishExplicitBodyPose(inertia, poseChanged: true);
         if (wasSleeping)
             RefreshPartitionAwakeState();
     }

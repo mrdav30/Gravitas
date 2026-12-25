@@ -160,6 +160,12 @@ public partial class SolidBody
         Fixed3x3 inertia = CanUseAngularInertia && mass > Fixed64.Zero
             ? collider.CalculateInertiaTensor(mass, centerOfMass)
             : Fixed3x3.Zero;
+        return CalculateInertiaState(inertia);
+    }
+
+    private (Fixed3x3 Local, Fixed3x3 InverseLocal, Fixed3x3 World, Fixed3x3 InverseWorld)
+        CalculateInertiaState(Fixed3x3 inertia)
+    {
         Fixed3x3 inverseLocalInertia = InertiaTensorMath.InvertForSolver(inertia);
         CalculateInertiaTensorOrientation(inertia, inverseLocalInertia,
             out Fixed3x3 worldInertia, out Fixed3x3 inverseInertia);

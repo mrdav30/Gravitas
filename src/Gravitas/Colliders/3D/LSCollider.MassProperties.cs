@@ -59,8 +59,6 @@ public abstract partial class LSCollider
 
     internal abstract ExactMassWeight CalculatePreparedMassPropertyWeight();
 
-    internal virtual bool SupportsMassProperties => true;
-
     /// <summary>Calculates inertia for a mass about a body-local reference point.</summary>
     /// <param name="mass">Mass in simulation mass units. The inertia result scales with this value.</param>
     /// <param name="localCenterOfMassOffset">Body-local point about which to calculate the inertia tensor.</param>

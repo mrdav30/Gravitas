@@ -415,8 +415,9 @@ million at 512. Work counts, allocations and replay matched. After concurrent
 tests ended, median impact fell from 11.63 to 9.38 ms at 1,024. Every first
 impact still missed 10 ms and all four repeats passed. Of 2,125,576 first-impact
 bytes, pair creation and registration used 1,301,856 and static sweep result
-writes used 706,560. Keep 059 active. Isolate those costs after
-[206](issue-tracker.md#grv-issue-206).
+writes used 706,560. Keep 059 active. With
+[206](issue-tracker.md#grv-issue-206) fixed locally, measure the two first-use
+costs separately.
 
 <a id="grv-benchmark-061"></a>
 

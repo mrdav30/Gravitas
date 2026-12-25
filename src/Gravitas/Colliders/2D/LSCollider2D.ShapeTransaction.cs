@@ -43,6 +43,7 @@ public abstract partial class LSCollider2D
     private protected GravitasWorldContext PreparedContext => _preparedContext!;
 
     internal FixedBoundArea PreparedShapeBounds => _preparedBounds;
+    private protected Vector2d PreparedOwnerScale => _preparedSnapshot.OwnerScale;
 
     internal bool TryPrepareRecoveryPose(Vector2d position, Fixed64 rotation, out Vector2d center)
     {
@@ -474,10 +475,10 @@ public abstract partial class LSCollider2D
     // inertia calculation must also remain pending for the next rebuild.
     private bool _massRefreshPending;
 
-    private void RefreshBodyMassProperties()
+    private void RefreshBodyMassProperties(Fixed64? moment = null)
     {
         _massRefreshPending = true;
-        _body?.RefreshMassPropertiesFromColliderShape();
+        _body?.RefreshMassPropertiesFromColliderShape(moment);
         _massRefreshPending = false;
     }
 
@@ -489,13 +490,13 @@ public abstract partial class LSCollider2D
         _partitionRefreshPending = true;
     }
 
-    internal void PublishPreparedExplicitBodyPose(bool poseChanged = true)
+    internal void PublishPreparedExplicitBodyPose(Fixed64? moment, bool poseChanged = true)
     {
         bool contactDependencyChanged = poseChanged || HasLocalGeometryChange(_preparedSnapshot)
             || _preparedSnapshot.MixedSlabCenterY != _mixedSlabCenterY
             || _preparedSnapshot.MixedHalfThickness != _mixedHalfThickness;
         PublishPreparedShape(contactDependencyChanged);
-        RefreshBodyMassProperties();
+        RefreshBodyMassProperties(moment);
         if (_id >= 0)
             _context!.Collisions2D.RefreshColliderPartitionAfterShapeChange(this);
     }

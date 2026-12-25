@@ -28,6 +28,7 @@ public sealed class LSCompoundCollider2D : LSCollider2D
     private Vector2d _massPropertyOffset;
     private bool _massPropertyCommitted;
     private Vector2d _massPropertyCenter;
+    private Vector2d _preparedMassPropertyCenter;
     private bool _hasMomentGeometry;
     private Vector2d _momentReferencePoint;
     private Signed576 _momentGeometry;
@@ -255,18 +256,12 @@ public sealed class LSCompoundCollider2D : LSCollider2D
     internal override ExactMassPoint2D CalculateLocalMassPoint()
     {
         GetCurrentScaleFactors(out Vector2d ownerScale, out _);
-        return _hasMassPropertyCenter
-            && ownerScale == _massPropertyOwnerScale
-            && LocalOffset == _massPropertyOffset
-            && HasCommittedShape == _massPropertyCommitted
+        return HasMassPropertyCenter(ownerScale, HasCommittedShape)
             ? ExactMassPoint2D.FromPoint(_massPropertyCenter)
-            : CalculateAggregateMassPoint(usePrepared: false);
+            : ExactMassPoint2D.FromPoint(CalculateAggregateMassPoint(usePrepared: false));
     }
 
-    internal override ExactMassPoint2D CalculatePreparedLocalMassPoint() =>
-        CalculateAggregateMassPoint(usePrepared: true);
-
-    private ExactMassPoint2D CalculateAggregateMassPoint(bool usePrepared)
+    private Vector2d CalculateAggregateMassPoint(bool usePrepared)
     {
         var points = _massScratch.Points.AsSpan(0, PartCount);
         var weights = _massScratch.Weights.AsSpan(0, PartCount);
@@ -299,7 +294,7 @@ public sealed class LSCompoundCollider2D : LSCollider2D
                     ? "Prepared 2D compound mass-property point is outside the Fixed64 coordinate domain."
                     : "The 2D compound collider's center of mass is outside the Fixed64 coordinate domain.");
         }
-        return ExactMassPoint2D.FromPoint(center);
+        return center;
     }
 
     internal override ExactMassWeight GetLinearDragArea(Vector2d direction)
@@ -350,30 +345,58 @@ public sealed class LSCompoundCollider2D : LSCollider2D
             : CalculateMomentAboutReference(mass, localReferencePoint);
     }
 
+    private bool HasMassPropertyCenter(Vector2d scale, bool committed) =>
+        _hasMassPropertyCenter && _massPropertyOwnerScale == scale
+        && _massPropertyOffset == LocalOffset && _massPropertyCommitted == committed;
+
     private void EnsureMassPropertyCenter()
     {
         GetCurrentScaleFactors(out Vector2d ownerScale, out _);
-        if (_hasMassPropertyCenter && ownerScale == _massPropertyOwnerScale
-            && LocalOffset == _massPropertyOffset && HasCommittedShape == _massPropertyCommitted)
+        if (HasMassPropertyCenter(ownerScale, HasCommittedShape))
             return;
 
-        _hasMassPropertyCenter = false;
-        _massPropertyCenter = CalculateLocalCenterOfMassOffset();
+        CacheMassPropertyCenter(CalculateLocalCenterOfMassOffset(), ownerScale, HasCommittedShape);
+    }
+
+    private void CacheMassPropertyCenter(Vector2d center, Vector2d ownerScale, bool committed)
+    {
+        _massPropertyCenter = center;
         _massPropertyOwnerScale = ownerScale;
         _massPropertyOffset = LocalOffset;
-        _massPropertyCommitted = HasCommittedShape;
+        _massPropertyCommitted = committed;
         _hasMomentGeometry = false;
         _hasMassPropertyCenter = true;
     }
 
-    private Fixed64 CalculateMomentAboutReference(Fixed64 mass, Vector2d referencePoint)
-    {
-        if (!_hasMomentGeometry || referencePoint != _momentReferencePoint)
-            CacheMomentGeometry(referencePoint);
+    // The candidate already has a checked centroid. Its mass-weighted moment
+    // can still overflow, including about a host-supplied pivot.
+    internal Fixed64 PrepareMoment(Fixed64 mass, Vector2d? pivot) =>
+        CalculateMomentAboutReference(mass, pivot ?? _preparedMassPropertyCenter, usePrepared: true);
 
+    private Fixed64 CalculateMomentAboutReference(Fixed64 mass, Vector2d referencePoint, bool usePrepared = false)
+    {
+        // Committed callers already checked the center cache. A prepared
+        // candidate must match its own scale and offset before reusing it.
+        bool sameGeometry = !usePrepared || HasMassPropertyCenter(PreparedOwnerScale, committed: true);
+        if (sameGeometry && _hasMomentGeometry && referencePoint == _momentReferencePoint)
+            return MaterializeMoment(mass, _momentGeometry, _momentDenominator);
+
+        CalculateMomentGeometry(referencePoint, usePrepared, out Signed576 geometry, out Signed704 denominator);
+        Fixed64 moment = MaterializeMoment(mass, geometry, denominator);
+        if (usePrepared)
+            CacheMassPropertyCenter(_preparedMassPropertyCenter, PreparedOwnerScale, committed: true);
+        _momentReferencePoint = referencePoint;
+        _momentGeometry = geometry;
+        _momentDenominator = denominator;
+        _hasMomentGeometry = true;
+        return moment;
+    }
+
+    private static Fixed64 MaterializeMoment(Fixed64 mass, Signed576 geometry, Signed704 denominator)
+    {
         Signed704 numerator = WideArithmetic.MultiplySigned576ToSigned704(
-            _momentGeometry, Signed320.ExtendValue(Signed192.Raw(mass)));
-        if (!Fixed64.TryGetSignedRawRatio(numerator, _momentDenominator, out Fixed64 moment))
+            geometry, Signed320.ExtendValue(Signed192.Raw(mass)));
+        if (!Fixed64.TryGetSignedRawRatio(numerator, denominator, out Fixed64 moment))
         {
             throw new InvalidOperationException(
                 "The 2D compound collider's moment of inertia is outside the Fixed64 scalar domain.");
@@ -381,14 +404,16 @@ public sealed class LSCompoundCollider2D : LSCollider2D
         return moment;
     }
 
-    private void CacheMomentGeometry(Vector2d referencePoint)
+    private void CalculateMomentGeometry(Vector2d referencePoint, bool usePrepared,
+        out Signed576 geometry, out Signed704 denominator)
     {
         ExactMassWeight totalWeight = ExactMassWeight.Zero;
         for (int i = 0; i < _membership.Colliders.Length; i++)
         {
-            ExactMassWeight weight = _membership.Colliders[i].CalculateAreaForMassProperties();
-            _massScratch.Weights[i] = weight;
-            totalWeight = totalWeight.Add(weight);
+            // Preparation already populated both arrays for the candidate centroid.
+            if (!usePrepared)
+                _massScratch.Weights[i] = _membership.Colliders[i].CalculateAreaForMassProperties();
+            totalWeight = totalWeight.Add(_massScratch.Weights[i]);
         }
 
         if (totalWeight.IsZero)
@@ -401,14 +426,14 @@ public sealed class LSCompoundCollider2D : LSCollider2D
         }
 
         ExactMassPoint2D reference = ExactMassPoint2D.FromPoint(referencePoint);
-        Signed576 geometry = default;
+        geometry = default;
         for (int i = 0; i < _membership.Colliders.Length; i++)
         {
             LSCollider2D part = _membership.Colliders[i];
             ExactMassWeight weight = _massScratch.Weights[i];
             if (weight.IsZero)
                 continue;
-            ExactMassPoint2D point = part.CalculateLocalMassPoint();
+            ExactMassPoint2D point = usePrepared ? _massScratch.Points[i] : part.CalculateLocalMassPoint();
             Signed320 dx = WideArithmetic.SubtractSigned320(point.XNumerator, reference.XNumerator);
             Signed320 dy = WideArithmetic.SubtractSigned320(point.YNumerator, reference.YNumerator);
             Signed320 squaredDistance = Signed320.NarrowValue(WideArithmetic.AddSigned576(
@@ -416,19 +441,16 @@ public sealed class LSCompoundCollider2D : LSCollider2D
             Signed576 parallelAxis = WideArithmetic.MultiplySigned576(
                 WideArithmetic.MultiplySigned320(squaredDistance, weight.Numerator), 60);
             Signed576 intrinsic = WideArithmetic.MultiplySigned576(
-                CompoundMomentMath2D.GetWeightedMoment(part, weight, _membership.Parts[i].LocalRotation, dx, dy,
+                CompoundMomentMath2D.GetWeightedMoment(part, usePrepared, weight, _membership.Parts[i].LocalRotation, dx, dy,
                     out Signed576 firstMomentContribution), Signed192.One);
             geometry = WideArithmetic.AddSigned576(geometry, WideArithmetic.AddSigned576(intrinsic, parallelAxis));
             geometry = WideArithmetic.AddSigned576(geometry, firstMomentContribution);
         }
         // Semantic points retain Q64 coordinates. Their squared offsets and
         // weighted intrinsic moments share Q256; only the final parent moment rounds.
-        _momentGeometry = geometry;
-        _momentDenominator = Signed704.ExtendValue(WideArithmetic.MultiplySigned576(
+        denominator = Signed704.ExtendValue(WideArithmetic.MultiplySigned576(
             WideArithmetic.MultiplySigned576(Signed576.ExtendValue(totalWeight.Numerator),
                 Signed192.One, Signed192.One, Signed192.One, Signed192.One), 60));
-        _momentReferencePoint = referencePoint;
-        _hasMomentGeometry = true;
     }
 
     internal Fixed64 GetMutationGeometryReach(LSCollider2D changed, Vector2d ownerScale,
@@ -480,7 +502,7 @@ public sealed class LSCompoundCollider2D : LSCollider2D
             max = new Vector2d(FixedMath.Max(max.X, partMax.X), FixedMath.Max(max.Y, partMax.Y));
         }
 
-        _ = CalculatePreparedLocalMassPoint();
+        _preparedMassPropertyCenter = CalculateAggregateMassPoint(usePrepared: true);
         _preparedDragArea = CalculatePreparedAreaForMassProperties();
         SetPreparedGeometryReach(reach);
         SetPreparedBounds(FixedBoundArea.FromMinMax(min, max));

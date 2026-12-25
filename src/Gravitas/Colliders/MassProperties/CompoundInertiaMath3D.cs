@@ -24,19 +24,20 @@ internal static class CompoundInertiaMath3D
         Signed320.NarrowValue(WideArithmetic.MultiplySigned320(weight.Numerator, Signed192.Signed(60)));
 
     internal static void Add(ref CompoundInertiaTensor tensor, LSCollider part,
-        ExactMassWeight weight, Vector3d reference)
+        ExactMassWeight weight, Vector3d reference, bool usePrepared)
     {
         if (part is LSMeshCollider meshCollider)
         {
-            MeshMassIntegrals mesh = meshCollider.Mesh.GetCompoundMassIntegrals(usePrepared: false, meshCollider.InertiaPolicy);
+            MeshMassIntegrals mesh = meshCollider.GeometryMesh.GetCompoundMassIntegrals(usePrepared, meshCollider.InertiaPolicy);
             AddMesh(ref tensor, mesh, part.CompoundLocalRotation,
-                part.TransformRelativeMassPropertyPointExact(mesh.Reference), reference);
+                usePrepared ? part.TransformPreparedRelativeMassPropertyPointExact(mesh.Reference)
+                    : part.TransformRelativeMassPropertyPointExact(mesh.Reference), reference);
             return;
         }
         Span<Signed576> intrinsic = stackalloc Signed576[6];
         intrinsic.Clear();
-        GetIntrinsic(part, weight, intrinsic);
-        ExactMassPoint3D point = part.CalculateLocalMassPoint();
+        GetIntrinsic(part, weight, intrinsic, usePrepared);
+        ExactMassPoint3D point = usePrepared ? part.CalculatePreparedLocalMassPoint() : part.CalculateLocalMassPoint();
 
         // Q224 intrinsic moments acquire Q64 rotation products and Q32 padding.
         // Q96 semantic displacements square directly into the same Q320 frame.
@@ -70,18 +71,18 @@ internal static class CompoundInertiaMath3D
         WideArithmetic.MultiplySigned576(
             WideArithmetic.MultiplySigned320(weight.Numerator, geometry), Signed192.Signed(factor));
 
-    private static void GetIntrinsic(LSCollider part, ExactMassWeight weight, Span<Signed576> values)
+    private static void GetIntrinsic(LSCollider part, ExactMassWeight weight, Span<Signed576> values, bool usePrepared)
     {
         switch (part)
         {
             case LSSphereCollider sphere:
-                Fixed64 radius = sphere.GetMassPropertyRadius();
+                Fixed64 radius = usePrepared ? sphere.PreparedRadius : sphere.GetMassPropertyRadius();
                 Signed576 spherical = Weighted(weight,
                     ExactMassProperties.InertiaGeometryTerm(Fixed64.FromFraction(2, 5), radius, radius));
                 values[0] = values[1] = values[2] = spherical;
                 break;
             case LSCuboidCollider box:
-                Vector3d extents = box.GetMassPropertyHalfExtents();
+                Vector3d extents = usePrepared ? box.PreparedHalfExtents : box.GetMassPropertyHalfExtents();
                 Signed576 x = Weighted(weight, ExactMassProperties.InertiaGeometryTerm(Fixed64.One, extents.X, extents.X), 20);
                 Signed576 y = Weighted(weight, ExactMassProperties.InertiaGeometryTerm(Fixed64.One, extents.Y, extents.Y), 20);
                 Signed576 z = Weighted(weight, ExactMassProperties.InertiaGeometryTerm(Fixed64.One, extents.Z, extents.Z), 20);
@@ -90,25 +91,25 @@ internal static class CompoundInertiaMath3D
                 values[2] = WideArithmetic.AddSigned576(x, y);
                 break;
             case LSCylinderCollider cylinder:
-                cylinder.GetInertiaGeometry(out Signed192 cylinderTransverse, out Signed192 cylinderAxial);
+                cylinder.GetInertiaGeometry(out Signed192 cylinderTransverse, out Signed192 cylinderAxial, usePrepared);
                 values[0] = values[2] = Weighted(weight, cylinderTransverse);
                 values[1] = Weighted(weight, cylinderAxial);
                 break;
             case LSConeCollider cone:
-                cone.GetInertiaGeometry(out Signed192 coneTransverse, out Signed192 coneAxial);
+                cone.GetInertiaGeometry(out Signed192 coneTransverse, out Signed192 coneAxial, usePrepared);
                 values[0] = values[2] = Weighted(weight, coneTransverse);
                 values[1] = Weighted(weight, coneAxial);
                 break;
             default:
                 // Authored compound definitions admit only this closed family.
-                GetCapsuleIntrinsic((LSCapsuleCollider)part, weight, values);
+                GetCapsuleIntrinsic((LSCapsuleCollider)part, weight, values, usePrepared);
                 break;
         }
     }
 
-    private static void GetCapsuleIntrinsic(LSCapsuleCollider capsule, ExactMassWeight weight, Span<Signed576> values)
+    private static void GetCapsuleIntrinsic(LSCapsuleCollider capsule, ExactMassWeight weight, Span<Signed576> values, bool usePrepared)
     {
-        capsule.GetMassPropertyGeometry(out Fixed64 radius, out Fixed64 axis);
+        capsule.GetMassPropertyGeometry(out Fixed64 radius, out Fixed64 axis, usePrepared);
         Signed192 sphereAxial = ExactMassProperties.InertiaGeometryTerm(Fixed64.FromFraction(2, 5), radius, radius);
         if (axis <= Fixed64.Epsilon)
         {

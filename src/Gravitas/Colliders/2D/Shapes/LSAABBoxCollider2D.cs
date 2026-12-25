@@ -188,6 +188,8 @@ public sealed class LSAABBoxCollider2D : LSCollider2D, IConvexVertexSource2D
             halfExtents.Y);
     }
 
+    internal Vector2d PreparedHalfExtents => _preparedHalfExtents;
+
     internal override ExactMassWeight CalculatePreparedAreaForMassProperties() =>
         ExactMassWeight.FromProduct(
             (Fixed64)4,

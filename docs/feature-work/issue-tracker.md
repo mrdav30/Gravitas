@@ -21,38 +21,7 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-<a id="grv-issue-206"></a>
-
-### GRV-Issue-206 — Rejected planar compound inertia leaves the body moved
-
-**P1 · Open 2026-12-24** · Found during the
-[impact profile](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#impact-tick)
-on `6c64edd9` with its CI pins, Windows x64 Release.
-
-1. Initialize a dynamic planar body at the origin. Use one compound circle
-   of radius one at zero offset and unit scale. Set `Mass = Fixed64.MaxValue`.
-2. Double the agent's local scale on all axes. Call
-   `body.SetPosition(Vector2d.Right)` between steps.
-3. Catch `InvalidOperationException` for the unrepresentable moment of inertia.
-   Read `body.Position`. It is already `(1, 0)` instead of `(0, 0)`.
-
-[Explicit pose changes](../site/guides/HOST_INTEGRATION.md#explicit-body-pose-changes)
-must reject an invalid candidate before changing the body or collider.
-[SetPosition](../../src/Gravitas/Core/2D/Bodies/SolidBody2D.Motion.cs)
-writes the pose and
-[publication](../../src/Gravitas/Colliders/2D/LSCollider2D.ShapeTransaction.cs)
-commits the geometry before the mass calculation throws. This can leave
-geometry and inertia inconsistent and bypass partition refresh.
-
-Preflight the complete mass result before wake or publication. Check
-`SetRotation`, [ResetPosition](../../src/Gravitas/Core/2D/Bodies/SolidBody2D.cs)
-and spatial counterparts for the same ordering. Reset also clears motion
-before publication. Verify unchanged pose, velocity, mass data, sleep,
-bounds and query membership on rejection, then
-retry with a valid scale. The
-[failed-scale test](../../tests/Gravitas.Tests/Physics2D/ContinuousCollision2DTests.CenterOfMassMotion.cs)
-protects the next moving rebuild from silently accepting stale inertia.
-It does not establish atomic rejection.
+No active issues.
 
 ## Resolved Issues
 
@@ -64,6 +33,56 @@ are historical, not a claim of a fresh rerun or package release.
 **Closeout** links point to maintained completion records or pin pre-compaction
 entries in committed Git history, preserving reproducers, root causes,
 validation, tradeoffs and links to focused records.
+
+<a id="grv-issue-206"></a>
+
+### GRV-Issue-206 — Rejected compound inertia leaves the body moved
+
+**P1 · Fixed locally 2026-12-24** · Found during the
+[impact profile](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#impact-tick)
+on `6c64edd9`. Reproduced on clean `d5851592` with its CI pins, Windows x64 Release.
+
+1. Initialize a dynamic planar body at the origin. Use one compound circle
+   of radius one at zero offset and unit scale. Set `Mass = Fixed64.MaxValue`.
+2. Double the agent's local scale on all axes. Call
+   `body.SetPosition(Vector2d.Right)` between steps.
+3. Catch `InvalidOperationException` for the unrepresentable moment of inertia.
+   The body had already moved to `(1, 0)`. It should stay at the origin.
+
+The old code committed pose and geometry before applying mass to the new
+shape. A failed calculation could leave stale inertia and partition membership.
+All eight baseline cases failed across `SetPosition`, `SetRotation` and
+`ResetPosition` in both dimensions, plus spatial `SetHeight` and
+`UpdateRotation` with a compound unit sphere.
+
+[Explicit pose changes](../site/guides/HOST_INTEGRATION.md#explicit-body-pose-changes)
+now validate the required compound moment or local tensor using the candidate
+geometry and effective pivot before waking the body or clearing motion.
+Publication reuses that result and rotates spatial inertia into the accepted
+orientation. Host-supplied scale remains the caller's responsibility.
+
+[Regression tests](../../tests/Gravitas.Tests/Core/ExplicitPoseMassTests.cs)
+check rejection, preserved motion or sleep, mass properties, geometry, pure
+and mixed registration, queries and successful retry. In Windows x64 Release,
+19 of 23 cases failed on the baseline and four controls passed. All 23 pass
+with the fix. Keep the separate
+[failed-scale test](../../tests/Gravitas.Tests/Physics2D/ContinuousCollision2DTests.CenterOfMassMotion.cs)
+for simulation-time rebuilds with an invalid scale still present.
+
+Windows and Linux x64 each passed 10,068 Release and 9,929 ReleaseLean tests
+with full reported line, branch and executable-method coverage. All 14 replay
+fixtures matched across the four runs. ARM64 was not run locally.
+
+Four alternating Windows x64 Release pairs against `d5851592` with tiering off
+checked valid moves. In a gridless world with both dimensions enabled, move
+unit-mass compounds with a single unit circle or sphere between X = 1 and 2.
+Warm up 8,192 calls, then time four equal batches per launch. Median
+`SetPosition` cost at unit scale was 1.54 → 1.54 µs planar and 8.42 → 8.23 µs
+spatial. Alternating uniform scale between 1 and 2 took 3.94 → 2.53 µs and
+12.00 → 10.85 µs respectively, with zero measured allocations throughout.
+Four launch pairs of `volley-2d 1024 sync continuous` matched all 136 frames,
+work and allocation counts. First impact still straddled the 10 ms budget.
+[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059) remains active.
 
 <a id="grv-issue-205"></a>
 

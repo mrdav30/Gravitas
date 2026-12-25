@@ -355,8 +355,15 @@ public sealed class LSCapsuleCollider2D : LSCollider2D
 
     internal void GetMassPropertyGeometry(
         out Fixed64 radius,
-        out Fixed64 axisLength)
+        out Fixed64 axisLength, bool usePrepared = false)
     {
+        if (usePrepared)
+        {
+            radius = _preparedRadius;
+            axisLength = _preparedAxisLength;
+            return;
+        }
+
         if (HasCommittedShape)
         {
             radius = _scaledRadius;

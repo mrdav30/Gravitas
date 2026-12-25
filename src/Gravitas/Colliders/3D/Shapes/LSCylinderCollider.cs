@@ -99,9 +99,11 @@ public sealed class LSCylinderCollider : LSCollider
             _preparedRadius,
             _preparedHeight);
 
-    internal void GetInertiaGeometry(out Signed192 transverse, out Signed192 axial)
+    internal void GetInertiaGeometry(out Signed192 transverse, out Signed192 axial, bool usePrepared = false)
     {
-        GetMassPropertyGeometry(out Fixed64 radius, out Fixed64 height);
+        Fixed64 radius = _preparedRadius, height = _preparedHeight;
+        if (!usePrepared)
+            GetMassPropertyGeometry(out radius, out height);
         Fixed64 twelfth = Fixed64.FromFraction(1, 12);
         transverse = WideArithmetic.AddSigned192(
             ExactMassProperties.InertiaGeometryTerm(twelfth * (Fixed64)3, radius, radius),

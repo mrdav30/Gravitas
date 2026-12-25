@@ -202,16 +202,14 @@ public sealed partial class SolidBody2D
     public void SetPosition(Vector2d position)
     {
         PreflightPoseChange();
-        ChronicleGuard.ThrowIfTrue(
-            !Collider.TryPrepareBodyPose(position, _rotation),
-            nameof(position),
+        var moment = PrepareExplicitBodyPose(position, _rotation, nameof(position),
             "The requested 2D body position produces collider geometry outside the representable coordinate domain.");
         bool poseChanged = _position != position;
         if (poseChanged)
             Wake();
 
         _position = position;
-        Collider.PublishPreparedExplicitBodyPose(poseChanged);
+        Collider.PublishPreparedExplicitBodyPose(moment, poseChanged);
         RefreshStaticColliderAfterExplicitPoseChange();
     }
 
@@ -222,17 +220,23 @@ public sealed partial class SolidBody2D
     {
         PreflightPoseChange();
         Fixed64 canonicalRotation = CanonicalizeRotation(rotation);
-        ChronicleGuard.ThrowIfTrue(
-            !Collider.TryPrepareBodyPose(_position, canonicalRotation),
-            nameof(rotation),
+        var moment = PrepareExplicitBodyPose(_position, canonicalRotation, nameof(rotation),
             "The requested 2D body rotation produces collider geometry outside the representable coordinate domain.");
         bool poseChanged = _rotation != canonicalRotation;
         if (poseChanged)
             Wake();
 
         _rotation = canonicalRotation;
-        Collider.PublishPreparedExplicitBodyPose(poseChanged);
+        Collider.PublishPreparedExplicitBodyPose(moment, poseChanged);
         RefreshStaticColliderAfterExplicitPoseChange();
+    }
+
+    private Fixed64? PrepareExplicitBodyPose(Vector2d position, Fixed64 rotation, string parameterName, string message)
+    {
+        ChronicleGuard.ThrowIfTrue(!Collider.TryPrepareBodyPose(position, rotation), parameterName, message);
+        return Active && Collider is LSCompoundCollider2D compound && Mass > Fixed64.Zero
+            ? compound.PrepareMoment(Mass, _centerOfMassOffsetExplicit ? _localCenterOfMassOffset : null)
+            : null;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -489,12 +493,15 @@ public sealed partial class SolidBody2D
         return FixedMath.Clamp(velocity, -limit, limit);
     }
 
-    internal void RefreshMassPropertiesFromColliderShape()
+    internal void RefreshMassPropertiesFromColliderShape(Fixed64? preparedMoment = null)
     {
         if (!_centerOfMassOffsetExplicit)
             _localCenterOfMassOffset = Collider.CalculateLocalCenterOfMassOffset();
 
-        RefreshMomentOfInertia(_mass, _localCenterOfMassOffset);
+        if (preparedMoment is Fixed64 moment)
+            PublishMomentOfInertia(moment);
+        else
+            RefreshMomentOfInertia(_mass, _localCenterOfMassOffset);
     }
 
     private void RefreshMomentOfInertia(Fixed64 mass, Vector2d centerOfMass)
@@ -502,6 +509,11 @@ public sealed partial class SolidBody2D
         Fixed64 inertia = mass > Fixed64.Zero
             ? Collider.CalculateMomentOfInertia(mass, centerOfMass)
             : Fixed64.Zero;
+        PublishMomentOfInertia(inertia);
+    }
+
+    private void PublishMomentOfInertia(Fixed64 inertia)
+    {
         Fixed64 inverseInertia = inertia > Fixed64.Zero
             ? Fixed64.One / inertia
             : Fixed64.Zero;

@@ -534,14 +534,17 @@ throws.
 
 ### Explicit body pose changes
 
-Static bodies do not poll their host transforms. `SetPosition(...)`,
-`SetRotation(...)`, and 3D `UpdateRotation(...)` are the authoritative explicit
-repositioning surface; they refresh pure and mixed partition membership
-immediately so queries observe the new pose without a simulation step. A pose
-change first prepares the complete collider candidate, including exact scale,
-canonical geometry, bounds, and mass properties. If that candidate is invalid,
-the body pose, host transform, committed collider state, and partitions remain
-unchanged.
+Static bodies do not poll their host transforms. Use `SetPosition(...)`,
+`SetRotation(...)`, or the 3D methods `SetHeight(...)` and `UpdateRotation(...)`
+to reposition them. Explicit changes refresh pure and mixed partition
+membership immediately so queries observe the new pose without a simulation step.
+
+An explicit pose change, including `ResetPosition(...)`, first validates scale,
+geometry, bounds and required mass properties. For compounds this includes
+inertia at the body's current mass about the selected center of mass. Rejection
+preserves the pose, motion, sleep state, host transform, committed collider
+and partition membership as they stood on entry. If the host already supplied
+an invalid scale, correct it before retrying or advancing the simulation.
 
 Bodyless 3D and 2D colliders rebuild from their agent transform during the next
 fixed-step partition preparation. If the host mutates a bodyless collider's

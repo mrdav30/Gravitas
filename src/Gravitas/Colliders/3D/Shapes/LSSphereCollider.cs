@@ -90,6 +90,8 @@ public sealed class LSSphereCollider : LSCollider
     internal Fixed64 GetMassPropertyRadius() =>
         HasCommittedShape ? _scaledRadius : GetCurrentScaledRadius();
 
+    internal Fixed64 PreparedRadius => _preparedRadius;
+
     internal override ExactMassWeight CalculatePreparedMassPropertyWeight() =>
         ExactMassWeight.FromProduct(
             Fixed64.FromFraction(4, 3) * Fixed64.Pi,

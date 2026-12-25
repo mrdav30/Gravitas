@@ -161,8 +161,15 @@ public sealed class LSCapsuleCollider : LSCollider
         return GetCylinderWeight(radius, axisLength).Add(GetCapWeight(radius));
     }
 
-    internal void GetMassPropertyGeometry(out Fixed64 radius, out Fixed64 axisLength)
+    internal void GetMassPropertyGeometry(out Fixed64 radius, out Fixed64 axisLength, bool usePrepared = false)
     {
+        if (usePrepared)
+        {
+            radius = _preparedRadius;
+            axisLength = _preparedAxisLength;
+            return;
+        }
+
         if (HasCommittedShape)
         {
             radius = _scaledRadius;

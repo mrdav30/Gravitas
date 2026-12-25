@@ -38,6 +38,7 @@ public abstract partial class LSCollider
     private protected GravitasWorldContext PreparedContext => _preparedContext!;
 
     internal FixedBoundBox PreparedShapeBounds => _preparedBounds;
+    private protected Vector3d PreparedOwnerScale => _preparedSnapshot.OwnerScale;
 
     internal Fixed64 CanonicalCenteredProxyRadius =>
         _canonicalCenteredProxyRadius;
@@ -359,7 +360,6 @@ public abstract partial class LSCollider
     {
         PublishPreparedShape(contactDependencyChanged: poseChanged || _runtimeShapeState.IsDirty
             || _preparedSnapshot.OwnerScale != _committedOwnerScale);
-        _body!.RefreshMassPropertiesFromColliderShape();
     }
 
     internal void PrepareDetachedBodyReconfigurationCandidate(

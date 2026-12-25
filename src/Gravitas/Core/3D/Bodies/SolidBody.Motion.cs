@@ -9,6 +9,7 @@ using System;
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
 using FixedMathSharp.Geometry;
+using Gravitas.Colliders;
 
 namespace Gravitas;
 
@@ -383,7 +384,7 @@ public partial class SolidBody
     public void SetPosition(Vector3d position)
     {
         PreflightPoseChange();
-        bool preparedPose = PrepareExplicitBodyPose(
+        var inertia = PrepareExplicitBodyPose(
             position,
             Rotation,
             nameof(position),
@@ -393,7 +394,7 @@ public partial class SolidBody
             Wake();
 
         Position3d = position;
-        PublishExplicitBodyPose(preparedPose, poseChanged);
+        PublishExplicitBodyPose(inertia, poseChanged);
     }
 
     /// <summary>Sets the authoritative world-space Y coordinate.</summary>
@@ -404,7 +405,7 @@ public partial class SolidBody
         PreflightPoseChange();
         Vector3d position = Position3d;
         position.Y = height;
-        bool preparedPose = PrepareExplicitBodyPose(
+        var inertia = PrepareExplicitBodyPose(
             position,
             Rotation,
             nameof(height),
@@ -414,7 +415,7 @@ public partial class SolidBody
             Wake();
 
         HeightPos = height;
-        PublishExplicitBodyPose(preparedPose, poseChanged);
+        PublishExplicitBodyPose(inertia, poseChanged);
     }
 
     /// <summary>Sets the authoritative world rotation and refreshes collider state.</summary>
@@ -425,7 +426,7 @@ public partial class SolidBody
     {
         FixedQuaternion normalizedRotation = AdmitRotation(quaternion, nameof(quaternion));
         PreflightPoseChange();
-        bool preparedPose = PrepareExplicitBodyPose(
+        var inertia = PrepareExplicitBodyPose(
             Position3d,
             normalizedRotation,
             nameof(quaternion),
@@ -435,33 +436,47 @@ public partial class SolidBody
             Wake();
 
         Rotation = normalizedRotation;
-        PublishExplicitBodyPose(preparedPose, poseChanged);
+        PublishExplicitBodyPose(inertia, poseChanged);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool PrepareExplicitBodyPose(
+    private Fixed3x3? PrepareExplicitBodyPose(
         Vector3d position,
         FixedQuaternion rotation,
         string parameterName,
         string message)
     {
         if (!Active)
-            return false;
+            return null;
 
         ChronicleGuard.ThrowIfTrue(
             !Collider.TryPrepareBodyPose(position, rotation),
             parameterName,
             message);
-        return true;
+        return Collider is LSCompoundCollider compound && CanUseAngularInertia && Mass > Fixed64.Zero
+            ? compound.PrepareInertia(Mass, _centerOfMassOffsetExplicit ? _localCenterOfMassOffset : null)
+            : null;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void PublishExplicitBodyPose(bool preparedPose, bool poseChanged)
+    private void PublishExplicitBodyPose(in Fixed3x3? inertia, bool poseChanged)
     {
-        if (!preparedPose)
+        if (!Active)
             return;
 
         Collider.PublishPreparedExplicitBodyPose(poseChanged);
+        if (inertia is Fixed3x3 local)
+        {
+            if (!_centerOfMassOffsetExplicit)
+                _localCenterOfMassOffset = Collider.CalculateLocalCenterOfMassOffset();
+
+            // World-space inertia must use the newly accepted orientation.
+            PublishInertiaState(CalculateInertiaState(local));
+        }
+        else
+        {
+            RefreshMassPropertiesFromColliderShape();
+        }
         RefreshPartitionMobility();
     }
 

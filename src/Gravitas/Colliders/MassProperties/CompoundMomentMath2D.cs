@@ -15,20 +15,20 @@ namespace Gravitas.Colliders;
 /// </summary>
 internal static class CompoundMomentMath2D
 {
-    internal static Signed576 GetWeightedMoment(LSCollider2D part, ExactMassWeight weight,
+    internal static Signed576 GetWeightedMoment(LSCollider2D part, bool usePrepared, ExactMassWeight weight,
         Fixed64 rotation, Signed320 dx, Signed320 dy, out Signed576 firstMomentContribution)
     {
         firstMomentContribution = default;
         if (part is LSCircleCollider2D circle)
         {
-            Fixed64 radius = circle.ScaledRadius;
+            Fixed64 radius = usePrepared ? circle.PreparedRadius : circle.ScaledRadius;
             return WideArithmetic.MultiplySigned576(
                 WideArithmetic.MultiplySigned320(weight.Numerator,
                     ExactMassProperties.InertiaGeometryTerm(Fixed64.Half, radius, radius)), 60);
         }
         if (part is LSAABBoxCollider2D box)
         {
-            Vector2d half = box.ScaledHalfExtents;
+            Vector2d half = usePrepared ? box.PreparedHalfExtents : box.ScaledHalfExtents;
             Signed192 squared = WideArithmetic.AddSigned192(
                 Fixed64.GetExactRawProduct(half.X, half.X),
                 Fixed64.GetExactRawProduct(half.Y, half.Y));
@@ -37,14 +37,14 @@ internal static class CompoundMomentMath2D
         }
         if (part is LSPolygonCollider2D polygon)
         {
-            PolygonMassProperties2D properties = polygon.GetMassProperties();
+            PolygonMassProperties2D properties = usePrepared ? polygon.PreparedMassProperties : polygon.GetMassProperties();
             firstMomentContribution = properties.CalculateWeightedFirstMomentContribution(rotation, dx, dy);
             return properties.CalculateWeightedMoment();
         }
 
         // Authored compound definitions admit only circle, box, polygon and capsule parts.
         var capsule = (LSCapsuleCollider2D)part;
-        capsule.GetMassPropertyGeometry(out Fixed64 radiusValue, out Fixed64 length);
+        capsule.GetMassPropertyGeometry(out Fixed64 radiusValue, out Fixed64 length, usePrepared);
         if (length <= Fixed64.Epsilon)
         {
             return WideArithmetic.MultiplySigned576(

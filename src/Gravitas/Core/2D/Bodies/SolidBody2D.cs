@@ -694,9 +694,7 @@ public sealed partial class SolidBody2D : IRecordable
     {
         PreflightPoseChange();
         Fixed64 canonicalRotation = CanonicalizeRotation(rotation);
-        ChronicleGuard.ThrowIfTrue(
-            !Collider.TryPrepareBodyPose(position, canonicalRotation),
-            nameof(position),
+        var moment = PrepareExplicitBodyPose(position, canonicalRotation, nameof(position),
             "The requested 2D body pose produces collider geometry outside the representable coordinate domain.");
         _linearVelocity = Vector2d.Zero;
         _linearAccelerationStore = Vector2d.Zero;
@@ -717,7 +715,7 @@ public sealed partial class SolidBody2D : IRecordable
         if (!Active)
             return;
 
-        Collider.PublishPreparedExplicitBodyPose();
+        Collider.PublishPreparedExplicitBodyPose(moment);
         RefreshStaticColliderAfterExplicitPoseChange();
         if (wasSleeping)
             RefreshPartitionAwakeState();

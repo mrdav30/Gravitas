@@ -179,6 +179,8 @@ public sealed class LSPolygonCollider2D : LSCollider2D, IConvexVertexSource2D
         return GetMassProperties().Weight;
     }
 
+    internal PolygonMassProperties2D PreparedMassProperties => _preparedMassProperties;
+
     internal override ExactMassWeight CalculatePreparedAreaForMassProperties()
     {
         return _preparedMassProperties.Weight;

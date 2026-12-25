@@ -25,6 +25,7 @@ public sealed class LSCompoundCollider : LSCollider
     private CompoundMassScratch<ExactMassPoint3D> _massScratch;
     private bool _hasMassPropertyCenter, _massPropertyCommitted;
     private Vector3d _massPropertyCenter, _massPropertyOwnerScale, _massPropertyOffset;
+    private Vector3d _preparedMassPropertyCenter;
     private bool _inertiaGeometryValid, _inertiaGeometryCommitted;
     private Vector3d _inertiaGeometryScale, _inertiaGeometryOffset, _inertiaGeometryReference;
     private ExactMassWeight _inertiaGeometryWeight;
@@ -236,7 +237,7 @@ public sealed class LSCompoundCollider : LSCollider
             }
         }
 
-        _ = CalculatePreparedLocalMassPoint();
+        _preparedMassPropertyCenter = CalculateAggregateMassPoint(usePrepared: true);
         _ = CalculatePreparedMassPropertyWeight();
         SetPreparedGeometryReach(reach);
         SetPreparedBounds(FixedBoundBox.FromMinMax(min, max));
@@ -264,13 +265,10 @@ public sealed class LSCompoundCollider : LSCollider
         return _hasMassPropertyCenter && _massPropertyOwnerScale == scale
             && _massPropertyOffset == LocalOffset && _massPropertyCommitted == HasCommittedShape
             ? ExactMassPoint3D.FromPoint(_massPropertyCenter)
-            : CalculateAggregateMassPoint(usePrepared: false);
+            : ExactMassPoint3D.FromPoint(CalculateAggregateMassPoint(usePrepared: false));
     }
 
-    internal override ExactMassPoint3D CalculatePreparedLocalMassPoint() =>
-        CalculateAggregateMassPoint(usePrepared: true);
-
-    private ExactMassPoint3D CalculateAggregateMassPoint(bool usePrepared)
+    private Vector3d CalculateAggregateMassPoint(bool usePrepared)
     {
         var points = _massScratch.Points.AsSpan(0, PartCount);
         var weights = _massScratch.Weights.AsSpan(0, PartCount);
@@ -307,13 +305,19 @@ public sealed class LSCompoundCollider : LSCollider
         }
         if (!usePrepared)
         {
-            GetCurrentShapeScales(out _massPropertyOwnerScale, out _);
-            _massPropertyOffset = LocalOffset;
-            _massPropertyCommitted = HasCommittedShape;
-            _massPropertyCenter = center;
-            _hasMassPropertyCenter = true;
+            GetCurrentShapeScales(out Vector3d scale, out _);
+            CacheMassPropertyCenter(center, scale, HasCommittedShape);
         }
-        return ExactMassPoint3D.FromPoint(center);
+        return center;
+    }
+
+    private void CacheMassPropertyCenter(Vector3d center, Vector3d scale, bool committed)
+    {
+        _massPropertyOwnerScale = scale;
+        _massPropertyOffset = LocalOffset;
+        _massPropertyCommitted = committed;
+        _massPropertyCenter = center;
+        _hasMassPropertyCenter = true;
     }
 
     internal override ExactMassWeight CalculateMassPropertyWeight() =>
@@ -348,34 +352,55 @@ public sealed class LSCompoundCollider : LSCollider
         if (mass <= Fixed64.Zero)
             return Fixed3x3.Zero;
         GetCurrentShapeScales(out Vector3d scale, out _);
-        if (!_inertiaGeometryValid || _inertiaGeometryCommitted != HasCommittedShape || _inertiaGeometryScale != scale
-            || _inertiaGeometryOffset != LocalOffset || _inertiaGeometryReference != localCenterOfMassOffset)
-        {
-            ExactMassWeight total = ExactMassWeight.Zero;
-            CompoundInertiaTensor geometry = default;
-            for (int i = 0; i < _membership.Colliders.Length; i++)
-            {
-                LSCollider part = _membership.Colliders[i];
-                if (!part.SupportsMassProperties)
-                    continue;
-                ExactMassWeight weight = part.CalculateMassPropertyWeight();
-                total = total.Add(weight);
-                CompoundInertiaMath3D.Add(ref geometry, part, weight, localCenterOfMassOffset);
-            }
-            if (total.IsZero)
-                throw new InvalidOperationException("Compound inertia requires at least one part with valid mass properties.");
+        return CalculateInertia(mass, localCenterOfMassOffset, scale, usePrepared: false);
+    }
 
-            // Cache geometry only after a complete evaluation. Neither a mass
-            // change nor world pose changes the local intrinsic contribution.
-            _inertiaGeometry = geometry;
-            _inertiaGeometryWeight = total;
-            _inertiaGeometryScale = scale;
-            _inertiaGeometryOffset = LocalOffset;
-            _inertiaGeometryReference = localCenterOfMassOffset;
-            _inertiaGeometryCommitted = HasCommittedShape;
-            _inertiaGeometryValid = true;
+    internal Fixed3x3 PrepareInertia(Fixed64 mass, Vector3d? pivot)
+    {
+        Fixed3x3 inertia = CalculateInertia(mass, pivot ?? _preparedMassPropertyCenter, PreparedOwnerScale, usePrepared: true);
+        CacheMassPropertyCenter(_preparedMassPropertyCenter, PreparedOwnerScale, committed: true);
+        return inertia;
+    }
+
+    private Fixed3x3 CalculateInertia(Fixed64 mass, Vector3d reference, Vector3d scale, bool usePrepared)
+    {
+        bool committed = usePrepared || HasCommittedShape;
+        if (_inertiaGeometryValid && _inertiaGeometryCommitted == committed && _inertiaGeometryScale == scale
+            && _inertiaGeometryOffset == LocalOffset && _inertiaGeometryReference == reference)
+            return _inertiaGeometry.Materialize(mass, _inertiaGeometryWeight);
+
+        // Keep the previous cache intact until the complete tensor fits.
+        CompoundInertiaTensor geometry = CalculateInertiaGeometry(reference, usePrepared, out ExactMassWeight total);
+        Fixed3x3 inertia = geometry.Materialize(mass, total);
+        _inertiaGeometry = geometry;
+        _inertiaGeometryWeight = total;
+        _inertiaGeometryScale = scale;
+        _inertiaGeometryOffset = LocalOffset;
+        _inertiaGeometryReference = reference;
+        _inertiaGeometryCommitted = committed;
+        _inertiaGeometryValid = true;
+        return inertia;
+    }
+
+    private CompoundInertiaTensor CalculateInertiaGeometry(Vector3d reference, bool usePrepared, out ExactMassWeight total)
+    {
+        total = ExactMassWeight.Zero;
+        CompoundInertiaTensor geometry = default;
+        foreach (LSCollider part in _membership.Colliders)
+        {
+            // A mesh without usable volume contributes no inertia, even when
+            // the centroid had to use nominal weights for all parts.
+            ExactMassWeight weight = usePrepared
+                ? part.CalculatePreparedMassPropertyWeight()
+                : part.CalculateMassPropertyWeight();
+            if (weight.IsZero)
+                continue;
+            total = total.Add(weight);
+            CompoundInertiaMath3D.Add(ref geometry, part, weight, reference, usePrepared);
         }
-        return _inertiaGeometry.Materialize(mass, _inertiaGeometryWeight);
+        if (total.IsZero)
+            throw new InvalidOperationException("Compound inertia requires at least one part with valid mass properties.");
+        return geometry;
     }
 
     /// <inheritdoc/>

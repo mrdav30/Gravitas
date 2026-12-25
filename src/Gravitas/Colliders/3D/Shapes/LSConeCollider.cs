@@ -201,9 +201,11 @@ public sealed class LSConeCollider : LSCollider
             -height * Fixed64.FromFraction(1, 4),
             Fixed64.Zero);
 
-    internal void GetInertiaGeometry(out Signed192 transverse, out Signed192 axial)
+    internal void GetInertiaGeometry(out Signed192 transverse, out Signed192 axial, bool usePrepared = false)
     {
-        GetMassPropertyGeometry(out Fixed64 radius, out Fixed64 height);
+        Fixed64 radius = _preparedRadius, height = _preparedHeight;
+        if (!usePrepared)
+            GetMassPropertyGeometry(out radius, out height);
         transverse = WideArithmetic.AddSigned192(
             ExactMassProperties.InertiaGeometryTerm(Fixed64.FromFraction(3, 20), radius, radius),
             ExactMassProperties.InertiaGeometryTerm(Fixed64.FromFraction(3, 80), height, height));

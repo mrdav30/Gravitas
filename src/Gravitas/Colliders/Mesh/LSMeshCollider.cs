@@ -190,16 +190,6 @@ public sealed class LSMeshCollider : LSCollider
         return ExactMassWeight.Zero;
     }
 
-    internal override bool SupportsMassProperties
-    {
-        get
-        {
-            EnsureDetachedMassGeometry();
-            return InertiaPolicy == MeshInertiaPolicy.SurfaceApproximation
-                || GeometryMesh.TryGetClosedVolumeMassProperties(out _, out _);
-        }
-    }
-
     internal override ExactMassPoint3D CalculateLocalMassPoint()
     {
         EnsureDetachedMassGeometry();

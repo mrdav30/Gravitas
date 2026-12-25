@@ -133,6 +133,8 @@ public sealed class LSCircleCollider2D : LSCollider2D
             radius);
     }
 
+    internal Fixed64 PreparedRadius => _preparedRadius;
+
     internal override ExactMassWeight CalculatePreparedAreaForMassProperties() =>
         ExactMassWeight.FromProduct(
             Fixed64.Pi,
