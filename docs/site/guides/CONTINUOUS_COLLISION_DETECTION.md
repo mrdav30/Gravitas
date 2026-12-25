@@ -190,6 +190,16 @@ segments, and only then materialize normalized time for arbitration. This avoids
 constructing an unrepresentable relative endpoint or collapsing distinct spatial
 contacts during early Q32.32 time conversion.
 
+For a moving pair that requires an exact shape sweep, the enclosing circle
+or sphere only answers whether the relative path can reach the other proxy.
+Gravitas checks the closest point on the closed displacement segment against
+the sum of the proxy radii. Wide fixed-point comparisons include tangency
+without constructing the relative endpoint. The shape sweep supplies the
+actual hit distance and normal. Circle pairs, sphere pairs and conservative
+3D fallback contacts still use the full distance interval. Some exact shape
+sweeps require a representable relative endpoint even when the proxy check
+does not.
+
 Mixed moving-pair admission encloses an embedded 2D shape with the ceiling-safe
 Euclidean combination of its planar pivot radius and slab half-thickness. That
 radial interval is geometry-only: exact reducers or sampled contact normals own

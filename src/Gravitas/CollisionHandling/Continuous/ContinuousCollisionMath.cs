@@ -304,6 +304,47 @@ internal static partial class ContinuousCollisionMath
         return true;
     }
 
+    // Both segments already have validated endpoints. For pairs refined by an
+    // exact shape sweep, the proxy only decides whether that sweep is needed.
+    public static bool TryAdmitRelativeCircleSweep(
+        Vector2d sourceStart,
+        Vector2d sourceDisplacement,
+        Fixed64 sourceRadius,
+        Vector2d targetStart,
+        Vector2d targetDisplacement,
+        Fixed64 targetRadius,
+        out Vector2d relativeDisplacement,
+        out Fixed64 relativeLength)
+    {
+        relativeDisplacement = ContinuousCollisionSweepRange.ValidateRelativeDisplacement(
+            sourceDisplacement, targetDisplacement, out relativeLength);
+        return CanSweepRadialProxies(relativeDisplacement.MagnitudeSquared, sourceRadius, targetRadius)
+            && WideFiniteAxisIntersection.IntersectsCircleAlongDisplacement(
+                sourceStart, relativeDisplacement,
+                new FixedBoundCircle(targetStart, targetRadius), sourceRadius);
+    }
+
+    public static bool TryAdmitRelativeSphereSweep(
+        Vector3d sourceStart,
+        Vector3d sourceDisplacement,
+        Fixed64 sourceRadius,
+        Vector3d targetStart,
+        Vector3d targetDisplacement,
+        Fixed64 targetRadius,
+        out Vector3d relativeDisplacement,
+        out Fixed64 relativeLength)
+    {
+        relativeDisplacement = ContinuousCollisionSweepRange.ValidateRelativeDisplacement(
+            sourceDisplacement, targetDisplacement, out relativeLength);
+        return CanSweepRadialProxies(relativeDisplacement.MagnitudeSquared, sourceRadius, targetRadius)
+            && WideFiniteAxisIntersection.IntersectsSphereAlongDisplacement(
+                sourceStart, relativeDisplacement,
+                new FixedBoundSphere(targetStart, targetRadius), sourceRadius);
+    }
+
+    private static bool CanSweepRadialProxies(Fixed64 displacementSquared, Fixed64 sourceRadius, Fixed64 targetRadius) =>
+        displacementSquared > Fixed64.Epsilon && HasUsableCombinedRadius(sourceRadius, targetRadius);
+
     public static bool TryGetRelativeSphereOverlapDistanceInterval(
         Vector3d sourceStart,
         Vector3d sourceDisplacement,
@@ -330,8 +371,7 @@ internal static partial class ContinuousCollisionMath
             out relativeLength);
         Vector3d sourceEnd = GetSweepEnd(sourceStart, sourceDisplacement);
         Vector3d targetEnd = GetSweepEnd(targetStart, targetDisplacement);
-        if (relativeDisplacement.MagnitudeSquared <= Fixed64.Epsilon
-            || !HasUsableCombinedRadius(sourceRadius, targetRadius))
+        if (!CanSweepRadialProxies(relativeDisplacement.MagnitudeSquared, sourceRadius, targetRadius))
         {
             return false;
         }
@@ -383,8 +423,7 @@ internal static partial class ContinuousCollisionMath
             out relativeLength);
         Vector2d sourceEnd = GetSweepEnd(sourceStart, sourceDisplacement);
         Vector2d targetEnd = GetSweepEnd(targetStart, targetDisplacement);
-        if (relativeDisplacement.MagnitudeSquared <= Fixed64.Epsilon
-            || !HasUsableCombinedRadius(sourceRadius, targetRadius))
+        if (!CanSweepRadialProxies(relativeDisplacement.MagnitudeSquared, sourceRadius, targetRadius))
         {
             return false;
         }

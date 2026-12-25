@@ -145,22 +145,20 @@ public partial class SolidBody
                 Vector3d relativeDisplacement = default;
                 Fixed64 relativeLength = default;
                 Vector3d normal = default;
-                if (!radialPair
-                    && !ContinuousCollisionMath.TryGetRelativeSphereOverlapDistanceInterval(
-                            sourceSegmentStart,
-                            sourceSegmentDisplacement,
-                            sourceRadius,
-                            targetStart,
-                            targetDisplacement,
-                            targetRadius,
-                            out contactDistance,
-                            out _,
-                            out relativeDisplacement,
-                            out relativeLength,
-                            out normal,
-                            out localClosingSpeed))
+                if (!radialPair)
                 {
-                    continue;
+                    bool admitted = refineProxy
+                        ? ContinuousCollisionMath.TryAdmitRelativeSphereSweep(
+                            sourceSegmentStart, sourceSegmentDisplacement, sourceRadius,
+                            targetStart, targetDisplacement, targetRadius,
+                            out relativeDisplacement, out relativeLength)
+                        : ContinuousCollisionMath.TryGetRelativeSphereOverlapDistanceInterval(
+                            sourceSegmentStart, sourceSegmentDisplacement, sourceRadius,
+                            targetStart, targetDisplacement, targetRadius,
+                            out contactDistance, out _, out relativeDisplacement, out relativeLength,
+                            out normal, out localClosingSpeed);
+                    if (!admitted)
+                        continue;
                 }
 
                 Position3d = sourceSegmentStart;

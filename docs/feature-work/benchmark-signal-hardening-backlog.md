@@ -482,6 +482,25 @@ on both builds. At 128, the quieter 48,000-tick sample stayed in budget
 but impact p99 rose from 1.66 to 1.75 ms. Keep 059 active. Investigate
 moving-box proxy admission separately from exact shape sweeps.
 
+**2026-12-25 ·
+[Moving-box proxy admission](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#moving-box-admission).**
+Against `e5ee1d05` with FixedMathSharp `41afd2ca`, skip solving proxy
+distances only when the exact shape sweep supplies the hit. At the
+repeat impact the proxy cost fell from 0.620 to 0.062 ms for 256
+planar checks and from 0.321 to 0.051 ms for 128 spatial checks.
+Exact sweep counts and physics allocations matched.
+
+On CPU 4 the 1,024-shot planar repeat fell from 33.47 to 28.79
+million median thread cycles. Two of 48 repeats missed 10 ms, down
+from 20. Fresh process results varied by series. Under default
+scheduling, sustained 512-shot impact misses rose from two to eight
+of 256 during other activity. In a quieter comparison, the 252 repeat
+impacts fell from 4.05 to 3.64 ms at the median and both builds met
+both budgets throughout 16,384 ticks. All 36 spatial repeats exceeded
+10 ms per build on CPU 4.
+Keep 059 active. After [207](issue-tracker.md#grv-issue-207), profile
+the full 512-shot spatial impact separately from first-use collection.
+
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup

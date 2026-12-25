@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-207`. Check Git history before correcting the counter and leave
+  `GRV-Issue-208`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -21,7 +21,31 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-No active issues.
+<a id="grv-issue-207"></a>
+
+### GRV-Issue-207 — Moving planar box missed near the coordinate limit
+
+**P1 · Open 2026-12-25** · Reproduced on `e5ee1d05` with its CI pins,
+Windows x64 Release, during the
+[moving-box investigation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#moving-box-admission).
+A continuous circle can pass through a moving box even though both bodies'
+individual paths fit in range.
+
+1. In `ContinuousCollision2DTests.DynamicRelativeCircleHit_ShouldNotConstructSyntheticEndpoint`,
+   replace only the target circle with `new LSAABBoxCollider2D(new Vector2d(1, 2))`.
+   Keep the half-unit source radius, 1 Hz step, zero gravity and zero planar Z.
+2. The target starts at X = `Fixed64.MaxValue - 3/2`, the source two units
+   to its left. Move the source one unit right and the target three left.
+3. `TryGetDynamicRelativeContinuousCollisionHit` returns false. Expect a hit
+   after 1/4 unit of source travel with a leftward normal, as in the
+   unchanged circle control. A gap of one closes at four units per step.
+
+The relative endpoint lies half a unit beyond `Fixed64.MaxValue`.
+`QueryDetection2D.TrySweepMoverShape` rejects the circle when adding the
+relative displacement to its center fails. Preserve the case as a regression
+when fixing planar exact sweeps. Carry displacement and distance through the
+circle-versus-box path, check other shape dispatches for the same assumption
+and retain rejection of invalid individual motion.
 
 ## Resolved Issues
 

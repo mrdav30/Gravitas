@@ -5287,6 +5287,159 @@ moving-box proxy admission. Before changing the exact shape sweep,
 measure how much of the proxy cost comes from finding distances and
 constructing impact data that only the circle-pair path consumes.
 
+<a id="moving-box-admission"></a>
+
+#### 2026-12-25 · Moving-box proxy admission
+
+**Question.** Can we reject misses before rebuilding the moving shapes
+without computing contact data that the exact sweep immediately replaces?
+
+**Baseline.** Run committed Gravitas `e5ee1d05` with its four workflow
+pins, including FixedMathSharp `41afd2ca`, before editing. Use Windows x64
+(i7-9700K, .NET 10, Release), local source references, tiering off and
+frame CSV. In `volley-2d 1024 sync continuous`, frames 30 and 94 took
+9.70 and 7.94 ms. At 512 shots they took 4.24 and 3.99 ms. In
+`volley-3d 512 sync continuous` they took 19.39 and 19.04 ms.
+The first planar repeat profile spent 0.617 ms on 256 circle intervals,
+including 0.139 ms constructing impact data. The 256 exact sweeps
+that followed took 0.047 ms.
+
+**Decision.** Use FixedMathSharp's existing wide capsule containment
+test to decide whether a relative segment reaches the combined radius.
+Compare the projection with the two ends and use the perpendicular
+distance for an interior closest point. Include equality. Neither the
+relative endpoint nor the radius sum has to fit in one `Fixed64`.
+
+Gravitas still checks each real endpoint, relative travel range, motion
+threshold and radii. Only pairs going on to an exact shape sweep take
+this path. The sweep owns distance, normal and closing speed. Two
+circles, two spheres, mixed contacts and conservative 3D fallback
+retain their interval logic. There is no new public API or stored
+state. Land FixedMathSharp first, then update the Gravitas workflow pin
+to the landed revision with the consumer change.
+
+**Attribution.** Median times at frame 94 in four alternating instrumented
+pairs. For 1,024 planar shots the 256 proxy checks took 0.620 → 0.062 ms.
+HEAD included a nested timer for impact data (0.136 ms). The exact sweeps
+took 0.046 → 0.044 ms. A separate series gave 0.733 → 0.062 ms for the
+proxy. At 512 spatial shots, 128 checks took 0.321 → 0.051 ms. All
+candidates in both scenarios still reached the shape sweep.
+
+**Upstream check.** At scales 1 and 100,000, run FixedMathSharp's
+`all --filter "*FiniteAxisIntersectionBenchmarks.*Displacement*"`
+with three warmups, six 120 ms iterations and one launch. For the
+same central crossings, circle means fell from 1,238 to 66 ns and
+1,490 to 70 ns. Sphere means fell from 1,245 to 73 ns and 1,490 to
+79 ns. Neither operation allocated. These kernel timings exclude
+host scheduling and shape refinement.
+
+**Full impacts.** Alternate HEAD and candidate in fresh processes,
+reversing order each pair. Report median physics ms, first / repeat.
+The first series overlapped other activity, including tests near
+the start. Other tests started again during the third series. Keep
+all three because wall time varied considerably.
+The slowest candidate first impact was 121.50 ms in the first series.
+
+| Series | Workload | Pairs | HEAD | Candidate | Over 10 ms, both frames |
+| ------ | -------- | ----: | ---: | --------: | ----------------------: |
+| Initial | 2D 512 | 8 | 5.82 / 6.12 | 5.56 / 6.13 | 1 → 0 |
+| Initial | 2D 1,024 | 8 | 13.92 / 14.82 | 15.42 / 16.34 | 16 → 15 |
+| Initial | 3D 512 | 6 | 26.67 / 27.74 | 26.24 / 25.62 | 12 → 12 |
+| Repeat | 2D 512 | 6 | 5.79 / 5.78 | 5.34 / 6.61 | 0 → 1 |
+| Repeat | 2D 1,024 | 8 | 15.13 / 11.92 | 10.79 / 9.66 | 15 → 9 |
+| Repeat | 3D 512 | 4 | 18.71 / 18.60 | 17.92 / 18.14 | 8 → 8 |
+| Under load | 2D 512 | 6 | 5.32 / 6.39 | 5.78 / 5.00 | 0 → 0 |
+| Under load | 2D 1,024 | 8 | 15.83 / 15.91 | 15.41 / 14.20 | 16 → 15 |
+| Under load | 3D 512 | 4 | 22.27 / 22.39 | 19.97 / 19.94 | 8 → 8 |
+
+**Thread work.** Repeat the [CPU 4 control](#planar-ordered-ranges)
+with 12 measured worlds per process, collecting after warmup. Compare
+median million thread cycles for the physics step. World counts are
+per build. The last column counts misses across first and repeat impacts.
+
+| Workload | Worlds | First | Repeat | Repeat ms | Over 10 ms |
+| -------- | -----: | ----: | -----: | --------: | ---------: |
+| 2D 512 | 48 | 16.01 → 14.50 | 15.35 → 14.80 | 4.27 → 4.16 | 0 → 0 |
+| 2D 1,024 | 48 | 35.80 → 30.23 | 33.47 → 28.79 | 9.48 → 8.09 | 48 → 7 |
+| 3D 512 | 36 | 72.44 → 72.26 | 66.74 → 65.91 | 19.09 → 18.60 | 72 → 72 |
+
+Median repeat cycles fell in all four planar launch pairs at each size.
+Spatial results varied by launch. Both builds collected on every spatial
+first impact. No repeat impact collected or allocated. First impacts
+still allocated 512,040 and 1,110,432 B in 2D and 1,365,000 B in 3D.
+Work, physics allocations and solver-cache hashes at frames 30, 31, 94
+and 95 matched. Five spatial launch frames differed in scenario bytes
+at frame 27. Both medians were 17,406,264 B including 914,264 B of
+physics work on every launch.
+
+**Sustained play.** Repeat the [512-shot probe](#compact-pair-storage)
+in four alternating pairs of 64-cycle worlds per scheduling policy.
+No measured collections occurred. Median repeat impact work fell
+from 16.09 to 15.99 million cycles under default scheduling and from
+18.05 to 16.76 million on CPU 4. Across 256 impacts each, default
+p99 rose from 8.67 to 10.76 ms and misses rose from two to eight.
+On CPU 4 p99 fell from 26.96 to 13.29 ms and misses fell from 48 to
+nine. Other activity affected this machine. In three 250-cycle
+`sustain measure volley-2d` launches per build during competing tests,
+128-shot impact misses rose from five to 22 of 750 and overall misses
+from 21 to 224 of 48,000 ticks.
+
+Repeating the 128-shot series reversed the direction. Impact misses
+fell from five to one, and overall misses fell from 60 to two.
+Competing workloads resumed during a further six default 512-shot
+pairs. Median repeat cycles fell from 23.14 to 21.60 million, but
+impact p99 rose from 20.29 to 80.35 ms. No host capacity or tail
+latency guarantee follows from these measurements.
+
+**Quieter comparison.** After validation, use default scheduling. Poll
+for other Windows tests, build processes and recent .NET launches
+before each run and every 350 ms. None were detected. Keep the same
+alternating order, with the same runtime binaries and no change to
+shot timing.
+
+- In two 125-cycle 128-shot pairs, the median over 250 impacts
+  fell from 1.28 to 1.19 ms and p99 from 1.64 to 1.60 ms.
+- In four 64-cycle 512-shot pairs, the median of 252 repeat impacts
+  fell from 4.05 to 3.64 ms and from 14.54 to 13.08 million cycles.
+  First impacts took 4.01 → 3.67 ms. Across 256 impacts p99 fell
+  from 5.14 to 4.42 ms. Neither build missed either budget in
+  16,384 ticks at 512 or 16,000 ticks at 128.
+- In four fresh pairs at 1,024 planar shots, median first / repeat
+  fell from 9.95 / 8.62 to 9.08 / 8.27 ms. HEAD missed 10 ms twice
+  on first impact. The candidate stayed under 10 ms in all eight
+  impacts.
+- In four fresh spatial pairs at 512 shots, median first / repeat
+  moved from 17.20 / 17.38 to 16.98 / 17.07 ms. Every impact
+  missed 10 ms. Work, traces and physics bytes matched. One HEAD
+  run allocated 864 B more in the launch scenario at frame 27.
+
+**Verification.** Tests cover endpoint and interior tangencies, misses
+one raw unit outside, large radius sums, tiny transverse motion and
+near-threshold travel across a box face in each dimension. A disposable
+arbitrary-precision closest-point check agreed on 100,000 paths per
+dimension. The existing interval solver agreed on all 148,462 paths
+with representable nonzero length. All 2,048 sustained volley replay rows
+matched. The no-fire, spread-fire and 128-shot controls retained
+their work, allocations and traces. Both 2,048-tick melee workloads
+matched on work, allocations and terminal hashes. Strict ragdoll
+duration, chain and work-energy results matched as well.
+
+Windows x64 and Linux x64 (Ubuntu under WSL) passed 10,081 Release
+and 9,942 ReleaseLean Gravitas tests each. FixedMathSharp passed
+7,729 and 7,707 core tests respectively, plus 49 adapter tests in
+each configuration with its own Chronicler pin (`9cf9296f`).
+All coverage gates passed with full reported line,
+branch and executable-method coverage. All 14 replay fixtures matched
+across the four lanes. ARM64 was not run locally. Formatting, DocFX
+and rendered site checks passed. Local inputs, probes, logs and
+captures are in `artifacts/proxy-e5ee1d05/`.
+
+**Follow-up.** Keep [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)
+active. The proxy work fell without a reliable bound on full-tick latency.
+A separate [planar miss](issue-tracker.md#grv-issue-207) at the upper
+coordinate limit reproduces on HEAD. The relative proxy admits it, but
+the exact circle sweep still attempts to form an unrepresentable endpoint.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -5307,10 +5460,11 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow the [rotational preflight profile](#planar-ordered-ranges)
-  by separating moving-box proxy admission from contact data used
-  only for circle pairs. Preserve tangency, range failures, time of
-  impact and exact shape selection. Keep the 512-shot first-use and
+  resolve [207](issue-tracker.md#grv-issue-207) before more tuning.
+  After [proxy admission](#moving-box-admission), profile the complete
+  spatial 512-shot impact. Separate first-impact collection from repeat
+  work in the static search, moving pairs and response. Keep the
+  512-shot first-use and
   sustained comparisons, plus the [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial

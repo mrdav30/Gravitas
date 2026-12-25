@@ -141,19 +141,15 @@ public sealed partial class SolidBody2D
                 Vector2d relativeDisplacement = default;
                 Fixed64 relativeLength = default;
                 if (!radialPair
-                    && !ContinuousCollisionMath.TryGetRelativeCircleOverlapDistanceInterval(
-                            sourceSegmentStart,
-                            sourceSegmentDisplacement,
-                            sourceRadius,
-                            targetStart,
-                            targetDisplacement,
-                            targetRadius,
-                            out _,
-                            out _,
-                            out relativeDisplacement,
-                            out relativeLength,
-                            out _,
-                            out _))
+                    && !ContinuousCollisionMath.TryAdmitRelativeCircleSweep(
+                        sourceSegmentStart,
+                        sourceSegmentDisplacement,
+                        sourceRadius,
+                        targetStart,
+                        targetDisplacement,
+                        targetRadius,
+                        out relativeDisplacement,
+                        out relativeLength))
                 {
                     continue;
                 }

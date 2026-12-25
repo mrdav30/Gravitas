@@ -37,6 +37,25 @@ public sealed partial class ContinuousCollision2DTests
     }
 
     [Fact]
+    public void RelativeSweep_ShouldRejectSubthresholdTravelDespiteCrossingTheBoxFace()
+    {
+        using var context = CreateContext(frameRate: 1, extent: 64);
+        context.Environment.Gravity = Fixed64.Zero;
+        Fixed64 travel = Fixed64.FromFraction(1, 8192);
+        var source = CreateBody(context, new LSCircleCollider2D(Fixed64.Half), Vector2d.Zero, immovable: false);
+        var target = CreateBody(context, new LSAABBoxCollider2D(new Vector2d(1, 4)),
+            new Vector2d(Fixed64.One + travel * Fixed64.Half, Fixed64.Zero), immovable: false);
+        context.AdvanceLateSimulateToken();
+        context.Physics2D.PrepareContinuousCollisionFrame();
+
+        source.TryGetDynamicRelativeContinuousCollisionHit(target, source.Position, Vector2d.Right * travel,
+            Fixed64.Half, travel, Fixed64.Zero, out _, out _).Should().BeFalse();
+        source.TryGetDynamicRelativeContinuousCollisionHit(target, source.Position, Vector2d.Right,
+            Fixed64.Half, Fixed64.One, Fixed64.Zero, out var hit, out _).Should().BeTrue();
+        hit.Distance.Should().Be(travel * Fixed64.Half);
+    }
+
+    [Fact]
     public void DynamicRelativeCircleHit_ShouldNotConstructSyntheticEndpoint()
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();

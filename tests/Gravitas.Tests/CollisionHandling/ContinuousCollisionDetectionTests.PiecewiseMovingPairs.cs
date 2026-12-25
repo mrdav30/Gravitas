@@ -12,6 +12,25 @@ namespace Gravitas.Tests.CollisionHandlingTests;
 public sealed partial class ContinuousCollisionDetectionTests
 {
     [Fact]
+    public void RelativeSweep_ShouldRejectSubthresholdTravelDespiteCrossingTheCuboidFace()
+    {
+        using PhysicsScenarioBuilder scenario = CreateCcdScenario();
+        Fixed64 travel = Fixed64.FromFraction(1, 8192);
+        var source = scenario.CreateSphere(Vector3d.Zero);
+        var target = scenario.CreateCuboid(Vector3d.Right * (Fixed64.One + travel * Fixed64.Half));
+        scenario.Context.AdvanceLateSimulateToken();
+        scenario.Context.Physics.PrepareContinuousCollisionFrame();
+
+        source.Body.TryGetDynamicRelativeContinuousCollisionHit(
+            target.Body, Vector3d.Zero, Vector3d.Right * travel,
+            Fixed64.Half, travel, Fixed64.Zero, out _, out _).Should().BeFalse();
+        source.Body.TryGetDynamicRelativeContinuousCollisionHit(
+            target.Body, Vector3d.Zero, Vector3d.Right,
+            Fixed64.Half, Fixed64.One, Fixed64.Zero, out var hit, out _).Should().BeTrue();
+        hit.Distance.Should().Be(travel * Fixed64.Half);
+    }
+
+    [Fact]
     public void DynamicRelativeSphereHit_ShouldNotConstructSyntheticEndpoint()
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
