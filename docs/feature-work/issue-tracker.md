@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-206`. Check Git history before correcting the counter and leave
+  `GRV-Issue-207`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -21,7 +21,38 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-No active issues.
+<a id="grv-issue-206"></a>
+
+### GRV-Issue-206 — Rejected planar compound inertia leaves the body moved
+
+**P1 · Open 2026-12-24** · Found during the
+[impact profile](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#impact-tick)
+on `6c64edd9` with its CI pins, Windows x64 Release.
+
+1. Initialize a dynamic planar body at the origin. Use one compound circle
+   of radius one at zero offset and unit scale. Set `Mass = Fixed64.MaxValue`.
+2. Double the agent's local scale on all axes. Call
+   `body.SetPosition(Vector2d.Right)` between steps.
+3. Catch `InvalidOperationException` for the unrepresentable moment of inertia.
+   Read `body.Position`. It is already `(1, 0)` instead of `(0, 0)`.
+
+[Explicit pose changes](../site/guides/HOST_INTEGRATION.md#explicit-body-pose-changes)
+must reject an invalid candidate before changing the body or collider.
+[SetPosition](../../src/Gravitas/Core/2D/Bodies/SolidBody2D.Motion.cs)
+writes the pose and
+[publication](../../src/Gravitas/Colliders/2D/LSCollider2D.ShapeTransaction.cs)
+commits the geometry before the mass calculation throws. This can leave
+geometry and inertia inconsistent and bypass partition refresh.
+
+Preflight the complete mass result before wake or publication. Check
+`SetRotation`, [ResetPosition](../../src/Gravitas/Core/2D/Bodies/SolidBody2D.cs)
+and spatial counterparts for the same ordering. Reset also clears motion
+before publication. Verify unchanged pose, velocity, mass data, sleep,
+bounds and query membership on rejection, then
+retry with a valid scale. The
+[failed-scale test](../../tests/Gravitas.Tests/Physics2D/ContinuousCollision2DTests.CenterOfMassMotion.cs)
+protects the next moving rebuild from silently accepting stale inertia.
+It does not establish atomic rejection.
 
 ## Resolved Issues
 

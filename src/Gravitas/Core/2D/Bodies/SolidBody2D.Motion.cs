@@ -321,7 +321,7 @@ public sealed partial class SolidBody2D
             return;
         _position = position;
         // Recovery needs current geometry; spatial membership can coalesce until publication or a query.
-        Collider.RebuildRuntimeShapeOnly(skipUnchangedMassProperties: true);
+        Collider.RebuildRuntimeShapeOnly();
         _collisionPositionPublicationPending = true;
         Context.Physics2D.MarkCollisionPositionPublicationPending();
     }

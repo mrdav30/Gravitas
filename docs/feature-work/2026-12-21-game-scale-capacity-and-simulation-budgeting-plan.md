@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-24 · Phase 8 in progress · Planar contact offsets**
+**2026-12-24 · Phase 8 in progress · Planar impact tick**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -58,6 +58,8 @@ The [single-contact profile](#single-contact-response) checks how much
 response work remains after continuous collision detection (CCD).
 The [capture profile](#contact-capture) measures how much of that
 work goes into expressing contact points relative to each body.
+The [impact profile](#impact-tick) compares the first volley with a repeat
+and isolates the cost of rebuilding planar shapes as bodies move.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -4597,6 +4599,138 @@ gap. Reprofile a full impact and the preceding flight tick, separating
 continuous sweeps, partition refresh, discrete pair distribution and response.
 Compare first use with reuse before choosing the next change.
 
+<a id="impact-tick"></a>
+
+#### 2026-12-24 · Complete planar impact tick
+
+**Question.** With the [contact offset](#contact-capture) change pinned, where
+does a 1,024-shot tick spend its time? Start at `6c64edd9` with its CI
+revisions, including FixedMathSharp `41afd2ca`. Use Windows x64, i7-9700K, SDK
+10.0.405, .NET 10.0.16, Release, `UseLocalLsfStack=true`,
+`DOTNET_TieredCompilation=0` and `GRAVITAS_STRATEGY_FRAME_CSV=1`. Run
+`volley-2d 1024 sync continuous` with 256 units and 32 moving targets. Before
+instrumentation, impacts 30 and 94 took 12.86 and 11.86 ms.
+
+**Profile.** Time consecutive stages from `Simulate` through `LateSimulate`.
+Alternate four launch pairs with both orders. Each cell gives median
+milliseconds on HEAD → candidate. Flight covers frames 28, 29, 92 and 93. The
+total includes grounding, cleanup, sleep and other bookkeeping. Stage medians
+need not sum to the median tick.
+
+| Stage                            |      Flight |  First impact | Repeat impact |
+| -------------------------------- | ----------: | ------------: | ------------: |
+| CCD preparation                  | 0.88 → 0.52 |   0.91 → 0.41 |   0.66 → 0.51 |
+| Body motion, sweeps and handoffs | 3.24 → 2.65 |   6.69 → 5.24 |   6.20 → 5.30 |
+| Partition preparation            | 2.67 → 1.44 |   2.77 → 1.48 |   2.57 → 1.48 |
+| Pair distribution                | 0.48 → 0.51 |   1.76 → 1.66 |   1.11 → 1.09 |
+| Pair expansion                   |  <0.01 both |   0.34 → 0.28 |   0.20 → 0.19 |
+| Discrete solve                   |  <0.01 both |   1.09 → 1.06 |   1.01 → 1.03 |
+| Instrumented tick                | 7.40 → 5.35 | 14.04 → 10.30 |  11.86 → 9.79 |
+
+**What changed.** Nested probes on HEAD counted 1,760 calculations of local
+center of mass and inertia per impact, taking 1.08 ms. Using contact
+invalidation to decide when to recalculate still left 480. A kinematic pose can
+invalidate contacts while the mass distribution stays fixed.
+[Planar shape rebuilds](../../src/Gravitas/Colliders/2D/LSCollider2D.Geometry.cs)
+now refresh mass properties on a local shape or owner-scale change. The next
+actual rebuild also honors a pending refresh from a CCD handoff or a failed
+inertia calculation. Mass and pivot setters retain their own updates. All 1,760
+shape publications remained, with zero mass refreshes on these impacts.
+
+For a root transform with identity rotation and unit scale,
+[planar capture](../../src/Gravitas/Colliders/Geometry/ColliderScalePolicy.cs)
+uses the exact translation, including mixed height. Other transforms keep the
+hierarchy checks. The 5,794 snapshot captures per impact took 1.42 / 1.56 ms on
+HEAD and 0.47 / 0.42 ms with both changes. Nested probes include timer overhead
+and overlap the stages above.
+
+**Safety.** A blanket skip failed two cases that passed on HEAD. After a scale
+change during handoff, resumed motion kept the old pivot. After an
+unrepresentable compound moment, the next move silently used stale inertia. Both
+pass with the pending refresh. The original failure to reject an invalid
+explicit pose atomically remains [206](issue-tracker.md#grv-issue-206).
+
+**Whole steps under load.** Alternate six fresh launch pairs per planar size,
+three in each order, and four pairs of `volley-3d 128 sync continuous`. Measure
+both impacts per launch without probes. A separate four pairs per size pinned to
+logical CPU 4 measured simulation-thread cycles with `QueryThreadCycleTime`.
+Trailblazer tests overlapped this series. The first two numeric columns are
+unpinned and the last is pinned.
+
+| Shots        | Median impact ms |    Over 10 ms | Median million cycles |
+| ------------ | ---------------: | ------------: | --------------------: |
+| 512 planar   |      6.90 → 5.18 |   0 → 0 of 12 |         24.83 → 19.09 |
+| 1,024 planar |    15.26 → 11.99 | 12 → 10 of 12 |         48.80 → 38.87 |
+| 128 spatial  |      6.10 → 6.73 |    0 → 0 of 8 |         26.16 → 24.20 |
+
+All six paired launch medians and all four paired cycle averages improved at
+both planar sizes. One changed 1,024-shot flight tick took 57.20 ms and a
+spatial tick outside impact took 34.78 ms. Spatial impact moved in opposite
+directions across the two series. Treat the tails as unresolved.
+
+**Sustained play.** Three `sustain measure volley-2d` launches per build, 31
+rehearsal frames and 250 cycles each, gave 750 impacts at 128 shots. Median
+physics was 1.96 → 1.38 ms, pooled p99 3.76 → 2.81 ms. No impact exceeded 10 ms.
+Across all 48,000 ticks per build the physics cap was exceeded 23 → 3 times and
+the 31.25 ms scenario ceiling 4 → 0 times. Separate 250-cycle runs measured 6.58
+→ 4.83 million median thread cycles on impact. These runs shared the machine
+too.
+
+**Controls.** Ordered traces, work and allocations matched, including spread, no
+fire, 128 planar shots and the spatial control. At 1,024 the first impact still
+allocated 2,125,576 bytes and the second zero. Timed batches of 1, 32 and 128
+CCD pairs allocated zero in both registration orders. Adjacent and interleaved
+128-pair medians were 3.10 → 2.53 and 3.15 → 2.67 ms. All 2,048 frames of
+`sustain replay volley-2d` matched HEAD.
+
+**Repeat without concurrent test runs.** Interleave four fresh launch pairs per
+size, reversing the starting build. No Gravitas or Trailblazer test process was
+observed at launch boundaries. Each impact column gives the median physics time
+in ms across four launches per build.
+
+| Shots        |  First impact | Repeat impact |  Both pooled | Over 10 ms |
+| ------------ | ------------: | ------------: | -----------: | ---------: |
+| 512 planar   |   6.24 → 5.04 |   5.72 → 4.10 |  6.05 → 4.38 | 0 → 0 of 8 |
+| 1,024 planar | 12.53 → 10.38 |  11.16 → 8.50 | 11.63 → 9.38 | 8 → 4 of 8 |
+| 128 spatial  |   6.24 → 6.63 |   6.09 → 6.04 |  6.11 → 6.20 | 0 → 0 of 8 |
+
+At 1,024 all four first impacts still missed the cap (10.16–10.56 ms). Every
+repeat passed (8.39–8.60 ms). Median flight fell from 6.74 to 4.89 ms. All eight
+paired planar launch medians improved. No scenario tick exceeded 31.25 ms. This
+sample does not establish a 1,024-shot capacity guarantee or a spatial gain.
+
+**Remaining cost.** In three further instrumented launches, the six impacts
+spent a median 1.38 ms deciding whether rotational CCD was needed, including the
+shared candidate search. Static candidate collection took 0.90 ms. Across 256
+sweeps against 32 moving boxes per impact, the conservative circle interval took
+0.59 ms including 0.13 ms deriving discarded impact data. The exact mover sweep
+took 0.05 ms. Keep inclusive costs separate.
+
+**First-impact allocations.** Measure thread allocations at stage boundaries,
+then inside pair creation, registration and sweep result writes. Of 2,125,576
+bytes at 1,024, distribution accounted for 1,301,856. Creating 768 pairs used
+724,992 and registering them used 576,864. Motion used 806,072 including 706,560
+in static sweep result writes. Partition preparation used 1,240 and grounding
+used 16,408. At 512, distribution and result writes used 620,616 and 353,280
+respectively. The repeat reused and registered 768 pairs at 1,024 and allocated
+zero. Attribution of bytes alone cannot establish the time saved by reuse.
+
+**Decision.** Keep
+[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059) active. Address
+[206](issue-tracker.md#grv-issue-206) first. Then isolate the first-use cost of
+pair construction and registration from static sweep result growth. Compare a
+fresh world with reuse of each resource separately. Measure setup, retained
+memory, impact and recovery together before recommending any host warmup.
+Preserve pair lifetime, callback order and replay. For repeated impacts, time
+candidate traversal separately from the rotational decision and keep moving-box
+admission as a secondary lead.
+
+**Verification.** The 1,779 focused cases passed. Windows x64 and Linux x64
+(Ubuntu under WSL) each passed 10,045 Release and 9,906 ReleaseLean tests with
+full reported line, branch and executable method coverage. All 14 replay
+fixtures agreed across the four runs. ARM64 was not run locally. Local logs,
+disposable probes, patch and captures are in `artifacts/tick-059-6c64edd9/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -4617,10 +4751,8 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  remeasure the 1,024-shot impact after [tree grouping](#planar-tree-scaling),
-  [island wake-up](#island-wake), [single-contact response](#single-contact-response)
-  and [contact offsets](#contact-capture). Separate CCD, partition updates,
-  pair distribution and response on flight and impact ticks. Retain
+  follow the [impact profile](#impact-tick) into first-use pair creation,
+  registration and sweep result storage. Measure reuse separately. Retain
   the earlier [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial

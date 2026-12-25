@@ -405,6 +405,19 @@ and replay matched. Keep 059 active. Update the dependency pin after the math
 change lands and separate the remaining impact cost from flight, including
 partition and pair work.
 
+**2026-12-24 ·
+[Impact tick](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#impact-tick).**
+On `6c64edd9` with the FixedMathSharp update, each 1,024-shot impact
+recalculated unchanged mass properties 1,760 times. Skip that work during pose
+updates and capture translation-only roots directly. Median impact work fell
+from 48.80 to 38.87 million thread cycles at 1,024 shots and 24.83 to 19.09
+million at 512. Work counts, allocations and replay matched. After concurrent
+tests ended, median impact fell from 11.63 to 9.38 ms at 1,024. Every first
+impact still missed 10 ms and all four repeats passed. Of 2,125,576 first-impact
+bytes, pair creation and registration used 1,301,856 and static sweep result
+writes used 706,560. Keep 059 active. Isolate those costs after
+[206](issue-tracker.md#grv-issue-206).
+
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup

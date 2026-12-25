@@ -23,6 +23,16 @@ internal static class ColliderScalePolicy
         bool captureRotation = true)
     {
         ChronicleGuard.ThrowIfNull(transform, nameof(transform));
+        // A translation-only root already has an admissible planar basis.
+        // Keep its full translation for bodyless geometry and mixed slabs.
+        if (transform.Parent == null && transform.LocalRotation == FixedQuaternion.Identity
+            && transform.LocalScale == Vector3d.One)
+        {
+            worldMatrix = Fixed4x4.CreateTranslation(transform.LocalPosition);
+            worldRotation = Fixed64.Zero;
+            return Vector2d.One;
+        }
+
         FixedTransform? current = transform;
         while (current != null)
         {

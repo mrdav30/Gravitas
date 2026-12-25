@@ -462,31 +462,29 @@ public abstract partial class LSCollider2D
         _body?.Wake();
     }
 
-    private bool RebuildRuntimeShapeState(bool geometryOnly = false, bool skipUnchangedMassProperties = false)
+    private bool RebuildRuntimeShapeState(bool geometryOnly = false)
     {
         ColliderShapeSnapshot2D snapshot = CaptureShapeSnapshot();
         // Preserve pose-only publication and solver-cache lifetime at the normal
         // lifecycle boundary; only pending physical geometry must precede CCD.
-        if (geometryOnly && !_runtimeShapeState.IsDirty && snapshot.OwnerScale == _committedOwnerScale
-            && snapshot.MixedSlabCenterY == _mixedSlabCenterY && snapshot.MixedHalfThickness == _mixedHalfThickness)
+        bool geometryChanged = HasLocalGeometryChange(snapshot);
+        bool slabChanged = snapshot.MixedSlabCenterY != _mixedSlabCenterY
+            || snapshot.MixedHalfThickness != _mixedHalfThickness;
+        if (geometryOnly && !geometryChanged && !slabChanged)
             return false;
         if (!_runtimeShapeState.ShouldRebuild(snapshot))
             return false;
 
-        // Integration and solver correction publish dynamic pose without
-        // changing the accepted contact dependency. Authored geometry does.
-        bool contactDependencyChanged = _runtimeShapeState.IsDirty
-            || snapshot.OwnerScale != _committedOwnerScale
-            || snapshot.MixedSlabCenterY != _mixedSlabCenterY
-            || snapshot.MixedHalfThickness != _mixedHalfThickness
-            || _body?.IsDynamic != true;
+        // Mass properties use body-local geometry. A new pose or slab can
+        // invalidate contacts without changing the center of mass or inertia.
+        bool contactDependencyChanged = geometryChanged || slabChanged || _body?.IsDynamic != true;
         PrepareRuntimeShape(
             snapshot,
             includeBodyAttachment:
                 _body != null);
         PublishPreparedShape(contactDependencyChanged);
-        if (!skipUnchangedMassProperties || contactDependencyChanged)
-            _body?.RefreshMassPropertiesFromColliderShape();
+        if (geometryChanged || _massRefreshPending)
+            RefreshBodyMassProperties();
         return true;
     }
 

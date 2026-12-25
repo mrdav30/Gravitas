@@ -467,8 +467,23 @@ public abstract partial class LSCollider2D
             _mixedHalfThickness);
     }
 
+    private bool HasLocalGeometryChange(in ColliderShapeSnapshot2D snapshot) =>
+        _runtimeShapeState.IsDirty || snapshot.OwnerScale != _committedOwnerScale;
+
+    // A CCD handoff can publish geometry before motion resumes. A failed
+    // inertia calculation must also remain pending for the next rebuild.
+    private bool _massRefreshPending;
+
+    private void RefreshBodyMassProperties()
+    {
+        _massRefreshPending = true;
+        _body?.RefreshMassPropertiesFromColliderShape();
+        _massRefreshPending = false;
+    }
+
     internal void PublishPreparedBodyPose()
     {
+        _massRefreshPending |= HasLocalGeometryChange(_preparedSnapshot);
         PublishPreparedShape(contactDependencyChanged: false);
         // A stopped or budget-clipped handoff may never rebuild its shape.
         _partitionRefreshPending = true;
@@ -476,12 +491,11 @@ public abstract partial class LSCollider2D
 
     internal void PublishPreparedExplicitBodyPose(bool poseChanged = true)
     {
-        bool contactDependencyChanged = poseChanged || _runtimeShapeState.IsDirty
-            || _preparedSnapshot.OwnerScale != _committedOwnerScale
+        bool contactDependencyChanged = poseChanged || HasLocalGeometryChange(_preparedSnapshot)
             || _preparedSnapshot.MixedSlabCenterY != _mixedSlabCenterY
             || _preparedSnapshot.MixedHalfThickness != _mixedHalfThickness;
         PublishPreparedShape(contactDependencyChanged);
-        _body?.RefreshMassPropertiesFromColliderShape();
+        RefreshBodyMassProperties();
         if (_id >= 0)
             _context!.Collisions2D.RefreshColliderPartitionAfterShapeChange(this);
     }

@@ -1,7 +1,6 @@
 using System;
 using FixedMathSharp;
 using Gravitas.Colliders;
-using Gravitas.CollisionHandling;
 using Gravitas.Materials;
 using Gravitas.Tests.Serialization;
 using Xunit;
@@ -39,6 +38,40 @@ public sealed partial class ContinuousCollision2DTests
             body.ApplyCollisionAngularVelocityDelta(speed);
             return body;
         }
+    }
+
+    [Fact]
+    public void ScaledHandoff_RefreshesMassPropertiesWhenMotionResumes()
+    {
+        using var context = CreateSpinContext(1);
+        var collider = new LSCircleCollider2D(Fixed64.Half) { LocalOffset = Vector2d.Right };
+        var body = CreateBody(context, collider, Vector2d.Zero, immovable: false);
+        context.AdvanceLateSimulateToken();
+        body.EnsureContinuousCollisionFramePrepared(context.LateSimulateToken);
+        body.Agent.Transform.LocalScale = Vector3d.One * Fixed64.Two;
+
+        Assert.True(body.ApplyContinuousCollisionHandoffState(Vector2d.Zero, Fixed64.Zero,
+            Vector2d.Right, Fixed64.Zero, context.DeltaTime));
+        Assert.True(body.TryConsumeContinuousCollisionHandoff(updateSleepState: false, updateColliderState: true));
+
+        Assert.Equal(Vector2d.Right * Fixed64.Two, body.LocalCenterOfMassOffset);
+        Assert.Equal(collider.CalculateMomentOfInertia(body.Mass, body.LocalCenterOfMassOffset), body.MomentOfInertia);
+    }
+
+    [Fact]
+    public void FailedScale_StillRejectsInvalidMomentOnMotion()
+    {
+        using var context = CreateSpinContext(1);
+        var collider = new LSCompoundCollider2D(CompoundColliderPart2D.Circle(Fixed64.One, Vector2d.Zero));
+        var body = CreateBody(context, collider, Vector2d.Zero, immovable: false);
+        body.Mass = Fixed64.MaxValue;
+        body.Agent.Transform.LocalScale = Vector3d.One * Fixed64.Two;
+        Assert.Throws<InvalidOperationException>(() => body.SetPosition(Vector2d.Right));
+
+        body.AddLinearImpulse(Vector2d.Right * Fixed64.MaxValue);
+        context.Simulate();
+        var error = Assert.Throws<InvalidOperationException>(() => context.LateSimulate());
+        Assert.Contains("moment of inertia", error.Message);
     }
 
     [Fact]

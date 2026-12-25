@@ -579,6 +579,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     internal void ClearBindingState()
     {
         _partitionRefreshPending = false;
+        _massRefreshPending = false;
         _body = null;
         _agent = null;
         _context = null;
@@ -642,9 +643,9 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal bool RebuildRuntimeShapeOnly(bool skipUnchangedMassProperties = false)
+    internal bool RebuildRuntimeShapeOnly()
     {
-        bool changed = RebuildRuntimeShapeState(skipUnchangedMassProperties: skipUnchangedMassProperties);
+        bool changed = RebuildRuntimeShapeState();
         _partitionRefreshPending |= changed;
         return changed;
     }
