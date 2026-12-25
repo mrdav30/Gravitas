@@ -425,9 +425,28 @@ impact. Sharing short-lived planar sweep results instead removed 705,640 B at
 from 10.36 to 9.66 ms, with 8 → 2 of 10 over budget. At 512 shots a collection
 moved from warmup to spawn. The sustained 128-shot sample had one 23.49 ms
 impact. A separate pinned control had 5 → 0 impact misses in 1,000 per
-build. Tail timing remains uncertain. Keep 059 active. Split local collider
-registration from global pair table growth, starting with 768 single-owner
-holders. Preserve allocation-free role reversal and callback order.
+build. Tail timing remains uncertain. The next probe split local collider
+registration from global pair table growth.
+
+**2026-12-24 ·
+[Compact pair storage](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#compact-pair-storage).**
+Against `30d456ba`, the 1,024-shot first impact fell from 1,419,936 to
+1,159,584 B. Local registration saved 260,352 B. Global table growth stayed
+at 65,376 B. At 512 shots the impact fell from 686,376 to 536,616 B.
+Spawn and repeat allocations held. Spatial melee saved 40,152 B on approach
+but spent 2,232 B more on the first impact as tables grew. Later impacts
+remained allocation-free.
+
+On 2026-12-25, isolated registration fell from 0.0708 to 0.0529 ms at 512
+shots and from 0.1707 to 0.1545 ms at 1,024. In six fresh pairs after other
+tests finished, median first impact rose from 5.67 to 7.18 ms at 512 and
+11.81 to 12.90 ms at 1,024. Additional controls changed collection timing
+and narrowed the differences. In eight 64-cycle worlds per build at 512
+shots, first-impact medians were 4.77 → 5.49 ms. Across all 512 impacts
+per build, misses fell from three to one and later impacts allocated zero.
+Keep 059 active. Preserve the first-use timing risk when isolating the
+remaining 724,992 B of pair construction at 1,024, including contact manifold
+and warm-start storage. Track repeat-impact rotational search separately.
 
 <a id="grv-benchmark-061"></a>
 

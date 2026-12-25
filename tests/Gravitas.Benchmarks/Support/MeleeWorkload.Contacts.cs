@@ -50,13 +50,12 @@ internal sealed partial class MeleeWorkload
             {
                 var body = _planar[i];
                 if (!body.IsSleeping) awake++;
-                if (body.Collider.CollisionPairs is { } pairs)
-                    foreach (var entry in pairs)
-                    {
-                        var pair = entry.Value;
-                        if (pair.LastFrame == frame && pair.IsColliding && pair.Manifold.Count > 0)
-                            Join(pair.ColliderA.Body.DynamicId, pair.ColliderB.Body.DynamicId, pair.Manifold[0].Depth);
-                    }
+                var pairs = body.Collider.ReadPairs();
+                while (pairs.NextOwned() is { } pair)
+                {
+                    if (pair.LastFrame == frame && pair.IsColliding && pair.Manifold.Count > 0)
+                        Join(pair.ColliderA.Body.DynamicId, pair.ColliderB.Body.DynamicId, pair.Manifold[0].Depth);
+                }
             }
             else
             {
@@ -65,14 +64,13 @@ internal sealed partial class MeleeWorkload
                 Require((p.Y - Fixed64.Half).Abs() <= Fixed64.FromFraction(1, 16) &&
                     (body.IsSleeping || Strategy3DWorkload.IsTouching(body.Collider, _floor, frame)),
                     frame, "unit lost floor support");
-                if (body.Collider.CollisionPairs is { } pairs)
-                    foreach (var entry in pairs)
-                    {
-                        var pair = entry.Value;
-                        if (pair.Active && pair.LastFrame == frame && pair.Manifold.HasContact &&
-                            pair.ColliderA != _floor && pair.ColliderB != _floor)
-                            Join(pair.ColliderA.Body.DynamicId, pair.ColliderB.Body.DynamicId, pair.Manifold[0].Depth);
-                    }
+                var pairs = body.Collider.ReadPairs();
+                while (pairs.NextOwned() is { } pair)
+                {
+                    if (pair.Active && pair.LastFrame == frame && pair.Manifold.HasContact &&
+                        pair.ColliderA != _floor && pair.ColliderB != _floor)
+                        Join(pair.ColliderA.Body.DynamicId, pair.ColliderB.Body.DynamicId, pair.Manifold[0].Depth);
+                }
             }
         }
         int engaged = _engaged.Count(x => x);

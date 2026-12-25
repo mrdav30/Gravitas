@@ -154,9 +154,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
 
     internal int CollisionPairHolderCount => _pairState.CollisionPairHolderCount;
 
-    internal SwiftDictionary<int, CollisionPair2D>? CollisionPairs => _pairState.CollisionPairs;
-
-    internal SwiftHashSet<int>? CollisionPairHolders => _pairState.CollisionPairHolders;
+    internal ColliderPairState<CollisionPair2D>.Cursor ReadPairs() => _pairState.Read();
 
     /// <summary>Gets the owning 2D body, or <see langword="null"/> for a bodyless collider.</summary>
     public SolidBody2D? Body => _body;
@@ -546,8 +544,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
         _partitionState.ClearCoordinates();
         _mixedPartitionState.MarkUnpartitioned();
         _mixedPartitionState.ClearCoordinates();
-        _pairState.ClearCollisionPairs();
-        _pairState.ClearCollisionPairHolders();
+        _pairState.Clear();
         _id = -1;
         _serviceIndex = -1;
         _replayOrder = -1;
@@ -776,8 +773,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
 
     internal void ClearCollisionPairState()
     {
-        _pairState.ClearCollisionPairs();
-        _pairState.ClearCollisionPairHolders();
+        _pairState.Clear();
     }
 
     internal void ClearRuntimeRelationships()

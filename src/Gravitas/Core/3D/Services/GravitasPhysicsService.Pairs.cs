@@ -135,25 +135,9 @@ public sealed partial class GravitasPhysicsService
             ? _pairsPendingDeactivation
             : new SwiftList<CollisionPairLifetimeToken>();
         int deactivationStart = pending.Count;
-        SwiftDictionary<int, CollisionPair>? collisionPairs = collider.CollisionPairs;
-        if (collisionPairs != null)
-        {
-            foreach (var pairEntry in collisionPairs)
-                pending.Add(new CollisionPairLifetimeToken(pairEntry.Value));
-        }
-
-        SwiftHashSet<int>? collisionPairHolders = collider.CollisionPairHolders;
-        if (collisionPairHolders != null)
-        {
-            foreach (int holderId in collisionPairHolders)
-            {
-                if (!TryGetColliderById(holderId, out LSCollider? holder))
-                    continue;
-
-                if (holder!.TryGetCollisionPair(collider.Id, out CollisionPair? pair))
-                    pending.Add(new CollisionPairLifetimeToken(pair!));
-            }
-        }
+        var links = collider.ReadPairs();
+        while (NextPair(collider.Id, ref links) is CollisionPair current)
+            pending.Add(new CollisionPairLifetimeToken(current));
 
         int deactivationEnd = pending.Count;
         try
@@ -215,30 +199,27 @@ public sealed partial class GravitasPhysicsService
         }
     }
 
-    internal void ClearWarmStartCachesForCollider(LSCollider collider, SwiftHashSet<int>? changedSuppliers = null)
+    private CollisionPair? NextPair(int id, ref ColliderPairState<CollisionPair>.Cursor links)
     {
-        SwiftDictionary<int, CollisionPair>? collisionPairs = collider.CollisionPairs;
-        if (collisionPairs != null)
-        {
-            foreach (var pairEntry in collisionPairs)
-            {
-                if (changedSuppliers == null) pairEntry.Value.ClearWarmStart();
-                else pairEntry.Value.InvalidateSurfaceContact(collider, changedSuppliers);
-            }
-        }
+        if (links.NextOwned() is CollisionPair owned)
+            return owned;
 
-        SwiftHashSet<int>? collisionPairHolders = collider.CollisionPairHolders;
-        if (collisionPairHolders == null)
-            return;
-
-        foreach (int holderId in collisionPairHolders)
+        while (links.NextHolder() is int holderId)
         {
             if (TryGetColliderById(holderId, out LSCollider? holder)
-                && holder!.TryGetCollisionPair(collider.Id, out CollisionPair? pair))
-            {
-                if (changedSuppliers == null) pair!.ClearWarmStart();
-                else pair!.InvalidateSurfaceContact(collider, changedSuppliers);
-            }
+                && holder!.TryGetCollisionPair(id, out CollisionPair? pair))
+                return pair;
+        }
+        return null;
+    }
+
+    internal void ClearWarmStartCachesForCollider(LSCollider collider, SwiftHashSet<int>? changedSuppliers = null)
+    {
+        var links = collider.ReadPairs();
+        while (NextPair(collider.Id, ref links) is CollisionPair current)
+        {
+            if (changedSuppliers == null) current.ClearWarmStart();
+            else current.InvalidateSurfaceContact(collider, changedSuppliers);
         }
     }
 

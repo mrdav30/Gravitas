@@ -25,20 +25,9 @@ public sealed partial class GravitasPhysics2DService
         // Invocation-local snapshots survive nested transactions and callbacks
         // that remove, recycle, or recreate a pair under the same collider IDs.
         var snapshot = new SwiftList<(CollisionPair2D Pair, long Lifetime)>();
-        if (collider.CollisionPairs != null)
-        {
-            foreach (var entry in collider.CollisionPairs)
-                snapshot.Add((entry.Value, entry.Value.LifetimeVersion));
-        }
-        if (collider.CollisionPairHolders != null)
-        {
-            foreach (int holderId in collider.CollisionPairHolders)
-            {
-                if (TryGetColliderById(holderId, out LSCollider2D? holder)
-                    && holder!.TryGetCollisionPair(collider.Id, out CollisionPair2D? pair))
-                    snapshot.Add((pair!, pair!.LifetimeVersion));
-            }
-        }
+        var links = collider.ReadPairs();
+        while (NextPair(collider.Id, ref links) is CollisionPair2D current)
+            snapshot.Add((current, current.LifetimeVersion));
 
         for (int i = 0; i < snapshot.Count; i++)
         {

@@ -15,10 +15,18 @@ public sealed class ColliderRuntimeStateTests
     [InlineData(true)]
     public void PairState_FirstContact_ShouldPrepareBothRoles(bool holderFirst)
     {
+        long start = GC.GetAllocatedBytesForCurrentThread();
         var state = new ColliderPairState<object>();
+        var empty = state.Read();
+        object? owned = empty.NextOwned();
+        int? holder = empty.NextHolder();
+        long readBytes = GC.GetAllocatedBytesForCurrentThread() - start;
+
+        readBytes.Should().Be(0);
+        owned.Should().BeNull();
+        holder.Should().BeNull();
+
         object pair = new();
-        state.CollisionPairs.Should().BeNull();
-        state.CollisionPairHolders.Should().BeNull();
         if (holderFirst) state.TryAddCollisionPairHolder(7);
         else state.TryAddCollisionPair(7, pair);
 
@@ -56,8 +64,110 @@ public sealed class ColliderRuntimeStateTests
         state.TryAddCollisionPairHolder(7).Should().BeTrue();
         state.TryAddCollisionPairHolder(7).Should().BeFalse();
         state.TryRemoveCollisionPairHolder(7).Should().BeTrue();
-        state.ClearCollisionPairs();
-        state.ClearCollisionPairHolders();
+        state.Clear();
+    }
+
+    [Fact]
+    public void PairState_ShouldReuseFirstContactCapacityAcrossRoleChanges()
+    {
+        var state = new ColliderPairState<object>();
+        object pair = new();
+        state.TryAddCollisionPairHolder(0);
+        state.TryRemoveCollisionPairHolder(0);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 6; i++)
+        {
+            state.TryAddCollisionPair(i, pair);
+            state.TryAddCollisionPairHolder(i + 8);
+        }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        allocated.Should().Be(0);
+        state.CollisionPairCount.Should().Be(6);
+        state.CollisionPairHolderCount.Should().Be(6);
+        state.Clear();
+        state.Read().NextOwned().Should().BeNull();
+        state.Read().NextHolder().Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PairState_ShouldPreserveSwiftTraversalThroughGrowthAndReuse(bool ownersFirst)
+    {
+        var state = new ColliderPairState<object>();
+        var pairs = new SwiftDictionary<int, object>();
+        var holders = new SwiftHashSet<int>();
+
+        void CheckOrder()
+        {
+            state.CollisionPairCount.Should().Be(pairs.Count);
+            state.CollisionPairHolderCount.Should().Be(holders.Count);
+            var cursor = state.Read();
+            foreach (var entry in pairs)
+            {
+                cursor.NextOwned().Should().BeSameAs(entry.Value);
+                state.TryGetCollisionPair(entry.Key, out var pair).Should().BeTrue();
+                pair.Should().BeSameAs(entry.Value);
+            }
+            cursor.NextOwned().Should().BeNull();
+            foreach (int holder in holders)
+                cursor.NextHolder().Should().Be(holder);
+            cursor.NextHolder().Should().BeNull();
+        }
+
+        void Add(int id, bool owned)
+        {
+            if (owned)
+            {
+                object pair = new();
+                state.TryAddCollisionPair(id, pair).Should().Be(pairs.Add(id, pair));
+            }
+            else
+                state.TryAddCollisionPairHolder(id).Should().Be(holders.Add(id));
+
+            CheckOrder();
+        }
+
+        void Remove(int id)
+        {
+            pairs.TryGetValue(id, out var expected);
+            state.TryRemoveCollisionPair(id, out var removed).Should().Be(pairs.Remove(id));
+            removed.Should().BeSameAs(expected);
+            state.TryRemoveCollisionPairHolder(id).Should().Be(holders.Remove(id));
+            CheckOrder();
+        }
+
+        // Collide even after the first resize. Leave a hole before a duplicate,
+        // then trigger growth in one direction while the other is still small.
+        foreach (int id in new[] { 7, 39, 71, 103, 135, 167 })
+        {
+            Add(id, true);
+            Add(id, false);
+        }
+        Remove(39);
+        Add(103, true);
+        Add(103, false);
+        Add(0, true);
+        Add(0, false);
+        Add(71, ownersFirst);
+        Remove(7);
+        Add(199, ownersFirst);
+        Add(231, !ownersFirst);
+        for (int i = 8; i < 38; i++)
+        {
+            Add(7 + i * 32, ownersFirst);
+            Add(7 + i * 32, !ownersFirst);
+        }
+        Remove(103);
+        Remove(103);
+        state.Clear();
+        pairs.Clear();
+        holders.Clear();
+        CheckOrder();
+        Add(0, true);
+        Add(32, false);
     }
 
     [Fact]

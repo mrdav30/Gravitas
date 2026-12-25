@@ -498,8 +498,15 @@ must not overwrite that state or continue preparing the old lifetime's motion.
 
 ### Retaining Contact Pairs
 
-Unused colliders retain lazy pair-lookup storage. First contact prepares both
-owner and holder lookup roles, so a later role reversal can reuse that storage.
+In pure 2D and 3D, a collider allocates its local pair storage on first contact.
+It can own six pairs and hold the IDs of six other owners in the same buffer.
+A role reversal can reuse that space. Each direction grows independently when
+it needs a larger table. Clearing the contacts retains that capacity for reuse.
+
+Services visit owned pairs first, then resolve the other owners by collider ID.
+The compact buffer preserves each table’s traversal order so growth and reuse
+keep the same sequence of separation callbacks as the full tables.
+
 Spatial registration reserves a return-stack baseline proportional to collider
 count, matching planar registration. Dense pair graphs and first visits to new
 partition roles can still require additional storage.

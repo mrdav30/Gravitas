@@ -6,7 +6,6 @@
 //=======================================================================
 
 using Gravitas.CollisionHandling;
-using SwiftCollections;
 
 namespace Gravitas.Colliders;
 
@@ -17,10 +16,7 @@ public abstract partial class LSCollider
 
     internal int CollisionPairHolderCount => _pairState.CollisionPairHolderCount;
 
-    internal SwiftDictionary<int, CollisionPair>? CollisionPairs => _pairState.CollisionPairs;
-
-    internal SwiftHashSet<int>? CollisionPairHolders => _pairState.CollisionPairHolders;
-
+    internal ColliderPairState<CollisionPair>.Cursor ReadPairs() => _pairState.Read();
 
     /// <summary>Raised while this collider is touching another collider that owns a 3D body.</summary>
     public event BodyCollisionFunc? OnContact;

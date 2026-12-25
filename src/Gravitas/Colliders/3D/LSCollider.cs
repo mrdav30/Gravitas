@@ -1027,8 +1027,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
         _partitionState.ClearCoordinates();
         _mixedPartitionState.MarkUnpartitioned();
         _mixedPartitionState.ClearCoordinates();
-        _pairState.ClearCollisionPairs();
-        _pairState.ClearCollisionPairHolders();
+        _pairState.Clear();
         _id = -1;
         _serviceIndex = -1;
         _replayOrder = -1;

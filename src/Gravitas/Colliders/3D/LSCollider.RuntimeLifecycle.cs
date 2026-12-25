@@ -38,8 +38,7 @@ public abstract partial class LSCollider
 
     internal void ClearCollisionPairState()
     {
-        _pairState.ClearCollisionPairs();
-        _pairState.ClearCollisionPairHolders();
+        _pairState.Clear();
     }
 
     internal void ClearRuntimeRelationships()

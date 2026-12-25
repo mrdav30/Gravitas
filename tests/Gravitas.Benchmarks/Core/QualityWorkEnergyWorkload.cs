@@ -238,19 +238,19 @@ internal static class QualityWorkEnergyWorkload
 
     private static bool HasContact(SolidBody2D body)
     {
-        if (body.Collider.CollisionPairs is { } pairs)
-            foreach (var entry in pairs)
-                if (entry.Value.IsColliding)
-                    return true;
+        var pairs = body.Collider.ReadPairs();
+        while (pairs.NextOwned() is { } pair)
+            if (pair.IsColliding)
+                return true;
         return false;
     }
 
     private static bool HasContact(SolidBody body)
     {
-        if (body.Collider.CollisionPairs is { } pairs)
-            foreach (var entry in pairs)
-                if (entry.Value.Manifold.HasContact)
-                    return true;
+        var pairs = body.Collider.ReadPairs();
+        while (pairs.NextOwned() is { } pair)
+            if (pair.Manifold.HasContact)
+                return true;
         return false;
     }
 

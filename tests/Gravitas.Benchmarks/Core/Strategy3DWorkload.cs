@@ -289,10 +289,10 @@ internal static class Strategy3DWorkload
     private static int CountTouching(LSCollider collider, long frame)
     {
         int count = 0;
-        if (collider.CollisionPairs is { } pairs)
-            foreach (var entry in pairs)
-                if (IsTouching(entry.Value, frame))
-                    count++;
+        var pairs = collider.ReadPairs();
+        while (pairs.NextOwned() is { } pair)
+            if (IsTouching(pair, frame))
+                count++;
         return count;
     }
 

@@ -4860,6 +4860,162 @@ Protect allocation-free role reversal, enumeration and callback order,
 separation and pooled reuse before changing storage. Keep rotational search
 as a separate repeat-impact investigation.
 
+<a id="compact-pair-storage"></a>
+
+#### 2026-12-24 · Compact storage for collider pairs
+
+**Baseline.** Start at `30d456ba` with the CI revisions and the
+[previous Windows x64 Release settings](#first-impact-storage). Before
+instrumentation, `volley-2d 1024 sync continuous` used 1,419,936 B and
+13.61 ms on frame 30, then zero bytes and 11.37 ms on frame 94. At 512 shots
+the figures were 686,376 B and 7.02 ms, then zero bytes and 4.94 ms.
+Meter the three writes in `RegisterPair` separately in disposable
+builds. The 96 owners take four or eight contacts each. Every holder needs
+one owner ID. All three writes cost zero bytes on repeat impact.
+
+| Shots | New pairs | Global table B | Owner B | Holder B | First impact B |
+| ----: | --------: | -------------: | ------: | -------: | -------------: |
+| 512 | 384 | 16,200 | 48,384 → 18,432 | 193,536 → 73,728 | 686,376 → 536,616 |
+| 1,024 | 768 | 65,376 | 124,416 → 103,680 | 387,072 → 147,456 | 1,419,936 → 1,159,584 |
+
+**Experiments.** Keeping just one neighbor inline saved all 387,072 holder
+bytes but added 504 B in two previously allocation-free planar ragdoll
+runs and shifted 2,016 B into the following melee tick. A collider can
+change roles or gain another neighbor after first touch. A shared small
+buffer with metadata on every collider saved 294,912 B at impact but
+added 24 B per projectile on spawn. Discard both versions.
+
+**Change.** Allocate the [pair buffer](../../src/Gravitas/Colliders/State/ColliderPairState.cs)
+on first use in pure 2D and 3D. The buffer and its wrapper total 192 B,
+down from 504 B for two tables. Each direction has room for six entries.
+The buffer preserves Swift slot order through collisions, removals,
+duplicate adds and independent growth. The
+[order tests](../../tests/Gravitas.Tests/Colliders/ColliderRuntimeStateTests.cs)
+compare directly with the dependency. Recheck this contract at pin changes.
+Services still resolve reverse links by ID and snapshot lifetimes before
+notifications. Mixed pairs, host configuration and save formats are unchanged.
+
+**Growth.** At the first expansion, the owner dictionary costs 96 B and
+the holder set costs 72 B beyond their backing arrays. HEAD allocated
+both objects on first contact. After both directions expand, the collider
+releases the small array and retains a 40 B wrapper. Cumulative per-collider
+allocations through both expansions fall by 144 B (504 − 192 − 96 − 72).
+
+In 32 cycles of `sustain measure melee-3d 128`, frame 9 saved 40,152 B
+and frame 17 spent 2,232 B more (443,344 → 445,576 B). A separate
+two-cycle probe counted 31 holder expansions and no owner expansions
+on frame 17. Subsequent impacts stayed at zero. Planar melee saved
+39,936 B on frame 16 without increasing any other tick. Both melee runs
+matched all 2,048 frames of work. Strict ragdoll duration, chain and
+work-energy reports matched HEAD exactly.
+
+**Time.** Alternate six fresh launch pairs per size, reversing which build
+starts. Other tests overlapped the initial launches. At 512 shots all six
+first impacts were slower with the change (median 5.55 → 6.47 ms).
+At 1,024 shots medians were 13.37 → 13.58 ms and all first impacts missed
+10 ms. Repeat with six more pairs per size pinned to logical CPU 4, recording
+thread cycles in a preallocated array. Both builds collected during spawn.
+Medians below are HEAD → candidate. Burst spans scenario frames 27–32.
+
+| Shots | First ms | Repeat ms | Burst ms | First million cycles | Repeat million cycles |
+| ----: | -------: | --------: | -------: | -------------------: | --------------------: |
+| 512 | 5.87 → 5.59 | 5.79 → 6.30 | 23.65 → 20.89 | 19.17 → 18.65 | 18.84 → 18.98 |
+| 1,024 | 12.27 → 12.49 | 11.62 → 11.17 | 43.41 → 43.52 | 39.60 → 39.82 | 37.15 → 36.20 |
+
+The 512-shot slowdown did not repeat under affinity. The 1,024-shot first
+impact used fewer cycles in three of six comparisons. The runs establish
+allocation savings only. Spawn allocations held. At 1,024 shots, median
+live heap on frame 136 fell from 13,849,360 to 13,609,824 B.
+
+**Controls.** Traces and ordered work matched for both sizes, the 1,024-shot
+spread, no fire and 128-shot planar and spatial controls. Both 128-shot
+impacts saved 59,904 B. Replay matched for all 2,048 sustained frames.
+Three 250-cycle `sustain measure volley-2d` launches per build with 31
+rehearsal frames used 209,408 → 149,504 B on the first impact and zero
+on later impacts. Among 750 impacts per build, median and p99 were
+1.40 → 1.38 ms and 2.81 → 2.90 ms. No impact exceeded 10 ms. Each build
+missed twice outside impacts across 48,000 ticks. No scenario missed 31.25 ms.
+
+Two additional pinned 250-cycle runs per build gave median and p99 impact
+costs of 4.96 → 4.85 and 7.31 → 7.33 million cycles. One changed impact
+took 14.85 ms with 7.22 million cycles and zero allocated bytes. These
+samples do not establish reliable tail timing.
+
+**Fresh-world timing check, 2026-12-25.** After other tests finished,
+repeat six uninstrumented launch pairs. Median first impact rose from
+5.67 to 7.18 ms at 512 and from 11.81 to 12.90 ms at 1,024. All six bursts
+at each size took longer, including work before contact. Keep this as a
+timing risk.
+
+Use the same benchmark binary with each runtime, timing 12 fresh worlds
+per launch after two untimed worlds. In six alternating launch pairs per
+size, 512-shot median first impact rose from 6.18 to 6.79 ms. Misses rose
+from 1 to 10 of 72. The seventh measured world in each changed launch
+collected on frame 30 and spent 6,504 B above the usual 536,616 B. At 1,024
+the median fell from 12.77 to 12.31 ms. All repeat impacts allocated zero.
+
+In four more pairs per size on CPU 4, force a collection after frame 8
+in both builds. No impact collected. Median first-impact cycles at 512
+rose from 15.96 to 16.55 million (4.44 → 4.64 ms). All 48 first impacts
+per build met 10 ms. At 1,024, cycles were 36.01 → 35.97 million
+(10.69 → 10.83 ms), with 35 → 36 misses. This control changes both
+affinity and collection timing. It cannot isolate the cause of the
+whole-tick differences or prescribe a host GC policy.
+
+**Registration alone.** In three additional pinned launch pairs with the
+same collection control, sum elapsed ticks inside `RegisterPair` across
+each impact. Medians over 36 worlds per build include the timer overhead.
+
+| Shots | First registration ms | Repeat registration ms | First whole tick ms |
+| ----: | --------------------: | ---------------------: | ------------------: |
+| 512 | 0.0708 → 0.0529 | 0.0713 → 0.0582 | 4.93 → 4.85 |
+| 1,024 | 0.1707 → 0.1545 | 0.1340 → 0.1299 | 10.64 → 10.60 |
+
+Registration took less time in each comparison of launch medians. The
+whole-tick result changed direction under instrumentation.
+
+**512 shots in one world.** In a disposable copy of the sustained planar
+volley, raise the shot count from 128 to 512 and require 384 hits and
+128 misses per cycle. Record thread cycles without forcing collections.
+Use 31 rehearsal frames and four alternating pairs of 64-cycle launches
+per scheduling mode. Each row covers 256 impacts per build. Burst sums
+scenario time from spawn through the tick after retirement.
+
+| Scheduling | Spawn ms | Flight tick ms | Impact ms | Impact p99 ms | Impact misses | Burst ms |
+| ---------- | -------: | -------------: | --------: | ------------: | ------------: | -------: |
+| Default | 4.13 → 4.06 | 2.83 → 2.80 | 5.09 → 5.06 | 8.98 → 8.00 | 1 → 0 | 16.89 → 16.79 |
+| CPU 4 | 4.03 → 4.05 | 2.74 → 2.72 | 4.85 → 4.77 | 9.66 → 9.43 | 2 → 1 | 17.44 → 17.25 |
+
+Work and terminal hashes matched. No measured collections occurred.
+Only the first impact of each launch allocated (686,376 → 536,616 B).
+Those eight first impacts per build had medians of 4.77 → 5.49 ms.
+The first-use timing risk remains. It did not extend to the median cost
+of sustained volleys. These small samples cannot guarantee tail latency.
+
+**Verification.** All 536 focused tests passed. The
+[exit callback cases](../../tests/Gravitas.Tests/Physics2D/Physics2DPairLifecycleHardeningTests.cs)
+also passed against the committed runtime. At 1,024 shots,
+`AuthoritativeWithSolverCaches` matched HEAD at frames 30, 31, 94 and 95.
+On 2026-12-25, Windows x64 and Linux x64 (Ubuntu under WSL) each passed
+10,075 Release and 9,936 ReleaseLean tests with full reported line, branch
+and executable-method coverage. All 14 replay fixtures matched across the
+four lanes. ARM64 was not run locally. DocFX built without warnings and the
+Pages check passed. The 30 whitespace diagnostics in two benchmark files
+matched HEAD. Local logs, probes, patch and captures are in
+`artifacts/pair-storage-30d456ba/`.
+
+**Decision.** Keep
+[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059) active.
+Local pair registration fell from 511,488 to 251,136 B at 1,024 shots.
+Preserve the 512-shot first-use and sustained comparisons separately.
+Avoid tuning to the verifier's world creation schedule.
+Fresh pair construction still accounts for 724,992 B (944 B per pair).
+Separate the [pair](../../src/Gravitas/CollisionHandling/Pairs/2D/CollisionPair2D.cs)
+from its [contact manifold](../../src/Gravitas/CollisionHandling/Contacts/2D/ContactManifold2D.cs)
+and warm-start storage before changing their layout. Protect two-contact
+and multi-surface response, pooling, callback lifetimes and replay.
+Keep rotational search separate for repeat impacts.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -4880,9 +5036,9 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow the [first-impact split](#first-impact-storage) into single-neighbor
-  holder storage and pair registration. Retain
-  the earlier [circle](#planar-circle-sweeps),
+  isolate first-use pair construction and manifold storage. Recheck the
+  [512-shot timing risk](#compact-pair-storage) on both the first volley
+  and later volleys in one world. Retain the earlier [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial
   control and sustained 128-shot timing with thread cycles.

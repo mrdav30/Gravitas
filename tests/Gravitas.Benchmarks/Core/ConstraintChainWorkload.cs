@@ -237,9 +237,9 @@ internal static class ConstraintChainWorkload
             Require((i == 0 ? body.IsStatic : body.IsDynamic) && spin < (Fixed64)8,
                 (int)context.FrameCount, "Planar chain mobility or spin left the sample domain.");
             bool touching = false;
-            if (body.Collider.CollisionPairs is { } pairs)
-                foreach (var entry in pairs)
-                    touching |= entry.Value.IsColliding;
+            var pairs = body.Collider.ReadPairs();
+            while (pairs.NextOwned() is { } pair)
+                touching |= pair.IsColliding;
             return new BodySample(new Vector3d(body.Position.X, body.Position.Y, Fixed64.Zero),
                 body.Mass, body.LinearVelocity.Magnitude,
                 KineticEnergy(body.MomentOfInertia, body.AngularVelocity * body.AngularVelocity),
@@ -276,9 +276,9 @@ internal static class ConstraintChainWorkload
                 (int)context.FrameCount, "Spatial chain mobility or spin left the sample domain.");
             Vector3d localSpin = body.Rotation.Conjugate().Rotate(body.AngularVelocity);
             bool touching = false;
-            if (body.Collider.CollisionPairs is { } pairs)
-                foreach (var entry in pairs)
-                    touching |= entry.Value.Manifold.HasContact;
+            var pairs = body.Collider.ReadPairs();
+            while (pairs.NextOwned() is { } pair)
+                touching |= pair.Manifold.HasContact;
             return new BodySample(body.Position3d, body.Mass, body.LinearVelocity.Magnitude,
                 Fixed64.Half * Vector3d.Dot(localSpin, inertia[i] * localSpin),
                 FixedQuaternion.Angle(FixedQuaternion.Identity, body.Rotation), body.Collider.IsPartitioned, touching, spin);

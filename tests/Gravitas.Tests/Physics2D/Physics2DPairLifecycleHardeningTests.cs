@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using FixedMathSharp;
 using FluentAssertions;
 using Gravitas.Colliders;
 using Gravitas.Support;
 using Gravitas.Tests.Support;
 using GridForge.Configuration;
+using SwiftCollections;
 using Xunit;
 
 namespace Gravitas.Tests.Physics2D;
@@ -351,6 +353,47 @@ public sealed class Physics2DPairLifecycleHardeningTests
         thirdPair.ColliderB.Should().BeOneOf(third.Collider, thirdSupport.Collider);
         secondPair.LastFrame.Should().Be(context.FrameCount);
         thirdPair.LastFrame.Should().Be(context.FrameCount);
+    }
+
+    [Theory]
+    [InlineData(3, 6)]
+    [InlineData(5, 7)]
+    [InlineData(7, 5)]
+    public void Deactivate_ShouldNotifyOwnedThenHeldTriggersInTableOrder(int earlier, int later)
+    {
+        using GravitasWorldContext context = CreateContext(extent: 32);
+        var holders = new SwiftHashSet<int>();
+        var owned = new SwiftDictionary<int, LSCollider2D>();
+        var position = new Vector2d(Fixed64.Half, Fixed64.Zero);
+        for (int i = 0; i < earlier; i++)
+            holders.Add(CreateBodylessCircle(context, position, isTrigger: true).Id);
+
+        // Equal priority makes the lower ID the owner. Bodyless triggers prevent
+        // response from displacing the circle between contact admissions.
+        var body = CreateCircle(context, Vector2d.Zero, immovable: false);
+        for (int i = 0; i < later; i++)
+        {
+            var neighbor = CreateBodylessCircle(context, position, isTrigger: true);
+            owned.Add(neighbor.Id, neighbor);
+        }
+
+        var expected = new List<int>();
+        foreach (var entry in owned)
+            expected.Add(entry.Key);
+        foreach (int id in holders)
+            expected.Add(id);
+
+        var exits = new List<int>();
+        body.Collider.OnTriggerExit += other => exits.Add(other.Id);
+        Step(context);
+        body.Collider.CollisionPairCount.Should().Be(later);
+        body.Collider.CollisionPairHolderCount.Should().Be(earlier);
+
+        body.Deactivate();
+
+        exits.Should().Equal(expected);
+        body.Collider.CollisionPairCount.Should().Be(0);
+        body.Collider.CollisionPairHolderCount.Should().Be(0);
     }
 
     [Fact]
