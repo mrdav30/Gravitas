@@ -393,6 +393,18 @@ fell from 3.66 to 3.48 ms. Work, allocations and replay matched. Keep 059 active
 and split the remaining 0.85 ms of incoming capture at 1,024 into warm-start
 retention, motion and lever costs.
 
+**2026-12-24 ·
+[Contact offsets](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#contact-capture).**
+Against `d1b6cea6`, all 1,536 contact offsets at 1,024 shots qualified for exact
+subtraction at a shared origin in FixedMathSharp. Measured capture fell from
+0.95 to 0.23 ms. Median impact physics fell from 6.47 to 5.88 ms at 512 shots
+and 12.48 to 11.98 ms at 1,024. All 12 larger impacts still exceeded 10 ms.
+Pinned repeats also slowed in flight and the spatial control, where the changed
+operation never ran. Treat the whole-step gain as uncertain. Work, allocations
+and replay matched. Keep 059 active. Update the dependency pin after the math
+change lands and separate the remaining impact cost from flight, including
+partition and pair work.
+
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup

@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-24 · Phase 8 in progress · Planar single-contact response**
+**2026-12-24 · Phase 8 in progress · Planar contact offsets**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -56,6 +56,8 @@ the volley doubles. The [island profile](#island-wake) measures
 how many bodies the solver visits before each independent contact.
 The [single-contact profile](#single-contact-response) checks how much
 response work remains after continuous collision detection (CCD).
+The [capture profile](#contact-capture) measures how much of that
+work goes into expressing contact points relative to each body.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -4476,6 +4478,125 @@ necessary for common unrotated anchors. Preserve composite offsets, rotation,
 pivots, overflow handling and pre-correction geometry. Even removing all capture
 work would leave the 1,024-shot impact over budget. Keep the full-step controls.
 
+<a id="contact-capture"></a>
+
+#### 2026-12-24 · Planar contact offsets
+
+**Finding.** For a single contact, the solver records incoming motion and two
+levers before applying position correction. Each lever is the offset from the
+body's motion pivot to its contact point. In each 1,024-shot impact all 1,536
+point and pivot pairs shared an origin within the pair. Both angles were zero
+and neither anchor carried an exact residual. Half the contact points carried a
+separate local displacement.
+
+**Profile.** Start with Gravitas `d1b6cea6` and its four CI pins. Use Windows
+x64, i7-9700K, SDK 10.0.405, .NET 10.0.16, Release, tiering off and frame CSV.
+Add disposable timers inside the standalone planar solve. Median milliseconds
+across frames 30 and 94 include timer overhead and anchor classification. The
+three components are inside capture. Compare each row with the same probes on
+both builds.
+
+| Shots | Warm-start retention |        Motion |  First levers |       Capture |   Whole solve |
+| ----: | -------------------: | ------------: | ------------: | ------------: | ------------: |
+|   128 |        0.002 → 0.002 | 0.015 → 0.007 | 0.087 → 0.007 | 0.120 → 0.028 | 0.185 → 0.088 |
+|   512 |        0.009 → 0.008 | 0.028 → 0.025 | 0.351 → 0.029 | 0.458 → 0.126 | 0.701 → 0.368 |
+| 1,024 |        0.027 → 0.015 | 0.044 → 0.040 | 0.723 → 0.051 | 0.951 → 0.228 | 1.488 → 0.688 |
+
+**Change.** FixedMathSharp can cancel a shared origin before forming either
+world point. Inside the existing residual-free path, when both angles are zero,
+use `Vector2d.TrySubtractSums` on the two local points and their displacements.
+Only the final difference must fit. Different origins, nonzero rotations and
+exact residuals retain the existing calculation. No change to Gravitas capture
+order, solver state, host API or spatial anchor math. Only `FixedMathSharp.dll`
+differed between the two benchmark builds.
+
+In FixedMathSharp's `PointAnchorBenchmarks`, the unrotated case took 466.1 →
+18.84 ns per call and the rotated control 800.0 → 786.3 ns. All eight measured
+child processes reported zero raw allocated bytes. The provider's benchmark
+backlog records the command and controls.
+
+**Whole steps.** Alternate six launch pairs per size, three in each order, of
+`volley-2d <shots> sync continuous` without probes. Keep 256 units, 32 moving
+targets and one miss in four. Run four pairs of the spatial control. Measure the
+complete physics step on impact against 10 ms.
+
+| Workload           | Impacts per build | Median physics ms | Over 10 ms |
+| ------------------ | ----------------: | ----------------: | ---------: |
+| 512 planar shots   |                12 |       6.47 → 5.88 |      0 → 0 |
+| 1,024 planar shots |                12 |     12.48 → 11.98 |    12 → 12 |
+| 128 spatial shots  |                 8 |       5.96 → 6.18 |      0 → 0 |
+
+The two-impact median fell in all six launch pairs at 512 and five of six at
+1,024. At 1,024 median flight was 6.84 → 6.82 ms. The first baseline launch
+before profiling took 14.78 and 12.08 ms on impact. Compare paired runs within
+this session.
+
+**Simulation thread.** Repeat on one CPU in four further pairs per size with
+`QueryThreadCycleTime` around `Simulate` and `LateSimulate`. Across eight
+impacts per build, median work went from 46.26 to 44.01 million cycles at 1,024.
+The 512-shot median was nearly flat at 23.04 → 23.12. The spatial control rose
+from 22.03 to 22.83 million and 1,024-shot flight also rose from 24.71 to 26.28
+million.
+
+**Controls.** Work, ordered traces and allocations matched in the short runs,
+including spread fire, no fire, the 128-shot case and the spatial control. As on
+HEAD, the first 1,024-shot impact allocated 2,125,576 bytes and the second
+allocated zero. In the adjacent and interleaved registration controls, all timed
+batches of 1, 32 and 128 CCD pairs allocated zero. The 128-pair medians were
+2.64 → 2.58 and 2.77 → 2.69 ms respectively.
+
+**Sustained play.** Use three launches of `sustain measure volley-2d` per build
+with 31 rehearsal frames and 250 cycles each. Across 750 128-shot impacts per
+build, median physics fell from 1.88 to 1.80 ms. Pooled p99 went from 2.25 to
+2.27 ms. The worst tick rose from 3.92 to 8.76 ms, during settling in cycle 248
+of the second changed launch. All 48,000 ticks per build met both budgets. A
+separate 250-cycle run measured 6.85 → 6.50 million median thread cycles on
+impact. Work and allocations matched. All 2,048 frames of
+`sustain replay volley-2d` matched HEAD.
+
+**Repeat and attribution.** Reverse the pinned workload order and launch order.
+Median impact cycles rose from 23.30 to 23.83 million at 512 and 46.07 to 47.74
+million at 1,024. Flight at 1,024 rose from 24.21 to 27.55 million. Spatial
+impact rose from 22.00 to 24.71 million and a separate unpinned spatial repeat
+took 6.54 → 6.69 ms.
+
+Two more 250-cycle launches per build gave a 128-shot impact median of 1.97 →
+1.82 ms and pooled p99 of 2.77 → 2.54 ms. Each build missed 10 ms once in 32,000
+ticks, during rest on HEAD (19.67 ms) and settling on the changed build (10.33
+ms). HEAD also exceeded the 31.25 ms scenario ceiling once during marching.
+
+Count calls to the planar anchor offset operation in a separate build. Only the
+two impact ticks used it in the 1,024-shot run. All 128 measured spatial ticks
+had zero calls. In 16,000 sustained ticks each impact used the shortcut 192
+times and all other ticks had zero calls, including the frames of both misses.
+The direct offset saving is clear. The conflicting controls leave the size of
+the whole-step gain uncertain. Repeat under stable load before changing capacity
+guidance.
+
+**Verification.** All 180 focused math cases passed against both revisions,
+including overflowing intermediate sums with a representable difference,
+one-axis overflow with default output, a quarter turn on either side and
+rounding a hidden half-unit residual after subtraction. An independent `Int128`
+check agreed on 100,000 shared-origin pairs per build, including 65,988
+unrepresentable offsets. The integrated build passed 893 focused Gravitas cases.
+
+Windows x64 and Linux x64 (Ubuntu under WSL) each passed 10,042 Release and
+9,903 ReleaseLean Gravitas tests. All 14 replay fixtures agreed across those
+four runs. Validate FixedMathSharp separately with its Chronicler pin
+`9cf9296f`. Each platform passed 7,726 Release and 7,704 ReleaseLean core tests
+plus 49 bridge tests per configuration. Both repositories passed their full
+reported line, branch and executable method coverage gates. ARM64 was not run
+locally. See `artifacts/offset-059-d1b6cea6/` for probes, the source patch, logs
+and captures.
+
+**Decision.** Keep
+[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059) active. Land the
+FixedMathSharp change first, then update its pin in Gravitas's build and test
+workflow. The remaining standalone solve is smaller than the 1,024-shot budget
+gap. Reprofile a full impact and the preceding flight tick, separating
+continuous sweeps, partition refresh, discrete pair distribution and response.
+Compare first use with reuse before choosing the next change.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -4496,9 +4617,10 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow [tree grouping](#planar-tree-scaling), [island wake-up](#island-wake)
-  and [single-contact response](#single-contact-response) with a breakdown of
-  incoming motion and contact lever capture at 512 and 1,024 shots. Retain
+  remeasure the 1,024-shot impact after [tree grouping](#planar-tree-scaling),
+  [island wake-up](#island-wake), [single-contact response](#single-contact-response)
+  and [contact offsets](#contact-capture). Separate CCD, partition updates,
+  pair distribution and response on flight and impact ticks. Retain
   the earlier [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial
