@@ -92,6 +92,20 @@ Broad-phase candidate pairs are filtered before exact shape work:
 | Bounds                        | Reject separated broad colliders before narrow phase.    |
 | Duplicate partition routing   | Ensure a pair shared by several voxels runs once.        |
 
+During a 3D distribution pass, only a voxel with an awake dynamic member
+can establish which pairs have already been visited. A later voxel can
+skip all its pairs when one earlier voxel contained every current dynamic,
+static and kinematic ID in the same respective roles. For example, seeing
+a projectile in one voxel and a wall in another does not establish that
+the pair has been checked. Their first shared voxel still matters.
+
+If every dynamic collider in a voxel ignores every dynamic layer present,
+the voxel can skip the dynamic pairs. Static and kinematic targets remain
+eligible. An unknown ID or an incomplete layer match falls back to the
+ordinary pair filters. These checks last only for this pass. Eligible
+pairs retain their first-visit order. Response and notification ordering
+are unchanged.
+
 Public queries do not use collider-local ignored physical layer masks. Query
 include masks are caller-owned; see [Query Services](QUERY_SERVICES.md).
 

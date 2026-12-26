@@ -500,8 +500,20 @@ both budgets throughout 16,384 ticks. All 36 spatial repeats exceeded
 10 ms per build on CPU 4.
 Keep 059 active. The [planar sweep fix](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-relative-endpoint)
 exposed a separate [spatial mismatch](issue-tracker.md#grv-issue-208).
-With [relative sphere sweeps corrected](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-relative-endpoint),
-profile the full 512-shot spatial impact separately from first-use collection.
+The [spatial sweep correction](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-relative-endpoint)
+preserves the full relative path.
+
+**2026-12-25 ·
+[Spatial volley distribution](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-volley-distribution).**
+At 512 synchronized shots, one earlier voxel can certify coverage for
+all three roles. Shared layer exclusions can rule out a group of dynamic
+pairs. Against `81127d66`, impact visits fell from 144,944 to 31,328.
+Both builds ran 640 deferred updates and allocated zero on repeat
+impact. Distribution took 5.41 → 2.48 ms in the repeat profile.
+Across six alternating pairs the median 512-shot repeat fell from
+19.19 to 14.88 ms. At 1,024 it fell from 36.42 to 29.64 ms over four
+pairs. Every synchronized impact at both sizes still missed 10 ms.
+Keep 059 active and isolate the 640 box sweeps next.
 
 <a id="grv-benchmark-061"></a>
 

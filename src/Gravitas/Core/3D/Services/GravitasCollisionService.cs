@@ -407,7 +407,7 @@ public sealed class GravitasCollisionService
     internal void CheckAndDistributeCollisions()
     {
         Version++;
-        SwiftSortedList<int>? coveredDynamicIds = null;
+        PhysicsPartition? covered = null;
 
         _distributionPartitions.FastClear();
         foreach (PhysicsPartition partition in _activePartitions)
@@ -415,8 +415,8 @@ public sealed class GravitasCollisionService
 
         _distributionPartitions.SortInPlace(PartitionOrderComparer);
 
-        // X/Y/Z traversal often repeats the same Z run at the next height. Each slot
-        // hints at one processed partition. Only the actual dynamic IDs prove coverage.
+        // X/Y/Z traversal often repeats the same Z run at the next height. A slot
+        // identifies a processed partition. The actual IDs in each role prove coverage.
         // Store one-based indices so zero means empty. Bound scratch to 128 bytes.
         Span<int> previousByZ = stackalloc int[32];
         previousByZ.Clear();
@@ -424,11 +424,9 @@ public sealed class GravitasCollisionService
         {
             PhysicsPartition partition = _distributionPartitions[i];
             ref int previous = ref previousByZ[partition.WorldIndex.VoxelIndex.z & (previousByZ.Length - 1)];
-            SwiftSortedList<int>? rowDynamicIds = previous == 0
-                ? null
-                : _distributionPartitions[previous - 1].ContainedDynamicObjects;
+            PhysicsPartition? row = previous == 0 ? null : _distributionPartitions[previous - 1];
             if (partition.TryDistribute(
-                ref coveredDynamicIds, rowDynamicIds, _distributionNewDynamicIds, _distributionStaticIds))
+                ref covered, row, _distributionNewDynamicIds, _distributionStaticIds))
                 previous = i + 1;
         }
     }

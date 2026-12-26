@@ -5509,6 +5509,121 @@ zero. All 12 impacts per build exceeded the 10 ms physics budget.
 Keep [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)
 active. Local captures are in `artifacts/issue208-3ac79877/`.
 
+<a id="spatial-volley-distribution"></a>
+
+#### 2026-12-25 · Spatial volley pair distribution
+
+**Baseline.** Run `volley-3d 512 sync continuous` on clean `81127d66`
+and its four workflow pins, Core i7-9700K, Windows x64 Release,
+.NET 10, tiering off, frame CSV enabled. The 32 Hz scenario includes
+256 units and 32 moving targets. Before editing, four processes gave median
+first and repeat physics times of 17.37 and 17.99 ms. All eight impacts
+exceeded 10 ms. Each impact recorded 384 hits, 128 misses and 384 TOI
+iterations. First impact allocated 1,365,000 B and repeat allocated zero.
+
+**Profile.** Three disposable instrumented runs per build. Median
+milliseconds for frames 30 and 94. Stages are inclusive, with nested
+timers and counters. Use the separate uninstrumented comparisons for
+the overall effect.
+
+| 512 shots | First, HEAD → candidate | Repeat, HEAD → candidate |
+| --- | ---: | ---: |
+| CCD frame preparation | 0.83 → 0.85 | 0.74 → 0.84 |
+| Static search | 4.88 → 4.92 | 4.94 → 4.91 |
+| Moving pair search | 2.00 → 2.07 | 2.03 → 2.01 |
+| Partition refresh | 2.74 → 2.97 | 2.89 → 3.17 |
+| Discrete distribution | 5.24 → 2.35 | 5.41 → 2.48 |
+| Discrete solve | 1.53 → 1.51 | 1.44 → 1.57 |
+| Whole instrumented tick | 20.18 → 18.01 | 20.32 → 18.40 |
+
+**What repeated.** At frame 94, 103,504 dynamic-to-static or
+kinematic visits represented 12,656 distinct pairs. The existing
+[voxel hints](#arena-repeated-visits) proved only dynamic coverage.
+Keep the partition references and compare the other role lists too.
+One earlier awake partition must cover the whole group. A second check
+intersects the dynamic colliders' ignored layer masks. When those masks
+all exclude the union of dynamic layers, omit the dynamic pairs only.
+Stop at the first missing ID or failed proof.
+
+| Frame | Dynamic visits | Static and kinematic visits | Deferred updates |
+| --- | ---: | ---: | ---: |
+| Flight, 29 and 93 | 40,512 → 12,752 | 105,024 → 35,744 | 256 both |
+| Impact, 30 and 94 | 41,440 → 13,680 | 103,504 → 17,648 | 640 both |
+
+Both impacts still created 384 pairs each. The first-use allocation
+remains separate from this CPU cost. In two prototype launches per
+variant on CPU 4, median repeat cycles in millions were 65.72 on
+HEAD, 56.93 with coverage alone and 52.13 with layer filtering too.
+Replacing the adjacent hint on equal dynamic lists suppressed more
+flight visits but gave 52.06 on repeat and raised first-impact cost
+from 56.14 to 59.18. Retain the existing replacement rule.
+Planar distribution already selects a canonical shared voxel and Mixed
+uses dimension-specific candidate keys. Neither path changes.
+
+**Comparison.** Fresh uninstrumented processes alternated order
+each pair. Omit and retry timings that overlapped another detected
+build, test or benchmark. Median full physics step in ms. First and
+repeat are frames 30 and 94. Wins count faster candidate runs.
+
+| Synchronized shots | Pairs | First | Repeat | Wins, first / repeat | First bytes, both |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 512 | 6 | 17.72 → 16.42 | 19.19 → 14.88 | 4 / 6 | 1,365,000 |
+| 1,024 | 4 | 36.28 → 29.94 | 36.42 → 29.64 | 4 / 4 | 2,525,448 |
+
+Every impact still exceeded 10 ms physics. All eight 1,024-shot
+candidate impacts came in under 31.25 ms scenario time, the slowest
+at 31.20 ms. That leaves little room for the host. All 128 measured
+frames matched on physics bytes, work and trace in each comparison.
+Repeat impact allocated zero. One 1,024-shot launch at frame 27 used
+832 B more outside physics. Spawn bytes varied in both directions
+in the separate processor-affinity checks.
+
+**CPU check.** Pin to logical processor 4 and measure thread cycles
+around physics in a disposable harness. Two warmup worlds, then four
+measured worlds per launch with collection at frame 8. Four paired
+launches at 512 and two at 1,024. Median repeat cost fell from 69.29
+to 56.19 million cycles at 512 and 135.37 to 107.10 million at 1,024.
+Solver-inclusive replay hashes matched on the reference runs at frames
+30, 31, 94 and 95. Elapsed times varied, including a 31.27 ms repeat
+at 512 with affinity. The timing spread precludes a latency guarantee.
+
+**Repeated play.** Adapt the planar sustained driver in the disposable
+copy to the spatial 512-shot fixture and require 384 hits and 128
+misses. After 31 rehearsal frames, run two pairs on CPU 4, each
+16 cycles of 64 ticks after warmup. Across 2,048 measured ticks per
+build, ordered work, terminal state and per-tick physics allocations
+matched. All 30 repeats per build allocated zero and exceeded 10 ms.
+Median repeat time fell from 21.42 to 16.43 ms and median thread
+cycles from 68.94 to 55.88 million. Physics budget misses fell from
+131 to 90. The scenario exceeded 31.25 ms three times on HEAD and
+five times on the candidate. Both had two first spawns and one
+impact over that ceiling. The two additional candidate march spikes
+spent 35.86 and 37.16 ms in physics but used only 19.22 and 20.36
+million thread cycles. Check scheduling alongside physics work before
+attributing the elapsed spikes to collision processing.
+
+**Other spatial workloads.** Two fresh pairs each at 128 shots,
+128 players on the objective and 256 units in synchronized melee
+matched traces, work and bytes. Impact medians were 6.86 → 5.92,
+4.09 → 3.80 and 18.11 → 18.52 ms respectively. The smaller volley
+had four candidate spikes above 10 ms after the second volley.
+In two further pairs on CPU 4, 128-shot repeat cost fell from 22.79
+to 20.82 million cycles, with one candidate repeat at 18.49 ms.
+Two eight-cycle melee pairs showed 45.61 → 43.05 million cycles on
+repeat but two candidate hold frames exceeded 31.25 ms. Treat these
+as controls. Neither tail latency nor a general melee win is settled.
+
+**Verification, 2026-12-26.** The same 112 focused tests passed
+against baseline and candidate behavior. New cases cover partial
+membership across rows, layer 31, stale IDs, retained static and
+kinematic contacts, and exit and reentry after changing masks.
+Windows and Linux x64 each passed 10,118 Release and 9,979 ReleaseLean
+tests with full reported line, branch and executable-method coverage.
+All 14 replay fixtures agreed across those four lanes. ARM64 requires
+native CI. Formatting and DocFX passed, including 562 rendered pages
+and 27 required files. Local captures are in `artifacts/impact-81127d66/`.
+Keep [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059) active.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -5529,10 +5644,13 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  after [proxy admission](#moving-box-admission) and the
-  [spatial sweep fix](#spatial-relative-endpoint), profile the complete
-  spatial 512-shot impact. Separate first-impact collection from repeat
-  work in the static search, moving pairs and response. Keep the
+  follow [spatial distribution](#spatial-volley-distribution) with
+  the 640 cuboid sweeps per impact. They took 1.41 ms on HEAD across
+  the static and moving searches. Test whether both endpoints stay
+  inside the two transverse face spans before solving the general
+  rounded-box interval. Preserve edge and corner contacts, full-range
+  distance rounding, and query diagnostics. Keep partition refresh
+  and static collection separate from intersection time. Retain the
   512-shot first-use and sustained comparisons, plus the
   [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)

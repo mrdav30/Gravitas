@@ -88,19 +88,35 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
     protected override void OnAddToVoxel(Voxel voxel) => RequireOwner();
 
     internal bool TryDistribute(
-        ref SwiftSortedList<int>? coveredDynamicIds,
-        SwiftSortedList<int>? rowDynamicIds,
+        ref PhysicsPartition? covered,
+        PhysicsPartition? row,
         SwiftList<int> newDynamicIds,
         SwiftList<int> staticIds)
     {
-        int dynamicCount = ContainedDynamicObjects?.Count ?? 0;
-        int awakeDynamicCount = ContainedAwakeDynamicObjects?.Count ?? 0;
-        if (ContainedDynamicObjects == null || dynamicCount == 0 || ContainedAwakeDynamicObjects == null || awakeDynamicCount == 0)
+        if (DynamicObjectCount == 0 || AwakeDynamicObjectCount == 0)
             return false;
 
         // Awake membership gates work, but every dynamic member participates. Deferred updates
         // can wake sleepers without changing dynamic membership, bounds or filters in this pass.
-        ReadOnlySpan<int> current = ContainedDynamicObjects.AsReadOnlySpan();
+        ReadOnlySpan<int> current = ContainedDynamicObjects!.AsReadOnlySpan();
+        if (AlreadyDistributed(current, ref covered, row, newDynamicIds))
+            return true;
+
+        if (newDynamicIds.Count > 0 && current.Length > 1 && AllDynamicsIgnoreGroup(current))
+            newDynamicIds.FastClear();
+
+        CopyStaticStyleColliderIds(staticIds);
+        DistributePairs(current, newDynamicIds.AsReadOnlySpan(), staticIds.AsReadOnlySpan());
+        return true;
+    }
+
+    private bool AlreadyDistributed(
+        ReadOnlySpan<int> current,
+        ref PhysicsPartition? covered,
+        PhysicsPartition? row,
+        SwiftList<int> newDynamicIds)
+    {
+        SwiftSortedList<int>? coveredDynamicIds = covered?.ContainedDynamicObjects;
         newDynamicIds.FastClear();
         newDynamicIds.EnsureCapacity(current.Length);
         for (int j = 0; j < current.Length; j++)
@@ -109,20 +125,31 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
                 newDynamicIds.Add(current[j]);
         }
 
-        // Keep the adjacent coverage decision independent of the row hint. A hit
-        // must not make the next voxel revisit pairs it would otherwise skip.
+        // Advance the adjacent hint independently of the row hint. To skip the
+        // whole voxel, one earlier voxel must cover all three roles together.
+        // Combining the lists from different voxels could hide a first contact.
         if (newDynamicIds.Count != 0)
+            covered = this;
+        else if (StaticTargetsCoveredBy(covered!))
+            return true;
+
+        if (row != null && IsCovered(current, row.ContainedDynamicObjects!))
         {
-            coveredDynamicIds = ContainedDynamicObjects;
-            if (rowDynamicIds != null && IsCovered(current, rowDynamicIds))
-                newDynamicIds.FastClear();
+            if (StaticTargetsCoveredBy(row))
+                return true;
+            newDynamicIds.FastClear();
         }
 
-        CopyStaticStyleColliderIds(staticIds);
+        return false;
+    }
 
+    private void DistributePairs(
+        ReadOnlySpan<int> current,
+        ReadOnlySpan<int> remaining,
+        ReadOnlySpan<int> staticIds)
+    {
         // A new source needs every later partner. A covered source only needs later new IDs.
         // Both lists are sorted, so the first visit to each pair stays in the original order.
-        ReadOnlySpan<int> remaining = newDynamicIds.AsReadOnlySpan();
         for (int j = 0; j < current.Length; j++)
         {
             int id1 = current[j];
@@ -136,12 +163,36 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
             foreach (int id2 in partners)
                 ProcessPair(id1, id2);
 
-            for (int k = 0; k < staticIds.Count; k++)
-                ProcessPair(id1, staticIds[k]);
+            foreach (int id2 in staticIds)
+                ProcessPair(id1, id2);
         }
+    }
 
+    private bool AllDynamicsIgnoreGroup(ReadOnlySpan<int> current)
+    {
+        // The layer union can only grow and the common exclusions can only
+        // shrink. Fall back to pair checks as soon as the proof fails.
+        GravitasPhysicsService physics = Owner.Context.Physics;
+        int layers = 0;
+        int ignored = -1;
+        foreach (int id in current)
+        {
+            if (!physics.TryGetColliderById(id, out var collider))
+                return false;
+            layers |= collider!.Layer.MaskBit;
+            ignored &= collider.IgnoredCollisionLayers.Bits;
+            if ((layers & ignored) != layers)
+                return false;
+        }
         return true;
     }
+
+    private bool StaticTargetsCoveredBy(PhysicsPartition prior) =>
+        RoleCovered(ContainedKinematicObjects, prior.ContainedKinematicObjects)
+        && RoleCovered(ContainedStaticObjects, prior.ContainedStaticObjects);
+
+    private static bool RoleCovered(SwiftSortedList<int>? current, SwiftSortedList<int>? prior) =>
+        current == null || current.Count == 0 || (prior != null && IsCovered(current.AsReadOnlySpan(), prior));
 
     private static bool IsCovered(ReadOnlySpan<int> current, SwiftSortedList<int> prior)
     {

@@ -84,7 +84,7 @@ public sealed class PhysicsPartitionPerformanceShapeTests
     [Fact]
     public void Distribute_WithEmptyOrSleepingDynamicMembership_ShouldReturnWithoutOwnerAccess()
     {
-        SwiftSortedList<int>? covered = null;
+        PhysicsPartition? covered = null;
         var dynamicIds = new SwiftList<int>();
         var staticIds = new SwiftList<int>();
         var partition = new PhysicsPartition();

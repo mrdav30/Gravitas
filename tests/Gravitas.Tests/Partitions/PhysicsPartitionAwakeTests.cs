@@ -6,6 +6,7 @@ using FluentAssertions;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
 using Gravitas.Diagnostics;
+using Gravitas.Support;
 using Gravitas.Tests.Support;
 using GridForge.Grids;
 using GridForge.Spatial;
@@ -49,23 +50,16 @@ public sealed class PhysicsPartitionAwakeTests
         using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
         var context = scenario.Context;
         var first = scenario.CreateSphere(Vector3d.Zero).Collider;
-        var partitions = new List<PhysicsPartition>();
-        foreach (WorldVoxelIndex index in first.PartitionCoordinates!)
-        {
-            Assert.True(context.World.TryGetVoxel(index, out Voxel? voxel));
-            Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
-            partitions.Add(partition!);
-        }
-        partitions.Sort((x, y) => WorldVoxelIndexOrdering.Compare3D(x.WorldIndex, y.WorldIndex));
+        var partitions = OrderedPartitions(context, first);
 
         // Keep the touching shapes, but control which voxel first presents each pair.
-        int a = Detach(first);
-        int b = Detach(scenario.CreateSphere(Vector3d.Zero).Collider);
-        int c = Detach(scenario.CreateSphere(Vector3d.Zero).Collider);
-        int d = Detach(scenario.CreateSphere(Vector3d.Zero).Collider);
-        int e = Detach(scenario.CreateSphere(Vector3d.Zero).Collider);
-        int wall = Detach(scenario.CreateSphere(Vector3d.Zero, immovable: true).Collider);
-        int mover = Detach(scenario.CreateSphere(Vector3d.Zero, isKinematic: true).Collider);
+        int a = Detach(context, first);
+        int b = Detach(context, scenario.CreateSphere(Vector3d.Zero).Collider);
+        int c = Detach(context, scenario.CreateSphere(Vector3d.Zero).Collider);
+        int d = Detach(context, scenario.CreateSphere(Vector3d.Zero).Collider);
+        int e = Detach(context, scenario.CreateSphere(Vector3d.Zero).Collider);
+        int wall = Detach(context, scenario.CreateSphere(Vector3d.Zero, immovable: true).Collider);
+        int mover = Detach(context, scenario.CreateSphere(Vector3d.Zero, isKinematic: true).Collider);
 
         foreach (int id in new[] { a, b, c, d, e })
         {
@@ -92,25 +86,110 @@ public sealed class PhysicsPartitionAwakeTests
         context.Diagnostics.Enable(eventCapacity: 32, drawCommandCapacity: 0);
         for (int pass = 0; pass < 2; pass++)
         {
-            context.Diagnostics.Clear();
-            context.Collisions.CheckAndDistributeCollisions();
-            var contacts = new List<(int, int)>();
-            foreach (var item in context.Diagnostics.Events)
-                if (item.Kind == GravitasDiagnosticEventKind.Contact)
-                    contacts.Add((item.ColliderAId, item.ColliderBId));
-
-            contacts.Should().Equal(
+            CollectContacts(context).Should().Equal(
                 (b, d), (a, c), (a, e), (c, e),
                 (b, wall), (d, wall), (a, mover), (c, mover), (b, e),
                 (a, b), (a, d), (b, c), (b, mover),
                 (c, d), (d, e), (d, mover), (e, mover));
         }
+    }
 
-        int Detach(LSCollider collider)
+    [Fact]
+    public void Distribute_ShouldRequireOneEarlierVoxelToCoverAllRoles()
+    {
+        using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
+        var context = scenario.Context;
+        var first = scenario.CreateSphere(Vector3d.Zero).Collider;
+        var cells = OrderedPartitions(context, first);
+        int a = Detach(context, first);
+        int b = Detach(context, scenario.CreateSphere(Vector3d.Zero).Collider);
+        int c = Detach(context, scenario.CreateSphere(Vector3d.Zero).Collider);
+        int wall = Detach(context, scenario.CreateSphere(Vector3d.Zero, immovable: true).Collider);
+        int mover = Detach(context, scenario.CreateSphere(Vector3d.Zero, isKinematic: true).Collider);
+        int otherWall = Detach(context, scenario.CreateSphere(Vector3d.Zero, immovable: true).Collider);
+        int otherMover = Detach(context, scenario.CreateSphere(Vector3d.Zero, isKinematic: true).Collider);
+
+        // The earlier row includes B but lacks the mover. The adjacent cell
+        // has the mover but lacks B. Their first contact belongs to cell 2.
+        Fill(0, b, wall);
+        Fill(1, c, wall, mover);
+        Fill(2, b, wall, mover);
+        Fill(3, b, wall, mover);
+        Fill(4, b, otherWall, mover);
+        Fill(5, b, otherWall, otherMover);
+        Fill(6, b, otherWall, mover);
+        Fill(7, b, otherWall);
+        cells[7].AddKinematicObject(mover);
+        cells[7].RemoveKinematicObject(mover);
+
+        context.Diagnostics.Enable(eventCapacity: 32, drawCommandCapacity: 0);
+        CollectContacts(context).Should().Equal(
+            (a, b), (a, wall), (b, wall),
+            (a, c), (a, mover), (c, wall), (c, mover),
+            (b, mover),
+            (a, otherWall), (b, otherWall),
+            (a, otherMover), (b, otherMover));
+
+        void Fill(int index, int partner, int fixedId, int? kinematicId = null)
         {
-            Assert.True(context.Collisions.ClearPartitionedObject(collider, force: true));
-            return collider.Id;
+            cells[index].AddDynamicObject(a);
+            cells[index].AddDynamicObject(partner);
+            cells[index].AddStaticObject(fixedId);
+            if (kinematicId.HasValue)
+                cells[index].AddKinematicObject(kinematicId.Value);
         }
+    }
+
+    [Fact]
+    public void Distribute_AllDynamicsIgnoringEachOther_ShouldKeepStaticAndKinematicTargets()
+    {
+        using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
+        var a = scenario.CreateSphere(Vector3d.Zero).Collider;
+        var b = scenario.CreateSphere(Vector3d.Zero).Collider;
+        var wall = scenario.CreateSphere(Vector3d.Zero, immovable: true).Collider;
+        var mover = scenario.CreateSphere(Vector3d.Zero, isKinematic: true).Collider;
+        a.Layer = new PhysicsLayer(2);
+        b.Layer = new PhysicsLayer(31);
+        a.IgnoredCollisionLayers = b.IgnoredCollisionLayers = PhysicsLayerMask.FromLayers(a.Layer, b.Layer);
+        scenario.Context.Diagnostics.Enable(eventCapacity: 16, drawCommandCapacity: 0);
+        CollectContacts(scenario.Context).Should().Equal(
+            (a.Id, wall.Id), (a.Id, mover.Id), (b.Id, wall.Id), (b.Id, mover.Id));
+
+        // A stale membership cannot certify a group or hide a real target.
+        GetFirstPartition(scenario, a).AddDynamicObject(100);
+        CollectContacts(scenario.Context).Should().Equal(
+            (a.Id, wall.Id), (a.Id, mover.Id), (b.Id, wall.Id), (b.Id, mover.Id));
+    }
+
+    [Fact]
+    public void Distribute_ChangingSharedExclusions_ShouldRetireAndReadmitTheOnlyEligiblePair()
+    {
+        using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
+        var a = scenario.CreateSphere(Vector3d.Zero).Collider;
+        var b = scenario.CreateSphere(Vector3d.Zero).Collider;
+        var c = scenario.CreateSphere(Vector3d.Zero).Collider;
+        a.Layer = c.Layer = new PhysicsLayer(2);
+        b.Layer = new PhysicsLayer(31);
+        a.IgnoredCollisionLayers = PhysicsLayerMask.FromLayers(a.Layer, b.Layer);
+        b.IgnoredCollisionLayers = PhysicsLayerMask.FromLayer(b.Layer);
+        c.IgnoredCollisionLayers = PhysicsLayerMask.FromLayer(c.Layer);
+        int entries = 0, exits = 0;
+        b.OnContactEnter += _ => entries++;
+        b.OnContactExit += _ => exits++;
+
+        AdvancePhysicsStep(scenario);
+        entries.Should().Be(1);
+        b.TryGetCollisionPair(c.Id, out _).Should().BeTrue();
+
+        b.IgnoredCollisionLayers = c.IgnoredCollisionLayers = a.IgnoredCollisionLayers;
+        AdvancePhysicsStep(scenario);
+        exits.Should().Be(1);
+        b.TryGetCollisionPair(c.Id, out _).Should().BeFalse();
+
+        b.IgnoredCollisionLayers = PhysicsLayerMask.FromLayer(b.Layer);
+        c.IgnoredCollisionLayers = PhysicsLayerMask.FromLayer(c.Layer);
+        AdvancePhysicsStep(scenario);
+        entries.Should().Be(2);
     }
 
     [Fact]
@@ -426,6 +505,36 @@ public sealed class PhysicsPartitionAwakeTests
 
         scenario.Context.Collisions.RetainedPartitionCount.Should().Be(retainedBeforeClear - 1);
         scenario.Context.Collisions.InactivePartitionCount.Should().Be(inactiveBeforeClear + 1);
+    }
+
+    private static List<PhysicsPartition> OrderedPartitions(GravitasWorldContext context, LSCollider first)
+    {
+        var partitions = new List<PhysicsPartition>();
+        foreach (WorldVoxelIndex index in first.PartitionCoordinates!)
+        {
+            Assert.True(context.World.TryGetVoxel(index, out Voxel? voxel));
+            Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
+            partitions.Add(partition!);
+        }
+        partitions.Sort((x, y) => WorldVoxelIndexOrdering.Compare3D(x.WorldIndex, y.WorldIndex));
+        return partitions;
+    }
+
+    private static int Detach(GravitasWorldContext context, LSCollider collider)
+    {
+        Assert.True(context.Collisions.ClearPartitionedObject(collider, force: true));
+        return collider.Id;
+    }
+
+    private static List<(int, int)> CollectContacts(GravitasWorldContext context)
+    {
+        context.Diagnostics.Clear();
+        context.Collisions.CheckAndDistributeCollisions();
+        var contacts = new List<(int, int)>();
+        foreach (var item in context.Diagnostics.Events)
+            if (item.Kind == GravitasDiagnosticEventKind.Contact)
+                contacts.Add((item.ColliderAId, item.ColliderBId));
+        return contacts;
     }
 
     private static PhysicsPartition GetFirstPartition(PhysicsScenarioBuilder scenario, LSCollider collider)
