@@ -498,8 +498,10 @@ of 256 during other activity. In a quieter comparison, the 252 repeat
 impacts fell from 4.05 to 3.64 ms at the median and both builds met
 both budgets throughout 16,384 ticks. All 36 spatial repeats exceeded
 10 ms per build on CPU 4.
-Keep 059 active. After [207](issue-tracker.md#grv-issue-207), profile
-the full 512-shot spatial impact separately from first-use collection.
+Keep 059 active. The [planar sweep fix](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-relative-endpoint)
+exposed a separate [spatial mismatch](issue-tracker.md#grv-issue-208).
+Resolve it before profiling the full 512-shot spatial impact separately
+from first-use collection.
 
 <a id="grv-benchmark-061"></a>
 

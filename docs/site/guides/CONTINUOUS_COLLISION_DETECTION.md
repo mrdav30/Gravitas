@@ -196,9 +196,21 @@ Gravitas checks the closest point on the closed displacement segment against
 the sum of the proxy radii. Wide fixed-point comparisons include tangency
 without constructing the relative endpoint. The shape sweep supplies the
 actual hit distance and normal. Circle pairs, sphere pairs and conservative
-3D fallback contacts still use the full distance interval. Some exact shape
-sweeps require a representable relative endpoint even when the proxy check
-does not.
+3D fallback contacts still use the full distance interval.
+
+A planar circle can move one unit to the right while a box moves three
+units to the left. The sweep must cover four units even when adding four
+to the circle's starting X would exceed `Fixed64.MaxValue`. Planar circle
+sweeps keep the full relative displacement and its length in either order.
+Only the bounds check may clip the path to the coordinate range. For
+circle and capsule parts, the interval solver shifts the affected axes
+into range and maps the contact back to the target. Each body's real
+path and the relative displacement and distance must still fit. Public
+endpoint queries keep their usual range checks.
+
+A moving 3D sphere against a cuboid still requires a representable
+relative endpoint. Near a coordinate limit, clipping that endpoint
+can change the direction and reported impact distance.
 
 Mixed moving-pair admission encloses an embedded 2D shape with the ceiling-safe
 Euclidean combination of its planar pivot radius and slab half-thickness. That

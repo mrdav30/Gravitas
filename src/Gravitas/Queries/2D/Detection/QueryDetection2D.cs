@@ -308,10 +308,18 @@ internal static partial class QueryDetection2D
             return true;
         }
 
-        if (collider is LSCircleCollider2D circle)
-            return TrySweepCircleCircle(start, end, segmentLength, radius, circle, out hit);
-        if (collider is LSCapsuleCollider2D capsule)
-            return TrySweepCircleCapsule(start, end, segmentLength, radius, capsule, out hit);
+        if (collider is LSCircleCollider2D or LSCapsuleCollider2D)
+        {
+            // These interval solvers use endpoints. Translate only the axes on
+            // which the relative endpoint exceeded the coordinate domain.
+            Vector2d center = collider.Center;
+            RebaseSweepAxis(ref start.X, ref end.X, segment.X, ref center.X);
+            RebaseSweepAxis(ref start.Y, ref end.Y, segment.Y, ref center.Y);
+            return collider is LSCircleCollider2D circle
+                ? TrySweepCircleCircle(start, end, segmentLength, radius, circle, center, out hit)
+                : TrySweepCircleCapsule(start, end, segmentLength, radius, (LSCapsuleCollider2D)collider, center, out hit);
+        }
+
         if (collider is not LSAABBoxCollider2D
             && collider is not LSPolygonCollider2D)
         {
@@ -321,6 +329,22 @@ internal static partial class QueryDetection2D
 
         return TrySweepCircleConvex(start, segment, segmentLength, radius, collider, out hit,
             authoredDisplacement: true);
+    }
+
+    private static void RebaseSweepAxis(ref Fixed64 start, ref Fixed64 end, Fixed64 travel, ref Fixed64 center)
+    {
+        if (end - start == travel)
+            return;
+
+        // On an overflowing axis the start and travel have the same sign.
+        // Bounds admission limits any target behind the start to the combined
+        // shape reach, so the center difference fits. Shift by an even raw
+        // count to preserve ties-to-even interpolation, leaving room for travel.
+        center -= start;
+        long parity = start.m_rawValue & 1L;
+        start = Fixed64.FromRaw(travel > Fixed64.Zero ? -parity : parity);
+        center += start;
+        end = start + travel;
     }
 
     // SweepBoundsOverlap has checked reach. Support supplies a unit direction
@@ -400,26 +424,10 @@ internal static partial class QueryDetection2D
         if (target is LSCompoundCollider2D targetCompound)
             return TrySweepMoverAgainstCompound(mover, displacement, targetCompound, out hit);
 
+        // Only the bounds may saturate. The exact sweep keeps the full relative chord.
         if (mover is LSCircleCollider2D circle)
-        {
-            if (!Vector2d.TryAdd(
-                    circle.Center,
-                    displacement,
-                    out Vector2d end))
-            {
-                hit = default;
-                return false;
-            }
-
-            return TrySweepCircle(
-                circle.Center,
-                end,
-                displacement,
-                displacementLength,
-                circle.ScaledRadius,
-                target,
-                out hit);
-        }
+            return TrySweepCircle(circle.Center, circle.Center + displacement, displacement,
+                displacementLength, circle.ScaledRadius, target, out hit);
         if (mover is LSCapsuleCollider2D moverCapsule)
             return TrySweepCapsuleMover(
                 moverCapsule,
@@ -429,7 +437,7 @@ internal static partial class QueryDetection2D
                 out hit);
 
         if (target is LSCircleCollider2D targetCircle)
-            return TrySweepConvexMoverAgainstCircle(mover, displacement, targetCircle, out hit);
+            return TrySweepConvexMoverAgainstCircle(mover, displacement, displacementLength, targetCircle, out hit);
         if (target is LSCapsuleCollider2D targetCapsule)
             return TrySweepConvexMoverAgainstCapsule(
                 mover,
@@ -482,11 +490,12 @@ internal static partial class QueryDetection2D
         Fixed64 segmentLength,
         Fixed64 radius,
         LSCircleCollider2D circle,
+        Vector2d center,
         out Physics2DHit hit)
     {
         var query = new FixedSegment2d(start, end);
         if (!query.TryGetCircleIntersectionDistanceInterval(
-                new FixedBoundCircle(circle.Center, circle.ScaledRadius),
+                new FixedBoundCircle(center, circle.ScaledRadius),
                 radius,
                 segmentLength,
                 out Fixed64 distance,
@@ -499,7 +508,7 @@ internal static partial class QueryDetection2D
         }
 
         Vector2d sweptCenter = query.GetPointAtDistance(distance, segmentLength);
-        Vector2d normal = Vector2d.GetDirection(circle.Center, sweptCenter);
+        Vector2d normal = Vector2d.GetDirection(center, sweptCenter);
         hit = new Physics2DHit(
             circle,
             new ContactAnchor2D(
@@ -550,11 +559,12 @@ internal static partial class QueryDetection2D
         Fixed64 segmentLength,
         Fixed64 radius,
         LSCapsuleCollider2D capsule,
+        Vector2d center,
         out Physics2DHit hit)
     {
         var query = new FixedSegment2d(start, end);
         if (!query.TryGetCapsuleIntersectionDistanceInterval(
-                capsule.Center,
+                center,
                 capsule.Rotation,
                 capsule.AxisLength,
                 capsule.ScaledRadius,
@@ -570,22 +580,19 @@ internal static partial class QueryDetection2D
         }
 
         Vector2d sweptCenter = query.GetPointAtDistance(distance, segmentLength);
-        Vector2d normal = capsule.GetNormalFromCenteredAxis(sweptCenter);
-        bool hasPoint = TryOffsetPoint(
-            sweptCenter,
-            -normal,
-            radius,
-            out Vector2d point);
+        Vector2d normal = capsule.GetNormalFromCenteredAxis(sweptCenter, center);
+        ContactAnchor2D anchor = TryOffsetPoint(sweptCenter, -normal, radius, out Vector2d point)
+            ? ContactAnchor2D.FromWorldPoint(point)
+            : new ContactAnchor2D(sweptCenter, -normal * radius);
+        if (center != capsule.Center)
+        {
+            // Rebase after the fused offset calculation so half-raw ties round
+            // exactly as they do for an in-domain sweep. Shape reach bounds the offset.
+            _ = anchor.TryGetOffsetFrom(center, out Vector2d offset);
+            anchor = new ContactAnchor2D(capsule.Center, offset);
+        }
 
-        hit = new Physics2DHit(
-            capsule,
-            hasPoint
-                ? ContactAnchor2D.FromWorldPoint(point)
-                : new ContactAnchor2D(
-                    sweptCenter,
-                    -normal * radius),
-            normal,
-            distance);
+        hit = new Physics2DHit(capsule, anchor, normal, distance);
         return true;
     }
 
@@ -958,6 +965,7 @@ internal static partial class QueryDetection2D
     private static bool TrySweepConvexMoverAgainstCircle(
         LSCollider2D mover,
         Vector2d displacement,
+        Fixed64 displacementLength,
         LSCircleCollider2D target,
         out Physics2DHit hit)
     {
@@ -972,12 +980,8 @@ internal static partial class QueryDetection2D
             return true;
         }
 
-        if (!TrySweepCircle(
-                target.Center,
-                target.Center - displacement,
-                target.ScaledRadius,
-                mover,
-                out Physics2DHit reverseHit))
+        if (!TrySweepCircle(target.Center, target.Center - displacement, -displacement,
+                displacementLength, target.ScaledRadius, mover, out Physics2DHit reverseHit))
         {
             hit = default;
             return false;

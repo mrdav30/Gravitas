@@ -5436,9 +5436,41 @@ captures are in `artifacts/proxy-e5ee1d05/`.
 
 **Follow-up.** Keep [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)
 active. The proxy work fell without a reliable bound on full-tick latency.
-A separate [planar miss](issue-tracker.md#grv-issue-207) at the upper
-coordinate limit reproduces on HEAD. The relative proxy admits it, but
-the exact circle sweep still attempts to form an unrepresentable endpoint.
+The proxy admitted a [planar contact](issue-tracker.md#grv-issue-207)
+that exact refinement then missed near the upper coordinate limit.
+
+<a id="planar-relative-endpoint"></a>
+
+#### 2026-12-25 · Planar relative motion at the coordinate limit
+
+[207](issue-tracker.md#grv-issue-207) reproduced on `83c4d8bd`. The
+fix retains the full displacement and length through planar circle
+refinement. A first attempt used a second capsule sweep and changed
+rounded normals or anchors by one raw unit. The final path reuses the
+ordinary interval solvers in translated coordinates and applies the same
+fused contact calculation before restoring the target frame. Real motion
+and public query validation remain unchanged.
+
+Eight planar regressions failed on the baseline, including the full
+step. The candidate passed 265 focused tests. Windows x64 and Linux x64
+(Ubuntu under WSL) each passed 10,094 Release and 9,955 ReleaseLean
+tests with full reported line, branch and executable-method coverage.
+All 14 replay fixtures agreed across those four lanes. ARM64 was not
+run locally. Formatting, DocFX and rendered site checks passed. Local
+captures are in `artifacts/issue207-83c4d8bd/`.
+
+Four alternating fresh-process pairs ran `volley-2d` with synchronized
+continuous shots. Median first and repeat impact times at 512 shots went
+from 4.815 / 4.366 ms to 4.720 / 5.012 ms. At 1,024 shots they went
+from 10.083 / 9.231 ms to 10.268 / 9.380 ms, with 3 of 8 impacts over
+10 ms on HEAD and 5 of 8 on the candidate. Work, traces and managed
+allocations matched at both sizes. Repeat impacts allocated zero bytes.
+
+A pinned-thread check measured 12 worlds after two warmups per process
+across four pairs. At 512 shots the repeat median went from 3.538 to
+3.593 ms (12.727 to 12.910 million thread cycles). At 1,024 it went
+from 6.961 to 6.939 ms (25.012 to 24.933 million). The larger 512-shot
+gap did not repeat. Keep checking fresh-process timing under 059.
 
 #### Remaining Phase 8 work
 
@@ -5460,12 +5492,13 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  resolve [207](issue-tracker.md#grv-issue-207) before more tuning.
+  resolve the [spatial sweep mismatch](issue-tracker.md#grv-issue-208)
+  found during [planar verification](#planar-relative-endpoint) before more tuning.
   After [proxy admission](#moving-box-admission), profile the complete
   spatial 512-shot impact. Separate first-impact collection from repeat
   work in the static search, moving pairs and response. Keep the
-  512-shot first-use and
-  sustained comparisons, plus the [circle](#planar-circle-sweeps),
+  512-shot first-use and sustained comparisons, plus the
+  [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial
   control and sustained 128-shot timing with thread cycles.

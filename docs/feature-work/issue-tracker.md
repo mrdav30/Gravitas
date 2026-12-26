@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-208`. Check Git history before correcting the counter and leave
+  `GRV-Issue-209`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -21,31 +21,32 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-<a id="grv-issue-207"></a>
+<a id="grv-issue-208"></a>
 
-### GRV-Issue-207 — Moving planar box missed near the coordinate limit
+### GRV-Issue-208 — Oblique sphere sweep against a moving cuboid reports a late impact
 
-**P1 · Open 2026-12-25** · Reproduced on `e5ee1d05` with its CI pins,
-Windows x64 Release, during the
-[moving-box investigation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#moving-box-admission).
-A continuous circle can pass through a moving box even though both bodies'
-individual paths fit in range.
+**P1 · Open 2026-12-25** · Reproduced on `83c4d8bd` with the workflow
+pins in Windows x64 Release during the [planar check](#grv-issue-207).
+The late contact can affect hit ordering and remaining motion.
 
-1. In `ContinuousCollision2DTests.DynamicRelativeCircleHit_ShouldNotConstructSyntheticEndpoint`,
-   replace only the target circle with `new LSAABBoxCollider2D(new Vector2d(1, 2))`.
-   Keep the half-unit source radius, 1 Hz step, zero gravity and zero planar Z.
-2. The target starts at X = `Fixed64.MaxValue - 3/2`, the source two units
-   to its left. Move the source one unit right and the target three left.
-3. `TryGetDynamicRelativeContinuousCollisionHit` returns false. Expect a hit
-   after 1/4 unit of source travel with a leftward normal, as in the
-   unchanged circle control. A gap of one closes at four units per step.
+1. In `ContinuousCollisionDetectionTests.DynamicRelativeSphereHit_ShouldNotConstructSyntheticEndpoint`,
+   replace only the target sphere with
+   `new LSCuboidCollider { Size = new Vector3d(1, 2, 2) }`.
+   Set the target velocity to `new Vector3d(-3, 3, 0)`.
+2. Keep the 1 Hz step, zero gravity, half-unit source sphere moving
+   one unit right and the target at X = `Fixed64.MaxValue - 3/2`,
+   two units ahead. The relative path is `(4, -3, 0)`. The source
+   reaches the near face at one quarter of the step, with a lateral
+   offset of 3/4 inside the face.
+3. The hit reports source travel of `0.26341555593535304` instead
+   of `0.25`. The original sphere-pair control passes.
 
-The relative endpoint lies half a unit beyond `Fixed64.MaxValue`.
-`QueryDetection2D.TrySweepMoverShape` rejects the circle when adding the
-relative displacement to its center fails. Preserve the case as a regression
-when fixing planar exact sweeps. Carry displacement and distance through the
-circle-versus-box path, check other shape dispatches for the same assumption
-and retain rejection of invalid individual motion.
+`SolidBody.TrySweepRelativeSourceSphere` forms an endpoint that saturates
+at the upper X limit. The sphere worker sees `(3.5, -3, 0)` instead
+of the authored chord. Preserve full displacement and length through
+spatial refinement, check reverse dispatch and other sphere targets,
+and verify the translated normal, anchor and ordering. Keep real
+endpoint validation intact.
 
 ## Resolved Issues
 
@@ -57,6 +58,34 @@ are historical, not a claim of a fresh rerun or package release.
 **Closeout** links point to maintained completion records or pin pre-compaction
 entries in committed Git history, preserving reproducers, root causes,
 validation, tradeoffs and links to focused records.
+
+<a id="grv-issue-207"></a>
+
+### GRV-Issue-207 — Moving planar box missed near the coordinate limit
+
+**P1 · Fixed locally 2026-12-25** · Found on `e5ee1d05` during
+[moving-box profiling](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#moving-box-admission).
+Reproduced on clean `83c4d8bd` with its workflow pins, including
+FixedMathSharp `22902693`, Windows x64 Release.
+
+At 1 Hz with zero gravity, place a 1 × 2 moving box at X =
+`Fixed64.MaxValue - 3/2` and a half-unit circle two units to its left.
+Move the circle one unit right and the box three left. The gap closes
+after 1/4 unit of source travel, with a left normal. The old sweep
+rejected a relative endpoint half a unit above the limit. The complete
+step recorded zero impacts for the circle. A reverse box sweep along
+`(-4, 3)` returned `1.3170777796767652` instead of `1.25`.
+
+`QueryDetection2D` keeps displacement and length through convex sweeps
+in both directions. Circle and capsule intervals translate overflowing
+axes by even raw counts to retain ties-to-even rounding. Contact points
+return to the target frame after rounding. The [regressions](../../tests/Gravitas.Tests/Physics2D/ContinuousCollision2DTests.PiecewiseMovingPairs.cs)
+cover a full step, the circle control, boxes, polygons, capsules,
+compound parts, initial overlap, misses and translated oblique contacts.
+Recheck on changes to sweep bounds, interval interpolation or contact
+rounding. [Verification](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-relative-endpoint)
+passed on Windows and Linux x64. The [spatial case](#grv-issue-208)
+remains open.
 
 <a id="grv-issue-206"></a>
 

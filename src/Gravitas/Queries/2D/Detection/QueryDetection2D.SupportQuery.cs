@@ -128,9 +128,9 @@ internal static partial class QueryDetection2D
             found = collider switch
             {
                 LSCircleCollider2D circle => TrySweepCircleCircle(request.Center, end, request.Distance,
-                    request.Radius, circle, out hit),
+                    request.Radius, circle, circle.Center, out hit),
                 LSCapsuleCollider2D capsule => TrySweepCircleCapsule(request.Center, end, request.Distance,
-                    request.Radius, capsule, out hit),
+                    request.Radius, capsule, capsule.Center, out hit),
                 _ => TrySweepCircleConvex(request.Center, -request.Up, request.Distance,
                     request.Radius, collider, out hit)
             };

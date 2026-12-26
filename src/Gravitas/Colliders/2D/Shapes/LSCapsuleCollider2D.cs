@@ -179,11 +179,13 @@ public sealed class LSCapsuleCollider2D : LSCollider2D
         throw new InvalidOperationException("The closest capsule surface point is outside the Fixed64 coordinate domain.");
     }
 
-    internal Vector2d GetNormalFromCenteredAxis(Vector2d point)
+    internal Vector2d GetNormalFromCenteredAxis(Vector2d point) => GetNormalFromCenteredAxis(point, Center);
+
+    internal Vector2d GetNormalFromCenteredAxis(Vector2d point, Vector2d center)
     {
         Vector2d direction = FixedSegment2d.GetDirectionFromCenteredAxis(
             point,
-            Center,
+            center,
             Rotation,
             AxisLength);
         return direction != Vector2d.Zero
