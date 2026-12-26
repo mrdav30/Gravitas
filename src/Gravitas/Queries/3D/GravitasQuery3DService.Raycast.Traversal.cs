@@ -346,9 +346,12 @@ public sealed partial class GravitasQuery3DService
         if (colliderIds == null)
             return;
 
-        foreach (int colliderId in colliderIds)
+        foreach (int colliderId in colliderIds.AsReadOnlySpan())
         {
+            // Count candidates before culling. As in the all-hit path, avoid
+            // building hit data for bounds misses while keeping worker checks intact.
             if (!TryGetSweepCandidate(colliderId, out LSCollider? collider)
+                || !_sweepWorker.BoundsOverlap(collider!)
                 || !TryBuildSweepHit(collider!, direction, out Physics3DHit hit)
                 || !PhysicsHitSelectionPolicy.ShouldReplace(hit, found, closestHit))
             {
@@ -412,9 +415,10 @@ public sealed partial class GravitasQuery3DService
         if (colliderIds == null)
             return;
 
-        foreach (int colliderId in colliderIds)
+        foreach (int colliderId in colliderIds.AsReadOnlySpan())
         {
             if (TryGetSweepCandidate(colliderId, out LSCollider? collider)
+                && _sweepWorker.BoundsOverlap(collider!)
                 && TryBuildSweepHit(collider!, direction, out Physics3DHit hit))
                 results.Add(hit);
         }

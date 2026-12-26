@@ -5624,6 +5624,106 @@ native CI. Formatting and DocFX passed, including 562 rendered pages
 and 27 required files. Local captures are in `artifacts/impact-81127d66/`.
 Keep [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059) active.
 
+<a id="spatial-box-sweeps"></a>
+
+#### 2026-12-26 · Spatial box sweeps and candidate bounds
+
+**Baseline.** Use Gravitas `b933784d` and FixedMathSharp `b2cf420`, both
+clean HEADs. The math checkout was one commit ahead of the CI pin
+`22902693`. Freeze both and use the other three Gravitas workflow pins
+for both builds. Windows x64 i7-9700K, .NET 10.0.16, SDK 10.0.405,
+Release, `UseLocalLsfStack=true`, `DOTNET_TieredCompilation=0` and
+`GRAVITAS_STRATEGY_FRAME_CSV=1`. Four fresh processes before editing
+gave median first and repeat physics times of 18.28 and 17.16 ms
+for `volley-3d 512 sync continuous`. All eight impacts missed 10 ms.
+
+**Geometry.** Each impact had 512 static-style cuboid tests and 128
+moving-relative tests. All 640 segments stayed inside both unexpanded
+transverse spans, including the 128 with lateral travel. FixedMathSharp
+can solve the remaining face crossing as one exact ratio, multiplying
+by the supplied travel length before rounding. Preserve the general
+edge, corner and rotated paths. With 60,000 seeded full-range face
+cases, HEAD and both optimized math targets agreed with an independent
+integer oracle on hit and raw distance. The face benchmark went from
+1.77–2.02 µs to about 41 ns. The edge control was up under 1% with
+overlapping error ranges in the reverse comparison.
+
+**Traversal.** Gravitas still counts each eligible collider once.
+Scan the sorted membership spans and check prepared bounds before
+requesting a hit. This keeps raw kinematic results, diagnostics and
+the worker's own checks for direct and compound callers. A separate
+worker variant that skipped the second check and changed compound
+dispatch did not improve the isolated result. Discard it.
+
+| 512 shots, repeat impact | HEAD | Math only | Combined |
+| --- | ---: | ---: | ---: |
+| All cuboid sweeps, ms | 1.431 | 0.150 | 0.148 |
+| Static-style query, ms | 4.904 | 3.772 | 2.874 |
+| Moving search, ms | 2.025 | 1.706 | 1.723 |
+| Prepared static hit attempts | 12,288 | 12,288 | 512 |
+
+Medians of three disposable instrumented processes per build. Timers
+overlap. Avoided probes also remove their timing overhead. In a separate
+CPU 4 control, replay the 512 impact chords through public sphere queries
+on layer 1. All variants counted 12,288 candidates, 512 hits and the
+same distance sum with zero warm bytes. Across four alternating
+launches the median cost in millions of thread cycles was 10.42 on
+HEAD, 7.02 with math alone, 6.93 adding only spans, 6.78 adding only
+bounds and 6.31 with both. Moving the guard within the worker gave 7.07.
+
+**Full ticks.** Alternate fresh processes and reverse order each pair.
+Compare the same command at 512 and 1,024 shots. Median physics ms
+at frames 30 and 94. Wins count faster candidate runs.
+
+| Shots | Pairs | First | Repeat | Wins, first / repeat | First bytes, both |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 512 | 6 | 16.72 → 14.42 | 16.31 → 15.19 | 6 / 5 | 1,365,000 |
+| 1,024 | 4 | 30.55 → 27.25 | 30.65 → 27.39 | 4 / 4 | 2,525,448 |
+
+All 128 measured frames per pair matched on work, trace and bytes.
+Repeat impacts allocated zero. Every impact still exceeded 10 ms.
+Two of eight 1,024-shot impacts per build exceeded the 31.25 ms
+scenario ceiling. The slowest candidate impact was 34.54 ms. At
+512 shots a candidate frame before the second launch reached 31.29 ms.
+
+**Repeatability.** Pin to CPU 4. Three paired launches of four
+measured worlds each, after two warmups, gave 56.27 → 49.95 million
+median repeat thread cycles. Reference hashes including solver caches
+matched at frames 30, 31, 94 and 95. Keep this evidence separate
+from fresh process elapsed times.
+
+In the disposable spatial adaptation of the sustained driver, use
+31 rehearsal frames, then two alternating process pairs of 16 cycles
+each. Across 2,048 measured ticks per build the 30 repeats went from
+16.25 to 14.56 ms and 54.98 to 48.85 million cycles at the median.
+All repeats missed 10 ms and allocated zero. Each build had 91 physics
+budget misses and two scenario misses, both first launches. Work,
+terminal state, collections and physics bytes matched. First launch
+bytes outside physics varied by up to 4,240 B.
+
+**Controls.** A dense public-query control reached 6,144 hits from
+6,656 candidates. With the math shortcut held constant, median cycles
+in millions were 26.11 before and 25.82 after the traversal change.
+One of three pairs was slower. Keep the worker guard for direct calls
+and compound children. Two paired planar controls on CPU 4 saw 512-shot
+repeat medians of 3.88 → 3.96 ms, with opposite cycle directions between
+launches. The 128-shot sustained planar control ran 2,048 measured
+ticks per build without a physics or scenario miss. Repeat medians were
+1.22 → 1.25 ms. No planar code changed.
+
+**Verification.** Both x64 platforms passed 10,119 Release and
+9,980 ReleaseLean Gravitas tests. All 14 replay fixtures agreed
+across all four lanes. Linux used SDK 10.0.203 for the full suites.
+After matching Windows on 10.0.405, both Linux profiles passed all
+169 focused sweep and replay tests and the comparison again.
+FixedMathSharp on SDK 10.0.405 passed 7,742 Release and 7,720 Lean
+tests per platform plus 49 Chronicler tests per configuration. Both
+repositories passed the full line, branch and executable-method gates
+and formatting checks. Native ARM64 remains a CI check. No public API
+or host change. Update the Gravitas CI pin after committing the
+FixedMathSharp change. Keep [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)
+active. Local captures are in `artifacts/box-b933784d/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -5644,13 +5744,15 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow [spatial distribution](#spatial-volley-distribution) with
-  the 640 cuboid sweeps per impact. They took 1.41 ms on HEAD across
-  the static and moving searches. Test whether both endpoints stay
-  inside the two transverse face spans before solving the general
-  rounded-box interval. Preserve edge and corner contacts, full-range
-  distance rounding, and query diagnostics. Keep partition refresh
-  and static collection separate from intersection time. Retain the
+  follow [spatial box sweeps](#spatial-box-sweeps) by separating
+  projectile construction and registration from first-step physics.
+  At 1,024 shots every first launch missed the scenario ceiling.
+  Median candidate frame 27 cost 61.27 ms including 16.50 ms physics,
+  with 35,436,312 B overall. Reuse at frame 91 took 25.72 ms including
+  16.56 ms physics and zero bytes. Compare the 512-shot cohort and
+  separate host fixture costs from Gravitas work. For repeat impacts
+  isolate the 1,056 partition refreshes (2.74 ms in covered-voxel
+  processing) from sweep traversal and discrete response. Retain the
   512-shot first-use and sustained comparisons, plus the
   [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)

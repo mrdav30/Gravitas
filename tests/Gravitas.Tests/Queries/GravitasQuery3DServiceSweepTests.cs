@@ -514,6 +514,33 @@ public sealed class GravitasQuery3DServiceSweepTests
     }
 
     [Fact]
+    public void SphereSweeps_ObliqueFaceEntry_ShouldCountBoundsMissAndOrderHitsByTravel()
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        var shape = ColliderShapeDefinition.Cuboid(new Vector3d(1, 6, 1));
+        var far = CreateDynamicCollider(context, new LSCuboidCollider(shape), Vector3d.Right);
+        var near = CreateDynamicCollider(context, new LSCuboidCollider(shape), -Vector3d.Right);
+        // Same traversal cells, but outside the swept Z bounds.
+        CreateDynamicCollider(context, new LSCuboidCollider(shape), new Vector3d(0, 0, 1));
+        var hits = new SwiftList<Physics3DHit>();
+        Vector3d start = new(-2, -1, 0);
+        Vector3d end = new(2, 2, 0);
+
+        // The center travels five units while advancing four along the face normal.
+        context.Query3D.SweepSphereAll(start, end, Fixed64.Quarter, IncludeLayerZero, hits).Should().Be(2);
+        context.Query3D.LastQueryCandidateCount.Should().Be(3);
+        hits[0].Collider.Should().BeSameAs(near);
+        hits[0].Distance.Should().Be(Fixed64.FromFraction(5, 16));
+        hits[1].Collider.Should().BeSameAs(far);
+        hits[1].Distance.Should().Be(Fixed64.FromFraction(45, 16));
+
+        context.Query3D.SweepSphere(start, Fixed64.Quarter, Vector3d.Right, (Fixed64)4,
+            out Physics3DHit closest, IncludeLayerZero).Should().BeTrue();
+        closest.Collider.Should().BeSameAs(near);
+        closest.Distance.Should().Be(Fixed64.Quarter);
+    }
+
+    [Fact]
     public void SweepSphereAll_ShouldSuppressDuplicatesAndOrderByImpactDistance()
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
@@ -981,7 +1008,7 @@ public sealed class GravitasQuery3DServiceSweepTests
     }
 
     [Fact]
-    public void SweepSphereAll_WithMeshTarget_ShouldReportTriangleCandidateCount()
+    public void SphereSweeps_WithMeshTarget_ShouldReportTriangleCandidateCount()
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         _ = CreateDynamicCollider(
@@ -992,6 +1019,9 @@ public sealed class GravitasQuery3DServiceSweepTests
                 Fixed64.One,
                 inertiaPolicy: MeshInertiaPolicy.SurfaceApproximation),
             Vector3d.Zero);
+        // A later candidate misses the sweep bounds and must not recount the mesh.
+        _ = CreateDynamicCollider(context, new LSSphereCollider(),
+            new Vector3d(Fixed64.Zero, Fixed64.One, Fixed64.One + Fixed64.Quarter));
         var hits = new SwiftList<Physics3DHit>();
 
         int count = context.Query3D.SweepSphereAll(
@@ -1002,7 +1032,13 @@ public sealed class GravitasQuery3DServiceSweepTests
             hits);
 
         count.Should().Be(1);
-        context.Query3D.LastQueryCandidateCount.Should().Be(1);
+        context.Query3D.LastQueryCandidateCount.Should().Be(2);
+        context.Query3D.LastMeshTriangleCandidateCount.Should().Be(2);
+
+        context.Query3D.SweepSphere(new Vector3d(-3, 1, 0), Fixed64.Half, Vector3d.Right,
+            (Fixed64)6, out Physics3DHit closest, IncludeLayerZero).Should().BeTrue();
+        closest.Collider.Should().BeSameAs(hits[0].Collider);
+        context.Query3D.LastQueryCandidateCount.Should().Be(2);
         context.Query3D.LastMeshTriangleCandidateCount.Should().Be(2);
 
         _ = context.Query3D.OverlapCircleAll(Vector3d.Zero, (Fixed64)2, IncludeLayerZero, hits);

@@ -513,7 +513,18 @@ impact. Distribution took 5.41 → 2.48 ms in the repeat profile.
 Across six alternating pairs the median 512-shot repeat fell from
 19.19 to 14.88 ms. At 1,024 it fell from 36.42 to 29.64 ms over four
 pairs. Every synchronized impact at both sizes still missed 10 ms.
-Keep 059 active and isolate the 640 box sweeps next.
+Keep 059 active.
+
+**2026-12-26 ·
+[Spatial box sweeps](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-box-sweeps).**
+All 640 cuboid tests in the 512-shot impact qualified for exact face
+entry. FixedMathSharp reduced the profiled repeat cost from 1.43 to
+0.15 ms. Gravitas skipped 11,776 bounds misses before constructing
+hit data. Against `b933784d` and FixedMathSharp `b2cf420`, median
+repeat physics time fell from 16.31 to 15.19 ms at 512 shots and
+30.65 to 27.39 ms at 1,024. Every impact still missed 10 ms. Isolate
+first launch at 1,024 next, separating host construction, registration
+and physics. Keep partition refresh as the repeat-impact follow-up.
 
 <a id="grv-benchmark-061"></a>
 
