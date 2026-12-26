@@ -5974,6 +5974,104 @@ errors and changed C# files passed formatting. Use the resulting
 GridForge revision for CI after committing upstream. Local captures
 are in `artifacts/refresh-b1ed9367/`.
 
+<a id="spatial-flight-impact"></a>
+
+#### 2026-12-26 · Spatial flight and impact at 512 shots
+
+**Baseline.** Use `6f1374de` and its four CI pins with the
+[box sweep settings](#spatial-box-sweeps). Four fresh processes running
+`volley-3d 512 sync continuous` before edits gave median physics times of 7.99
+and 12.68 ms at frames 28 and 30. Repeat flight and impact (frames 92 and 94)
+took 7.39 and 11.84 ms. Both repeat ticks remove 3,072 memberships and add 384.
+The gate count rises from 32 to 64. Impact adds 384 hits, 128 misses and 384
+time-of-impact iterations.
+
+**Where the time goes.** Four separate processes timed individual operations on
+the baseline. Median elapsed ms include nested timers, especially per-pair
+instrumentation in distribution. Compare rows individually. The uninstrumented
+runs measure the whole step.
+
+| Work                                                   | Flight 92 | Impact 94 |
+| ------------------------------------------------------ | --------: | --------: |
+| Static sweep collection, 512 searches                  |     1.245 |     1.828 |
+| Dynamic search, 0 then 128 relative tests              |     0.206 |     1.564 |
+| Continuous response dispatch, 0 then 384 calls         |         0 |     0.242 |
+| Partition refresh, 1,056 calls                         |     1.942 |     1.936 |
+| Discrete distribution, 32,648 then 31,328 pair lookups |     2.390 |     3.097 |
+| Discrete response                                      |     0.605 |     1.380 |
+| Active pair maintenance                                |     0.028 |     0.105 |
+
+**Moving targets.** Three alternating pairs with finer timers isolated the 128
+relative tests. They took 1.277 → 0.435 ms with the two FixedMathSharp bounds
+changes alone. Publishing poses took 0.440 → 0.070 ms and restoring them took
+0.529 → 0.075 ms. Actual shape sweeps took 0.133 → 0.126 ms. The 384 pair
+creations took 0.190 → 0.184 ms. An aligned box can clip its world endpoints
+directly. In identical frames, local corners need no projection. Retain
+validation and wide math for other orientations and frame changes.
+
+**Shared work.** Within one all-hit sphere sweep, skip an identical ordered
+collider list for the same role. Partial overlap still uses the per-collider
+visit stamp. Candidate ID visits fell from 53,760 to 43,776 in flight and from
+101,376 to 43,776 at impact. In discrete distribution, equal dynamic lists avoid
+per-ID searches. Static and kinematic coverage still require their own checks.
+During refresh, equal awake and dynamic counts prove that a surviving member is
+awake. In the compact normal solver, skip the effective mass calculation when
+every velocity term along a unit normal is zero, neither body spins, restitution
+is zero and cached load is nonnegative. Friction still uses that load.
+
+**Whole ticks.** Alternate fresh processes and reverse order each pair. Median
+physics ms from six 512-shot and four 1,024-shot pairs against `6f1374de`. All
+impact pairs improved at both sizes.
+
+| Shots |     Flight 28 |     Impact 30 |     Flight 92 |     Impact 94 |
+| ----: | ------------: | ------------: | ------------: | ------------: |
+|   512 |   7.09 → 6.75 |  11.46 → 9.94 |   7.07 → 6.97 |  11.03 → 9.76 |
+| 1,024 | 11.72 → 10.85 | 22.37 → 19.13 | 12.18 → 11.41 | 21.50 → 17.76 |
+
+At 512, physics misses fell from 12 to 5, three first impacts and two repeats.
+First launch took 12.46 → 13.04 ms overall despite physics falling from 7.80 to
+7.24 ms. At 1,024 all 32 launch, flight and impact ticks still missed 10 ms.
+First launch took 25.69 → 23.81 ms overall. Neither size missed the 31.25 ms
+scenario ceiling. Work, traces, per-frame allocations and collection counts
+matched in every pair.
+
+**Sustained 512.** Repeat the [spatial adaptation](#spatial-first-launch) on CPU
+4 with 31 rehearsal frames. Four pairs of 16 cycles give 4,096 measured ticks
+per build. All 64 baseline impacts exceeded 10 ms. With the changes, four repeat
+impacts missed, one per run. Worst impact fell from 14.61 to 10.56 ms. One
+additional baseline flight missed. Neither build missed 31.25 ms. Work and
+terminal hashes matched, as did allocations on every frame. First impact still
+allocated 1,365,000 B. All subsequent launches, flights and impacts allocated
+zero.
+
+| Physics       | Samples per build |    Median ms | Median million thread cycles |
+| ------------- | ----------------: | -----------: | ---------------------------: |
+| Repeat launch |                60 |  7.10 → 6.77 |                25.54 → 24.27 |
+| Repeat flight |               120 |  7.20 → 6.79 |                25.89 → 24.40 |
+| Repeat impact |                60 | 10.77 → 9.37 |                38.71 → 33.63 |
+
+Repeat impact p95 (nearest rank) fell from 11.66 to 10.02 ms. Three additional
+sustained pairs comparing the other changes with and without the solver shortcut
+gave 9.90 → 9.46 ms on repeat impact. Flight also varied by 0.27 ms, so the
+difference cannot be attributed entirely to the shortcut. In four shorter pairs
+on CPU 4, all six solver-cache hashes matched. Median frame 94 physics cost fell
+from 38.60 to 33.66 million cycles.
+
+**Planar control.** Three pairs of `volley-2d 512 sync continuous` gave 3.22 →
+3.36 ms for repeat impact. Eight more gave 3.18 → 3.19 ms, with first impact at
+3.31 → 3.35 ms. The initial gap narrowed. Both builds stayed within budget with
+matching work, trace and allocations. Keep the planar control in future
+comparisons.
+
+**Verification.** Windows and Linux x64 each passed 10,128 Release and 9,989
+ReleaseLean Gravitas tests. All 14 replay fixtures matched across the four
+lanes. FixedMathSharp passed 7,744 and 7,722 core tests, plus 49 adapter tests
+per profile on each OS using its own Chronicler pin. Full reported line, branch
+and executable method coverage in both repositories. Both sites built with
+warnings as errors. Changed C# passed formatting. ARM64 remains a hosted check.
+Update the Gravitas CI pin after committing FixedMathSharp. Captures are under
+`artifacts/impact-6f1374de/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -5994,11 +6092,10 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow [partition refresh](#spatial-partition-refresh) by comparing
-  flight frame 92 with repeat impact frame 94. Both remove 3,072
-  memberships at 512 shots, but gate counts differ (32 vs 64).
-  Measure sweep traversal, contact response and pair maintenance
-  separately for the 384 hits and 128 misses. Keep first-use and sustained comparisons
+  resolve [redirected CCD paths](issue-tracker.md#grv-issue-210)
+  before further tuning. Repeat the [flight and impact comparison](#spatial-flight-impact)
+  to separate straight stops from deflections, then profile remaining
+  distribution and response work. Keep first-use and sustained comparisons
   at 512, the 1,024 control and the
   [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)

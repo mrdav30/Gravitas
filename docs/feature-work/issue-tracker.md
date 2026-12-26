@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-210`. Check Git history before correcting the counter and leave
+  `GRV-Issue-211`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -20,6 +20,39 @@ plans. Send measured timing and allocation signals to the
   unreproduced investigations. Confirm any release claim separately.
 
 ## Active Issues
+
+<a id="grv-issue-210"></a>
+
+### GRV-Issue-210 — Deflected continuous bodies pass through each other
+
+**P1 · Open 2026-12-26** · Reproduced on clean `6f1374de` with its workflow
+pins, Windows x64 Release, in pure 2D and pure 3D. A glancing static hit changes
+a moving body's trajectory. Another mover can miss the redirected segment when
+their original paths were disjoint. The paired cases also fail with the 059
+optimizations applied. Both single-lane controls pass.
+
+1. Use a one-second step with gravity, drag, damping, minimum speed and ground
+   queries disabled. Use mass 1, with maximum speed 16 in 3D and
+   `Fixed64.MaxValue` in 2D. For signs −1 then +1, register a static circle of
+   radius 1 at `(3/4, 3 × sign)` and a dynamic circle of radius 1/4 at
+   `(-2, 2 × sign)`. Give both movers continuous detection and velocity
+   `(8, 0)`. In 3D use spheres in X/Z at Y = 0. Use default materials.
+2. Run `Simulate` and `LateSimulate`. The negative lane on its own deflects to
+   approximately `(3.84, 0.88)`. With both lanes present, each records one
+   impact. They finish at transverse coordinates +0.88 and −0.88, having
+   crossed. Their mirrored tails must collide before they exchange sides.
+   Discrete end poses are already separate.
+3. In both `SolidBody` and `SolidBody2D` translational CCD, the static fallback
+   appends a segment without refreshing the candidate bounds. A disposable
+   reservation and refresh after the append restored order (−0.815 and +0.815).
+   The receiver's handoff reset its iteration count to zero and the other mover
+   reported two. Assert separation, order and velocities independently of
+   per-body iteration bookkeeping.
+
+Cover mirrored registration and single-lane controls. Verify reservation,
+dirty-index replacement, continuation limits, Mixed participation, replay and
+allocations. Measure straight stops and redirected tails separately against
+[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059).
 
 <a id="grv-issue-209"></a>
 

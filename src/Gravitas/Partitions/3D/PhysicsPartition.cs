@@ -118,11 +118,14 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
     {
         SwiftSortedList<int>? coveredDynamicIds = covered?.ContainedDynamicObjects;
         newDynamicIds.FastClear();
-        newDynamicIds.EnsureCapacity(current.Length);
-        for (int j = 0; j < current.Length; j++)
+        if (coveredDynamicIds == null || !current.SequenceEqual(coveredDynamicIds.AsReadOnlySpan()))
         {
-            if (coveredDynamicIds == null || !coveredDynamicIds.Contains(current[j]))
-                newDynamicIds.Add(current[j]);
+            newDynamicIds.EnsureCapacity(current.Length);
+            foreach (int id in current)
+            {
+                if (coveredDynamicIds == null || !coveredDynamicIds.Contains(id))
+                    newDynamicIds.Add(id);
+            }
         }
 
         // Advance the adjacent hint independently of the row hint. To skip the
@@ -254,6 +257,8 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
 
     // Direct duplicate adds preserve the current awake bit. A service refresh
     // supplies the body's authoritative state even for surviving memberships.
+    // Awake IDs are a subset of the members, so equal counts prove that
+    // every surviving ID is already awake.
     internal void AddDynamicObject(int item, bool? awake)
     {
         ChronicleGuard.ThrowIfNegative(item, nameof(item));
@@ -265,7 +270,7 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
             if (ContainedDynamicObjects.Count == 1)
                 ActivationId = Owner.ActivatePartition(this);
         }
-        else if (awake.HasValue)
+        else if (awake.HasValue && (!awake.Value || AwakeDynamicObjectCount != DynamicObjectCount))
         {
             SetMemberAwake(item, awake.Value);
         }

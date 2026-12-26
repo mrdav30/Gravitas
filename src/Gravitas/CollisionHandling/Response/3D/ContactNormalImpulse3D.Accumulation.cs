@@ -167,6 +167,20 @@ internal static partial class ContactNormalImpulse3D
         in Vector3d incomingLinearB, in Vector3d incomingAngularB,
         out ContactNormalImpulseResult3D result)
     {
+        // CCD may already have stopped the approach. Check each term so
+        // rounding cannot hide motion. Friction still uses the cached load.
+        if (restitution == Fixed64.Zero
+            & angularVelocityA == Vector3d.Zero & angularVelocityB == Vector3d.Zero
+            & (normal.X == Fixed64.Zero | linearVelocityA.X == linearVelocityB.X)
+            & (normal.Y == Fixed64.Zero | linearVelocityA.Y == linearVelocityB.Y)
+            & (normal.Z == Fixed64.Zero | linearVelocityA.Z == linearVelocityB.Z)
+            & accumulatedImpulse >= Fixed64.Zero
+            & normal.IsNormalized())
+        {
+            result = Zero(Fixed64.Zero);
+            return true;
+        }
+
         if (restitution == Fixed64.Zero)
             return TryCalculateAccumulatedDelta(bodyA, linearVelocityA, angularVelocityA,
                 relativeContactPointA, bodyB, linearVelocityB, angularVelocityB,

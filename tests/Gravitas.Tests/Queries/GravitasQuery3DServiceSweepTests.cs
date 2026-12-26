@@ -541,6 +541,35 @@ public sealed class GravitasQuery3DServiceSweepTests
     }
 
     [Fact]
+    public void SweepSphereAll_ShouldVisitChangedRolesAcrossRepeatedVoxelLists()
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        // The static list repeats across both kinematic targets. Their lists
+        // have the same count but different IDs, with an empty gap between.
+        var wall = CreateDynamicCollider(context, new LSCuboidCollider { Size = new Vector3d(10, 1, 1) },
+            Vector3d.Zero, immovable: true);
+        var left = CreateDynamicCollider(context, new LSSphereCollider(), Vector3d.Left * 3, isKinematic: true);
+        var right = CreateDynamicCollider(context, new LSSphereCollider(), Vector3d.Right * 3, isKinematic: true);
+        var mover = CreateDynamicCollider(context, new LSSphereCollider(), Vector3d.Zero);
+        var hits = new SwiftList<Physics3DHit>();
+        Vector3d end = Vector3d.Right * 7;
+
+        context.Query3D.SweepSphereAll(-end, end, Fixed64.Quarter, IncludeLayerZero, hits).Should().Be(4);
+        context.Query3D.LastQueryCandidateCount.Should().Be(4);
+        hits[0].Collider.Should().BeSameAs(wall);
+        hits[1].Collider.Should().BeSameAs(left);
+        hits[2].Collider.Should().BeSameAs(mover);
+        hits[3].Collider.Should().BeSameAs(right);
+
+        context.Query3D.SweepSphereAgainstStaticAll(
+            end, -end, Fixed64.Quarter, IncludeLayerZero, hits, includeTriggers: false).Should().Be(3);
+        context.Query3D.LastQueryCandidateCount.Should().Be(3);
+        hits[0].Collider.Should().BeSameAs(wall);
+        hits[1].Collider.Should().BeSameAs(right);
+        hits[2].Collider.Should().BeSameAs(left);
+    }
+
+    [Fact]
     public void SweepSphereAll_ShouldSuppressDuplicatesAndOrderByImpactDistance()
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();

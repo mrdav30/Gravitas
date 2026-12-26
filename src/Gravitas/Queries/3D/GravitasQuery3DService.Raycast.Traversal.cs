@@ -5,6 +5,7 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using FixedMathSharp;
 using Gravitas.Colliders;
 using GridForge.Grids;
@@ -88,8 +89,39 @@ public sealed partial class GravitasQuery3DService
     {
         PrepareSweepBounds(start, end, radius, out Vector3d coverageMin, out Vector3d coverageMax);
         ResidentGridTracer.GetCoveredVoxelsInto(_context.World, coverageMin, coverageMax, _coveredVoxels, _traceScratch);
-        for (int i = 0; i < _coveredVoxels.Count; i++)
-            ProcessSweepVoxelForAllHits(_coveredVoxels[i], direction, results);
+
+        SwiftSortedList<int>? dynamics = null, kinematics = null, statics = null;
+        foreach (Voxel voxel in _coveredVoxels.AsReadOnlySpan())
+        {
+            if (!voxel.TryGetPartition(out PhysicsPartition? partition))
+                continue;
+
+            if (!_currentStaticSweepTargetsOnly)
+                Visit(partition!.ContainedDynamicObjects, ref dynamics);
+            Visit(partition!.ContainedKinematicObjects, ref kinematics);
+            Visit(partition.ContainedStaticObjects, ref statics);
+        }
+
+        void Visit(SwiftSortedList<int>? members, ref SwiftSortedList<int>? previous)
+        {
+            if (members == null || members.Count == 0)
+                return;
+
+            // The cast and filters are fixed throughout traversal. Equal role
+            // lists repeat every candidate. Partial overlaps still use RaycastVersion.
+            ReadOnlySpan<int> ids = members.AsReadOnlySpan();
+            if (previous != null && ids.SequenceEqual(previous.AsReadOnlySpan()))
+                return;
+
+            previous = members;
+            foreach (int colliderId in ids)
+            {
+                if (TryGetSweepCandidate(colliderId, out LSCollider? collider)
+                    && _sweepWorker.BoundsOverlap(collider!)
+                    && TryBuildSweepHit(collider!, direction, out Physics3DHit hit))
+                    results.Add(hit);
+            }
+        }
     }
 
     private void TraceConvexSweepForClosestHit(
@@ -190,19 +222,6 @@ public sealed partial class GravitasQuery3DService
             direction,
             ref found,
             ref closestHit);
-    }
-
-    private void ProcessSweepVoxelForAllHits(
-        Voxel voxel,
-        Vector3d direction,
-        SwiftList<Physics3DHit> results)
-    {
-        if (!voxel.TryGetPartition(out PhysicsPartition? partition))
-        {
-            return;
-        }
-
-        ProcessPartitionForAllSweepHits(partition!, direction, results);
     }
 
     private void ProcessConvexSweepVoxelForClosestHit(
@@ -363,18 +382,6 @@ public sealed partial class GravitasQuery3DService
         }
     }
 
-    private void ProcessPartitionForAllSweepHits(
-        PhysicsPartition partition,
-        Vector3d direction,
-        SwiftList<Physics3DHit> results)
-    {
-        if (!_currentStaticSweepTargetsOnly)
-            ProcessColliderListForAllSweepHits(partition.ContainedDynamicObjects, direction, results);
-
-        ProcessColliderListForAllSweepHits(partition.ContainedKinematicObjects, direction, results);
-        ProcessColliderListForAllSweepHits(partition.ContainedStaticObjects, direction, results);
-    }
-
     private void ProcessPartitionForClosestConvexSweepHit(
         PhysicsPartition partition,
         ref bool found,
@@ -405,23 +412,6 @@ public sealed partial class GravitasQuery3DService
 
         ProcessColliderListForAllConvexSweepHits(partition.ContainedKinematicObjects, results);
         ProcessColliderListForAllConvexSweepHits(partition.ContainedStaticObjects, results);
-    }
-
-    private void ProcessColliderListForAllSweepHits(
-        SwiftSortedList<int>? colliderIds,
-        Vector3d direction,
-        SwiftList<Physics3DHit> results)
-    {
-        if (colliderIds == null)
-            return;
-
-        foreach (int colliderId in colliderIds.AsReadOnlySpan())
-        {
-            if (TryGetSweepCandidate(colliderId, out LSCollider? collider)
-                && _sweepWorker.BoundsOverlap(collider!)
-                && TryBuildSweepHit(collider!, direction, out Physics3DHit hit))
-                results.Add(hit);
-        }
     }
 
     private void ProcessColliderListForClosestConvexSweepHit(

@@ -543,8 +543,19 @@ in order within the other. Against `b1ed9367` and its pins, median
 1,024-shot launch fell from 29.42 to 26.98 ms. Repeat impact physics
 fell from 25.19 to 24.05 ms. At 512, sustained repeat impact went from
 12.38 to 11.42 ms. All 32 impacts still missed 10 ms. Keep 059 active.
-Compare repeat impact with the equivalent in-flight contraction to
-isolate work specific to hits.
+
+**2026-12-26 ·
+[Spatial flight and impact](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-flight-impact).**
+Against `6f1374de` with its pins, 512-shot flight and impact took the same time
+to refresh partitions. Preparing and restoring moving boxes dominated the extra
+relative sweep work. FixedMathSharp now avoids unnecessary projections. Gravitas
+skips repeated voxel lists, redundant awake updates and proven zero normal
+impulse deltas. In four pairs of 16 cycles, median repeat flight fell from 7.20
+to 6.79 ms and repeat impact from 10.77 to 9.37 ms. Impact misses fell from 64
+to 4 of 64. Repeat impact p95 still reached 10.02 ms. At 1,024 shots, short-run
+repeat impact took 21.50 → 17.76 ms. Keep 059 active. Resolve
+[redirected paths](issue-tracker.md#grv-issue-210) and remeasure before tuning
+distribution or response further.
 
 <a id="grv-benchmark-061"></a>
 

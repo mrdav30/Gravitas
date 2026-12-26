@@ -78,6 +78,40 @@ public sealed class ContactGroupImpulseTests
         result.LinearVelocityDeltaB.X.Should().BeLessThan(Fixed64.Zero);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FrozenImpact_AfterNormalMotionStops_ShouldPreserveLoadUnlessBouncing(bool bounce)
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        var first = scenario.CreateCuboid(Vector3d.Zero, immovable: true);
+        var second = scenario.CreateCuboid(Vector3d.Right, mass: Fixed64.One);
+        var impact = new ContactResponseSnapshot(first.Body, second.Body,
+            Vector3d.Zero, Vector3d.Zero, Vector3d.Left, Vector3d.Zero);
+
+        Solve(second.Body, Vector3d.Forward, Vector3d.Zero, Vector3d.Zero,
+            bounce ? Fixed64.One : Fixed64.Zero, Fixed64.One, impact, out var result)
+            .Should().BeTrue();
+
+        result.ImpulseScalar.Should().Be(bounce ? Fixed64.One : Fixed64.Zero);
+        result.LinearVelocityDeltaB.Should().Be(bounce ? Vector3d.Right : Vector3d.Zero);
+    }
+
+    [Fact]
+    public void FrozenImpact_WithSpinIntoContact_ShouldApplyImpulseDespiteZeroLinearSpeed()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        var first = scenario.CreateCuboid(Vector3d.Zero, immovable: true);
+        var second = scenario.CreateCuboid(Vector3d.Right, preventAngularForces: false);
+        var impact = new ContactResponseSnapshot(first.Body, second.Body,
+            Vector3d.Zero, Vector3d.Zero, Vector3d.Zero, Vector3d.Forward);
+
+        Solve(second.Body, Vector3d.Zero, Vector3d.Forward, Vector3d.Up,
+            Fixed64.Zero, Fixed64.One, impact, out var result).Should().BeTrue();
+
+        result.ImpulseScalar.Should().BeGreaterThan(Fixed64.Zero);
+    }
+
     [Fact]
     public void CompactFriction_WithFrozenTangentAxis_ShouldSkipUndefinedFriction()
     {
