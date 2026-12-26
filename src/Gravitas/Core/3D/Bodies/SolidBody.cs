@@ -290,12 +290,14 @@ public partial class SolidBody : IRecordable
     private Vector3d _lastPosition;
 
     private const int DefaultBodyHitBufferCapacity = 16;
-    private readonly SwiftList<Physics3DHit> _continuousCollisionHits = new(DefaultBodyHitBufferCapacity);
-    private readonly SwiftList<PhysicsMixedHit> _continuousMixedCollisionHits = new(DefaultBodyHitBufferCapacity);
+    private readonly SwiftList<Physics3DHit> _continuousCollisionHits;
+    // Replay retains the last gather and sample sizes after the next body reuses the buffers.
+    private int _continuousCollisionHitCount;
+    private int _continuousMixedCollisionHitCount;
+    private int _continuousCollisionContactCount;
     private readonly SwiftList<int> _rotationalContinuousCollisionCandidateIds = new(DefaultBodyHitBufferCapacity);
-    private readonly ContactManifold _rotationalContinuousCollisionManifold = new();
-    private readonly SweptSphereQueryWorker _shapeExactContinuousSweepWorker = new();
-    private readonly ConvexSweepQueryWorker _shapeExactContinuousConvexSweepWorker = new();
+    private readonly ContactManifold _rotationalContinuousCollisionManifold;
+
     // Shape-exact CCD must remain separated even when a degenerate support
     // feature is recognized at the far edge of the convex sweep contact band.
     private static readonly Fixed64 ShapeExactContinuousContactSlop =
@@ -614,6 +616,15 @@ public partial class SolidBody : IRecordable
         Collider = collider;
         Context = context;
         Collider.BindContext(context);
+
+        // Reserve once per world with its first spatial body, before any simulation work.
+        _continuousCollisionHits = context.Physics.ContinuousHits;
+        _continuousCollisionHits.EnsureCapacity(DefaultBodyHitBufferCapacity);
+        context.Physics.GroundProbeHits.EnsureCapacity(DefaultBodyHitBufferCapacity);
+        context.Physics.MixedContinuousHits.EnsureCapacity(DefaultBodyHitBufferCapacity);
+        _rotationalContinuousCollisionManifold = Context.CollisionScratch.SpatialCcdSample;
+        _rotationalMixedKnownManifold = Context.CollisionScratch.MixedCcdCandidate;
+        _rotationalMixedEarliestManifold = Context.CollisionScratch.MixedCcdImpact;
 
         _positionTransform = agent.Transform;
         _rotationTransform = agent.Transform;

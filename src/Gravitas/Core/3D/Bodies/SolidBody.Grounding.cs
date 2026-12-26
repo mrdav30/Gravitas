@@ -106,7 +106,6 @@ public partial class SolidBody
     private long _lastGroundCheckFrame = -1;
     private const int _groundCheckFrameThreshold = 10;
     private readonly Fixed64 _groundCheckThreshold = (Fixed64)0.01f;
-    private readonly SwiftList<Physics3DHit> _groundProbeHits = new(DefaultBodyHitBufferCapacity);
 
     private Vector3d _groundNormal = Vector3d.Zero;
     /// <summary>Gets the world-space normal of the current supporting surface.</summary>
@@ -431,13 +430,15 @@ public partial class SolidBody
         Vector3d end = origin + Vector3d.Down * dis;
         Physics3DHit hit;
         bool foundGround;
+        // Finish using the shared results before a grounding callback can probe another body.
+        var hits = Context.Physics.GroundProbeHits;
         try
         {
-            foundGround = TryFindGroundHit(mode, radius, origin, end, out hit);
+            foundGround = TryFindGroundHit(mode, radius, origin, end, hits, out hit);
         }
         finally
         {
-            _groundProbeHits.Clear();
+            hits.Clear();
         }
         Context.Diagnostics.EmitGroundProbe(this, mode, origin, end, radius, foundGround, hit);
 
@@ -471,12 +472,13 @@ public partial class SolidBody
         Fixed64 radius,
         Vector3d origin,
         Vector3d end,
+        SwiftList<Physics3DHit> hits,
         out Physics3DHit hit)
     {
         var layers = Context.Settings.GroundCheckLayerMask;
         int hitCount = mode == GroundProbeMode.SweptSphere && radius > Fixed64.Epsilon
-            ? Context.Query3D.SweepSphereAll(origin, end, radius, layers, _groundProbeHits, Collider)
-            : Context.Query3D.RaycastAll(origin, end, layers, _groundProbeHits);
+            ? Context.Query3D.SweepSphereAll(origin, end, radius, layers, hits, Collider)
+            : Context.Query3D.RaycastAll(origin, end, layers, hits);
 
         // Raw hits remain sorted by distance and collider ID. Resolve only
         // the nearest eligible distance group in live registration order.
@@ -484,7 +486,7 @@ public partial class SolidBody
         bool found = false;
         for (int i = 0; i < hitCount; i++)
         {
-            Physics3DHit current = _groundProbeHits[i];
+            Physics3DHit current = hits[i];
             if (found && current.Distance != hit.Distance)
                 break;
             if (!IsValidGroundHit(current))

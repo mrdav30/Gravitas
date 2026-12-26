@@ -9,6 +9,7 @@ using System;
 using System.Runtime.CompilerServices;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
+using Gravitas.Queries;
 using SwiftCollections;
 
 namespace Gravitas;
@@ -27,6 +28,10 @@ public sealed partial class GravitasPhysicsService
     private static readonly DiscreteIslandConstraintComparer IslandConstraintComparer = new();
 
     private readonly GravitasWorldContext _context;
+
+    internal SwiftList<Physics3DHit> ContinuousHits { get; } = new();
+    internal SwiftList<Physics3DHit> GroundProbeHits { get; } = new();
+    internal SwiftList<PhysicsMixedHit> MixedContinuousHits { get; } = new();
 
     // Filter edits can admit an earlier or nearer owner without touching
     // the current support. Recheck lazily, including after a link is released.

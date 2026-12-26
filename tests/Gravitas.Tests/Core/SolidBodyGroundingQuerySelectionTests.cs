@@ -365,6 +365,7 @@ public sealed class SolidBodyGroundingQuerySelectionTests
     {
         using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
         SolidBody body = CreateProbe(scenario, mode);
+        SolidBody other = CreateProbe(scenario, mode, new Vector3d(4, 4, 0));
         LSCuboidCollider support = AddBox(scenario, Fixed64.Zero);
         int callbacks = 0;
         scenario.Context.Diagnostics.Enable();
@@ -378,10 +379,15 @@ public sealed class SolidBodyGroundingQuerySelectionTests
             scenario.Context.Diagnostics.Events[0].Kind.Should().Be(GravitasDiagnosticEventKind.RayQuery);
             scenario.Context.Diagnostics.Events[1].Kind.Should().Be(GravitasDiagnosticEventKind.GroundProbe);
             scenario.Context.Diagnostics.Events[1].PointA.Should().Be(body.HitPoint);
+
+            other.CheckGround();
+            other.IsGrounded.Should().BeFalse();
+            body.HitPoint.Should().Be(scenario.Context.Diagnostics.Events[1].PointA);
         };
 
         body.CheckGround();
 
+        body.HitPlatform.Should().BeSameAs(support.Transform);
         callbacks.Should().Be(1);
         body.OnGrounded = null;
     }

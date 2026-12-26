@@ -1,3 +1,4 @@
+using Chronicler.Hashing;
 using FixedMathSharp;
 using FluentAssertions;
 using Gravitas.Colliders;
@@ -11,6 +12,63 @@ namespace Gravitas.Tests.MixedDimensions;
 /// <content>Checks mixed CCD admission when an independent closing row is not the deepest row.</content>
 public sealed partial class MixedQueryCcdTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MixedSweep_ReplayShouldKeepSeparateGatherCountsPerSpatialBody(bool planarWall)
+    {
+        var single = Sweep(extraWall: false, blockOther: false);
+        var multiple = Sweep(extraWall: true, blockOther: false);
+        Assert.Equal(single.State, multiple.State);
+        Assert.NotEqual(single.Caches, multiple.Caches);
+        Assert.Equal(multiple, Sweep(extraWall: true, blockOther: true));
+
+        (ChronicleHash State, ChronicleHash Caches) Sweep(bool extraWall, bool blockOther)
+        {
+            using var context = CreateMixedContext(frameRate: 1);
+            context.Settings.RuntimeMode = PhysicsRuntimeMode.Both;
+            context.Environment.Gravity = Fixed64.Zero;
+            context.Environment.MaxSpeed = (Fixed64)8;
+            var first = Launch(0);
+            var other = Launch(4);
+            Wall(0, 0);
+            if (extraWall)
+                Wall(2, 0);
+            if (blockOther)
+                Wall(1, 4);
+
+            context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+            context.Simulate();
+            context.LateSimulate();
+
+            Assert.Equal(new Vector3d(-1, 0, 0), first.Position3d);
+            Assert.Equal(new Vector3d(blockOther ? 0 : 4, 0, 4), other.Position3d);
+            var state = new ChronicleHashWriter();
+            var caches = new ChronicleHashWriter();
+            first.ContributeReplayHash(ref state, GravitasReplayHashMode.Authoritative);
+            first.ContributeReplayHash(ref caches, GravitasReplayHashMode.AuthoritativeWithSolverCaches);
+            return (state.ToHash(), caches.ToHash());
+
+            void Wall(int x, int z)
+            {
+                if (planarWall)
+                    CreateBodylessBox2D(context, new Vector2d(x, z), Vector2d.One);
+                else
+                    CreateBody3D(context, new LSCuboidCollider { Size = Vector3d.One },
+                        new Vector3d(x, 0, z), immovable: true);
+            }
+
+            SolidBody Launch(int z)
+            {
+                var source = CreateSphere3D(context, new Vector3d(-4, 0, z)).Body;
+                source.UseManualGrounding();
+                source.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+                source.AddLinearImpulse(new Vector3d(8, 0, 0));
+                return source;
+            }
+        }
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

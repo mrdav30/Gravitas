@@ -86,6 +86,7 @@ public partial class SolidBody
             && ReferenceEquals(Context.Physics.GetColliderByServiceIndex(0), Collider))
         {
             _continuousCollisionHits.Clear();
+            _continuousCollisionHitCount = 0;
             return 0;
         }
 
@@ -106,6 +107,7 @@ public partial class SolidBody
                 Collider,
                 includeTriggers: false);
 
+        _continuousCollisionHitCount = staticHitCount;
         SwiftList<int> candidateIds = Context.Physics.QueryContinuousCollisionCandidates(
             DynamicCcdCandidateIndex.CreateSweptSphereBounds(
                 startPosition,

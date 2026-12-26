@@ -5724,6 +5724,147 @@ or host change. Update the Gravitas CI pin after committing the
 FixedMathSharp change. Keep [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)
 active. Local captures are in `artifacts/box-b933784d/`.
 
+<a id="spatial-first-launch"></a>
+
+#### 2026-12-26 · Projectile construction and first launch
+
+**Reproduction.** On clean `c48eba06` and its workflow pins, including
+FixedMathSharp `736ae411`, run `volley-3d 1024 sync continuous` on
+Windows x64 Release with the [box sweep settings](#spatial-box-sweeps).
+Four launches before edits gave 61.43 ms at frame 27 and 24.39 ms at
+frame 91. The physics steps were close at 17.02 and 16.82 ms. Neither
+frame runs scheduled queries. Both register 1,024 bodies, initialize
+poses and apply impulses. Only the first constructs the objects.
+
+**Attribution.** In a disposable build, sample the thread allocation
+counter and timestamp at the collider and callback, agent, body,
+manual grounding, initialization and impulse boundaries. On HEAD the
+body alone took 29.10 MB of 35.44 MB. In three processes, all seven
+generation-zero collections during the measured launch command
+occurred in body creation. Sharing the temporary storage reduces
+each spatial body from 28,416 to 3,904 B, or 29.10 → 4.00 MB per
+volley. The colliders and callbacks cost 1.47 MB, the agents 0.15 MB,
+registration 2.72 MB and first-step physics 2.00 MB. Compare whole
+frames because a collection can move between stages.
+
+**Ownership.** The 3D query service can refine one target after traversal
+with its existing sphere and convex workers. Clear the convex source in
+`finally`. Reserve ground, native and mixed results with the first
+spatial body. Grounding releases results before callbacks. Kinematic
+pushes consume sorted hits before queued motion resumes. Rotation
+keeps its candidates across refinements. Clear hit lists on exit and
+keep each body's gather and contact counts for solver-cache replay,
+even when a later step skips mixed queries.
+
+Both dimensions borrow the world's two mixed contact manifolds, first
+created with a body. Keep the candidate separate from the selected
+impact and from the sample under evaluation. A separate shared manifold
+holds the current native sample. Body trajectories, rotational candidate
+IDs and persistent impulses remain local.
+For identity rotation, world and local inertia already coincide. Keep
+the zero-tensor check first and transport both tensors for other poses.
+
+**Alternatives.** Sharing just the sweep workers and ground list brought
+first launch to 26.26 MB. Reserving mixed storage per body on entry
+to Mixed reached 15.72 MB but charged 14.53 MB when the populated
+spatial world first enabled Mixed. Discard that version. With shared
+storage, switching after impact and repeating the transition each cost
+0 B.
+
+The intermediate build with body-local 3D hits and sample manifold
+allocated 15.92 MB at launch. All six first impacts slowed. In three
+timed probes a collection moved to impact and paused it for 2.38–2.79 ms.
+The slowdown disappeared in a diagnostic no-collection region. Sharing
+both buffers removed that impact pause. Leave GC policy to the host.
+
+**Inertia control.** Before sharing the last two buffers, alternate
+four process pairs on CPU 4 with and without the identity shortcut.
+After two warmups, run four worlds per process and eight retire and
+relaunch cycles per world. Median registration and launch command time
+on reuse fell from 6.38 to 5.91 ms and thread cycles from 22.91 to
+21.15 million. The shortcut won all four pairs.
+
+**1,024 spatial shots.** Alternate six fresh process pairs, reversing
+order each pair. The table shows medians with 1–17% CPU load sampled
+before each process. Use identical driver and dependency binaries,
+changing only Gravitas. All 128 measured frames matched on trace, work
+and physics bytes. Scenario bytes changed only on the first launch.
+
+| Frame | Scenario ms | Physics ms | Scenario bytes |
+| --- | ---: | ---: | ---: |
+| 27 · first launch | 48.08 → 27.98 | 14.57 → 16.23 | 35,436,312 → 10,335,976 |
+| 30 · first impact | 24.58 → 24.71 | 24.54 → 24.67 | 2,525,448 both |
+| 91 · reuse | 21.33 → 21.20 | 14.22 → 14.62 | 0 both |
+| 94 · repeat impact | 23.86 → 23.46 | 23.83 → 23.43 | 0 both |
+
+All six first launches missed 31.25 ms on HEAD. All six finished
+in 27.23–28.95 ms after the change. Live managed heap at frame 136
+fell from 50.95 to 16.37 MB. Both builds missed 10 ms on 48 physics
+steps. Each impact resolved 768 hits and 256 misses.
+
+A separate six-pair series with rising background load gave
+63.29 → 31.67 ms on first launch. Three changed launches and three
+impacts exceeded 31.25 ms. Repeat physics at impact went from 26.86
+to 28.70 ms in that series. Keep the signal active. Neither series
+establishes an impact speedup or a guaranteed host budget.
+
+**Scale controls.** Alternate four fresh Release pairs at each size,
+reversing order each pair. Use the original driver and replace only
+Gravitas. Median first-launch ms and decimal MB. Both reuse and impact
+columns are elapsed ms, with only physics counted for impacts.
+
+| Volley | First launch | First MB | Reuse | First impact | Repeat impact |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Spatial 512 | 20.13 → 14.28 | 17.40 → 4.85 | 13.03 → 11.19 | 12.66 → 12.37 | 13.57 → 12.18 |
+| Planar 1,024 | 12.12 → 9.92 | 8.96 → 5.24 | 7.10 → 6.66 | 8.34 → 7.54 | 8.40 → 7.72 |
+
+First launch improved in every pair for both workloads. All 512-shot impacts still
+missed 10 ms. A separate CPU 4 control measured 168 B more per empty
+world. Setup including the formation and range fell from 13.45 to
+3.98 MB spatial and 3.28 to 1.89 MB planar.
+
+**Host control.** In a disposable version of the changed build, construct
+the 1,024 projectiles before play. Register them on the same tick as
+usual. This shifts 5.62 MB into setup and leaves 4.72 MB on launch.
+Across four alternating pairs, median frame 27 went from 27.65 to
+26.20 ms. Three pairs improved. The physics portion rose from 15.86
+to 19.06 ms. With both versions under 31.25 ms in this series and
+both over 10 ms for physics, keep prebuilding optional.
+
+**Where the time went.** In three CPU 4 process pairs, measure
+collection and pause deltas at the command and physics boundaries.
+Median launch pauses went from 13.81 ms in the command and zero in
+physics to 2.04 and 0.91 ms respectively. Both parts run on frame 27.
+Neither build collected at first impact, reuse or repeat impact.
+In four more pairs with collection suppressed only in the disposable
+driver, first launch went from 31.69 to 23.32 million command cycles
+and 50.35 to 49.13 million physics cycles. The observed physics time
+includes a shifted pause. Count that cost against the 10 ms budget.
+Solver-cache hashes agreed at frames 27, 30, 31, 91, 94 and 95.
+
+**Sustained 512.** On CPU 4 use the same spatial adaptation and
+31-frame rehearsal as the box sweep comparison. Two pairs of 16 cycles
+gave 2,048 ticks per build. The 30 repeat impacts took 11.67 → 11.42
+ms and 41.90 → 40.97 million cycles at the median. All impacts missed
+10 ms. One additional flight miss on HEAD versus two spawn and three
+flight misses after the change brought physics misses to 33 → 37.
+Scenario misses went from one to zero. Work, terminal state and physics
+bytes matched. Repeat launches and impacts allocated zero.
+
+In four additional pairs (4,096 ticks per build), physics misses went
+from 73 to 66, scenario misses from three to zero and median repeat
+impact from 11.88 to 11.89 ms. First impact went from 11.64 to 13.13 ms.
+Flight misses fell from nine to two. Recheck those near-budget frames
+under sustained host load.
+
+**Verification.** On SDK 10.0.405, Windows and Linux x64 each passed
+10,123 Release and 9,984 ReleaseLean tests. Both profiles passed the
+full line, branch and executable-method checks. All 14 replay fixtures
+agreed across the four lanes. Native ARM64 remains a CI check. The
+changed files passed formatting and the site built with warnings as
+errors. No public API, host requirement or dependency change.
+Local captures are in `artifacts/launch-c48eba06/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -5744,15 +5885,12 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow [spatial box sweeps](#spatial-box-sweeps) by separating
-  projectile construction and registration from first-step physics.
-  At 1,024 shots every first launch missed the scenario ceiling.
-  Median candidate frame 27 cost 61.27 ms including 16.50 ms physics,
-  with 35,436,312 B overall. Reuse at frame 91 took 25.72 ms including
-  16.56 ms physics and zero bytes. Compare the 512-shot cohort and
-  separate host fixture costs from Gravitas work. For repeat impacts
-  isolate the 1,056 partition refreshes (2.74 ms in covered-voxel
-  processing) from sweep traversal and discrete response. Retain the
+  follow [first launch](#spatial-first-launch) by profiling spatial
+  partition refresh across launch, flight and repeat impact. Separate
+  registration from the physics step and compare first use with reuse.
+  At repeat impact, isolate the 1,056 partition refreshes (2.74 ms
+  in covered-voxel processing) from sweep traversal and discrete
+  response. Retain the
   512-shot first-use and sustained comparisons, plus the
   [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)

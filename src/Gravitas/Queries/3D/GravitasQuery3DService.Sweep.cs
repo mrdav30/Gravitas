@@ -794,6 +794,36 @@ public sealed partial class GravitasQuery3DService
             "Sweep source collider must belong to this query service context.");
     }
 
+    // CCD refines one target after query traversal has finished. Reuse the workers
+    // without opening a new traversal or changing the last query's counters.
+    internal bool TrySweepRelativeSphere(Vector3d start, Vector3d end, Fixed64 radius,
+        LSCollider target, out Vector3d center, out Fixed64 distance)
+    {
+        _sweepWorker.Prepare(start, end, radius);
+        return _sweepWorker.TrySweep(target, out center, out distance, scratch: null, relativeMotion: true);
+    }
+
+    internal bool TrySweepContinuousSurface(Vector3d start, Vector3d end, Fixed64 radius,
+        LSMeshCollider target, ContinuousSurfaceTriangleAdmission admit, out Physics3DHit hit)
+    {
+        _sweepWorker.Prepare(start, end, radius);
+        return _sweepWorker.TrySweepMeshForContinuousCollision(target, admit, out hit);
+    }
+
+    internal bool TrySweepRelativeConvex(LSCollider source, Vector3d displacement,
+        LSCollider target, out Physics3DHit hit)
+    {
+        try
+        {
+            PrepareConvexSweepSource(source, displacement);
+            return _convexSweepWorker.TrySweepPreparedSource(target, out hit, requireClosingInitialContact: true);
+        }
+        finally
+        {
+            _convexSweepWorker.ClearSource();
+        }
+    }
+
     private void PrepareConvexSweepSource(LSCollider source, Vector3d displacement)
     {
         switch (source)

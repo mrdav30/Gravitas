@@ -51,6 +51,15 @@ internal sealed class CollisionSatScratch
 
     public ContactManifold MixedManifold { get; } = new();
 
+    private ContactManifold? _spatialCcdSample;
+    internal ContactManifold SpatialCcdSample => _spatialCcdSample ??= new();
+
+    // Each mixed CCD search samples into MixedManifold, keeps a candidate and
+    // copies the earliest witness for synchronous response before any handoff.
+    private ContactManifold? _mixedCcdCandidate, _mixedCcdImpact;
+    internal ContactManifold MixedCcdCandidate => _mixedCcdCandidate ??= new();
+    internal ContactManifold MixedCcdImpact => _mixedCcdImpact ??= new();
+
     // Pair refreshes borrow these only during synchronous narrow phase after a matrix edit.
     private ContactManifold? _surfaceContactSnapshot3D;
     internal ContactManifold SurfaceContactSnapshot3D => _surfaceContactSnapshot3D ??= new();

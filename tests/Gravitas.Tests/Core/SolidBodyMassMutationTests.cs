@@ -13,6 +13,7 @@ public sealed class SolidBodyMassMutationTests
     [Theory]
     [InlineData(30)]
     [InlineData(-30)]
+    [InlineData(0)]
     public void SampledContinuousCollisionInertia_ShouldMatchTheOrdinaryTensorFrame(int angle)
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();

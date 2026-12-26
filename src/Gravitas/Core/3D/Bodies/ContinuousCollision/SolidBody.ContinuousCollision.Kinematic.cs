@@ -9,7 +9,6 @@ using FixedMathSharp;
 using FixedMathSharp.Geometry;
 using Gravitas.CollisionHandling;
 using Gravitas.Queries;
-using Gravitas.Support;
 using SwiftCollections;
 
 namespace Gravitas;
@@ -85,18 +84,7 @@ public partial class SolidBody
                 proposedPosition,
                 proxyRadius,
                 out bool staticHitsAreShapeExact);
-            int mixedHitCount = Context.Settings.RuntimeMode.RunsMixedContacts()
-                ? Context.QueryMixed.SweepSphereAgainstStatic2DAll(
-                    startPosition,
-                    proposedPosition,
-                    proxyRadius,
-                    PhysicsLayerMask.All,
-                    _continuousMixedCollisionHits,
-                    Collider,
-                    includeTriggers: false,
-                    cacheTargetPartitions: true,
-                    requireClosingContact: true)
-                : 0;
+            int mixedHitCount = QueryStaticMixedContinuousCollisionHits(startPosition, proposedPosition, proxyRadius);
 
             bool found3D = TryGetFirstValidContinuousCollisionHit(
                 startPosition,
@@ -123,6 +111,7 @@ public partial class SolidBody
         }
         finally
         {
+            ReleaseLinearSweepHits();
             Position3d = originalPosition;
             Collider.RebuildRuntimeShapeOnly(refreshMassProperties: false);
             _positionMutated = originalPositionMutated;
@@ -143,39 +132,43 @@ public partial class SolidBody
     {
         hasUnresolvedMixedLimit = false;
         unresolvedMixedDistance = maxDistance;
-        _continuousCollisionHits.FastClear();
-        _continuousMixedCollisionHits.FastClear();
-        GatherKinematicDynamic3DContinuousCollisionHits(
-            startPosition,
-            proposedPosition,
-            proxyRadius,
-            maxDistance,
-            sourceLength);
-        GatherKinematicDynamicMixed2DContinuousCollisionHits(
-            startPosition,
-            proposedPosition,
-            proxyRadius,
-            maxDistance,
-            sourceLength,
-            ref hasUnresolvedMixedLimit,
-            ref unresolvedMixedDistance);
+        var mixedHits = Context.Physics.MixedContinuousHits;
+        try
+        {
+            GatherKinematicDynamic3DContinuousCollisionHits(
+                startPosition, proposedPosition, proxyRadius, maxDistance, sourceLength);
+            GatherKinematicDynamicMixed2DContinuousCollisionHits(
+                startPosition, proposedPosition, proxyRadius, maxDistance, sourceLength,
+                ref hasUnresolvedMixedLimit, ref unresolvedMixedDistance);
 
+            return ApplyOrderedKinematicPushes(startPosition, proposedPosition, sourceLength, mixedHits);
+        }
+        finally
+        {
+            _continuousMixedCollisionHitCount = mixedHits.Count;
+            ReleaseLinearSweepHits();
+        }
+    }
+
+    private bool ApplyOrderedKinematicPushes(Vector3d startPosition, Vector3d proposedPosition,
+        Fixed64 sourceLength, SwiftList<PhysicsMixedHit> mixedHits)
+    {
         Physics3DHitSorter.SortByDistance(_continuousCollisionHits);
-        PhysicsMixedHitSorter.SortByDistance(_continuousMixedCollisionHits);
+        PhysicsMixedHitSorter.SortByDistance(mixedHits);
         Vector3d sourceDisplacement = proposedPosition - startPosition;
         int hit3DIndex = 0;
         int hit2DIndex = 0;
         bool pushed = false;
         while (hit3DIndex < _continuousCollisionHits.Count
-            || hit2DIndex < _continuousMixedCollisionHits.Count)
+            || hit2DIndex < mixedHits.Count)
         {
             bool take2D = hit3DIndex >= _continuousCollisionHits.Count
-                || (hit2DIndex < _continuousMixedCollisionHits.Count
-                    && _continuousMixedCollisionHits[hit2DIndex].Distance
+                || (hit2DIndex < mixedHits.Count
+                    && mixedHits[hit2DIndex].Distance
                         <= _continuousCollisionHits[hit3DIndex].Distance);
             if (take2D)
             {
-                PhysicsMixedHit hit = _continuousMixedCollisionHits[hit2DIndex++];
+                PhysicsMixedHit hit = mixedHits[hit2DIndex++];
                 // A driven rim can load the slab via the planar component
                 // of its normal. A purely vertical cap has no such mobility.
                 if (hit.Normal3DTo2D.Y != Fixed64.Zero)
@@ -305,7 +298,7 @@ public partial class SolidBody
                 continue;
             }
 
-            _continuousMixedCollisionHits.Add(candidate.ExactHit);
+            Context.Physics.MixedContinuousHits.Add(candidate.ExactHit);
         }
     }
 

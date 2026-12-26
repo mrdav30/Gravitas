@@ -143,6 +143,13 @@ public partial class SolidBody
             return;
         }
 
+        if (Rotation == FixedQuaternion.Identity)
+        {
+            worldInertia = inertia;
+            inverseInertia = inverseLocalInertia;
+            return;
+        }
+
         // Convert the row-vector matrix convention to active tensor transport.
         Fixed3x3 inverseOrientation = Rotation.ToMatrix3x3();
         Fixed3x3 orientation = Rotation.Conjugate().ToMatrix3x3();

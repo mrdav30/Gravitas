@@ -68,6 +68,8 @@ public sealed partial class SolidBody2D : IRecordable
         Agent = agent;
         Context = agent.Context;
         Collider = collider;
+        _rotationalMixedKnownManifold = Context.CollisionScratch.MixedCcdCandidate;
+        _rotationalMixedEarliestManifold = Context.CollisionScratch.MixedCcdImpact;
     }
 
     /// <summary>Gets the host agent that owns this body.</summary>

@@ -291,8 +291,8 @@ public sealed partial class SolidBody2D
         try
         {
             SetMixedContinuousCollisionSamplePose(position, rotation);
-            // Translational moving-target searches overwrite Known only; the
-            // mutually exclusive rotational path owns this same accepted buffer.
+            // Moving-target searches use the candidate manifold, leaving the
+            // static impact intact until the solver chooses a response.
             return CollisionDetectionMixed.TryBuildDiscreteManifold(target, Collider, _rotationalMixedEarliestManifold);
         }
         finally

@@ -307,9 +307,7 @@ public partial class SolidBody
             return TryRefineContinuousCollisionAgainstTargetSphere(
                 targetSphere, displacement, displacement.Normalized, out hit, out _);
 
-        PrepareExactConvexSourceSweep(displacement);
-        bool swept = _shapeExactContinuousConvexSweepWorker.TrySweepPreparedSource(
-            target, out hit, requireClosingInitialContact: true);
+        bool swept = Context.Query3D.TrySweepRelativeConvex(Collider, displacement, target, out hit);
         if (swept)
             hit = ApplyShapeExactContinuousContactSlop(hit);
         return swept;

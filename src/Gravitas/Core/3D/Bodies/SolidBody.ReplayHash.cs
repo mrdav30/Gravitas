@@ -116,9 +116,9 @@ public partial class SolidBody
         writer.WriteFixed3x3(_worldInertiaTensor);
         writer.WriteFixed3x3(_inverseLocalInertiaTensor);
         writer.WriteFixed3x3(_inverseInertiaTensor);
-        writer.WriteInt32(_continuousCollisionHits.Count);
-        writer.WriteInt32(_continuousMixedCollisionHits.Count);
-        writer.WriteInt32(_rotationalContinuousCollisionManifold.Count);
+        writer.WriteInt32(_continuousCollisionHitCount);
+        writer.WriteInt32(_continuousMixedCollisionHitCount);
+        writer.WriteInt32(_continuousCollisionContactCount);
     }
 
     private void WriteContinuousCollisionTrajectory(ref ChronicleHashWriter writer)

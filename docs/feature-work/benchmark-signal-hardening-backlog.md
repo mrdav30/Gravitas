@@ -522,9 +522,19 @@ entry. FixedMathSharp reduced the profiled repeat cost from 1.43 to
 0.15 ms. Gravitas skipped 11,776 bounds misses before constructing
 hit data. Against `b933784d` and FixedMathSharp `b2cf420`, median
 repeat physics time fell from 16.31 to 15.19 ms at 512 shots and
-30.65 to 27.39 ms at 1,024. Every impact still missed 10 ms. Isolate
-first launch at 1,024 next, separating host construction, registration
-and physics. Keep partition refresh as the repeat-impact follow-up.
+30.65 to 27.39 ms at 1,024. Every impact still missed 10 ms.
+
+**2026-12-26 ·
+[Spatial first launch](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-first-launch).**
+Sharing temporary query and contact storage reduced first-launch
+allocation at 1,024 shots from 35.44 to 10.34 MB against `c48eba06`.
+In six alternating pairs with light background load, median launch
+fell from 48.08 to 27.98 ms. All six now fit 31.25 ms. Three of six
+still missed under higher load. A collection shifted within launch.
+The physics portion rose from 14.57 to 16.23 ms in the lighter series.
+Reuse allocated zero. First and repeat impacts still exceeded 10 ms
+at 512 and 1,024. Keep 059 active. Isolate partition refresh at
+launch, in flight and on repeat impact before changing registration.
 
 <a id="grv-benchmark-061"></a>
 

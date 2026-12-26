@@ -43,18 +43,7 @@ public partial class SolidBody
                 proposedPosition,
                 proxyRadius,
                 out bool staticHitsAreShapeExact);
-            int mixedHitCount = Context.Settings.RuntimeMode.RunsMixedContacts()
-                ? Context.QueryMixed.SweepSphereAgainstStatic2DAll(
-                    startPosition,
-                    proposedPosition,
-                    proxyRadius,
-                    PhysicsLayerMask.All,
-                    _continuousMixedCollisionHits,
-                    Collider,
-                    includeTriggers: false,
-                    cacheTargetPartitions: true,
-                    requireClosingContact: true)
-                : 0;
+            int mixedHitCount = QueryStaticMixedContinuousCollisionHits(startPosition, proposedPosition, proxyRadius);
 
             bool found3D = TryGetFirstValidContinuousCollisionHit(
                 startPosition,
@@ -135,6 +124,7 @@ public partial class SolidBody
         }
         finally
         {
+            ReleaseLinearSweepHits();
             Position3d = originalPosition;
             Collider.RebuildRuntimeShapeOnly(refreshMassProperties: false);
             _positionMutated = originalPositionMutated;
@@ -175,9 +165,9 @@ public partial class SolidBody
                 _continuousSurfaceStart = Collider.Center;
                 _continuousSurfaceEnd = Collider.Center + displacement;
                 var admission = _admitContinuousSurfaceTriangle ??= AdmitContinuousSurfaceTriangle;
-                _shapeExactContinuousSweepWorker.Prepare(_continuousSurfaceStart, _continuousSurfaceEnd, Collider.ScaledRadius);
-                if (!_shapeExactContinuousSweepWorker.TrySweepMeshForContinuousCollision((LSMeshCollider)candidate.Collider!,
-                    admission, out refined)) continue;
+                if (!Context.Query3D.TrySweepContinuousSurface(_continuousSurfaceStart, _continuousSurfaceEnd,
+                    Collider.ScaledRadius, (LSMeshCollider)candidate.Collider!, admission, out refined))
+                    continue;
                 refined = ApplyShapeExactContinuousContactSlop(refined);
             }
             else if (hitsAreShapeExact)
@@ -241,6 +231,14 @@ public partial class SolidBody
             _positionMutated = positionMutated;
         }
     }
+
+    private void ReleaseLinearSweepHits()
+    {
+        _continuousCollisionHitCount = _continuousCollisionHits.Count;
+        _continuousCollisionHits.Clear();
+        Context.Physics.MixedContinuousHits.Clear();
+    }
+
     private int QueryStaticContinuousCollisionHits(
         Vector3d startPosition,
         Vector3d proposedPosition,
@@ -275,6 +273,24 @@ public partial class SolidBody
             includeTriggers: false);
     }
 
+    private int QueryStaticMixedContinuousCollisionHits(Vector3d start, Vector3d end, Fixed64 radius)
+    {
+        if (!Context.Settings.RuntimeMode.RunsMixedContacts())
+            return 0;
+
+        var hits = Context.Physics.MixedContinuousHits;
+        try
+        {
+            return Context.QueryMixed.SweepSphereAgainstStatic2DAll(
+                start, end, radius, PhysicsLayerMask.All, hits, Collider,
+                includeTriggers: false, cacheTargetPartitions: true, requireClosingContact: true);
+        }
+        finally
+        {
+            _continuousMixedCollisionHitCount = hits.Count;
+        }
+    }
+
     private bool TryGetFirstValidMixedContinuousCollisionHit(
         Vector3d startPosition,
         Vector3d proposedPosition,
@@ -284,7 +300,7 @@ public partial class SolidBody
         Vector3d displacement = proposedPosition - startPosition;
         for (int i = 0; i < hitCount; i++)
         {
-            PhysicsMixedHit candidate = _continuousMixedCollisionHits[i];
+            PhysicsMixedHit candidate = Context.Physics.MixedContinuousHits[i];
             if (!IsValidMixedContinuousCollisionHit(candidate.Collider2D!))
                 continue;
             bool exactSphere = candidate.Collider2D!.StaticSurface != null && GravitasQueryMixedService.TryResolveExactSphereSourceFor2D(Collider,
@@ -339,8 +355,8 @@ public partial class SolidBody
         try
         {
             SetMixedContinuousCollisionSamplePose(position, rotation);
-            // Translational moving-target searches overwrite Known only; the
-            // mutually exclusive rotational path owns this same accepted buffer.
+            // Moving-target searches use the candidate manifold, leaving the
+            // static impact intact until the solver chooses a response.
             return CollisionDetectionMixed.TryBuildDiscreteManifold(Collider, target, _rotationalMixedEarliestManifold);
         }
         finally
@@ -448,9 +464,7 @@ public partial class SolidBody
         out Physics3DHit hit)
     {
         hit = default;
-        _shapeExactContinuousSweepWorker.Prepare(start, end, radius);
-        if (!_shapeExactContinuousSweepWorker.TrySweep(
-                shape, out Vector3d center, out Fixed64 distance, scratch: null, relativeMotion: true))
+        if (!Context.Query3D.TrySweepRelativeSphere(start, end, radius, shape, out Vector3d center, out Fixed64 distance))
             return false;
 
         _ = ContinuousCollisionContactPolicy.TryResolveSweptSphereContact(
@@ -465,22 +479,6 @@ public partial class SolidBody
             ? hit.Distance - ShapeExactContinuousContactSlop
             : Fixed64.Zero;
         return new Physics3DHit(hit.Collider, hit.Anchor, hit.Normal, distance, hit.Direction);
-    }
-
-    private void PrepareExactConvexSourceSweep(Vector3d displacement)
-    {
-        switch (Collider)
-        {
-            case LSMeshCollider mesh:
-                _shapeExactContinuousConvexSweepWorker.PrepareConvexMeshSource(mesh, displacement);
-                return;
-            case LSCompoundCollider compound:
-                _shapeExactContinuousConvexSweepWorker.PrepareCompoundSource(compound, displacement);
-                return;
-            default:
-                _shapeExactContinuousConvexSweepWorker.PreparePrimitiveSource(Collider, displacement);
-                return;
-        }
     }
 
     private static bool IsExactConvexSourceSupported(LSCollider collider)

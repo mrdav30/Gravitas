@@ -85,6 +85,20 @@ implementation details stay inside services.
 | `GravitasLifecycleHooks`        | Ordered simulate, late-simulate, visualize, late-visualize, reset, and frame-rate callbacks.    |
 | `GravitasReplayHashService`     | Fixed-order replay hash contributor over authoritative context/runtime state.                   |
 
+When two projectiles sweep in one step, the world can reuse temporary
+storage because it finishes each search and response in order. The 3D
+query service reuses its sweep workers after traversal. The 3D physics
+service clears its ground probe results before grounding callbacks and
+its 3D and mixed hit lists after each search or kinematic push sequence.
+A rotating body can reuse the same candidates through several refinements.
+Each body keeps its own hit and contact counts for solver-cache replay.
+
+The world supplies a temporary manifold for 3D contact samples. Both
+directions of mixed continuous collision detection also share separate
+candidate and impact manifolds. Sampling a new candidate leaves
+the selected impact intact until the solver uses it. Persistent contact
+state and warm starts stay with their owners.
+
 ## Frame Phases
 
 The sphere's fixed step uses `Simulate()` and `LateSimulate()`. The two

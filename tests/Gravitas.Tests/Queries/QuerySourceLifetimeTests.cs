@@ -57,6 +57,33 @@ public sealed class QuerySourceLifetimeTests
             Vector3d.Zero, Fixed64.One, PhysicsLayerMask.All, spheres);
     }
 
+    [Fact]
+    public void RelativeConvexSweep_ShouldPreserveQueryCountersAndReleaseItsSource()
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        var source = RetireRelativeSource(scene.Context);
+        Collect();
+        Assert.False(source.IsAlive);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference RetireRelativeSource(GravitasWorldContext context)
+    {
+        var source = Collider(context, 0);
+        var target = Collider(context, 3);
+        var query = context.Query3D;
+        var travel = Vector3d.Forward * 4;
+        Assert.True(query.SweepCuboid(source, travel, PhysicsLayerMask.All, out var expected));
+        var counters = (query.RaycastVersion, query.LastQueryCandidateCount, query.LastMeshTriangleCandidateCount);
+
+        Assert.True(query.TrySweepRelativeConvex(source, travel, target, out var actual));
+        Assert.Same(target, actual.Collider);
+        Assert.Equal(expected.Distance, actual.Distance);
+        Assert.Equal(counters, (query.RaycastVersion, query.LastQueryCandidateCount, query.LastMeshTriangleCandidateCount));
+        source.Deactivate();
+        return new(source);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

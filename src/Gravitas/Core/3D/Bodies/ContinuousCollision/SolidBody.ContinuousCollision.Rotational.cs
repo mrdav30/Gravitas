@@ -299,6 +299,7 @@ public partial class SolidBody
         }
         finally
         {
+            _continuousCollisionHits.Clear();
             Position3d = originalPosition;
             Rotation = originalRotation;
             Collider.RebuildRuntimeShapeOnly(refreshMassProperties: false);
@@ -547,6 +548,7 @@ public partial class SolidBody
         }
         finally
         {
+            _continuousCollisionHits.Clear();
             Position3d = originalPosition;
             Rotation = originalRotation;
             Collider.RebuildRuntimeShapeOnly(refreshMassProperties: false);
@@ -729,8 +731,15 @@ public partial class SolidBody
             colliderB,
             collisionType,
             _rotationalContinuousCollisionManifold);
-        return CollisionDetection.DoCollisionCheck(workItem)
-            && _rotationalContinuousCollisionManifold.HasContact;
+        try
+        {
+            return CollisionDetection.DoCollisionCheck(workItem)
+                && _rotationalContinuousCollisionManifold.HasContact;
+        }
+        finally
+        {
+            _continuousCollisionContactCount = _rotationalContinuousCollisionManifold.Count;
+        }
     }
 
     internal bool TrySelectRotationalClosingContact(LSCollider target,

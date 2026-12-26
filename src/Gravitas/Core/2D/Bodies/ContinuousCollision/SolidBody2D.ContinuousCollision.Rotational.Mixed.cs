@@ -19,8 +19,9 @@ namespace Gravitas;
 /// <content>Searches rotating planar trajectories against spatial targets and resolves mixed contact manifolds.</content>
 public sealed partial class SolidBody2D
 {
-    private readonly ContactManifold _rotationalMixedKnownManifold = new();
-    private readonly ContactManifold _rotationalMixedEarliestManifold = new();
+    // World scratch shared by all bodies. Consume the accepted contact before dispatching callbacks.
+    private readonly ContactManifold _rotationalMixedKnownManifold;
+    private readonly ContactManifold _rotationalMixedEarliestManifold;
     private bool _rotationalMixedKnownContactIsClosing;
     private bool _rotationalMixedEarliestContactIsClosing;
     private ContactWarmStartCache _mixedContinuousCollisionImpulses;
