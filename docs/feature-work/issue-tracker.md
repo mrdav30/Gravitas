@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-209`. Check Git history before correcting the counter and leave
+  `GRV-Issue-210`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -21,13 +21,50 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
+<a id="grv-issue-209"></a>
+
+### GRV-Issue-209 — Sphere sweep discards first contact at maximum distance
+
+**P2 · Open 2026-12-25** · Windows x64 Release on `3ac79877` with
+workflow pins. Both endpoints fit. This affects exact endpoint contact
+in the public sphere worker independently of [208](#grv-issue-208).
+
+1. Initialize a bodyless unit cuboid at `(1, 0, 0)` with identity rotation.
+   Prepare `SweptSphereQueryWorker` from `Vector3d.Left * Fixed64.MaxValue`
+   to `Vector3d.Zero` with radius `Fixed64.Half`.
+2. `TrySweep` returns the expected endpoint touch at distance
+   `Fixed64.MaxValue`. Replace the target with a single-part compound
+   containing the same centered cuboid, then a convex unit cube mesh
+   (`MeshTestFixtures.CreateConvexCube()`). Both report a miss.
+3. Shorten the path by one raw unit. The compound now hits. The public
+   mesh sweep rejects both starts during local coordinate conversion
+   before comparing hits. Only the compound isolates the equality error.
+
+Audit `TryKeepEarlierSweep` and distinguish the first hit from a tie
+with an earlier witness. A valid maximum distance can equal the initial
+upper bound. Check `TrySweepMesh` with a zero-radius cast ending on a
+triangle at the origin so the local segment fits. Verify face, edge and
+vertex controls against FixedMathSharp's wide triangle reducers before
+changing any shared math.
+
+## Resolved Issues
+
+Dates retain the recorded resolution/closure, which may precede the commit date.
+Outcomes include documented later superseding corrections; in particular, 021
+and 044 retain their original closure dates. Verification and remaining limits
+are historical, not a claim of a fresh rerun or package release.
+
+**Closeout** links point to maintained completion records or pin pre-compaction
+entries in committed Git history, preserving reproducers, root causes,
+validation, tradeoffs and links to focused records.
+
 <a id="grv-issue-208"></a>
 
 ### GRV-Issue-208 — Oblique sphere sweep against a moving cuboid reports a late impact
 
-**P1 · Open 2026-12-25** · Reproduced on `83c4d8bd` with the workflow
-pins in Windows x64 Release during the [planar check](#grv-issue-207).
-The late contact can affect hit ordering and remaining motion.
+**P1 · Fixed locally 2026-12-25** · Found on `83c4d8bd` during the
+[planar check](#grv-issue-207). Reproduced on clean `3ac79877`
+with the workflow pins in Windows x64 Release.
 
 1. In `ContinuousCollisionDetectionTests.DynamicRelativeSphereHit_ShouldNotConstructSyntheticEndpoint`,
    replace only the target sphere with
@@ -41,23 +78,21 @@ The late contact can affect hit ordering and remaining motion.
 3. The hit reports source travel of `0.26341555593535304` instead
    of `0.25`. The original sphere-pair control passes.
 
-`SolidBody.TrySweepRelativeSourceSphere` forms an endpoint that saturates
-at the upper X limit. The sphere worker sees `(3.5, -3, 0)` instead
-of the authored chord. Preserve full displacement and length through
-spatial refinement, check reverse dispatch and other sphere targets,
-and verify the translated normal, anchor and ordering. Keep real
-endpoint validation intact.
+The temporary endpoint shortened X travel to 3.5 units. In reverse,
+travel was `1.1175775553565472` instead of `1.0606601717881858`.
+A later sphere at 33/128 won the ordering comparison. At target velocity
+`(-7, 6, 0)` the complete step missed the crossing. Separately, the
+target's collider offset disappeared from the contact point even near
+the origin. A 1/4-unit mount moved the reported X from −1.25 to −1.5.
 
-## Resolved Issues
-
-Dates retain the recorded resolution/closure, which may precede the commit date.
-Outcomes include documented later superseding corrections; in particular, 021
-and 044 retain their original closure dates. Verification and remaining limits
-are historical, not a claim of a fresh rerun or package release.
-
-**Closeout** links point to maintained completion records or pin pre-compaction
-entries in committed Git history, preserving reproducers, root causes,
-validation, tradeoffs and links to focused records.
+`SolidBody` now translates the sphere and sampled geometry together
+when needed in either direction. Contact offsets follow the target
+body origin. Mesh casts use the wide triangle solver if the segment
+cannot fit the local frame. [Regressions](../../tests/Gravitas.Tests/CollisionHandling/ContinuousCollisionDetectionTests.PiecewiseMovingPairs.cs)
+cover ordering, both limits, offsets, shape restoration, multiple axes
+and the full step. Recheck on changes to shape sampling, relative motion
+or mesh coordinate conversions. See [verification](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-relative-endpoint)
+and the separate [maximum-distance case](#grv-issue-209).
 
 <a id="grv-issue-207"></a>
 
@@ -85,7 +120,7 @@ compound parts, initial overlap, misses and translated oblique contacts.
 Recheck on changes to sweep bounds, interval interpolation or contact
 rounding. [Verification](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-relative-endpoint)
 passed on Windows and Linux x64. The [spatial case](#grv-issue-208)
-remains open.
+has its own regression and verification record.
 
 <a id="grv-issue-206"></a>
 

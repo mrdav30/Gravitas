@@ -500,8 +500,8 @@ both budgets throughout 16,384 ticks. All 36 spatial repeats exceeded
 10 ms per build on CPU 4.
 Keep 059 active. The [planar sweep fix](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-relative-endpoint)
 exposed a separate [spatial mismatch](issue-tracker.md#grv-issue-208).
-Resolve it before profiling the full 512-shot spatial impact separately
-from first-use collection.
+With [relative sphere sweeps corrected](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-relative-endpoint),
+profile the full 512-shot spatial impact separately from first-use collection.
 
 <a id="grv-benchmark-061"></a>
 

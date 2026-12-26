@@ -391,28 +391,71 @@ public partial class SolidBody
         exactSupported = true;
         refined = default;
 
-        Vector3d reverseStart = targetSphere.Center;
-        Vector3d reverseEnd = targetSphere.Center - displacement;
-        _shapeExactContinuousSweepWorker.Prepare(reverseStart, reverseEnd, targetSphere.ScaledRadius);
-        if (!_shapeExactContinuousSweepWorker.TrySweep(Collider, out Vector3d reverseCenterAtImpact, out Fixed64 distance))
+        Vector3d origin = Position3d;
+        if (!TrySweepRelativeSphere(
+                targetSphere, Collider, -displacement, -direction, ref origin, out Physics3DHit reverse))
             return false;
 
-        _ = ContinuousCollisionContactPolicy.TryResolveSweptSphereContact(
-            Collider,
-            reverseCenterAtImpact,
-            -direction,
-            out _,
-            out Vector3d sourceSurfaceNormal);
-
-        Vector3d normal = -sourceSurfaceNormal;
+        Vector3d normal = -reverse.Normal;
         refined = new Physics3DHit(
             targetSphere,
             new ContactAnchor(
                 targetSphere.Center,
                 normal * targetSphere.ScaledRadius),
             normal,
-            distance,
+            reverse.Distance,
             direction);
+        return true;
+    }
+
+    private bool TrySweepRelativeSphere(
+        LSSphereCollider sphere,
+        LSCollider shape,
+        Vector3d travel,
+        Vector3d direction,
+        ref Vector3d shapeOrigin,
+        out Physics3DHit hit)
+    {
+        Vector3d start = sphere.Center;
+        if (Vector3d.TryAdd(start, travel, out Vector3d end))
+            return TrySweepSphereSegment(shape, start, end, sphere.ScaledRadius, direction, out hit);
+
+        // The real paths fit, but their difference can leave world space.
+        // Keep the hit and the sampled body origin in the same frame so
+        // the caller can recover the contact lever before applying motion.
+        Vector3d original = shapeOrigin;
+        end = start + travel;
+        ContinuousCollisionSweepRange.RebaseSweepAxis(ref start.X, ref end.X, travel.X, ref shapeOrigin.X);
+        ContinuousCollisionSweepRange.RebaseSweepAxis(ref start.Y, ref end.Y, travel.Y, ref shapeOrigin.Y);
+        ContinuousCollisionSweepRange.RebaseSweepAxis(ref start.Z, ref end.Z, travel.Z, ref shapeOrigin.Z);
+        try
+        {
+            shape.SampleSweepGeometry(shapeOrigin);
+            return TrySweepSphereSegment(shape, start, end, sphere.ScaledRadius, direction, out hit);
+        }
+        finally
+        {
+            shape.SampleSweepGeometry(original);
+        }
+    }
+
+    private bool TrySweepSphereSegment(
+        LSCollider shape,
+        Vector3d start,
+        Vector3d end,
+        Fixed64 radius,
+        Vector3d direction,
+        out Physics3DHit hit)
+    {
+        hit = default;
+        _shapeExactContinuousSweepWorker.Prepare(start, end, radius);
+        if (!_shapeExactContinuousSweepWorker.TrySweep(
+                shape, out Vector3d center, out Fixed64 distance, scratch: null, relativeMotion: true))
+            return false;
+
+        _ = ContinuousCollisionContactPolicy.TryResolveSweptSphereContact(
+            shape, center, direction, out ContactAnchor anchor, out Vector3d normal);
+        hit = new Physics3DHit(shape, anchor, normal, distance, direction);
         return true;
     }
 

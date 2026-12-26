@@ -295,6 +295,30 @@ public abstract partial class LSCollider
         CommitPreparedShape(contactDependencyChanged);
     }
 
+    // A relative sphere cast may need a translated coordinate frame. Sample
+    // only geometry and restore it before returning. Committing the sample
+    // would advance shape and contact versions, including compound children.
+    internal void SampleSweepGeometry(Vector3d origin)
+    {
+        ColliderShapeSnapshot snapshot = CreateStandaloneSnapshot(
+            _agent!, useRequestedPose: true, origin, _body!.Rotation);
+        PrepareRuntimeShape(snapshot, includeBodyAttachment: true);
+        PublishPreparedPlacement();
+        if (this is LSCompoundCollider compound)
+        {
+            for (int i = 0; i < compound.PartCount; i++)
+            {
+                LSCollider part = compound.GetPartCollider(i);
+                part.PublishPreparedPlacement();
+                part.PublishShape();
+            }
+        }
+        else
+        {
+            PublishShape();
+        }
+    }
+
     private void PublishPreparedPlacement()
     {
         _committedCenter = _preparedSnapshot.Center;

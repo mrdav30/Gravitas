@@ -313,8 +313,8 @@ internal static partial class QueryDetection2D
             // These interval solvers use endpoints. Translate only the axes on
             // which the relative endpoint exceeded the coordinate domain.
             Vector2d center = collider.Center;
-            RebaseSweepAxis(ref start.X, ref end.X, segment.X, ref center.X);
-            RebaseSweepAxis(ref start.Y, ref end.Y, segment.Y, ref center.Y);
+            ContinuousCollisionSweepRange.RebaseSweepAxis(ref start.X, ref end.X, segment.X, ref center.X);
+            ContinuousCollisionSweepRange.RebaseSweepAxis(ref start.Y, ref end.Y, segment.Y, ref center.Y);
             return collider is LSCircleCollider2D circle
                 ? TrySweepCircleCircle(start, end, segmentLength, radius, circle, center, out hit)
                 : TrySweepCircleCapsule(start, end, segmentLength, radius, (LSCapsuleCollider2D)collider, center, out hit);
@@ -329,22 +329,6 @@ internal static partial class QueryDetection2D
 
         return TrySweepCircleConvex(start, segment, segmentLength, radius, collider, out hit,
             authoredDisplacement: true);
-    }
-
-    private static void RebaseSweepAxis(ref Fixed64 start, ref Fixed64 end, Fixed64 travel, ref Fixed64 center)
-    {
-        if (end - start == travel)
-            return;
-
-        // On an overflowing axis the start and travel have the same sign.
-        // Bounds admission limits any target behind the start to the combined
-        // shape reach, so the center difference fits. Shift by an even raw
-        // count to preserve ties-to-even interpolation, leaving room for travel.
-        center -= start;
-        long parity = start.m_rawValue & 1L;
-        start = Fixed64.FromRaw(travel > Fixed64.Zero ? -parity : parity);
-        center += start;
-        end = start + travel;
     }
 
     // SweepBoundsOverlap has checked reach. Support supplies a unit direction

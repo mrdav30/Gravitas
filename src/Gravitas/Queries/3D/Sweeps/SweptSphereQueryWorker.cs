@@ -106,7 +106,8 @@ public sealed class SweptSphereQueryWorker
         LSCollider collider,
         out Vector3d sphereCenterAtImpact,
         out Fixed64 impactDistance,
-        MeshQueryScratch? scratch)
+        MeshQueryScratch? scratch,
+        bool relativeMotion = false)
     {
         if (_sweepDepth == 0)
             LastMeshTriangleCandidateCount = 0;
@@ -124,8 +125,8 @@ public sealed class SweptSphereQueryWorker
 
             bool found = collider switch
             {
-                LSMeshCollider mesh => TrySweepMesh(mesh, out sphereCenterAtImpact, out impactDistance, out _, null, scratch),
-                LSCompoundCollider compound => TrySweepCompound(compound, out sphereCenterAtImpact, out impactDistance, scratch),
+                LSMeshCollider mesh => TrySweepMesh(mesh, out sphereCenterAtImpact, out impactDistance, out _, null, scratch, relativeMotion),
+                LSCompoundCollider compound => TrySweepCompound(compound, out sphereCenterAtImpact, out impactDistance, scratch, relativeMotion),
                 _ => TrySweepPrimitive(collider, out sphereCenterAtImpact, out impactDistance)
             };
 
@@ -533,7 +534,8 @@ public sealed class SweptSphereQueryWorker
     }
 
     private bool TrySweepMesh(LSMeshCollider mesh, out Vector3d sphereCenterAtImpact, out Fixed64 impactDistance,
-        out Physics3DHit admittedHit, ContinuousSurfaceTriangleAdmission? admit, MeshQueryScratch? scratch = null)
+        out Physics3DHit admittedHit, ContinuousSurfaceTriangleAdmission? admit, MeshQueryScratch? scratch = null,
+        bool relativeMotion = false)
     {
         admittedHit = default;
         sphereCenterAtImpact = Vector3d.Zero;
@@ -555,17 +557,14 @@ public sealed class SweptSphereQueryWorker
         bool rigid = mesh.Mesh.GeometryFrame.IsRigid;
         Vector3d chartOrigin = rigid ? mesh.Mesh.GeometryFrame.RigidOrigin : mesh.Mesh.Origin;
         FixedQuaternion chartRotation = rigid ? mesh.Mesh.GeometryFrame.Rotation : FixedQuaternion.Identity;
-        if (!startAnchor.TryGetLocalPointIn(
-                chartOrigin,
-                chartRotation,
-                out Vector3d localStart)
-            || !endAnchor.TryGetLocalPointIn(
-                chartOrigin,
-                chartRotation,
-                out Vector3d localEnd))
-        {
+        // Public endpoint queries require both local points. Relative CCD
+        // has already validated each body's path. Its synthetic endpoint
+        // can exceed the mesh chart even after the world chord is rebased.
+        Vector3d localEnd = default;
+        bool localChord = startAnchor.TryGetLocalPointIn(chartOrigin, chartRotation, out Vector3d localStart)
+            && endAnchor.TryGetLocalPointIn(chartOrigin, chartRotation, out localEnd);
+        if (!localChord && !relativeMotion)
             return false;
-        }
 
         ReadOnlySpan<int> corners = default;
         if (admit == null && triangles.Count > 2
@@ -598,13 +597,14 @@ public sealed class SweptSphereQueryWorker
             }
             bool triangleFound;
             Fixed64 triangleDistance;
-            if (!rigid)
+            if (!rigid || !localChord)
             {
                 var authoredTriangle = new FixedTriangle(first, second, third);
                 // Retain the analytic finite roots whenever the physical
                 // triangle is exactly representable in this translated chart.
                 // A failed exact division must never round its input geometry.
-                if (!mesh.Mesh.GeometryFrame.GetPoint(first).TryGetExactLocalPointIn(chartOrigin, chartRotation, out first)
+                if (!localChord
+                    || !mesh.Mesh.GeometryFrame.GetPoint(first).TryGetExactLocalPointIn(chartOrigin, chartRotation, out first)
                     || !mesh.Mesh.GeometryFrame.GetPoint(second).TryGetExactLocalPointIn(chartOrigin, chartRotation, out second)
                     || !mesh.Mesh.GeometryFrame.GetPoint(third).TryGetExactLocalPointIn(chartOrigin, chartRotation, out third))
                 {
@@ -685,7 +685,8 @@ public sealed class SweptSphereQueryWorker
         LSCompoundCollider compound,
         out Vector3d sphereCenterAtImpact,
         out Fixed64 impactDistance,
-        MeshQueryScratch? scratch)
+        MeshQueryScratch? scratch,
+        bool relativeMotion)
     {
         sphereCenterAtImpact = Vector3d.Zero;
         impactDistance = Fixed64.MaxValue;
@@ -694,7 +695,7 @@ public sealed class SweptSphereQueryWorker
         for (int i = 0; i < compound.PartCount; i++)
         {
             found |= TryKeepEarlierSweep(
-                TrySweep(compound.GetPartCollider(i), out Vector3d partHit, out Fixed64 partDistance, scratch),
+                TrySweep(compound.GetPartCollider(i), out Vector3d partHit, out Fixed64 partDistance, scratch, relativeMotion),
                 partHit,
                 partDistance,
                 ref sphereCenterAtImpact,

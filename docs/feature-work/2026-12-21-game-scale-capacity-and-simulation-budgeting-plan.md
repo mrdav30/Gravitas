@@ -5472,6 +5472,43 @@ across four pairs. At 512 shots the repeat median went from 3.538 to
 from 6.961 to 6.939 ms (25.012 to 24.933 million). The larger 512-shot
 gap did not repeat. Keep checking fresh-process timing under 059.
 
+<a id="spatial-relative-endpoint"></a>
+
+#### 2026-12-25 · Spatial relative motion at the coordinate limit
+
+[208](issue-tracker.md#grv-issue-208) reproduced on `3ac79877` with the
+workflow pins. Both sphere dispatch orders lost motion when a temporary
+endpoint saturated. A full step missed an oblique crossing. A separate
+offset check found that the hit followed the target's body position
+after subtracting its collider center. Measure both from the body origin.
+
+The planar and spatial paths now share the axis translation that preserves
+rounding ties. The spatial worker samples the non-sphere geometry without
+advancing shape versions. Review caught a case where translating the
+world segment made its far endpoint too large for a mesh's local frame.
+A sphere at `(2, 3, 0)` moving `Fixed64.MaxValue - 2` units right toward
+a quad on `x = y` moving two units left reaches the face almost immediately.
+Shifting both one unit left also missed on HEAD. Both placements now
+use the existing wide triangle solver when necessary. The independent
+[maximum-distance miss](issue-tracker.md#grv-issue-209) remains open.
+
+On Windows x64 and Linux x64 (Ubuntu under WSL), each OS passed
+10,115 Release and 9,976 ReleaseLean tests with full reported line,
+branch and executable-method coverage. The 835 focused Windows tests
+include the public endpoint rejection control. All 14 fixtures matched
+across the four x64 replay runs. ARM64 was not run locally. Formatting,
+DocFX and the rendered site checks passed.
+
+Six alternating Windows x64 Release pairs ran
+`volley-3d 512 sync continuous` with tiering disabled. Work, traces and
+managed allocations matched across each 128-frame measurement. The
+first and repeat impact medians went from 16.695 / 16.687 ms on HEAD
+to 16.633 / 16.586 ms. These small differences do not establish a
+speedup. First impacts allocated 1,365,000 bytes and repeats allocated
+zero. All 12 impacts per build exceeded the 10 ms physics budget.
+Keep [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)
+active. Local captures are in `artifacts/issue208-3ac79877/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -5492,9 +5529,8 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  resolve the [spatial sweep mismatch](issue-tracker.md#grv-issue-208)
-  found during [planar verification](#planar-relative-endpoint) before more tuning.
-  After [proxy admission](#moving-box-admission), profile the complete
+  after [proxy admission](#moving-box-admission) and the
+  [spatial sweep fix](#spatial-relative-endpoint), profile the complete
   spatial 512-shot impact. Separate first-impact collection from repeat
   work in the static search, moving pairs and response. Keep the
   512-shot first-use and sustained comparisons, plus the

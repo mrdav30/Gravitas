@@ -208,9 +208,20 @@ into range and maps the contact back to the target. Each body's real
 path and the relative displacement and distance must still fit. Public
 endpoint queries keep their usual range checks.
 
-A moving 3D sphere against a cuboid still requires a representable
-relative endpoint. Near a coordinate limit, clipping that endpoint
-can change the direction and reported impact distance.
+For a moving 3D sphere and cuboid, suppose the sphere travels one unit
+right while the cuboid moves three left and three up. A gap of one unit
+closes in a quarter step if the sphere reaches the face within its edges.
+Clipping the relative path from `(4, -3, 0)` to `(3.5, -3, 0)` would
+change both the approach direction and the impact time.
+
+In either sweep order, Gravitas translates the sphere path and the other
+shape together on axes where the relative endpoint would overflow.
+The temporary geometry sample leaves body poses and collider versions
+unchanged. Contact offsets use the sampled body origin so an off-center
+collider keeps its placement as the body moves. If the relative sphere
+path exceeds a mesh's local coordinate range, the triangle test uses
+the world segment and mesh geometry frame directly. Public endpoint
+sweeps still require both endpoints to fit the mesh frame.
 
 Mixed moving-pair admission encloses an embedded 2D shape with the ceiling-safe
 Euclidean combination of its planar pivot radius and slab half-thickness. That
