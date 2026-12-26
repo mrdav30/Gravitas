@@ -62,6 +62,7 @@ public partial class SolidBody : IRecordable
                 RefreshInertiaTensor(Mass);
             RefreshPartitionMobility();
             RefreshPartitionAwakeState();
+            Context.RecordMotionChange(this);
         }
     }
 
@@ -747,7 +748,7 @@ public partial class SolidBody : IRecordable
                 _settingVisualsCounter--;
 
             if (PositionChangePending || RotationChangePending)
-                OnMoved?.Invoke();
+                NotifyAuthoritativeMovement();
         }
         finally
         {
@@ -815,6 +816,7 @@ public partial class SolidBody : IRecordable
 
         _isSleeping = true;
         RefreshPartitionAwakeState();
+        Context.RecordMotionChange(this);
     }
 
     /// <summary>
@@ -999,7 +1001,8 @@ public partial class SolidBody : IRecordable
         FixedQuaternion normalizedRotation = AdmitRotation(rotation, nameof(rotation));
         PreflightPoseChange();
         var inertia = SetTransformWorldPose(position, normalizedRotation);
-        InvalidateContinuousCollisionTrajectory();
+        if (!Context.RetainMotionOnReset(this))
+            InvalidateContinuousCollisionTrajectory();
         ClearMotionForSleep();
         bool wasSleeping = _isSleeping;
         _isSleeping = false;

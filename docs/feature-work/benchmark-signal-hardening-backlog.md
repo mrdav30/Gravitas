@@ -557,9 +557,11 @@ repeat impact took 21.50 → 17.76 ms. Keep 059 active. The
 [redirected path fix](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#redirected-ccd-paths)
 preserves the straight-stop allocation baseline. In eight pairs of 64 cycles,
 pinned repeat impact took 9.35 → 9.36 ms and p95 took 10.05 → 10.29 ms. Budget
-misses varied with order and scheduling. Recheck after
-[callback motion](issue-tracker.md#grv-issue-211) before tuning distribution and
-response.
+misses varied with order and scheduling. Keep the
+[callback comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#callback-ccd-paths)
+as a control. Against `2f13e0c9`, all per-frame allocations matched. Both builds
+missed the physics budget on nearly every sustained spatial impact (63 → 64 of
+64). Reprofile distribution and response on matched work.
 
 <a id="grv-benchmark-061"></a>
 

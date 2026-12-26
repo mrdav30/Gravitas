@@ -93,6 +93,7 @@ public partial class SolidBody
         if (!hasRemainingMotion)
         {
             DiscardContinuousCollisionHandoff();
+            _stoppedAtFrameEnd = remainingTime == Fixed64.Zero;
             return;
         }
 
@@ -178,14 +179,17 @@ public partial class SolidBody
         out bool shouldNotifyMovement)
     {
         shouldNotifyMovement = false;
-        if (!_continuousCollisionHandoffPending || _continuousCollisionHandoffToken != Context.LateSimulateToken)
+        if (!HasPendingContinuousMotion)
             return false;
 
         Fixed64 remainingTime = _continuousCollisionHandoffRemainingTime;
         _continuousCollisionHandoffPending = false;
         _continuousCollisionHandoffRemainingTime = Fixed64.Zero;
-        if ((!CanTranslate || _linearVelocity.MagnitudeSquared <= Fixed64.Epsilon)
-            && (!CanRotate || !HasAngularMotion(_angularVelocity.Magnitude)))
+        // At t=1 the retained endpoint belongs to the approach. A callback
+        // may already have placed the body elsewhere for the next step.
+        if (remainingTime == Fixed64.Zero
+            || ((!CanTranslate || _linearVelocity.MagnitudeSquared <= Fixed64.Epsilon)
+                && (!CanRotate || !HasAngularMotion(_angularVelocity.Magnitude))))
         {
             _continuousCollisionHandoffIgnoredCollider3D = null;
             _continuousCollisionHandoffIgnoredCollider2D = null;
@@ -253,7 +257,11 @@ public partial class SolidBody
         return true;
     }
 
-    internal void NotifyAuthoritativeMovement() => OnMoved?.Invoke();
+    internal void NotifyAuthoritativeMovement()
+    {
+        if (OnMoved is { } callback)
+            Context.NotifyMovement(this, callback);
+    }
 
     internal void DiscardContinuousCollisionHandoff()
     {

@@ -115,6 +115,7 @@ public sealed partial class SolidBody2D : IRecordable
             _freezeAxes = value;
             ApplyFreezeConstraintsToMotion();
             RefreshPartitionMobility();
+            Context.RecordMotionChange(this);
             // Frozen axes do not change the dynamic role or coverage, but can
             // change whether an existing membership participates in collisions.
             if (Active)
@@ -711,7 +712,8 @@ public sealed partial class SolidBody2D : IRecordable
         _sleepFrameCount = 0;
         _position = position;
         _rotation = canonicalRotation;
-        InvalidateContinuousCollisionFrame();
+        if (!Context.RetainMotionOnReset(this))
+            InvalidateContinuousCollisionFrame();
         ResetGroundingForInitialize(position);
 
         if (!Active)
@@ -719,6 +721,7 @@ public sealed partial class SolidBody2D : IRecordable
 
         Collider.PublishPreparedExplicitBodyPose(moment);
         RefreshStaticColliderAfterExplicitPoseChange();
+        Context.RecordMotionChange(this);
         if (wasSleeping)
             RefreshPartitionAwakeState();
     }
@@ -740,6 +743,7 @@ public sealed partial class SolidBody2D : IRecordable
         _deltaAngularAcceleration = Fixed64.Zero;
         _angularSpeed = Fixed64.Zero;
         RefreshPartitionAwakeState();
+        Context.RecordMotionChange(this);
     }
 
     /// <summary>Wakes the body and resumes collision participation.</summary>

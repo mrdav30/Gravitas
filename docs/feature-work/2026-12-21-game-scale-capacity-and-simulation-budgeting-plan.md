@@ -6161,6 +6161,101 @@ a hosted check. Changed C# passed formatting and the guide built with warnings
 as errors. Local captures are under `artifacts/issue210-0cd1275f/`, including
 final test results in `final/`.
 
+<a id="callback-ccd-paths"></a>
+
+#### 2026-12-26 · Movement callbacks and remaining CCD motion
+
+**[GRV-Issue-211](issue-tracker.md#grv-issue-211).** On `2f13e0c9` with its
+workflow pins, all four unobstructed endpoints were missing from the index. The
+bodies still reached X = 8 in 3D and X = 7 in 2D. To check the effect on
+gameplay, start a continuous source at (0, −3) moving along +Z at 6 units/s. In
+an earlier sphere's `OnMoved` callback, send a resting discrete target from
+(−3, 0) along +X at 6 units/s. Without gravity or dissipation they meet halfway
+through the one-second step. The original source passed straight through in 3D,
+planar and Mixed mode. The independent `Both` control correctly passed through.
+On the committed runtime 23 of 32 callback cases failed.
+
+**Publication.** Both services begin the frame before either starts stepping
+bodies. Otherwise a previous step can make a planar receiver look processed when
+a spatial mover reaches it. The world collects immediate edits to other bodies
+during `OnMoved`. A successful outer return publishes each edited path once per
+dimension in first-edit order. The sets grow on demand and are cleared even on
+exceptions. Hosts should treat a failed step as failed. Cleanup does not roll
+back host mutations.
+
+Replace only unconsumed motion in the existing dirty index. Keep force
+integration, past segments, queue ownership and iteration limits intact. A
+stopped receiver releases its handoff. An initial version retained a separate
+elapsed time, adding 4,096 bytes to each 512-shot first launch in both
+dimensions. Instead, recover elapsed time from the retained tail's start
+fraction. With a step shorter than one second, multiplying the rounded fraction
+by the step leaves less than half a raw unit of error before final rounding. A
+one-second step is exact. The 7 Hz control recovers exactly 1/19 s of remaining
+time in both dimensions. A stop at the endpoint has no tail, so a flag
+distinguishes it from a fresh path. This keeps the replay and checkpoint formats
+intact. Stationary kinematics can be found through a partition sweep. A
+relocated planar obstacle in an already queried Mixed partition originally let
+the sphere reach Z = 3. Refreshing its membership stops the sphere at Z = −1.
+
+The
+[callback cases](../../tests/Gravitas.Tests/MixedDimensions/MixedQueryCcdTests.MovementCallbacks.cs)
+cover both registration orders, an earlier step, kinematic moves, consumed and
+pending paths, stopped receivers, nested notifications and failed callbacks. Two
+additional local controls applied sleep or an axis lock in a second callback.
+Both suppressed the old path while preserving unrelated edits in the spatial,
+planar and Mixed views. Keep
+[ground callbacks during preparation](issue-tracker.md#grv-issue-212) separate.
+
+**One edit per step.** On Windows x64 Release with tiering disabled and CPU 4
+affinity, reset a sphere at (−4, 0, 5) and a continuous target at the origin.
+Move the sphere one unit along +X. Give the target a +6 X impulse before
+`Simulate` or in the sphere's `OnMoved`. Use a one-second step, speed limit 16,
+no gravity, minimum speed, air density or damping. Measure the resets, inputs,
+`Simulate` and `LateSimulate` together. Each fresh process warmed 256 steps and
+measured 2,048. Alternate order within 12 pairs and reverse the starting order
+after six. Median µs per step against `2f13e0c9`.
+
+| Target               | Before simulation | Inside callback |
+| -------------------- | ----------------: | --------------: |
+| 3D sphere            |     58.39 → 57.97 |   57.46 → 57.92 |
+| Circle in Mixed mode |     67.50 → 67.99 |   67.93 → 69.64 |
+
+Every measured block allocated zero bytes on the calling thread and ended each
+step at X = 6. The callback medians include publishing paths the baseline
+missed. The ranges overlap. This does not establish the cost of a callback
+editing hundreds of bodies.
+
+**Volleys without callbacks.** Repeat the
+[flight and impact controls](#spatial-flight-impact) on the same pinned
+dependency graph with fresh processes in alternating order. For planar shots the
+small timing differences reversed with starting order. The table combines both
+series. Median physics ms against `2f13e0c9`.
+
+| Synchronized continuous | Pairs |  First impact | Repeat impact |
+| ----------------------- | ----: | ------------: | ------------: |
+| 512 spatial             |     6 | 11.08 → 11.22 | 11.37 → 10.71 |
+| 512 planar              |    12 |   3.76 → 3.75 |   3.67 → 3.56 |
+| 1,024 spatial           |     3 | 21.38 → 20.79 | 20.44 → 21.15 |
+
+All per-frame allocations, work counters, collections and traces matched. Three
+additional 512-shot spatial pairs on CPU 4 matched all six solver-cache hashes.
+In four pairs of 16 cycles with 31 rehearsal frames using the
+[spatial adaptation](#spatial-first-launch), median repeat impact took 10.88 →
+10.65 ms and 38.61 → 37.95 million thread cycles. Repeat launches, flight and
+impacts still allocated zero bytes. Including the first impact, 63 → 64 of 64
+impacts exceeded 10 ms. Neither build missed the 31.25 ms scenario ceiling. Both
+were slower than the [previous comparison](#redirected-ccd-paths). Use paired
+results for this change. Keep 059 active without claiming a timing improvement
+or a budget pass.
+
+**Verification.** All 32 callback cases passed. Windows and Linux x64 each
+passed 10,171 Release and 10,032 ReleaseLean tests, with full reported line,
+branch and executable method coverage. All 14 shared replay fixtures agreed
+across the four runs. ARM64 requires the hosted matrix. No expectation or
+dependency pin changed. Changed C# passed formatting. DocFX built with warnings
+as errors and 562 rendered pages passed the Pages check. Final test and replay
+captures are in `artifacts/issue211-2f13e0c9/result/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -6181,8 +6276,8 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  address [callback changes to unobstructed motion](issue-tracker.md#grv-issue-211)
-  after the [redirected path fix](#redirected-ccd-paths). Repeat the
+  follow the [movement callback fix](#callback-ccd-paths) with the
+  [grounding callback reproducer](issue-tracker.md#grv-issue-212). Repeat the
   [flight and impact comparison](#spatial-flight-impact) to isolate the
   remaining distribution and response work. Keep first-use and sustained comparisons
   at 512, the 1,024 control and the

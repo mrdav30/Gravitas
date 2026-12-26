@@ -16,6 +16,20 @@ namespace Gravitas;
 /// <content>Maintains spatial sweep candidates and coordinates continuous collision handoffs and iteration limits.</content>
 public sealed partial class GravitasPhysicsService
 {
+    internal bool HasProcessedMotion(SolidBody body) => _processedContinuousCollisionBodies.Contains(body);
+
+    internal void RefreshChangedMotion(SolidBody body)
+    {
+        if (_continuousCollisionPreparedToken != _context.LateSimulateToken
+            || body.DynamicId < 0 || !TryGetContinuousCollisionCandidate(body.DynamicId, out _)
+            || (HasProcessedMotion(body) && !body.HasPendingContinuousMotion))
+            return;
+
+        body.ReviseContinuousCollisionMotion();
+        TryReserveContinuousCollisionCandidateRefresh(body);
+        RefreshContinuousCollisionCandidate(body);
+    }
+
     internal void PrepareContinuousCollisionFrame()
     {
         long token = _context.LateSimulateToken;
@@ -168,7 +182,7 @@ public sealed partial class GravitasPhysicsService
 
     internal void QueueContinuousCollisionHandoff(SolidBody body)
     {
-        if (!_processedContinuousCollisionBodies.Contains(body)
+        if (!HasProcessedMotion(body)
             || !_queuedContinuousCollisionHandoffBodies.Add(body))
         {
             return;
@@ -238,8 +252,9 @@ public sealed partial class GravitasPhysicsService
         }
     }
 
-    private void BeginContinuousCollisionHandoffFrame()
+    internal void BeginContinuousCollisionFrame()
     {
+        PrepareContinuousCollisionFrame();
         _processedContinuousCollisionBodies.Clear();
         DiscardContinuousCollisionHandoffQueue();
         LastContinuousCollisionIslandCount = 0;

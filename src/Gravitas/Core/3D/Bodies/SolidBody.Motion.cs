@@ -213,6 +213,7 @@ public partial class SolidBody
         Vector3d lastVelocity = _linearVelocity;
         _linearVelocity += velocityDelta;
         RefreshLinearMotionState(lastVelocity);
+        Context.RecordMotionChange(this);
     }
 
     /// <summary>
@@ -231,6 +232,7 @@ public partial class SolidBody
         Wake();
         _angularVelocity += velocityDelta;
         RefreshAngularMotionState(_angularVelocity - velocityDelta);
+        Context.RecordMotionChange(this);
     }
 
     internal void ApplyCollisionLinearVelocityDelta(Vector3d velocityDelta)
@@ -478,6 +480,7 @@ public partial class SolidBody
             RefreshMassPropertiesFromColliderShape();
         }
         RefreshPartitionMobility();
+        Context.RecordMotionChange(this);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

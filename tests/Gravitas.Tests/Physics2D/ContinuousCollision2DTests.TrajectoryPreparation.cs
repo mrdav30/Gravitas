@@ -211,9 +211,11 @@ public sealed partial class ContinuousCollision2DTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void StaticDeflection2D_StopOutsidePreparedPath_ShouldPublishTheActualContact(bool reset)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void MovementCallback2D_ShouldPublishTheActualPath(bool reset, bool blocked)
     {
         using var scene = PhysicsScenarioBuilder.Create();
         var context = scene.Context;
@@ -225,7 +227,8 @@ public sealed partial class ContinuousCollision2DTests
         context.Environment.MinSpeed = Fixed64.Zero;
         var trigger = scene.CreateSphere(new Vector3d(0, 0, 4)).Body;
         var mover = CreateBody(context, new LSCircleCollider2D(Fixed64.Half), Vector2d.Zero, immovable: false);
-        CreateBody(context, new LSCircleCollider2D(Fixed64.Half), new Vector2d(4, reset ? 8 : 0), immovable: true);
+        if (blocked)
+            CreateBody(context, new LSCircleCollider2D(Fixed64.Half), new Vector2d(4, reset ? 8 : 0), immovable: true);
         trigger.OnMoved += () =>
         {
             if (reset)
@@ -238,8 +241,8 @@ public sealed partial class ContinuousCollision2DTests
         context.Simulate();
         context.LateSimulate();
 
-        mover.Position.X.Should().Be((Fixed64)3);
-        mover.LinearVelocity.Should().Be(Vector2d.Zero);
+        mover.Position.X.Should().Be((Fixed64)(blocked ? 3 : 7));
+        mover.LinearVelocity.Should().Be(Vector2d.Right * (Fixed64)(blocked ? 0 : 7));
         var point = DynamicCcdCandidateIndex2D.CreateBoundsBetween(mover.Position, mover.Position, Fixed64.Zero);
         context.Physics2D.QueryPlanarContinuousCollisionCandidates(point).Should().Equal(mover.DynamicId);
         var contact = new Vector3d(mover.Position.X, Fixed64.Zero, mover.Position.Y);

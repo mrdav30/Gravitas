@@ -136,6 +136,7 @@ public sealed partial class SolidBody2D
         if (!hasRemainingMotion)
         {
             DiscardContinuousCollisionHandoff();
+            _stoppedAtFrameEnd = remainingTime == Fixed64.Zero;
             return;
         }
 
@@ -196,7 +197,7 @@ public sealed partial class SolidBody2D
 
     internal bool TryConsumeContinuousCollisionHandoff(bool updateSleepState, bool updateColliderState)
     {
-        if (!_continuousCollisionHandoffPending || _continuousCollisionHandoffToken != Context.LateSimulateToken)
+        if (!HasPendingContinuousMotion)
             return false;
 
         Fixed64 remainingTime = _continuousCollisionHandoffRemainingTime;
@@ -206,7 +207,7 @@ public sealed partial class SolidBody2D
             && _linearVelocity.MagnitudeSquared > Fixed64.Epsilon;
         bool hasAngularMotion = CanRotate
             && _angularVelocity.Abs() > Fixed64.Epsilon;
-        if (!hasLinearMotion && !hasAngularMotion)
+        if (remainingTime == Fixed64.Zero || (!hasLinearMotion && !hasAngularMotion))
         {
             _continuousCollisionHandoffIgnoredCollider3D = null;
             _continuousCollisionHandoffIgnoredCollider2D = null;

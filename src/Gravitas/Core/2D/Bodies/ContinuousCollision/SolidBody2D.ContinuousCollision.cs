@@ -83,6 +83,15 @@ public sealed partial class SolidBody2D
         }
     }
 
+    // A stop at t=1 has no tail segment to distinguish it from a fresh path.
+    private bool _stoppedAtFrameEnd;
+
+    internal bool HasContinuousCollisionApproach =>
+        HasPendingContinuousMotion || _stoppedAtFrameEnd || _continuousCollisionTrajectory.Count > 1;
+
+    internal bool HasPendingContinuousMotion =>
+        _continuousCollisionHandoffPending && _continuousCollisionHandoffToken == Context.LateSimulateToken;
+
     internal bool ShouldOwnContinuousCollisionMovingPair(bool otherHasRotationalMotion)
     {
         if (!IsKinematic || !ShouldUseContinuousCollision(out ContinuousCollisionMode mode))
@@ -194,6 +203,39 @@ public sealed partial class SolidBody2D
         return segment.Displacement / remainingFraction;
     }
 
+    internal void ReviseContinuousCollisionMotion()
+    {
+        // Kinematics follow the host pose. A reset also needs fresh preparation.
+        // For other edits, forces are already integrated for this step.
+        if (IsKinematic)
+            InvalidateContinuousCollisionFrame();
+        if (_continuousCollisionFrameToken != Context.LateSimulateToken)
+        {
+            EnsureContinuousCollisionFramePrepared(Context.LateSimulateToken);
+            return;
+        }
+
+        Fixed64 elapsed = Fixed64.Zero;
+        if (HasPendingContinuousMotion)
+        {
+            elapsed = Context.DeltaTime - _continuousCollisionHandoffRemainingTime;
+        }
+        else if (_stoppedAtFrameEnd || _continuousCollisionTrajectory.Count > 1)
+        {
+            // Only an unprocessed receiver can have a retained approach here.
+            // For dt < 1, multiplying its rounded fraction by dt leaves less
+            // than half a raw unit of error. At dt = 1 the fraction is exact.
+            elapsed = _stoppedAtFrameEnd
+                ? Context.DeltaTime
+                : _continuousCollisionTrajectory[_continuousCollisionTrajectory.Count - 1].StartFraction * Context.DeltaTime;
+            _continuousCollisionHandoffToken = Context.LateSimulateToken;
+            _continuousCollisionHandoffRemainingTime = Context.DeltaTime - elapsed;
+            _continuousCollisionHandoffPending = true;
+        }
+
+        AppendContinuousCollisionFrameSegment(_position, _rotation, _linearVelocity, _angularVelocity, elapsed);
+    }
+
     internal bool EnsureContinuousCollisionFramePrepared(long token, bool refreshGroundSupport = false)
     {
         if (_continuousCollisionFrameToken == token)
@@ -302,6 +344,7 @@ public sealed partial class SolidBody2D
     {
         _lastOrbitSample = default;
         _continuousCollisionTrajectory.FastClear();
+        _stoppedAtFrameEnd = false;
         _continuousCollisionTrajectory.Add(segment);
         InitialContinuousCollisionPathIndexed = false;
     }

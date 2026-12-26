@@ -20,6 +20,23 @@ public sealed partial class GravitasPhysics2DService
     // Reuse the spatial lookup only. Lifetimes, shadowing and motion still need checking.
     private DynamicCcdPlanarBounds? _lastPlanarQuery;
 
+    internal bool HasProcessedMotion(SolidBody2D body) => _processedContinuousCollisionBodies.Contains(body);
+
+    internal void RefreshChangedMotion(SolidBody2D body)
+    {
+        if (_continuousCollisionPreparedToken != _context.LateSimulateToken
+            || body.DynamicId < 0 || !TryGetContinuousCollisionCandidate(body.DynamicId, out _)
+            || (HasProcessedMotion(body) && !body.HasPendingContinuousMotion))
+            return;
+
+        body.ReviseContinuousCollisionMotion();
+        RefreshContinuousCollisionCandidate(body);
+        // Stationary kinematics use the partition sweep, which may already
+        // have cached its opposite-dimension refresh for this step.
+        if (_continuousCollisionPreparedMixedIndex && body.IsKinematic)
+            _context.MixedCollisions.Refresh2DColliderPartition(body.Collider, rebuildShape: false);
+    }
+
     internal void PrepareContinuousCollisionFrame()
     {
         long token = _context.LateSimulateToken;
@@ -238,7 +255,7 @@ public sealed partial class GravitasPhysics2DService
 
     internal void QueueContinuousCollisionHandoff(SolidBody2D body)
     {
-        if (!_processedContinuousCollisionBodies.Contains(body)
+        if (!HasProcessedMotion(body)
             || !_queuedContinuousCollisionHandoffBodies.Add(body))
         {
             return;
@@ -303,8 +320,9 @@ public sealed partial class GravitasPhysics2DService
         }
     }
 
-    private void BeginContinuousCollisionHandoffFrame()
+    internal void BeginContinuousCollisionFrame()
     {
+        PrepareContinuousCollisionFrame();
         _processedContinuousCollisionBodies.Clear();
         DiscardContinuousCollisionHandoffQueue();
         LastContinuousCollisionIslandCount = 0;

@@ -176,6 +176,7 @@ public sealed partial class SolidBody2D
         Wake();
         _linearVelocity += velocityDelta;
         RefreshLinearSpeed();
+        Context.RecordMotionChange(this);
     }
 
     /// <summary>
@@ -194,6 +195,7 @@ public sealed partial class SolidBody2D
         Wake();
         _angularVelocity += velocityDelta;
         RefreshAngularSpeed();
+        Context.RecordMotionChange(this);
     }
 
     /// <summary>Sets the authoritative planar position and refreshes collider state.</summary>
@@ -211,6 +213,7 @@ public sealed partial class SolidBody2D
         _position = position;
         Collider.PublishPreparedExplicitBodyPose(moment, poseChanged);
         RefreshStaticColliderAfterExplicitPoseChange();
+        Context.RecordMotionChange(this);
     }
 
     /// <summary>Sets the authoritative yaw rotation and refreshes collider state.</summary>
@@ -229,6 +232,7 @@ public sealed partial class SolidBody2D
         _rotation = canonicalRotation;
         Collider.PublishPreparedExplicitBodyPose(moment, poseChanged);
         RefreshStaticColliderAfterExplicitPoseChange();
+        Context.RecordMotionChange(this);
     }
 
     private Fixed64? PrepareExplicitBodyPose(Vector2d position, Fixed64 rotation, string parameterName, string message)

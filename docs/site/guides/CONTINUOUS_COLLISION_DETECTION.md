@@ -150,6 +150,23 @@ a wall can meet another mover outside its original lane. The updated bounds
 cover both the approach and the redirected path. This applies to native and
 Mixed searches. Updating an entry consumes no continuation budget.
 
+For predictable command ordering, apply host inputs before `Simulate`. If a
+sphere's `OnMoved` callback gives another registered body an immediate impulse,
+later CCD searches need that body's new path even when nothing has hit it yet.
+For example, a stationary circle can start crossing the lane of a fast sphere
+that has yet to step. In Mixed mode the sphere can now hit the circle. In
+`Both` the two simulations stay separate.
+
+When the outer movement callback returns successfully, Gravitas updates the
+edited bodies before the next search. This covers immediate linear and angular
+impulses, explicit body pose changes, resets, sleep and axis constraints.
+Use body APIs for these edits. A kinematic body's host transform still supplies
+its destination. A receiver hit halfway through a step can use only the
+remaining half, even if it stopped at impact. An edit cannot replay a completed
+path or grant another step. Queue force and torque inputs before preparation
+to include them in that step's integration. Avoid changing another body's
+motion from `OnGrounded`, which can run during preparation.
+
 An exact first stop on a straight cast can keep the original bounds when
 the indexed path is still current, the stop is inside those bounds and the
 body has no spin or pivot offset. Rebuilding the path after a pose reset

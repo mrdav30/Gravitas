@@ -187,9 +187,11 @@ public sealed partial class ContinuousCollisionDetectionTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void StaticDeflection3D_StopOutsidePreparedPath_ShouldPublishTheActualContact(bool reset)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void MovementCallback3D_ShouldPublishTheActualPath(bool reset, bool blocked)
     {
         using var scene = CreateCcdScenario();
         var context = scene.Context;
@@ -197,7 +199,8 @@ public sealed partial class ContinuousCollisionDetectionTests
         var mover = scene.CreateSphere(Vector3d.Zero).Body;
         DisableGroundQueries(trigger);
         DisableGroundQueries(mover);
-        scene.CreateSphere(new Vector3d(4, 0, reset ? 8 : 0), immovable: true);
+        if (blocked)
+            scene.CreateSphere(new Vector3d(4, 0, reset ? 8 : 0), immovable: true);
         trigger.OnMoved += () =>
         {
             if (reset)
@@ -210,8 +213,8 @@ public sealed partial class ContinuousCollisionDetectionTests
         context.Simulate();
         context.LateSimulate();
 
-        mover.Position3d.X.Should().Be((Fixed64)3);
-        mover.LinearVelocity.Should().Be(Vector3d.Zero);
+        mover.Position3d.X.Should().Be((Fixed64)(blocked ? 3 : 8));
+        mover.LinearVelocity.Should().Be(Vector3d.Right * (Fixed64)(blocked ? 0 : 8));
         var point = new FixedBoundVolume(mover.Position3d, mover.Position3d);
         context.Physics.QueryContinuousCollisionCandidates(point).Should().Equal(mover.DynamicId);
     }

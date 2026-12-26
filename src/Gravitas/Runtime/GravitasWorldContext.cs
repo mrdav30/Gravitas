@@ -47,6 +47,10 @@ public sealed partial class GravitasWorldContext : IDisposable
 
     private int _simulationPhaseDepth;
 
+    private SolidBody? _movementSource;
+    private SwiftPackedSet<SolidBody>? _changedSpatialMotion;
+    private SwiftPackedSet<SolidBody2D>? _changedPlanarMotion;
+
     private bool _fixedStepOpen;
     private bool _dispatchingColliderAttachments;
     private bool _notifyingSettings;
@@ -335,6 +339,63 @@ public sealed partial class GravitasWorldContext : IDisposable
 
     internal long LateSimulateToken => _lateSimulateToken;
 
+    // A reset can replace the future, but it cannot erase a completed
+    // approach or give a pending receiver a second full step.
+    internal bool RetainMotionOnReset(SolidBody body) =>
+        _movementSource != null
+        && (_movementSource == body || body.HasContinuousCollisionApproach || Physics.HasProcessedMotion(body));
+
+    internal bool RetainMotionOnReset(SolidBody2D body) =>
+        _movementSource != null && (body.HasContinuousCollisionApproach || Physics2D.HasProcessedMotion(body));
+
+    // A callback can combine a reset, pose edits and impulses. Publish each
+    // final path once, in first-edit order, before the next body searches.
+    internal void RecordMotionChange(SolidBody body)
+    {
+        if (_movementSource != null && _movementSource != body)
+            (_changedSpatialMotion ??= new()).Add(body);
+    }
+
+    internal void RecordMotionChange(SolidBody2D body)
+    {
+        if (_movementSource != null)
+            (_changedPlanarMotion ??= new()).Add(body);
+    }
+
+    internal void NotifyMovement(SolidBody source, Action callback)
+    {
+        // Nested notifications share the outer edit set. Only its owner can
+        // publish or discard it, even when a nested exception is caught.
+        if (_movementSource != null)
+        {
+            callback();
+            return;
+        }
+
+        _movementSource = source;
+        try
+        {
+            callback();
+            if (_changedSpatialMotion != null)
+            {
+                foreach (var body in _changedSpatialMotion.AsReadOnlySpan())
+                    Physics.RefreshChangedMotion(body);
+            }
+
+            if (_changedPlanarMotion != null)
+            {
+                foreach (var body in _changedPlanarMotion.AsReadOnlySpan())
+                    Physics2D.RefreshChangedMotion(body);
+            }
+        }
+        finally
+        {
+            _movementSource = null;
+            _changedSpatialMotion?.Clear();
+            _changedPlanarMotion?.Clear();
+        }
+    }
+
     internal object CaptureClockLifetime()
     {
         ThrowIfDisposed();
@@ -518,10 +579,12 @@ public sealed partial class GravitasWorldContext : IDisposable
         try
         {
             _clock.LateSimulate();
+            // A 3D mover may hand off to an unprocessed planar receiver.
+            // Both processed sets must describe this step before either runs.
             if (willRun3D)
-                Physics.PrepareContinuousCollisionFrame();
+                Physics.BeginContinuousCollisionFrame();
             if (willRun2D)
-                Physics2D.PrepareContinuousCollisionFrame();
+                Physics2D.BeginContinuousCollisionFrame();
             bool ran3D = willRun3D
                 && Physics.BeginLateSimulateBodies(continuousCollisionFramePrepared: true);
             bool ran2D = willRun2D

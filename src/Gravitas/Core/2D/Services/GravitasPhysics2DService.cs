@@ -284,10 +284,14 @@ public sealed partial class GravitasPhysics2DService
             return false;
 
         if (!continuousCollisionFramePrepared)
+        {
             _context.AdvanceLateSimulateToken();
-
-        PrepareContinuousCollisionFrame();
-        BeginContinuousCollisionHandoffFrame();
+            BeginContinuousCollisionFrame();
+        }
+        else
+        {
+            PrepareContinuousCollisionFrame();
+        }
 
         foreach (SolidBody2D body in _dynamicBodies)
         {

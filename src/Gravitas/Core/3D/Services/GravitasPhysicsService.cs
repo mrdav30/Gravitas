@@ -180,10 +180,14 @@ public sealed partial class GravitasPhysicsService
             return false;
 
         if (!continuousCollisionFramePrepared)
+        {
             _context.AdvanceLateSimulateToken();
-
-        PrepareContinuousCollisionFrame();
-        BeginContinuousCollisionHandoffFrame();
+            BeginContinuousCollisionFrame();
+        }
+        else
+        {
+            PrepareContinuousCollisionFrame();
+        }
 
         int peak = _dynamicBodies.PeakCount;
         for (int i = 0; i < peak; i++)

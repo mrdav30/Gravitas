@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-212`. Check Git history before correcting the counter and leave
+  `GRV-Issue-213`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -21,31 +21,31 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-<a id="grv-issue-211"></a>
+<a id="grv-issue-212"></a>
 
-### GRV-Issue-211 — Movement callbacks can leave an unobstructed path outside the CCD index
+### GRV-Issue-212 — Ground callbacks can invalidate an earlier CCD entry during preparation
 
-**P1 · Open 2026-12-26** · Windows x64 Release on `0cd1275f` with its CI pins. A
-body reaches its new endpoint but a later CCD candidate lookup at that point
-omits it. This occurs without an impact, independently of
-[redirected collision response](#grv-issue-210).
+**P1 · Open 2026-12-26** · Windows x64 Release on `2f13e0c9` with its workflow
+pins. Register the target before the ground probe. Use a one-second step with
+gravity, damping, air density and minimum speed zero.
 
-1. In the
-   [3D](../../tests/Gravitas.Tests/CollisionHandling/ContinuousCollisionDetectionTests.TrajectoryPreparation.cs)
-   and
-   [2D](../../tests/Gravitas.Tests/Physics2D/ContinuousCollision2DTests.TrajectoryPreparation.cs)
-   `StopOutsidePreparedPath` cases, remove the wall. Keep the trigger sphere at
-   (0, 0, 4) moving along +X. The mover starts at rest at the origin. In the
-   trigger's `OnMoved` callback apply an impulse of 8 along +X, with and without
-   first resetting the mover to Z = 8.
-2. After the one-second step check X = 8 in 3D and X = 7 in 2D (the planar
-   fixture keeps the default speed limit). Query the native candidate index at
-   the committed endpoint. All four cases return no IDs. The mover must be
-   discoverable once.
-3. Trace the gap between frame preparation, callback mutation and the next
-   search. Cover queries before and after the changed mover steps, Mixed views
-   and a physical crossing. Preserve prior dirty entries, retained motion and
-   the cost of ordinary steps without callbacks.
+1. In `SolidBody2DGroundingTests`, create a circle at (0, 5), then a ray
+   selection probe at (0, 2) and a static floor. In
+   `ContinuousCollisionDetectionTests.CreateCcdScenario`, use a sphere at (0,
+   0, 5) with ground checks disabled, a sphere at (0, 2, 0) with both ground
+   reaches set to 3 and an immovable sphere at the origin.
+2. Call `CheckGround` on the probe and confirm support. On `OnGrounded(false)`,
+   apply a +4 X impulse to the target. Set `GroundedDistanceRay` and, in 3D,
+   `GroundDownDistanceOnAir` to zero.
+3. No callback fires during `Simulate`. One fires during `LateSimulate`. The
+   target reaches (4, 5) or (4, 0, 5), but the native point lookup at the
+   endpoint returns no IDs. It should return the target once. Reversing
+   registration order passes in both dimensions.
+
+Investigate edits to already prepared bodies while the service is still building
+its index. Preserve grounding callback order, lifetime checks and single
+integration. Check Mixed lookups and physical crossings in both orders.
+[Movement callbacks](#grv-issue-211) run after preparation.
 
 <a id="grv-issue-209"></a>
 
@@ -83,6 +83,41 @@ are historical, not a claim of a fresh rerun or package release.
 **Closeout** links point to maintained completion records or pin pre-compaction
 entries in committed Git history, preserving reproducers, root causes,
 validation, tradeoffs and links to focused records.
+
+<a id="grv-issue-211"></a>
+
+### GRV-Issue-211 — Movement callbacks can leave an unobstructed path outside the CCD index
+
+**P1 · Fixed locally 2026-12-26** · Windows x64 Release on `0cd1275f` with its
+CI pins. A body reaches its new endpoint but a later CCD candidate lookup at
+that point omits it. This occurs without an impact, independently of
+[redirected collision response](#grv-issue-210).
+
+1. In the original
+   [3D](../../tests/Gravitas.Tests/CollisionHandling/ContinuousCollisionDetectionTests.TrajectoryPreparation.cs)
+   and
+   [2D](../../tests/Gravitas.Tests/Physics2D/ContinuousCollision2DTests.TrajectoryPreparation.cs)
+   `StopOutsidePreparedPath` cases, remove the wall. Keep the trigger sphere at
+   (0, 0, 4) moving along +X. The mover starts at rest at the origin. In the
+   trigger's `OnMoved` callback apply an impulse of 8 along +X, with and without
+   first resetting the mover to Z = 8.
+2. After the one-second step check X = 8 in 3D and X = 7 in 2D (the planar
+   fixture keeps the default speed limit). Query the native candidate index at
+   the committed endpoint. All four cases return no IDs. The mover must be
+   discoverable once.
+3. Reproduced on `2f13e0c9` with its workflow pins. A continuous source and a
+   discrete target crossing at right angles also missed each other in 3D, planar
+   and Mixed simulation. See the
+   [callback regressions](../../tests/Gravitas.Tests/MixedDimensions/MixedQueryCcdTests.MovementCallbacks.cs).
+
+**Closeout.** Immediate edits after preparation left the stored trajectory and
+its lookup bounds stale. Publish the remaining path when `OnMoved` returns,
+refresh affected candidate and partition entries, and retain the approach to
+impact. Reopen on a missed crossing, duplicate ID, lost approach or repeated
+integration. See
+[verification and costs](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#callback-ccd-paths).
+[Ground callbacks during preparation](#grv-issue-212) have a separate
+reproducer.
 
 <a id="grv-issue-210"></a>
 
