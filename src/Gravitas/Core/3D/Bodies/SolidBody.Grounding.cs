@@ -331,7 +331,19 @@ public partial class SolidBody
         ChronicleGuard.ThrowIfArgument(value < Fixed64.Zero || value > Fixed64.One,
             nameof(value), "Ground support normal threshold must be between zero and one.");
 
-    private void CheckGroundForSimulation() => CheckGround(force: false);
+    private void CheckGroundForSimulation()
+    {
+        if (OnGrounded == null)
+        {
+            CheckGround(force: false);
+            return;
+        }
+
+        // The probe has already moved. Only other bodies can have new paths.
+        using var changes = Context.CaptureMotionChanges(this);
+        CheckGround(force: false);
+        changes.Publish();
+    }
 
     private bool HasCurrentGroundSupport => _isGrounded
         && (GroundingMode == GroundingMode.Manual || _lastGroundCheckFrame >= 0);
@@ -363,7 +375,10 @@ public partial class SolidBody
         var registration = new ColliderLifetimeToken(Collider);
         long lastGroundCheckFrame = _lastGroundCheckFrame;
         CaptureGroundedStepState();
+        // Support can change again between indexing and this body's turn.
+        using var changes = Context.CaptureMotionChanges();
         CheckGround(force: true, pendingSnap);
+        changes.Publish();
         if (!registration.IsActive)
             return false;
 

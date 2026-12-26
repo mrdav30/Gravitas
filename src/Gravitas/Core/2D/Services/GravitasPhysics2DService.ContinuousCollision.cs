@@ -47,6 +47,8 @@ public sealed partial class GravitasPhysics2DService
             return;
         }
 
+        // A ground callback may redirect a body already in this index.
+        using var changes = _context.CaptureMotionChanges();
         _lastPlanarQuery = null;
         _planarContinuousCollisionCandidates.Clear();
         _dirtyPlanarContinuousCollisionCandidates.Clear();
@@ -71,6 +73,7 @@ public sealed partial class GravitasPhysics2DService
         _lastPlanarQuery = null;
         _continuousCollisionPreparedToken = token;
         _continuousCollisionPreparedMixedIndex = buildMixedIndex;
+        changes.Publish();
     }
 
     private void AddContinuousCollisionCandidate(SolidBody2D body, bool buildMixedIndex)
@@ -322,8 +325,8 @@ public sealed partial class GravitasPhysics2DService
 
     internal void BeginContinuousCollisionFrame()
     {
-        PrepareContinuousCollisionFrame();
         _processedContinuousCollisionBodies.Clear();
+        PrepareContinuousCollisionFrame();
         DiscardContinuousCollisionHandoffQueue();
         LastContinuousCollisionIslandCount = 0;
         LastContinuousCollisionIslandIterationCount = 0;

@@ -1001,8 +1001,6 @@ public partial class SolidBody : IRecordable
         FixedQuaternion normalizedRotation = AdmitRotation(rotation, nameof(rotation));
         PreflightPoseChange();
         var inertia = SetTransformWorldPose(position, normalizedRotation);
-        if (!Context.RetainMotionOnReset(this))
-            InvalidateContinuousCollisionTrajectory();
         ClearMotionForSleep();
         bool wasSleeping = _isSleeping;
         _isSleeping = false;
@@ -1017,7 +1015,10 @@ public partial class SolidBody : IRecordable
 
         _visualRotation = normalizedRotation;
 
+        // Record the pose edit while the old frame token is still available.
         PublishExplicitBodyPose(inertia, poseChanged: true);
+        if (!Context.RetainMotionOnReset(this))
+            InvalidateContinuousCollisionTrajectory();
         if (wasSleeping)
             RefreshPartitionAwakeState();
     }

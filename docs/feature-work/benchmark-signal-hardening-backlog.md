@@ -561,7 +561,10 @@ misses varied with order and scheduling. Keep the
 [callback comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#callback-ccd-paths)
 as a control. Against `2f13e0c9`, all per-frame allocations matched. Both builds
 missed the physics budget on nearly every sustained spatial impact (63 → 64 of
-64). Reprofile distribution and response on matched work.
+64). For the
+[ground callback fix](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#ground-callback-ccd-paths)
+against `80fc857f`, impact misses were 25 → 26 of 64 with identical work and
+allocations. Reprofile distribution and response on matched work.
 
 <a id="grv-benchmark-061"></a>
 

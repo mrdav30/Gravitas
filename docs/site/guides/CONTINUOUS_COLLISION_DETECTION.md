@@ -164,8 +164,18 @@ Use body APIs for these edits. A kinematic body's host transform still supplies
 its destination. A receiver hit halfway through a step can use only the
 remaining half, even if it stopped at impact. An edit cannot replay a completed
 path or grant another step. Queue force and torque inputs before preparation
-to include them in that step's integration. Avoid changing another body's
-motion from `OnGrounded`, which can run during preparation.
+to include them in that step's integration.
+
+Automatic ground checks can also fire `OnGrounded` while Gravitas prepares
+motion. If a probe loses support and its callback pushes a circle into the
+sphere's lane, the next CCD search sees the crossing in either registration
+order. A body still waiting for preparation picks up the edit on its turn.
+Gravitas refreshes already prepared paths when preparation finishes.
+
+The same rule applies when support is rechecked before a body moves or a
+3D body lands after moving. A reset preserves the path a body has already
+traveled. Grounding events after collision processing cannot change earlier
+search results.
 
 An exact first stop on a straight cast can keep the original bounds when
 the indexed path is still current, the stop is inside those bounds and the

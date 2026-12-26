@@ -8,6 +8,157 @@ namespace Gravitas.Tests.MixedDimensions;
 
 public sealed partial class MixedQueryCcdTests
 {
+    [Fact]
+    public void GroundCallback_ShouldNotRecaptureHostEndpointsForEditsBeforePreparation()
+    {
+        using var context = CreateMixedContext(frameRate: 1);
+        context.Environment.Gravity = Fixed64.Zero;
+        var first = CreateCircle2D(context, new Vector2d(-6, 2));
+        var target = CreateCircle2D(context, new Vector2d(0, 5), isKinematic: true);
+        var last = CreateCircle2D(context, new Vector2d(6, 2));
+        CreateCircle2D(context, new Vector2d(-6, 0), immovable: true);
+        CreateCircle2D(context, new Vector2d(6, 0), immovable: true);
+        foreach (var probe in new[] { first, last })
+        {
+            probe.GroundDownDistanceOnAir = probe.GroundedDistanceRay = (Fixed64)3;
+            probe.CheckGround();
+            probe.IsGrounded.Should().BeTrue();
+            probe.GroundDownDistanceOnAir = probe.GroundedDistanceRay = Fixed64.Zero;
+        }
+        first.OnGrounded += _ =>
+        {
+            target.SetPosition(new Vector2d(1, 5));
+            target.Agent.Transform.LocalPosition = new Vector3d(2, 0, 5);
+        };
+        last.OnGrounded += _ => target.Agent.Transform.LocalPosition = new Vector3d(4, 0, 5);
+
+        context.Simulate();
+        context.LateSimulate();
+
+        target.Position.Should().Be(new Vector2d(2, 5));
+        target.SampleContinuousCollisionPosition(Fixed64.Zero).Should().Be(new Vector2d(1, 5));
+    }
+
+    [Fact]
+    public void GroundCallback_WhenPreparationFails_ShouldDiscardEditsBeforeRetry()
+    {
+        using var context = CreateMixedContext(frameRate: 1);
+        context.Environment.Gravity = Fixed64.Zero;
+        var sphere = CreateSphere3D(context, new Vector3d(0, 0, 5)).Body;
+        var circle = CreateCircle2D(context, new Vector2d(0, -5));
+        var probe = CreateCircle2D(context, new Vector2d(-6, 2));
+        CreateCircle2D(context, new Vector2d(-6, 0), immovable: true);
+        probe.GroundDownDistanceOnAir = probe.GroundedDistanceRay = (Fixed64)3;
+        probe.CheckGround();
+        probe.GroundDownDistanceOnAir = probe.GroundedDistanceRay = Fixed64.Zero;
+        probe.OnGrounded += _ =>
+        {
+            sphere.AddLinearImpulse(Vector3d.Right);
+            circle.AddLinearImpulse(Vector2d.Right);
+            throw new System.InvalidOperationException("ground callback failed");
+        };
+
+        context.Simulate();
+        Assert.Throws<System.InvalidOperationException>(context.LateSimulate)
+            .Message.Should().Be("ground callback failed");
+        probe.OnGrounded = null;
+        context.Simulate();
+        context.LateSimulate();
+
+        sphere.Position3d.Should().Be(new Vector3d(1, 0, 5));
+        circle.Position.Should().Be(new Vector2d(1, -5));
+        sphere.InitialContinuousCollisionPathIndexed.Should().BeTrue();
+        circle.InitialContinuousCollisionPathIndexed.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(PhysicsRuntimeMode.TwoD, false, false, false)]
+    [InlineData(PhysicsRuntimeMode.TwoD, false, false, true)]
+    [InlineData(PhysicsRuntimeMode.ThreeD, true, true, false)]
+    [InlineData(PhysicsRuntimeMode.ThreeD, true, true, true)]
+    [InlineData(PhysicsRuntimeMode.Mixed, true, false, false)]
+    [InlineData(PhysicsRuntimeMode.Mixed, true, false, true)]
+    [InlineData(PhysicsRuntimeMode.Mixed, false, true, false)]
+    [InlineData(PhysicsRuntimeMode.Mixed, false, true, true)]
+    [InlineData(PhysicsRuntimeMode.Both, true, false, true)]
+    public void GroundCallback_ShouldExposeCrossingOnTheNextStep(
+        PhysicsRuntimeMode mode, bool spatialSource, bool spatialTarget, bool targetFirst)
+    {
+        using var context = CreateMixedContext(frameRate: 1);
+        context.Settings.RuntimeMode = mode;
+        context.Environment.Gravity = Fixed64.Zero;
+        var start = new Vector3d(-3, 0, 0);
+        var earlySphere = targetFirst && spatialTarget ? CreateSphere3D(context, start).Body : null;
+        var earlyCircle = targetFirst && !spatialTarget ? CreateCircle2D(context, start.ToVector2d()) : null;
+        var sphere = spatialSource ? CreateSphere3D(context, new Vector3d(0, 0, -3)).Body : null;
+        var circle = spatialSource ? null : CreateCircle2D(context, new Vector2d(0, -3));
+        var target3D = spatialTarget ? earlySphere ?? CreateSphere3D(context, start).Body : null;
+        var target2D = spatialTarget ? null : earlyCircle ?? CreateCircle2D(context, start.ToVector2d());
+
+        // Register the probe last. In Mixed the planar callback can also
+        // change a spatial target after the spatial index has been sorted.
+        int calls = 0;
+        void Launch(bool grounded)
+        {
+            if (grounded)
+                return;
+
+            calls++;
+            target3D?.AddLinearImpulse(new Vector3d(6, 0, 0));
+            target2D?.AddLinearImpulse(new Vector2d(6, 0));
+        }
+
+        if (mode == PhysicsRuntimeMode.ThreeD)
+        {
+            var probe = CreateSphere3D(context, new Vector3d(-6, 2, 0)).Body;
+            CreateSphere3D(context, new Vector3d(-6, 0, 0), immovable: true);
+            context.Simulate();
+            context.LateSimulate();
+            probe.GroundDownDistanceOnAir = probe.GroundedDistanceRay = (Fixed64)3;
+            probe.CheckGround();
+            probe.IsGrounded.Should().BeTrue();
+            probe.OnGrounded += Launch;
+            probe.GroundDownDistanceOnAir = probe.GroundedDistanceRay = Fixed64.Zero;
+        }
+        else
+        {
+            var probe = CreateCircle2D(context, new Vector2d(-6, 2));
+            CreateCircle2D(context, new Vector2d(-6, 0), immovable: true);
+            context.Simulate();
+            context.LateSimulate();
+            probe.GroundDownDistanceOnAir = probe.GroundedDistanceRay = (Fixed64)3;
+            probe.CheckGround();
+            probe.IsGrounded.Should().BeTrue();
+            probe.OnGrounded += Launch;
+            probe.GroundDownDistanceOnAir = probe.GroundedDistanceRay = Fixed64.Zero;
+        }
+
+        if (sphere != null)
+        {
+            sphere.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+            sphere.AddLinearImpulse(new Vector3d(0, 0, 6));
+        }
+        else
+        {
+            circle!.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+            circle.AddLinearImpulse(new Vector2d(0, 6));
+        }
+
+        context.Simulate();
+        context.LateSimulate();
+
+        calls.Should().Be(1);
+        if (mode == PhysicsRuntimeMode.Both)
+        {
+            sphere!.Position3d.Should().Be(new Vector3d(0, 0, 3));
+            target2D!.Position.Should().Be(new Vector2d(3, 0));
+            return;
+        }
+
+        (sphere?.Position3d.X ?? circle!.Position.X).Should().BeGreaterThan(Fixed64.Zero);
+        (target3D?.Position3d.Z ?? target2D!.Position.Y).Should().BeInRange(Fixed64.One, (Fixed64)2);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -712,6 +712,8 @@ public sealed partial class SolidBody2D : IRecordable
         _sleepFrameCount = 0;
         _position = position;
         _rotation = canonicalRotation;
+        // Record the pose edit while the old frame token is still available.
+        Context.RecordMotionChange(this);
         if (!Context.RetainMotionOnReset(this))
             InvalidateContinuousCollisionFrame();
         ResetGroundingForInitialize(position);
@@ -721,7 +723,6 @@ public sealed partial class SolidBody2D : IRecordable
 
         Collider.PublishPreparedExplicitBodyPose(moment);
         RefreshStaticColliderAfterExplicitPoseChange();
-        Context.RecordMotionChange(this);
         if (wasSleeping)
             RefreshPartitionAwakeState();
     }

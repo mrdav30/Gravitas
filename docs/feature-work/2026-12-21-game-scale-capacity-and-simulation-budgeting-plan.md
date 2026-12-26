@@ -6256,6 +6256,81 @@ dependency pin changed. Changed C# passed formatting. DocFX built with warnings
 as errors and 562 rendered pages passed the Pages check. Final test and replay
 captures are in `artifacts/issue211-2f13e0c9/result/`.
 
+<a id="ground-callback-ccd-paths"></a>
+
+#### 2026-12-26 · Ground callbacks during CCD preparation
+
+**[GRV-Issue-212](issue-tracker.md#grv-issue-212).** On `80fc857f` with its
+workflow pins, losing support pushed a previously indexed target to X = 4. Both
+native endpoint searches missed it. Registering the probe first passed. With the
+probe last, repeat the [perpendicular crossing](#callback-ccd-paths) on the
+second step using `OnGrounded(false)` to launch the target. All eight crossings
+missed, covering both source orders in 2D, 3D and both Mixed directions.
+Independent `Both` correctly passed through. Of 21 regression cases, 16 failed
+before changing the runtime.
+
+**When to refresh.** Clear the previous step's processed bodies before
+preparation. Collect edits to paths already prepared this step, then publish
+them through the [movement callback mechanism](#callback-ccd-paths) once the
+service has sorted its index. A later body sees edits when it prepares.
+Refreshing that body again sampled a kinematic host destination twice in an
+early trial, ending at X = 4 instead of the captured X = 2.
+
+A support recheck before motion can still edit the probe or reset an earlier
+body. Refresh the probe's future and retain the earlier body's trajectory
+(midpoint X = −3 even after a reset to −5). A 3D landing after motion also
+retains the probe's approach. Tests cover single force integration, slot reuse,
+exception cleanup and both Mixed directions. No new iteration budget, host
+setting or checkpoint field is needed.
+
+**One edit per step.** Windows x64 Release, tiering off, CPU 4, workflow pins.
+In a disposable host at 1 Hz reset the target to (0, 5) in X/Z. Place a probe
+two units above a static support along its ground axis. Use spheres in 3D and
+circles in Mixed. Acquire support with reach 3, then zero both reaches. Give the
+target a +6 X impulse before simulation or from the probe's loss of support.
+Time reset, probe, simulation and late simulation together. Alternate order in
+six fresh process pairs, each warming 256 steps and measuring 2,048. Median µs
+per step against `80fc857f` follow.
+
+| Target               | Before simulation | Inside callback |
+| -------------------- | ----------------: | --------------: |
+| 3D sphere            |     44.42 → 43.84 |   43.85 → 44.59 |
+| Circle in Mixed mode |     24.27 → 24.18 |   24.13 → 25.20 |
+
+Every measured block allocated zero bytes on the calling thread and summed to
+12,288 X units. The callback medians include the missing path update. Ranges
+overlap. The host edited one target per step. Larger bursts remain unmeasured.
+
+**Volleys without callbacks.** Repeat the
+[flight and impact controls](#spatial-flight-impact) with the same graph and
+alternating fresh processes. Median physics ms against `80fc857f` follow.
+
+| Synchronized continuous | Pairs |  First impact | Repeat impact |
+| ----------------------- | ----: | ------------: | ------------: |
+| 512 spatial             |     6 | 10.64 → 10.72 | 10.39 → 10.15 |
+| 512 planar              |     6 |   3.50 → 3.48 |   3.43 → 3.44 |
+| 1,024 spatial           |     3 | 19.52 → 20.40 | 19.59 → 18.37 |
+
+Per-frame work, allocations, traces and collection counts matched. First and
+repeat impact times moved in opposite directions in each workload. Three
+additional 512-shot spatial pairs on CPU 4 matched all six solver-cache hashes.
+Repeat impact used 35.17 → 36.48 million thread cycles in those short runs. In
+four pairs of 16 cycles with 31 rehearsal frames using the
+[spatial adaptation](#spatial-first-launch), the median went the other way,
+35.50 → 35.20 million cycles and 9.89 → 9.83 ms. Repeat launch, flight and
+impact allocated zero bytes. Including the first impacts, 25 → 26 of 64 exceeded
+10 ms. One baseline flight frame also missed. Neither build missed the 31.25 ms
+scenario ceiling. Keep 059 active. These controls establish matching work and
+allocations, with no clear timing change.
+
+**Verification.** All 21 ground callback cases passed. Windows and Linux x64
+each passed 10,192 Release and 10,053 ReleaseLean tests with full reported line,
+branch and executable method coverage. All 14 replay fixtures agreed across the
+four runs. ARM64 requires hosted CI. No dependency pin or expectation changed.
+Changed C# passed formatting. DocFX built with warnings as errors. The Pages
+check passed for 562 rendered pages and 27 required files. Local captures are in
+`artifacts/issue212-80fc857f/result/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -6276,8 +6351,7 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow the [movement callback fix](#callback-ccd-paths) with the
-  [grounding callback reproducer](issue-tracker.md#grv-issue-212). Repeat the
+  after the [ground callback fix](#ground-callback-ccd-paths), repeat the
   [flight and impact comparison](#spatial-flight-impact) to isolate the
   remaining distribution and response work. Keep first-use and sustained comparisons
   at 512, the 1,024 control and the

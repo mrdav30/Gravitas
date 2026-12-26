@@ -11,6 +11,140 @@ namespace Gravitas.Tests.CollisionHandlingTests;
 public sealed partial class ContinuousCollisionDetectionTests
 {
     [Fact]
+    public void GroundCallback3D_ShouldIgnoreRetiredEditsAndIntegrateForcesOnce()
+    {
+        using var scene = CreateCcdScenario();
+        var context = scene.Context;
+        var retired = scene.CreateSphere(new Vector3d(0, 0, 5)).Body;
+        var target = scene.CreateSphere(new Vector3d(0, 0, -5)).Body;
+        DisableGroundQueries(target);
+        var probe = scene.CreateSphere(new Vector3d(0, 2, 0)).Body;
+        scene.CreateSphere(Vector3d.Zero, immovable: true);
+        int slot = retired.DynamicId;
+        probe.GroundDownDistanceOnAir = probe.GroundedDistanceRay = (Fixed64)3;
+        probe.CheckGround();
+        probe.OnGrounded += _ =>
+        {
+            retired.AddLinearImpulse(new Vector3d(4, 0, 0));
+            retired.Deactivate();
+            var replacement = scene.CreateSphere(new Vector3d(-5, 0, 5)).Body;
+            replacement.DynamicId.Should().Be(slot);
+            target.AddLinearImpulse(Vector3d.Right);
+            target.AddLinearImpulse(Vector3d.Right);
+        };
+        probe.GroundDownDistanceOnAir = probe.GroundedDistanceRay = Fixed64.Zero;
+        target.AddForce(Vector3d.Right);
+
+        context.Simulate();
+        context.LateSimulate();
+
+        target.Position3d.Should().Be(new Vector3d(3, 0, -5));
+        target.SampleContinuousCollisionPosition(Fixed64.One).Should().Be(target.Position3d);
+        var retiredPath = new FixedBoundVolume(new Vector3d(0, 0, 5), new Vector3d(4, 0, 5));
+        context.Physics.QueryContinuousCollisionCandidates(retiredPath).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void GroundCallback3D_AfterMotion_ShouldRefreshLaterTargetsAndKeepTheProbeApproach()
+    {
+        using var scene = CreateCcdScenario();
+        var context = scene.Context;
+        var probe = scene.CreateSphere(new Vector3d(-1, 2, 0)).Body;
+        var target = scene.CreateSphere(new Vector3d(0, 0, 5)).Body;
+        DisableGroundQueries(target);
+        scene.CreateSphere(Vector3d.Zero, immovable: true);
+        probe.GroundDownDistanceOnAir = probe.GroundedDistanceRay = (Fixed64)3;
+        probe.OnGrounded += grounded =>
+        {
+            if (!grounded)
+                return;
+
+            probe.AddLinearImpulse(Vector3d.Right);
+            target.AddLinearImpulse(new Vector3d(4, 0, 0));
+        };
+        probe.AddLinearImpulse(Vector3d.Right);
+
+        context.Simulate();
+        context.LateSimulate();
+
+        probe.IsGrounded.Should().BeTrue();
+        probe.SampleContinuousCollisionPosition(Fixed64.Half).X.Should().Be(-Fixed64.Half);
+        target.Position3d.Should().Be(new Vector3d(4, 0, 5));
+        target.SampleContinuousCollisionPosition(Fixed64.One).Should().Be(target.Position3d);
+    }
+
+    [Fact]
+    public void GroundCallback3D_RecheckingSupportBeforeMotion_ShouldKeepEarlierMotionAndRefreshTheProbe()
+    {
+        using var scene = CreateCcdScenario();
+        var context = scene.Context;
+        var earlier = scene.CreateSphere(new Vector3d(-5, 0, -5)).Body;
+        earlier.AddLinearImpulse(new Vector3d(4, 0, 0));
+        var probe = scene.CreateSphere(new Vector3d(0, 2, 0)).Body;
+        scene.CreateSphere(Vector3d.Zero, immovable: true);
+        var later = scene.CreateSphere(new Vector3d(0, 2, 5)).Body;
+        scene.CreateSphere(new Vector3d(0, 0, 5), immovable: true);
+        probe.GroundedDistanceRay = probe.GroundDownDistanceOnAir = (Fixed64)3;
+        later.GroundedDistanceRay = later.GroundDownDistanceOnAir = (Fixed64)3;
+        probe.CheckGround();
+        later.CheckGround();
+        later.OnGrounded += _ => probe.GroundedDistanceRay = probe.GroundDownDistanceOnAir = Fixed64.Zero;
+        later.GroundedDistanceRay = later.GroundDownDistanceOnAir = Fixed64.Zero;
+        probe.OnGrounded += _ =>
+        {
+            earlier.ResetPosition(new Vector3d(-5, 0, -5));
+            probe.AddLinearImpulse(new Vector3d(4, 0, 0));
+        };
+
+        context.Simulate();
+        context.LateSimulate();
+
+        probe.Position3d.X.Should().Be((Fixed64)4);
+        probe.SampleContinuousCollisionPosition(Fixed64.One).Should().Be(probe.Position3d);
+        earlier.SampleContinuousCollisionPosition(Fixed64.Half).X.Should().Be((Fixed64)(-3));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void GroundCallback3D_ShouldPublishMotionInEitherOrder(bool targetFirst, bool reset)
+    {
+        using var scene = CreateCcdScenario();
+        var context = scene.Context;
+        var start = new Vector3d(0, 0, 5);
+        var early = targetFirst ? scene.CreateSphere(start).Body : null;
+        var probe = scene.CreateSphere(new Vector3d(0, 2, 0)).Body;
+        var target = early ?? scene.CreateSphere(start).Body;
+        DisableGroundQueries(target);
+        scene.CreateSphere(Vector3d.Zero, immovable: true);
+        probe.GroundDownDistanceOnAir = probe.GroundedDistanceRay = (Fixed64)3;
+        probe.CheckGround();
+        probe.IsGrounded.Should().BeTrue();
+        int calls = 0;
+        probe.OnGrounded += grounded =>
+        {
+            grounded.Should().BeFalse();
+            calls++;
+            if (reset)
+                target.ResetPosition(new Vector3d(0, 0, -5));
+            target.AddLinearImpulse(new Vector3d(4, 0, 0));
+        };
+        probe.GroundDownDistanceOnAir = probe.GroundedDistanceRay = Fixed64.Zero;
+
+        context.Simulate();
+        calls.Should().Be(0);
+        context.LateSimulate();
+
+        calls.Should().Be(1);
+        target.Position3d.Should().Be(new Vector3d(4, 0, reset ? -5 : 5));
+        var point = new FixedBoundVolume(target.Position3d, target.Position3d);
+        context.Physics.QueryContinuousCollisionCandidates(point).Should().Equal(target.DynamicId);
+        if (reset)
+            context.Physics.QueryContinuousCollisionCandidates(new FixedBoundVolume(start, start)).Should().BeEmpty();
+    }
+
+    [Fact]
     public void TrajectorySampling3D_ShouldUseAuthoritativePoseUntilMotionIsPrepared()
     {
         using PhysicsScenarioBuilder scenario = CreateCcdScenario();

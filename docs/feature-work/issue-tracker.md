@@ -21,32 +21,6 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-<a id="grv-issue-212"></a>
-
-### GRV-Issue-212 — Ground callbacks can invalidate an earlier CCD entry during preparation
-
-**P1 · Open 2026-12-26** · Windows x64 Release on `2f13e0c9` with its workflow
-pins. Register the target before the ground probe. Use a one-second step with
-gravity, damping, air density and minimum speed zero.
-
-1. In `SolidBody2DGroundingTests`, create a circle at (0, 5), then a ray
-   selection probe at (0, 2) and a static floor. In
-   `ContinuousCollisionDetectionTests.CreateCcdScenario`, use a sphere at (0,
-   0, 5) with ground checks disabled, a sphere at (0, 2, 0) with both ground
-   reaches set to 3 and an immovable sphere at the origin.
-2. Call `CheckGround` on the probe and confirm support. On `OnGrounded(false)`,
-   apply a +4 X impulse to the target. Set `GroundedDistanceRay` and, in 3D,
-   `GroundDownDistanceOnAir` to zero.
-3. No callback fires during `Simulate`. One fires during `LateSimulate`. The
-   target reaches (4, 5) or (4, 0, 5), but the native point lookup at the
-   endpoint returns no IDs. It should return the target once. Reversing
-   registration order passes in both dimensions.
-
-Investigate edits to already prepared bodies while the service is still building
-its index. Preserve grounding callback order, lifetime checks and single
-integration. Check Mixed lookups and physical crossings in both orders.
-[Movement callbacks](#grv-issue-211) run after preparation.
-
 <a id="grv-issue-209"></a>
 
 ### GRV-Issue-209 — Sphere sweep discards first contact at maximum distance
@@ -83,6 +57,41 @@ are historical, not a claim of a fresh rerun or package release.
 **Closeout** links point to maintained completion records or pin pre-compaction
 entries in committed Git history, preserving reproducers, root causes,
 validation, tradeoffs and links to focused records.
+
+<a id="grv-issue-212"></a>
+
+### GRV-Issue-212 — Ground callbacks can invalidate an earlier CCD entry during preparation
+
+**P1 · Fixed locally 2026-12-26** · Windows x64 Release on `2f13e0c9` with its
+workflow pins. Register the target before the ground probe. Use a one-second
+step with gravity, damping, air density and minimum speed zero.
+
+1. In `SolidBody2DGroundingTests`, create a circle at (0, 5), then a ray
+   selection probe at (0, 2) and a static floor. In
+   `ContinuousCollisionDetectionTests.CreateCcdScenario`, use a sphere at (0,
+   0, 5) with ground checks disabled, a sphere at (0, 2, 0) with both ground
+   reaches set to 3 and an immovable sphere at the origin.
+2. Call `CheckGround` on the probe and confirm support. On `OnGrounded(false)`,
+   apply a +4 X impulse to the target. Set `GroundedDistanceRay` and
+   `GroundDownDistanceOnAir` to zero.
+3. No callback fires during `Simulate`. One fires during `LateSimulate`. The
+   target reaches (4, 5) or (4, 0, 5), but the native point lookup at the
+   endpoint returns no IDs. It should return the target once. Reversing
+   registration order passes in both dimensions.
+
+**Closeout.** Reproduced both misses on `80fc857f` with its workflow pins. The
+probe changed a target whose original path was already in the candidate index.
+All eight physical crossings also missed. The services now publish edits to
+prepared paths before subsequent searches. Later bodies still prepare once on
+their own turn. Support rechecks preserve completed motion.
+
+Of 21 regression cases, 16 failed on the committed runtime. All 21 now pass. See
+the
+[crossing tests](../../tests/Gravitas.Tests/MixedDimensions/MixedQueryCcdTests.MovementCallbacks.cs)
+and
+[verification and costs](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#ground-callback-ccd-paths).
+Reopen if a grounding edit makes a crossing depend on registration order,
+changes a completed segment or integrates the same input twice.
 
 <a id="grv-issue-211"></a>
 

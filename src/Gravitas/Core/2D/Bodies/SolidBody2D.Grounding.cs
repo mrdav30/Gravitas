@@ -421,7 +421,10 @@ public sealed partial class SolidBody2D
         {
             var registration = new ColliderLifetimeToken2D(Collider);
             CaptureGroundedStepState();
+            // Support can change again between indexing and this body's turn.
+            using var changes = Context.CaptureMotionChanges();
             CheckGround(force: true);
+            changes.Publish();
             return registration.IsActive;
         }
         return true;

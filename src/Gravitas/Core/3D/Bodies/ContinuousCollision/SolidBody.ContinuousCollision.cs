@@ -200,13 +200,15 @@ public partial class SolidBody
         return segment.Displacement / remainingFraction;
     }
 
+    internal bool HasPreparedContinuousMotion => _continuousCollisionFrameToken == Context.LateSimulateToken;
+
     internal void ReviseContinuousCollisionMotion()
     {
         // Kinematics follow the host pose. A reset also needs fresh preparation.
         // For other edits, forces are already integrated for this step.
         if (IsKinematic)
             InvalidateContinuousCollisionTrajectory();
-        if (_continuousCollisionFrameToken != Context.LateSimulateToken)
+        if (!HasPreparedContinuousMotion)
         {
             EnsureContinuousCollisionFramePrepared(Context.LateSimulateToken);
             return;

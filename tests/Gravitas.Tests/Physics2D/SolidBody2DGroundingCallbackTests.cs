@@ -2,6 +2,7 @@ using System;
 using FixedMathSharp;
 using FluentAssertions;
 using Gravitas.Colliders;
+using Gravitas.CollisionHandling;
 using Gravitas.Support;
 using Xunit;
 
@@ -9,6 +10,77 @@ namespace Gravitas.Tests.Physics2D;
 
 public sealed partial class SolidBody2DGroundingTests
 {
+    [Fact]
+    public void GroundCallback2D_RecheckingSupportBeforeMotion_ShouldKeepEarlierMotionAndRefreshTheProbe()
+    {
+        using var context = CreateContext(frameRate: 1);
+        context.Environment.Gravity = context.Environment.MinSpeed = Fixed64.Zero;
+        context.Environment.AirDensity = context.Environment.DampingFactor = Fixed64.Zero;
+        var earlier = CreateCircle(context, new Vector2d(-5, 6));
+        earlier.AddLinearImpulse(new Vector2d(4, 0));
+        var probe = CreateSelectionProbe(context, GroundProbeMode2D.Ray, new Vector2d(0, 2));
+        var later = CreateSelectionProbe(context, GroundProbeMode2D.Ray, new Vector2d(-4, 2));
+        CreateStaticFloor(context, size: new Vector2d(16, 1));
+        probe.CheckGround();
+        later.CheckGround();
+        later.OnGrounded += _ => probe.GroundedDistanceRay = probe.GroundDownDistanceOnAir = Fixed64.Zero;
+        later.GroundDownDistanceOnAir = later.GroundedDistanceRay = Fixed64.Zero;
+        probe.OnGrounded += _ =>
+        {
+            earlier.ResetPosition(new Vector2d(-5, 6));
+            probe.AddLinearImpulse(new Vector2d(4, 0));
+        };
+
+        context.Simulate();
+        context.LateSimulate();
+
+        probe.Position.X.Should().Be((Fixed64)4);
+        probe.SampleContinuousCollisionPosition(Fixed64.One).Should().Be(probe.Position);
+        earlier.SampleContinuousCollisionPosition(Fixed64.Half).X.Should().Be((Fixed64)(-3));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void GroundCallback2D_ShouldPublishMotionInEitherOrder(bool targetFirst, bool reset)
+    {
+        using var context = CreateContext(frameRate: 1);
+        context.Environment.Gravity = context.Environment.MinSpeed = Fixed64.Zero;
+        context.Environment.AirDensity = context.Environment.DampingFactor = Fixed64.Zero;
+        var start = new Vector2d(0, 5);
+        var early = targetFirst ? CreateCircle(context, start) : null;
+        var probe = CreateSelectionProbe(context, GroundProbeMode2D.Ray, new Vector2d(0, 2));
+        var target = early ?? CreateCircle(context, start);
+        CreateStaticFloor(context);
+        probe.CheckGround();
+        probe.IsGrounded.Should().BeTrue();
+        int calls = 0;
+        probe.OnGrounded += grounded =>
+        {
+            grounded.Should().BeFalse();
+            calls++;
+            if (reset)
+                target.ResetPosition(new Vector2d(0, 7));
+            target.AddLinearImpulse(new Vector2d(4, 0));
+        };
+        probe.GroundDownDistanceOnAir = probe.GroundedDistanceRay = Fixed64.Zero;
+
+        context.Simulate();
+        calls.Should().Be(0);
+        context.LateSimulate();
+
+        calls.Should().Be(1);
+        target.Position.Should().Be(new Vector2d(4, reset ? 7 : 5));
+        var point = DynamicCcdCandidateIndex2D.CreateBoundsBetween(target.Position, target.Position, Fixed64.Zero);
+        context.Physics2D.QueryPlanarContinuousCollisionCandidates(point).Should().Equal(target.DynamicId);
+        if (reset)
+        {
+            var old = DynamicCcdCandidateIndex2D.CreateBoundsBetween(start, start, Fixed64.Zero);
+            context.Physics2D.QueryPlanarContinuousCollisionCandidates(old).Should().BeEmpty();
+        }
+    }
+
     [Theory]
     [InlineData(GroundProbeMode2D.Ray)]
     [InlineData(GroundProbeMode2D.SweptCircle)]

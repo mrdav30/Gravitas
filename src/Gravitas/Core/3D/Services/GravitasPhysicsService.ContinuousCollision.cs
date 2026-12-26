@@ -36,6 +36,8 @@ public sealed partial class GravitasPhysicsService
         if (_continuousCollisionPreparedToken == token)
             return;
 
+        // A ground callback may redirect a body already in this index.
+        using var changes = _context.CaptureMotionChanges();
         _continuousCollisionCandidates.Clear();
         _dirtyContinuousCollisionCandidates.Clear();
         _dirtyContinuousCollisionBodyIds.Clear();
@@ -53,6 +55,7 @@ public sealed partial class GravitasPhysicsService
 
         _continuousCollisionCandidates.Sort();
         _continuousCollisionPreparedToken = token;
+        changes.Publish();
     }
 
     private void AddContinuousCollisionCandidate(SolidBody body)
@@ -254,8 +257,8 @@ public sealed partial class GravitasPhysicsService
 
     internal void BeginContinuousCollisionFrame()
     {
-        PrepareContinuousCollisionFrame();
         _processedContinuousCollisionBodies.Clear();
+        PrepareContinuousCollisionFrame();
         DiscardContinuousCollisionHandoffQueue();
         LastContinuousCollisionIslandCount = 0;
         LastContinuousCollisionIslandIterationCount = 0;
