@@ -92,6 +92,45 @@ public sealed class PartitionDeltaRefreshTests
     }
 
     [Fact]
+    public void NestedSpatialCoverage_ShouldRetainRowsAndRemoveOnlyDepartures()
+    {
+        using var context = CreateContext(mixed: false);
+        var wide = new Vector3d(4, 4, 0);
+        var narrow = new Vector3d(4, 4, 4);
+        var (body, _) = CreateBody(context, wide, planar: false, mixed: false);
+        var coordinates = body!.Collider.PartitionCoordinates!;
+        var original = coordinates.ToArray();
+        int id = body.Collider.Id;
+
+        using var reference = CreateContext(mixed: false);
+        var (other, _) = CreateBody(reference, narrow, planar: false, mixed: false);
+        var expected = other!.Collider.PartitionCoordinates!.Select(cell => cell.VoxelIndex).ToArray();
+        expected.Length.Should().BeLessThan(original.Length);
+        WorldVoxelIndex survivor = original.Last(cell => expected.Contains(cell.VoxelIndex));
+        context.World.TryGetVoxel(survivor, out var voxel).Should().BeTrue();
+        voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+        int activation = partition!.ActivationId;
+        var members = partition.ContainedDynamicObjects!.GetEnumerator();
+        partition.SetDynamicObjectAwake(id, false);
+
+        Move(body, null, narrow, mixed: false);
+        coordinates.Select(cell => cell.VoxelIndex).Should().Equal(expected);
+        partition.ContainsAwakeDynamicObject(id).Should().BeTrue();
+        var departed = original.Except(coordinates).ToArray();
+        Array.IndexOf(original, departed[0]).Should().BeLessThan(Array.IndexOf(original, survivor));
+        foreach (var cell in departed)
+            GetDynamicMembership(context, cell, planar: false, mixed: false).Should().NotContain(id);
+
+        Move(body, null, wide, mixed: false);
+        coordinates.Should().Equal(original);
+        foreach (var cell in original)
+            GetDynamicMembership(context, cell, planar: false, mixed: false).Should().Contain(id);
+        partition.ActivationId.Should().Be(activation);
+        members.MoveNext().Should().BeTrue();
+        members.Current.Should().Be(id);
+    }
+
+    [Fact]
     public void MovingBetweenGridsWithMatchingLocalIndices_ShouldRemoveOldMemberships()
     {
         using GravitasWorldContext context = CreateContext(mixed: false);

@@ -87,9 +87,15 @@ only for partition coverage; narrow phase always consumes the canonical shape.
 6. rents or reuses each voxel's `PhysicsPartition`, records its full
    `WorldVoxelIndex` and adds the ID to the appropriate mobility bucket.
 
-If the mobility and ordered voxel identities match the previous coverage,
-there are no departures to find. The service still repairs missing IDs,
-synchronizes dynamic awake state and publishes the new projected query bounds.
+For unchanged mobility, the service compares full voxel identities in tracer
+order. If the old list is a subsequence of the new one, no voxel departed.
+If the new list is a subsequence of the old one, only the gaps leave, in
+their original order. Other moves and mobility changes use a membership set.
+The service also fills the set on a new maximum coverage to warm its storage
+before a later sideways move.
+
+Every current voxel still gets a visit to repair missing partitions or IDs
+and synchronize dynamic awake state. The service republishes projected bounds.
 Moving within a cell can change a query result even when membership stays fixed.
 
 During fixed-step preparation, translation preserves a dynamic body's local

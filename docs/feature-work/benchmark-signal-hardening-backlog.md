@@ -533,8 +533,18 @@ fell from 48.08 to 27.98 ms. All six now fit 31.25 ms. Three of six
 still missed under higher load. A collection shifted within launch.
 The physics portion rose from 14.57 to 16.23 ms in the lighter series.
 Reuse allocated zero. First and repeat impacts still exceeded 10 ms
-at 512 and 1,024. Keep 059 active. Isolate partition refresh at
-launch, in flight and on repeat impact before changing registration.
+at 512 and 1,024.
+
+**2026-12-26 ·
+[Spatial partition refresh](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-partition-refresh).**
+GridForge now scans each candidate range once without redundant voxel
+hashing. Gravitas skips set construction when one coverage list occurs
+in order within the other. Against `b1ed9367` and its pins, median
+1,024-shot launch fell from 29.42 to 26.98 ms. Repeat impact physics
+fell from 25.19 to 24.05 ms. At 512, sustained repeat impact went from
+12.38 to 11.42 ms. All 32 impacts still missed 10 ms. Keep 059 active.
+Compare repeat impact with the equivalent in-flight contraction to
+isolate work specific to hits.
 
 <a id="grv-benchmark-061"></a>
 

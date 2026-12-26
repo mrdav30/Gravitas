@@ -31,6 +31,7 @@ public sealed class GravitasCollisionService
     private readonly SwiftStack<PhysicsPartition> _inactivePartitionPool = new(DefaultPartitionPoolCapacity);
     private readonly SwiftList<Voxel> _coveredVoxels = new();
     private readonly SwiftHashSet<WorldVoxelIndex> _nextCoveredCoordinates = new();
+    private int _largestIndexedCoverage;
     private readonly GridTraceScratch _traceScratch = new();
     private readonly SwiftList<PhysicsPartition> _retainedPartitions = new();
     private readonly SwiftList<PhysicsPartition> _emptyRetainedPartitions = new();
@@ -214,31 +215,68 @@ public sealed class GravitasCollisionService
                 _coveredVoxels[coveredCount++] = voxel;
         }
 
-        // Matching coverage proves there are no departures. Still visit every
-        // voxel below to repair externally removed memberships and awake bits.
-        PhysicsMobilityType previousKind = GetStoredMobilityKind(collider.PartitionKind);
-        if (previousKind != kind || !MatchesCoverage(partitionedCoordinates, coveredCount))
-        {
-            _nextCoveredCoordinates.Clear();
-            for (int i = 0; i < coveredCount; i++)
-                _nextCoveredCoordinates.Add(_coveredVoxels[i].WorldIndex);
+        RemoveDepartures(collider, partitionedCoordinates, kind, _coveredVoxels.AsReadOnlySpan().Slice(0, coveredCount));
 
-            RemovePartitionMemberships(collider, partitionedCoordinates, previousKind, previousKind == kind);
-        }
-
+        // Even a survivor may need a missing partition, ID or awake bit repaired.
         partitionedCoordinates.FastClear();
         for (int i = 0; i < coveredCount; i++)
             PartitionVoxel(collider, partitionedCoordinates, _coveredVoxels[i], kind);
     }
 
-    private bool MatchesCoverage(SwiftList<WorldVoxelIndex> coordinates, int count)
+    private void RemoveDepartures(
+        LSCollider collider,
+        SwiftList<WorldVoxelIndex> coordinates,
+        PhysicsMobilityType kind,
+        ReadOnlySpan<Voxel> covered)
     {
-        if (coordinates.Count != count)
-            return false;
+        PhysicsMobilityType previousKind = GetStoredMobilityKind(collider.PartitionKind);
+        // Warm the fallback set when coverage grows, before a later sideways move needs it.
+        ReadOnlySpan<WorldVoxelIndex> previous = coordinates.AsReadOnlySpan();
+        if (covered.Length > _largestIndexedCoverage || previousKind != kind || !IsNestedCoverage(previous, covered))
+        {
+            _nextCoveredCoordinates.Clear();
+            foreach (Voxel voxel in covered)
+                _nextCoveredCoordinates.Add(voxel.WorldIndex);
+            _largestIndexedCoverage = Math.Max(_largestIndexedCoverage, covered.Length);
+            RemovePartitionMemberships(collider, coordinates, previousKind, previousKind == kind);
+            return;
+        }
 
-        for (int i = 0; i < count; i++)
-            if (!coordinates[i].Equals(_coveredVoxels[i].WorldIndex))
+        if (previous.Length <= covered.Length)
+            return;
+
+        // The new list is a subsequence. Retire the gaps in the original activation order.
+        int next = 0;
+        foreach (WorldVoxelIndex coordinate in previous)
+        {
+            if (next < covered.Length && coordinate.Equals(covered[next].WorldIndex))
+                next++;
+            else
+                RemoveMembership(collider, coordinate, kind);
+        }
+    }
+
+    // A growing or shrinking footprint can interleave whole rows. Match identities
+    // in tracer order without assuming a particular grid, topology or sort order.
+    private static bool IsNestedCoverage(ReadOnlySpan<WorldVoxelIndex> previous, ReadOnlySpan<Voxel> covered)
+    {
+        bool expanding = previous.Length <= covered.Length;
+        int gaps = Math.Abs(previous.Length - covered.Length);
+        int old = 0, next = 0;
+        while (old < previous.Length && next < covered.Length)
+        {
+            if (previous[old].Equals(covered[next].WorldIndex))
+            {
+                old++;
+                next++;
+            }
+            else if (gaps-- == 0)
                 return false;
+            else if (expanding)
+                next++;
+            else
+                old++;
+        }
 
         return true;
     }
@@ -299,25 +337,22 @@ public sealed class GravitasCollisionService
         PhysicsMobilityType partitionKind,
         bool preserveCovered)
     {
-        GridWorld world = _context.World;
-        for (int i = 0; i < coordinates.Count; i++)
+        foreach (WorldVoxelIndex coordinate in coordinates.AsReadOnlySpan())
         {
-            WorldVoxelIndex coordinate = coordinates[i];
-            if (preserveCovered && _nextCoveredCoordinates.Contains(coordinate))
-                continue;
+            if (!preserveCovered || !_nextCoveredCoordinates.Contains(coordinate))
+                RemoveMembership(collider, coordinate, partitionKind);
+        }
+    }
 
-            if (!world.ActiveGrids.IsAllocated(coordinate.GridIndex)
-                || !world.TryGetVoxel(coordinate, out Voxel? voxel)
-                || !voxel!.TryGetPartition(out PhysicsPartition? partition))
-            {
-                continue;
-            }
-
-            RemoveObject(partition!, collider.Id, partitionKind);
-
-            // Keep the voxel partition attached after it becomes empty. Re-adding
-            // the same partition type through GridForge carries metadata overhead,
-            // while an empty PhysicsPartition is inactive and query-invisible.
+    private void RemoveMembership(LSCollider collider, WorldVoxelIndex coordinate, PhysicsMobilityType kind)
+    {
+        GridWorld world = _context.World;
+        // Leave empty partitions attached for reuse until the retirement sweep.
+        if (world.ActiveGrids.IsAllocated(coordinate.GridIndex)
+            && world.TryGetVoxel(coordinate, out Voxel? voxel)
+            && voxel!.TryGetPartition(out PhysicsPartition? partition))
+        {
+            RemoveObject(partition!, collider.Id, kind);
         }
     }
 

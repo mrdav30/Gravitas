@@ -5865,6 +5865,115 @@ changed files passed formatting and the site built with warnings as
 errors. No public API, host requirement or dependency change.
 Local captures are in `artifacts/launch-c48eba06/`.
 
+<a id="spatial-partition-refresh"></a>
+
+#### 2026-12-26 · Spatial partition refresh
+
+**Reproduction.** On clean `b1ed9367` and workflow pins (GridForge
+`f0cad8e9`), run `volley-3d 1024 sync continuous` and its 512-shot
+counterpart with the [box sweep settings](#spatial-box-sweeps).
+Before edits, three processes gave median 1,024-shot first launch
+29.71 ms including 17.15 ms of physics. Flight took 14.21 and
+15.41 ms of physics. Repeat impact took 24.94 ms, or 12.71 ms at 512.
+
+**Ownership.** GridForge scans one range per resident grid. Cells cannot
+repeat inside that range. Keep distinct layers at the same position,
+drop redundant voxel hashing and use direct intersection when there is
+only one grid slot. In GridForge `GF-Benchmark-019`, replaying the four
+sets of projectile bounds eight times against upstream `5666c1e` took
+21.68 → 12.31 ms with zero warm allocation. Gravitas still filters
+by topology. For unchanged mobility, a full-identity subsequence
+proves which memberships survive. Remove any gaps in the old order.
+Keep the set for other moves, role changes and warming larger coverage.
+Revisit every current cell to repair membership and awake state.
+Continue publishing X/Z query bounds.
+
+**Profile.** Separate registration commands from physics. Disposable
+timers and counters, four alternating pairs at 1,024 shots and three
+at 512 under concurrent validation. Medians in ms include instrumentation.
+The two middle columns are parts of the last column.
+
+| Frame at 1,024 | Calls | Coverage | Find and remove departures | Partition total |
+| --- | ---: | ---: | ---: | ---: |
+| 27 · register | 1,024 | 0.92 → 0.51 | 0.34 → 0.04 | 7.58 → 6.13 |
+| 27 · simulate | 1,568 | 1.39 → 0.83 | 0.79 → 0.29 | 7.67 → 6.15 |
+| 91 · register | 1,024 | 0.84 → 0.54 | 0.30 → 0.11 | 4.07 → 3.78 |
+| 91 · simulate | 1,568 | 1.35 → 0.90 | 0.80 → 0.30 | 5.28 → 4.61 |
+| 92 · flight | 1,568 | 1.21 → 0.76 | 1.63 → 1.18 | 5.30 → 4.27 |
+| 93 · flight | 1,568 | 1.42 → 0.84 | 0.81 → 0.32 | 5.54 → 4.19 |
+| 94 · impact | 1,568 | 1.21 → 0.73 | 1.53 → 1.05 | 5.14 → 4.00 |
+
+Registration added 12,288 memberships. Expansion visited 24,960
+memberships, removed 384 and added 6,144. Contraction visited 19,584
+and reversed the counts. The same work took 1,088 set rebuilds per
+physics step on HEAD and zero in this warmed volley. At 512, repeat
+impact refreshed 1,056 colliders in 2.97 → 2.40 ms. First registration
+alone varied in the other direction (1.96 → 3.85 ms). Check the full
+frame below before attributing time to any one component.
+
+**Full frames.** Windows x64 Release, .NET 10.0.16, tiering off.
+Alternate the pinned baseline with both changes on GridForge `5666c1e`,
+keeping the same benchmark executable and other providers. Six pairs
+at 1,024 shots, four at 512. Median ms. Work and traces agreed.
+
+| Frame | 1,024 scenario | 1,024 physics | 512 physics |
+| --- | ---: | ---: | ---: |
+| 27 · launch | 29.42 → 26.98 | 17.29 → 15.72 | 8.92 → 8.22 |
+| 28 · flight | 14.61 → 13.14 | 14.57 → 13.10 | 9.03 → 7.65 |
+| 29 · flight | 15.87 → 14.48 | 15.83 → 14.43 | 9.30 → 8.26 |
+| 30 · impact | 25.93 → 24.83 | 25.89 → 24.80 | 13.40 → 11.92 |
+| 91 · launch | 22.37 → 20.06 | 15.47 → 13.88 | 8.46 → 7.86 |
+| 92 · flight | 15.03 → 13.43 | 14.99 → 13.39 | 8.15 → 7.58 |
+| 93 · flight | 16.34 → 14.78 | 16.30 → 14.74 | 8.84 → 8.30 |
+| 94 · impact | 25.23 → 24.09 | 25.19 → 24.05 | 12.63 → 11.94 |
+
+All spatial scenarios fit 31.25 ms. At 1,024, all eight burst steps
+still exceeded 10 ms. At 512, only the impacts exceeded 10 ms.
+Repeat impact improved in five of six pairs at 1,024 and two of four
+at 512. First launch allocated 536 B less at both sizes. Other measured
+frames matched and repeat launch through impact allocated zero.
+
+**Controls.** On CPU 4, four pairs at 1,024 gave 245.93 → 223.51
+million median physics thread cycles summed across frames 91–94.
+Impact alone took 86.04 → 81.19 million. Four planar pairs at 1,024
+matched work, trace and allocations with no budget misses. Planar
+first launch took 9.66 → 9.83 ms overall and repeat impact took
+7.76 → 6.81 ms of physics. No planar service changes.
+
+**Isolation.** Hold GridForge at its newer committed HEAD and rotate
+four builds on CPU 4. Median physics cycles for frames 91–94 in
+millions across four processes per build were 245.92 unchanged,
+228.18 with GridForge alone, 239.74 with Gravitas alone and 226.47
+with both. Individual ticks varied. Impact alone took 86.75, 82.24,
+85.28 and 84.04 million respectively. Under concurrent validation,
+the combined four-frame sum fell from 267.38 to 258.37 million while
+impact rose from 92.78 to 94.70. Six solver-cache hashes matched
+across all 40 cycle runs.
+
+**Sustained 512.** Repeat the [spatial adaptation](#spatial-first-launch)
+on CPU 4, 31 rehearsal frames and two pairs of 16 cycles. Across
+2,048 ticks per build, median physics on the 30 repeat launches took
+8.64 → 7.39 ms and repeat impacts took 12.38 → 11.42 ms
+(44.40 → 41.03 million cycles). Both allocated zero. The two
+first launches rose from 14.22 to 14.81 ms overall. Physics misses
+went from 38 to 33, including all 32 impacts on both builds.
+Scenario misses stayed at zero. Work and terminal hashes matched.
+
+**Decisions.** Pre-sizing collider coordinates saved 352,256 B but
+increased first-launch command cycles in the trial. Keep incremental
+growth. Unlocked partition lookup could race another payload's removal.
+A synchronized first-slot cache added a reference to every voxel.
+Keep the monitor and current storage. No API or host policy change.
+
+**Verification.** On SDK 10.0.405, Windows and Linux x64 each passed
+10,124 Release and 9,985 ReleaseLean Gravitas tests plus 1,701 GridForge
+tests per profile. All reported lines, branches and executable methods
+were covered. All 14 replay fixtures matched across four lanes.
+Native ARM64 remains a CI check. Both sites built with warnings as
+errors and changed C# files passed formatting. Use the resulting
+GridForge revision for CI after committing upstream. Local captures
+are in `artifacts/refresh-b1ed9367/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -5885,13 +5994,12 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow [first launch](#spatial-first-launch) by profiling spatial
-  partition refresh across launch, flight and repeat impact. Separate
-  registration from the physics step and compare first use with reuse.
-  At repeat impact, isolate the 1,056 partition refreshes (2.74 ms
-  in covered-voxel processing) from sweep traversal and discrete
-  response. Retain the
-  512-shot first-use and sustained comparisons, plus the
+  follow [partition refresh](#spatial-partition-refresh) by comparing
+  flight frame 92 with repeat impact frame 94. Both remove 3,072
+  memberships at 512 shots, but gate counts differ (32 vs 64).
+  Measure sweep traversal, contact response and pair maintenance
+  separately for the 384 hits and 128 misses. Keep first-use and sustained comparisons
+  at 512, the 1,024 control and the
   [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial
