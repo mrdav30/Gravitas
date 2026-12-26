@@ -12,6 +12,43 @@ namespace Gravitas.Tests.MixedDimensions;
 public sealed partial class MixedQueryCcdTests
 {
     [Theory]
+    [InlineData(PhysicsRuntimeMode.Both)]
+    [InlineData(PhysicsRuntimeMode.Mixed)]
+    public void StaticDeflection_ShouldReachTheOtherDimensionOnlyInMixedMode(PhysicsRuntimeMode mode)
+    {
+        using var context = CreateMixedContext(frameRate: 1);
+        context.Settings.RuntimeMode = mode;
+        context.Environment.Gravity = Fixed64.Zero;
+        context.Environment.MinSpeed = Fixed64.Zero;
+        context.Environment.MaxSpeed = (Fixed64)16;
+        Fixed64 offset = Fixed64.FromFraction(3, 4);
+        CreateBody3D(context, new LSSphereCollider { Radius = Fixed64.One },
+            new Vector3d(offset, Fixed64.Zero, (Fixed64)(-3)), immovable: true);
+        var sphere = CreateBody3D(context, new LSSphereCollider { Radius = Fixed64.Quarter },
+            new Vector3d(-2, 0, -2)).Body;
+        sphere.GroundedDistanceRay = Fixed64.Zero;
+        sphere.GroundDownDistanceOnAir = Fixed64.Zero;
+        CreateCircle2D(context, new Vector2d(offset, (Fixed64)3), immovable: true, radius: Fixed64.One);
+        var circle = CreateCircle2D(context, new Vector2d(-2, 2), radius: Fixed64.Quarter);
+        sphere.ContinuousCollisionMode = circle.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+        sphere.AddLinearImpulse(new Vector3d(8, 0, 0));
+        circle.AddLinearImpulse(new Vector2d(8, 0));
+
+        context.Simulate();
+        context.LateSimulate();
+
+        if (mode == PhysicsRuntimeMode.Both)
+        {
+            sphere.Position3d.Z.Should().BeGreaterThan(Fixed64.Half);
+            circle.Position.Y.Should().BeLessThan(-Fixed64.Half);
+            return;
+        }
+
+        (circle.Position.Y - sphere.Position3d.Z).Should().BeGreaterThanOrEqualTo(Fixed64.Half);
+        circle.LinearVelocity.Y.Should().BeGreaterThanOrEqualTo(sphere.LinearVelocity.Z);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void MixedContinuousMode_AnalyticSphereCircle_WithLongSourceSweep_ShouldPreserveOneRawContactDistance(

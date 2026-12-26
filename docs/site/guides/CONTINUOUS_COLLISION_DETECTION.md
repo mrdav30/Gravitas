@@ -143,13 +143,21 @@ that origin off the straight path between its endpoints. The candidate
 volume accounts for this motion separately from the geometry admission
 budget.
 
-Moving-pair CCD uses immutable frame-start candidate indices plus bounded dirty
-overlays for bodies whose same-frame handoff changes their remaining swept
-bounds. A dirty body shadows its immutable entry; stale prepared bounds are not
-unioned back into admission. Each body exposes a canonical piecewise position,
-rotation, and velocity trajectory. Later sources therefore sample the exact
-pre-impact and post-impact history instead of whichever pose happened to be
-published most recently. Translational moving-pair reducers traverse only the
+Moving-pair CCD starts with immutable candidate indices for the frame. When
+a handoff or deflection changes a body's path, a bounded dirty index replaces
+the original entry for subsequent searches. For example, a sphere sliding off
+a wall can meet another mover outside its original lane. The updated bounds
+cover both the approach and the redirected path. This applies to native and
+Mixed searches. Updating an entry consumes no continuation budget.
+
+An exact first stop on a straight cast can keep the original bounds when
+the indexed path is still current, the stop is inside those bounds and the
+body has no spin or pivot offset. Rebuilding the path after a pose reset
+disqualifies it from reuse, even within the same frame. Later movers sample
+the clipped trajectory. The extra space in the index cannot extend motion.
+
+Each body exposes a piecewise position, rotation and velocity history.
+Translational moving-pair reducers traverse only the
 target segments that overlap the source's remaining interval, clip the source
 sweep to each segment, and map segment-local hits back to the source's global
 time of impact.

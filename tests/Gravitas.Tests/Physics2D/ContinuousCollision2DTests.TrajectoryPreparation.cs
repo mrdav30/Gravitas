@@ -138,6 +138,115 @@ public sealed partial class ContinuousCollision2DTests
                 GravitasReplayHashMode.Authoritative));
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void StaticDeflection2D_ShouldExposeRedirectedMotionToLaterMovers(int firstSign)
+    {
+        using var context = CreateContext(frameRate: 1);
+        context.Environment.Gravity = Fixed64.Zero;
+        context.Environment.AirDensity = Fixed64.Zero;
+        context.Environment.DampingFactor = Fixed64.Zero;
+        context.Environment.MinSpeed = Fixed64.Zero;
+        // The original lanes are four units apart. Only the redirected paths meet.
+        var first = CreateDeflectedMover(context, firstSign);
+        var second = CreateDeflectedMover(context, -firstSign);
+        context.Simulate();
+        context.LateSimulate();
+
+        var lower = firstSign < 0 ? first : second;
+        var upper = firstSign < 0 ? second : first;
+        (upper.Position.Y - lower.Position.Y).Should().BeGreaterThanOrEqualTo(Fixed64.Half);
+        lower.LinearVelocity.Y.Should().BeLessThan(Fixed64.Zero);
+        upper.LinearVelocity.Y.Should().BeGreaterThan(Fixed64.Zero);
+        lower.LastContinuousCollisionToiIterationLimitReached.Should().BeFalse();
+        upper.LastContinuousCollisionToiIterationLimitReached.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void StaticDeflection2D_ShouldReplacePreparedFutureOnce(bool kinematic, bool capped)
+    {
+        using var context = CreateContext(frameRate: 1);
+        context.Environment.Gravity = Fixed64.Zero;
+        context.Environment.AirDensity = Fixed64.Zero;
+        context.Environment.DampingFactor = Fixed64.Zero;
+        context.Environment.MinSpeed = Fixed64.Zero;
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+        if (capped)
+            context.Settings.ContinuousCollisionMaxToiIterations = 1;
+        var mover = CreateDeflectedMover(context, -1, kinematic);
+
+        context.Simulate();
+        context.LateSimulate();
+
+        mover.LastContinuousCollisionToiIterationLimitReached.Should().Be(capped);
+        mover.LinearVelocity.Y.Should().BeGreaterThan(Fixed64.Zero);
+        if (capped)
+            mover.Position.Y.Should().Be((Fixed64)(-2));
+        else
+            mover.Position.Y.Should().BeGreaterThan(Fixed64.Half);
+
+        var point = DynamicCcdCandidateIndex2D.CreateBoundsBetween(mover.Position, mover.Position, Fixed64.Zero);
+        context.Physics2D.QueryPlanarContinuousCollisionCandidates(point).Should().Equal(mover.DynamicId);
+        var end = new Vector3d(mover.Position.X, Fixed64.Zero, mover.Position.Y);
+        context.Physics2D.QueryMixedContinuousCollisionCandidates(new FixedBoundVolume(end, end))
+            .Should().Equal(mover.DynamicId);
+        var oldEnd = new Vector2d(6, -2);
+        context.Physics2D.QueryPlanarContinuousCollisionCandidates(
+            DynamicCcdCandidateIndex2D.CreateBoundsBetween(oldEnd, oldEnd, Fixed64.Zero)).Should().BeEmpty();
+    }
+
+    private static SolidBody2D CreateDeflectedMover(GravitasWorldContext context, int sign, bool kinematic = false)
+    {
+        CreateBody(context, new LSCircleCollider2D(Fixed64.One),
+            new Vector2d(Fixed64.FromFraction(3, 4), (Fixed64)(3 * sign)), immovable: !kinematic, isKinematic: kinematic);
+        var body = CreateBody(context, new LSCircleCollider2D(Fixed64.Quarter),
+            new Vector2d(-2, 2 * sign), immovable: false);
+        body.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+        body.AddLinearImpulse(new Vector2d(8, 0));
+        return body;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StaticDeflection2D_StopOutsidePreparedPath_ShouldPublishTheActualContact(bool reset)
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        var context = scene.Context;
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+        context.SetFrameRate(1);
+        context.Environment.Gravity = Fixed64.Zero;
+        context.Environment.AirDensity = Fixed64.Zero;
+        context.Environment.DampingFactor = Fixed64.Zero;
+        context.Environment.MinSpeed = Fixed64.Zero;
+        var trigger = scene.CreateSphere(new Vector3d(0, 0, 4)).Body;
+        var mover = CreateBody(context, new LSCircleCollider2D(Fixed64.Half), Vector2d.Zero, immovable: false);
+        CreateBody(context, new LSCircleCollider2D(Fixed64.Half), new Vector2d(4, reset ? 8 : 0), immovable: true);
+        trigger.OnMoved += () =>
+        {
+            if (reset)
+                mover.ResetPosition(new Vector2d(0, 8));
+            mover.AddLinearImpulse(new Vector2d(8, 0));
+        };
+        trigger.AddLinearImpulse(Vector3d.Right);
+        mover.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+
+        context.Simulate();
+        context.LateSimulate();
+
+        mover.Position.X.Should().Be((Fixed64)3);
+        mover.LinearVelocity.Should().Be(Vector2d.Zero);
+        var point = DynamicCcdCandidateIndex2D.CreateBoundsBetween(mover.Position, mover.Position, Fixed64.Zero);
+        context.Physics2D.QueryPlanarContinuousCollisionCandidates(point).Should().Equal(mover.DynamicId);
+        var contact = new Vector3d(mover.Position.X, Fixed64.Zero, mover.Position.Y);
+        context.Physics2D.QueryMixedContinuousCollisionCandidates(new FixedBoundVolume(contact, contact))
+            .Should().Equal(mover.DynamicId);
+    }
+
     [Fact]
     public void DirtyTrajectory2D_ShouldShadowPreparedFutureInPlanarAndMixedQueries()
     {

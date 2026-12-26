@@ -438,7 +438,18 @@ public sealed partial class SolidBody2D
                 if (!appliedResponse)
                 {
                     RemoveClosingContinuousCollisionVelocity(hitNormal);
+                    // An exact first stop can reuse the prepared bounds. A movement
+                    // callback may have changed the cast since frame preparation.
+                    var prepared = _continuousCollisionTrajectory[0];
+                    bool coveredStop = InitialContinuousCollisionPathIndexed
+                        & _linearVelocity == Vector2d.Zero & _angularVelocity == Fixed64.Zero
+                        & MotionPivot == Vector2d.Zero
+                        & FixedBoundArea.FromMinMax(prepared.StartPosition, prepared.EndPosition).Contains(currentPosition);
                     UpdateContinuousCollisionFrameTrajectory(currentPosition, _linearVelocity, hitElapsedTime);
+                    if (!coveredStop)
+                    {
+                        Context.Physics2D.RefreshContinuousCollisionCandidate(this);
+                    }
                 }
                 else if (targetKind == ContinuousCollisionTargetKind.Dynamic2D)
                 {

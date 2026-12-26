@@ -6072,6 +6072,95 @@ warnings as errors. Changed C# passed formatting. ARM64 remains a hosted check.
 Update the Gravitas CI pin after committing FixedMathSharp. Captures are under
 `artifacts/impact-6f1374de/`.
 
+<a id="redirected-ccd-paths"></a>
+
+#### 2026-12-26 · Redirected CCD paths
+
+**[GRV-Issue-210](issue-tracker.md#grv-issue-210).** On `0cd1275f` with its
+workflow pins, two quarter-radius movers deflected from separate obstacles and
+passed through each other. Both registration orders produced a signed gap of
+−1.76 instead of at least 0.50. Fourteen of 16 new cases failed on the
+unmodified runtime. All passed after publication, including the
+[3D](../../tests/Gravitas.Tests/CollisionHandling/ContinuousCollisionDetectionTests.TrajectoryPreparation.cs)
+and
+[2D](../../tests/Gravitas.Tests/Physics2D/ContinuousCollision2DTests.TrajectoryPreparation.cs)
+stationary kinematic, iteration cap and movement callback cases. The
+[dimension control](../../tests/Gravitas.Tests/MixedDimensions/MixedQueryCcdTests.PiecewiseMovingPairs.cs)
+allows the movers to cross in Both and requires a collision in Mixed.
+
+**Admission cost.** Refreshing every fallback added 132,288 B on the first
+512-shot planar impact in both pairs. In three spatial pairs, repeat impact took
+10.04 → 10.68 ms. Keep the clipped trajectory and reuse the original bounds only
+for an exact first stop inside them without spin, pivot offset, prior response
+or handoff. Containment matters because an earlier movement callback can change
+the cast after preparation. A reset can also replace the entire trajectory. Only
+service insertion marks the original path as indexed. Clearing, replacing or
+appending segments removes that proof. See [211](issue-tracker.md#grv-issue-211)
+for unobstructed callback motion. Publish redirected motion through the existing
+dirty index, including both planar and Mixed views. Preserve continuation and
+iteration limits.
+
+**Single obstacle.** On CPU 4 a disposable host reset one mover per step,
+applied the impulse and ran `Simulate` and `LateSimulate` with the
+[210 setup](issue-tracker.md#grv-issue-210) and a maximum speed of 16 in both
+modes. For a straight stop place the obstacle in the mover's lane. For a
+deflection move it one unit outward. Six alternating pairs, 256 warmup and 2,048
+measured steps per case. Median process means in µs, HEAD → fix. The terminal
+transverse sums matched and measured steps allocated zero bytes on the
+simulation thread.
+
+| Source | Straight stop |  Glancing hit |
+| ------ | ------------: | ------------: |
+| Sphere | 33.63 → 33.84 | 47.26 → 48.00 |
+| Circle | 38.64 → 37.67 | 18.05 → 18.57 |
+
+Glancing hits now publish the previously missing path. Both medians rose by less
+than one µs, with overlapping ranges. One mover cannot establish the cost of
+hundreds of simultaneous deflections.
+
+**Volleys.** Repeat the [flight and impact comparison](#spatial-flight-impact)
+with the same [Windows x64 settings](#spatial-box-sweeps) and alternating fresh
+processes. Median physics ms against `0cd1275f`.
+
+| Synchronized continuous | Pairs |  First impact | Repeat impact |
+| ----------------------- | ----: | ------------: | ------------: |
+| 512 spatial             |     6 |   9.49 → 9.61 |   9.60 → 9.39 |
+| 512 planar              |     6 |   3.36 → 3.35 |   3.20 → 3.26 |
+| 1,024 spatial           |     3 | 19.07 → 18.75 | 17.54 → 17.58 |
+
+All traces, counters, collections and per-frame allocations matched. The
+512-shot spatial runs each missed 10 ms once across 12 impacts. All 1,024-shot
+impacts still missed. In three more spatial pairs at 512 on CPU 4 all six
+solver-cache hashes matched.
+
+**Sustained 512.** Use the [spatial adaptation](#spatial-first-launch) with 31
+rehearsal frames. Alternate order within each series. The first four 16-cycle
+pairs recorded 6 → 9 impact misses. Six more starting in the opposite order
+recorded 6 → 11. Extend to 64 cycles and compare CPU 4 with the normal Windows
+scheduler. Median and nearest-rank p95 are repeat impact physics in ms. Miss
+counts include the first impact.
+
+| Scheduling            | Pairs × cycles |      Median |           p95 | Impacts over 10 ms |
+| --------------------- | -------------: | ----------: | ------------: | -----------------: |
+| CPU 4                 |        10 × 16 | 9.37 → 9.40 | 10.22 → 10.78 |     12 → 20 of 160 |
+| CPU 4                 |         4 × 64 | 9.34 → 9.36 | 10.01 → 10.82 |     16 → 23 of 256 |
+| Normal                |         4 × 64 | 9.52 → 9.50 | 11.17 → 11.14 |     49 → 39 of 256 |
+| CPU 4, reversed start |         4 × 64 | 9.36 → 9.37 | 10.16 → 10.02 |     16 → 13 of 256 |
+
+Across the eight longer pinned pairs, median thread cycles on repeat impact were
+33.57 → 33.61 million. The p95 rose from 10.05 to 10.29 ms. The direction of the
+miss count changed with order and scheduling. No consistent timing change was
+established. Keep 059 active and repeat these controls before attributing tail
+latency to a specific phase. All sustained pairs matched work, terminal hashes
+and per-frame allocations. None missed the 31.25 ms scenario ceiling.
+
+**Verification.** Windows and Linux x64 passed 10,144 Release and 10,005
+ReleaseLean tests each. Full reported line, branch and executable method
+coverage. All 14 fixtures matched across four native replay lanes. ARM64 remains
+a hosted check. Changed C# passed formatting and the guide built with warnings
+as errors. Local captures are under `artifacts/issue210-0cd1275f/`, including
+final test results in `final/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -6092,10 +6181,10 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  resolve [redirected CCD paths](issue-tracker.md#grv-issue-210)
-  before further tuning. Repeat the [flight and impact comparison](#spatial-flight-impact)
-  to separate straight stops from deflections, then profile remaining
-  distribution and response work. Keep first-use and sustained comparisons
+  address [callback changes to unobstructed motion](issue-tracker.md#grv-issue-211)
+  after the [redirected path fix](#redirected-ccd-paths). Repeat the
+  [flight and impact comparison](#spatial-flight-impact) to isolate the
+  remaining distribution and response work. Keep first-use and sustained comparisons
   at 512, the 1,024 control and the
   [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)

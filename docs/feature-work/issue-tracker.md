@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-211`. Check Git history before correcting the counter and leave
+  `GRV-Issue-212`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -21,38 +21,31 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-<a id="grv-issue-210"></a>
+<a id="grv-issue-211"></a>
 
-### GRV-Issue-210 — Deflected continuous bodies pass through each other
+### GRV-Issue-211 — Movement callbacks can leave an unobstructed path outside the CCD index
 
-**P1 · Open 2026-12-26** · Reproduced on clean `6f1374de` with its workflow
-pins, Windows x64 Release, in pure 2D and pure 3D. A glancing static hit changes
-a moving body's trajectory. Another mover can miss the redirected segment when
-their original paths were disjoint. The paired cases also fail with the 059
-optimizations applied. Both single-lane controls pass.
+**P1 · Open 2026-12-26** · Windows x64 Release on `0cd1275f` with its CI pins. A
+body reaches its new endpoint but a later CCD candidate lookup at that point
+omits it. This occurs without an impact, independently of
+[redirected collision response](#grv-issue-210).
 
-1. Use a one-second step with gravity, drag, damping, minimum speed and ground
-   queries disabled. Use mass 1, with maximum speed 16 in 3D and
-   `Fixed64.MaxValue` in 2D. For signs −1 then +1, register a static circle of
-   radius 1 at `(3/4, 3 × sign)` and a dynamic circle of radius 1/4 at
-   `(-2, 2 × sign)`. Give both movers continuous detection and velocity
-   `(8, 0)`. In 3D use spheres in X/Z at Y = 0. Use default materials.
-2. Run `Simulate` and `LateSimulate`. The negative lane on its own deflects to
-   approximately `(3.84, 0.88)`. With both lanes present, each records one
-   impact. They finish at transverse coordinates +0.88 and −0.88, having
-   crossed. Their mirrored tails must collide before they exchange sides.
-   Discrete end poses are already separate.
-3. In both `SolidBody` and `SolidBody2D` translational CCD, the static fallback
-   appends a segment without refreshing the candidate bounds. A disposable
-   reservation and refresh after the append restored order (−0.815 and +0.815).
-   The receiver's handoff reset its iteration count to zero and the other mover
-   reported two. Assert separation, order and velocities independently of
-   per-body iteration bookkeeping.
-
-Cover mirrored registration and single-lane controls. Verify reservation,
-dirty-index replacement, continuation limits, Mixed participation, replay and
-allocations. Measure straight stops and redirected tails separately against
-[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059).
+1. In the
+   [3D](../../tests/Gravitas.Tests/CollisionHandling/ContinuousCollisionDetectionTests.TrajectoryPreparation.cs)
+   and
+   [2D](../../tests/Gravitas.Tests/Physics2D/ContinuousCollision2DTests.TrajectoryPreparation.cs)
+   `StopOutsidePreparedPath` cases, remove the wall. Keep the trigger sphere at
+   (0, 0, 4) moving along +X. The mover starts at rest at the origin. In the
+   trigger's `OnMoved` callback apply an impulse of 8 along +X, with and without
+   first resetting the mover to Z = 8.
+2. After the one-second step check X = 8 in 3D and X = 7 in 2D (the planar
+   fixture keeps the default speed limit). Query the native candidate index at
+   the committed endpoint. All four cases return no IDs. The mover must be
+   discoverable once.
+3. Trace the gap between frame preparation, callback mutation and the next
+   search. Cover queries before and after the changed mover steps, Mixed views
+   and a physical crossing. Preserve prior dirty entries, retained motion and
+   the cost of ordinary steps without callbacks.
 
 <a id="grv-issue-209"></a>
 
@@ -90,6 +83,45 @@ are historical, not a claim of a fresh rerun or package release.
 **Closeout** links point to maintained completion records or pin pre-compaction
 entries in committed Git history, preserving reproducers, root causes,
 validation, tradeoffs and links to focused records.
+
+<a id="grv-issue-210"></a>
+
+### GRV-Issue-210 — Deflected continuous bodies pass through each other
+
+**P1 · Fixed locally 2026-12-26** · Reproduced on clean `6f1374de` with its
+workflow pins, Windows x64 Release, in pure 2D and pure 3D. A glancing static
+hit changes a moving body's trajectory. Another mover can miss the redirected
+segment when their original paths were disjoint. Reproduced on `0cd1275f` with
+FixedMathSharp `520905f9` after the 059 changes. Both single-lane controls
+passed.
+
+1. Use a one-second step with gravity, drag, damping, minimum speed and ground
+   queries disabled. Use mass 1, with maximum speed 16 in 3D and
+   `Fixed64.MaxValue` in 2D. For signs −1 then +1, register a static circle of
+   radius 1 at `(3/4, 3 × sign)` and a dynamic circle of radius 1/4 at
+   `(-2, 2 × sign)`. Give both movers continuous detection and velocity
+   `(8, 0)`. In 3D use spheres in X/Z at Y = 0. Use default materials.
+2. Run `Simulate` and `LateSimulate`. The negative lane on its own deflects to
+   approximately `(3.84, 0.88)`. With both lanes present, each records one
+   impact. They finish at transverse coordinates +0.88 and −0.88, having
+   crossed. Their mirrored tails must collide before they exchange sides.
+   Discrete end poses are already separate.
+
+Both translational fallbacks appended the redirected segment without replacing
+its candidate bounds. Later movers searched the original lane. At the 3D
+iteration limit, inserting the clamped path without reserving its slot also
+returned the body twice. The original publication probe restored transverse
+order (−0.815 and +0.815). The receiver handoff reset its own iteration count,
+so collision order and outgoing velocities are the regression oracles.
+
+Publish the clipped approach and new path together. Reserve the spatial slot to
+suppress its original entry. The planar service already reserves and refreshes
+both planar and Mixed candidates. A first straight stop can keep conservative
+coverage only under the
+[containment conditions](../site/guides/CONTINUOUS_COLLISION_DETECTION.md).
+Recheck when changing candidate lifetime, movement callbacks, handoffs or
+iteration limits. See the
+[regression and timing results](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#redirected-ccd-paths).
 
 <a id="grv-issue-208"></a>
 

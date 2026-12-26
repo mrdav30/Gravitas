@@ -70,6 +70,7 @@ public sealed partial class GravitasPhysics2DService
                 body.ContinuousCollisionFrameStart,
                 body.ContinuousCollisionFrameEnd,
                 planarRadius));
+        body.InitialContinuousCollisionPathIndexed = true;
 
         if (!buildMixedIndex)
             return;

@@ -55,6 +55,7 @@ public sealed partial class GravitasPhysicsService
                 body.ContinuousCollisionFrameStart,
                 body.ContinuousCollisionFrameEnd,
                 Vector3d.One * radius));
+        body.InitialContinuousCollisionPathIndexed = true;
     }
 
     /// <summary>

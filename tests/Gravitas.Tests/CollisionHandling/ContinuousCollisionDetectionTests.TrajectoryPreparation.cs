@@ -121,6 +121,101 @@ public sealed partial class ContinuousCollisionDetectionTests
                 GravitasReplayHashMode.Authoritative));
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void StaticDeflection3D_ShouldExposeRedirectedMotionToLaterMovers(int firstSign)
+    {
+        using var scene = CreateCcdScenario();
+        var context = scene.Context;
+        // The original lanes are four units apart. Only the redirected paths meet.
+        var first = CreateDeflectedMover(scene, firstSign);
+        var second = CreateDeflectedMover(scene, -firstSign);
+        context.Simulate();
+        context.LateSimulate();
+
+        var lower = firstSign < 0 ? first : second;
+        var upper = firstSign < 0 ? second : first;
+        (upper.Position3d.Z - lower.Position3d.Z).Should().BeGreaterThanOrEqualTo(Fixed64.Half);
+        lower.LinearVelocity.Z.Should().BeLessThan(Fixed64.Zero);
+        upper.LinearVelocity.Z.Should().BeGreaterThan(Fixed64.Zero);
+        lower.LastContinuousCollisionToiIterationLimitReached.Should().BeFalse();
+        upper.LastContinuousCollisionToiIterationLimitReached.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void StaticDeflection3D_ShouldReplacePreparedFutureOnce(bool kinematic, bool capped)
+    {
+        using var scene = CreateCcdScenario();
+        var context = scene.Context;
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
+        if (capped)
+            context.Settings.ContinuousCollisionMaxToiIterations = 1;
+        var mover = CreateDeflectedMover(scene, -1, kinematic);
+
+        context.Simulate();
+        context.LateSimulate();
+
+        mover.LastContinuousCollisionToiIterationLimitReached.Should().Be(capped);
+        mover.LinearVelocity.Z.Should().BeGreaterThan(Fixed64.Zero);
+        if (capped)
+            mover.Position3d.Z.Should().Be((Fixed64)(-2));
+        else
+            mover.Position3d.Z.Should().BeGreaterThan(Fixed64.Half);
+
+        var point = new FixedBoundVolume(mover.Position3d, mover.Position3d);
+        context.Physics.QueryContinuousCollisionCandidates(point).Should().Equal(mover.DynamicId);
+        var oldEnd = new Vector3d(6, 0, -2);
+        context.Physics.QueryContinuousCollisionCandidates(new FixedBoundVolume(oldEnd, oldEnd))
+            .Should().BeEmpty();
+    }
+
+    private static SolidBody CreateDeflectedMover(PhysicsScenarioBuilder scene, int sign, bool kinematic = false)
+    {
+        scene.CreateBody(new LSSphereCollider { Radius = Fixed64.One },
+            new Vector3d(Fixed64.FromFraction(3, 4), Fixed64.Zero, (Fixed64)(3 * sign)),
+            FixedQuaternion.Identity, immovable: !kinematic, isKinematic: kinematic);
+        var body = scene.CreateBody(new LSSphereCollider { Radius = Fixed64.Quarter },
+            new Vector3d(-2, 0, 2 * sign), FixedQuaternion.Identity).Body;
+        DisableGroundQueries(body);
+        body.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+        body.AddLinearImpulse(new Vector3d(8, 0, 0));
+        return body;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StaticDeflection3D_StopOutsidePreparedPath_ShouldPublishTheActualContact(bool reset)
+    {
+        using var scene = CreateCcdScenario();
+        var context = scene.Context;
+        var trigger = scene.CreateSphere(new Vector3d(0, 0, 4)).Body;
+        var mover = scene.CreateSphere(Vector3d.Zero).Body;
+        DisableGroundQueries(trigger);
+        DisableGroundQueries(mover);
+        scene.CreateSphere(new Vector3d(4, 0, reset ? 8 : 0), immovable: true);
+        trigger.OnMoved += () =>
+        {
+            if (reset)
+                mover.ResetPosition(new Vector3d(0, 0, 8));
+            mover.AddLinearImpulse(new Vector3d(8, 0, 0));
+        };
+        trigger.AddLinearImpulse(Vector3d.Right);
+        mover.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+
+        context.Simulate();
+        context.LateSimulate();
+
+        mover.Position3d.X.Should().Be((Fixed64)3);
+        mover.LinearVelocity.Should().Be(Vector3d.Zero);
+        var point = new FixedBoundVolume(mover.Position3d, mover.Position3d);
+        context.Physics.QueryContinuousCollisionCandidates(point).Should().Equal(mover.DynamicId);
+    }
+
     [Fact]
     public void DirtyTrajectory3D_ShouldShadowPreparedFutureInPureAndMixedQueries()
     {

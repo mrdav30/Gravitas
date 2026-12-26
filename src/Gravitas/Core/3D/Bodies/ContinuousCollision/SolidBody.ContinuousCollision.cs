@@ -19,6 +19,10 @@ public partial class SolidBody
     private LSCollider? _continuousCollisionHandoffIgnoredCollider3D;
     private LSCollider2D? _continuousCollisionHandoffIgnoredCollider2D;
 
+    // A callback can rebuild a trajectory under the same frame token.
+    // Only the service knows when the original segment entered its index.
+    internal bool InitialContinuousCollisionPathIndexed { get; set; }
+
     internal Vector3d ContinuousCollisionFrameStart
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -283,6 +287,7 @@ public partial class SolidBody
     private void InvalidateContinuousCollisionTrajectory()
     {
         _continuousCollisionFrameToken = -1;
+        InitialContinuousCollisionPathIndexed = false;
         _continuousCollisionAngularVelocityStepStart = Vector3d.Zero;
         _lastOrbitSample = default;
         _continuousCollisionTrajectory.FastClear();
@@ -294,6 +299,7 @@ public partial class SolidBody
         _lastOrbitSample = default;
         _continuousCollisionTrajectory.FastClear();
         _continuousCollisionTrajectory.Add(segment);
+        InitialContinuousCollisionPathIndexed = false;
     }
 
     private void AppendContinuousCollisionSegment(
@@ -328,6 +334,7 @@ public partial class SolidBody
             remainingTime);
         Vector3d endPosition = ResolveMotionPosition(positionAtElapsedTime, displacement, rotationAtElapsedTime, targetRotation);
         _continuousCollisionFrameToken = Context.LateSimulateToken;
+        InitialContinuousCollisionPathIndexed = false;
         // A handoff can replace the whole trajectory under the same frame token.
         _lastOrbitSample = default;
         RemoveSupersededContinuousCollisionSegments(

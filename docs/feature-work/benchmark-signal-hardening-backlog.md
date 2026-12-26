@@ -553,9 +553,13 @@ skips repeated voxel lists, redundant awake updates and proven zero normal
 impulse deltas. In four pairs of 16 cycles, median repeat flight fell from 7.20
 to 6.79 ms and repeat impact from 10.77 to 9.37 ms. Impact misses fell from 64
 to 4 of 64. Repeat impact p95 still reached 10.02 ms. At 1,024 shots, short-run
-repeat impact took 21.50 → 17.76 ms. Keep 059 active. Resolve
-[redirected paths](issue-tracker.md#grv-issue-210) and remeasure before tuning
-distribution or response further.
+repeat impact took 21.50 → 17.76 ms. Keep 059 active. The
+[redirected path fix](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#redirected-ccd-paths)
+preserves the straight-stop allocation baseline. In eight pairs of 64 cycles,
+pinned repeat impact took 9.35 → 9.36 ms and p95 took 10.05 → 10.29 ms. Budget
+misses varied with order and scheduling. Recheck after
+[callback motion](issue-tracker.md#grv-issue-211) before tuning distribution and
+response.
 
 <a id="grv-benchmark-061"></a>
 

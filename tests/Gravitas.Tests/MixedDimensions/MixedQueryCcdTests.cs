@@ -5756,9 +5756,10 @@ public sealed partial class MixedQueryCcdTests
         Vector2d position,
         bool immovable = false,
         bool isKinematic = false,
-        bool isDynamic = true)
+        bool isDynamic = true,
+        Fixed64? radius = null)
     {
-        var collider = new LSCircleCollider2D(Fixed64.Half);
+        var collider = new LSCircleCollider2D(radius ?? Fixed64.Half);
         var agent = new TestMatterAgent(
             context,
             new FixedTransform(new Vector3d(position.X, Fixed64.Zero, position.Y), FixedQuaternion.Identity, Vector3d.One));
