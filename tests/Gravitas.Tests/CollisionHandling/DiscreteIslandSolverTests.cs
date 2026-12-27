@@ -626,6 +626,50 @@ public sealed class DiscreteIslandSolverTests
     }
 
     [Fact]
+    public void Simulate_FullyLockedContactsInAwakePartition_ShouldReportBothWithoutCorrection()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        scenario.Context.Environment.Gravity = Fixed64.Zero;
+        var support = scenario.CreateSphere(Vector3d.Zero, immovable: true);
+        var offset = Vector3d.Right * Fixed64.FromFraction(3, 4);
+        var left = scenario.CreateSphere(-offset);
+        var right = scenario.CreateSphere(offset);
+        left.Body.FreezeAxes = right.Body.FreezeAxes = BodyFreezeAxes3D.All;
+        // An unrelated awake body makes the partition eligible for distribution.
+        scenario.CreateSphere(Vector3d.Forward * Fixed64.FromFraction(3, 2));
+
+        scenario.Context.Simulate();
+        scenario.Context.LateSimulate();
+
+        GetPair(left.Collider, support.Collider).Manifold.HasContact.Should().BeTrue();
+        GetPair(right.Collider, support.Collider).Manifold.HasContact.Should().BeTrue();
+        left.Body.Position3d.Should().Be(-offset);
+        right.Body.Position3d.Should().Be(offset);
+    }
+
+    [Fact]
+    public void Simulate_SharingOnlyAStaticSupport_ShouldCorrectOnlyTheAwakeBody()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        scenario.Context.Environment.Gravity = Fixed64.Zero;
+        var support = scenario.CreateSphere(Vector3d.Zero, immovable: true);
+        var offset = Vector3d.Right * Fixed64.FromFraction(3, 4);
+        var sleeping = scenario.CreateSphere(-offset);
+        var awake = scenario.CreateSphere(offset);
+        sleeping.Body.Sleep();
+
+        scenario.Context.Simulate();
+        scenario.Context.LateSimulate();
+
+        GetPair(sleeping.Collider, support.Collider).Manifold.HasContact.Should().BeTrue();
+        GetPair(awake.Collider, support.Collider).Manifold.HasContact.Should().BeTrue();
+        sleeping.Body.IsSleeping.Should().BeTrue();
+        sleeping.Body.Position3d.Should().Be(-offset);
+        awake.Body.Position3d.X.Should().BeGreaterThan(offset.X);
+        support.Body.Position3d.Should().Be(Vector3d.Zero);
+    }
+
+    [Fact]
     public void Simulate_WithUnconnectedSleepingIslandInAwakePartition_ShouldNotSolveSleepingIsland()
     {
         using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();

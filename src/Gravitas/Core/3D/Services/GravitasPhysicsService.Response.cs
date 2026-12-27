@@ -94,13 +94,21 @@ public sealed partial class GravitasPhysicsService
 
         // Union chooses the smallest body key regardless of pair order.
         // Sort the final constraints once their island keys are known.
-        BuildDiscreteIslands();
+        bool isolated = !hasJoints && TryBuildSingleBodyIslands();
+        if (!isolated)
+            BuildDiscreteIslands();
         if (_discreteIslandConstraints.Count == 0)
             return;
 
         _discreteIslandConstraints.SortInPlace(IslandConstraintComparer);
 
-        IslandGraphUtility.GroupForWake(_discreteIslandNodes);
+        // Warm the same node capacity as the graph path. Each single-body
+        // constraint has one movable endpoint, even when several share a body.
+        if (isolated)
+            _discreteIslandNodes.EnsureCapacity(_discreteIslandConstraints.Count);
+        else
+            IslandGraphUtility.GroupForWake(_discreteIslandNodes);
+
         int nodeStart = 0;
         int start = 0;
         while (start < _discreteIslandConstraints.Count)
@@ -113,11 +121,34 @@ public sealed partial class GravitasPhysicsService
                 end++;
             }
 
-            if (IslandGraphUtility.WakeBodies(_discreteIslandNodes, rootKey, ref nodeStart))
+            bool awake = isolated
+                ? HasAwakeResponseParticipant(_discreteIslandConstraints[start].Pair)
+                : IslandGraphUtility.WakeBodies(_discreteIslandNodes, rootKey, ref nodeStart);
+            if (awake)
                 SolveDiscreteIslandRange(start, end);
 
             start = end;
         }
+    }
+
+    // Without joints or contacts linking movable bodies, each body's ID is
+    // already the island root. A one-body island cannot wake another body.
+    private bool TryBuildSingleBodyIslands()
+    {
+        _discreteIslandConstraints.FastClear();
+        foreach (CollisionPair pair in _discreteResponsePairs.AsReadOnlySpan())
+        {
+            SolidBody? a = pair.ColliderA.Body;
+            SolidBody? b = pair.ColliderB.Body;
+            bool movableA = IsMovableIslandBody(a);
+            bool movableB = IsMovableIslandBody(b);
+            if (movableA && movableB)
+                return false;
+            if (movableA || movableB)
+                AddPairConstraint(pair, movableA ? a!.DynamicId : b!.DynamicId);
+        }
+
+        return true;
     }
 
     private void BuildDiscreteIslands()
@@ -157,15 +188,16 @@ public sealed partial class GravitasPhysicsService
             if (rootKey < 0)
                 continue;
 
-            GetStablePairKey(pair, out int minColliderId, out int maxColliderId);
-            _discreteIslandConstraints.Add(DiscreteIslandConstraint.CreatePair(
-                pair,
-                rootKey,
-                minColliderId,
-                maxColliderId));
+            AddPairConstraint(pair, rootKey);
         }
 
         AddJointIslandConstraints();
+    }
+
+    private void AddPairConstraint(CollisionPair pair, int rootKey)
+    {
+        GetStablePairKey(pair, out int min, out int max);
+        _discreteIslandConstraints.Add(DiscreteIslandConstraint.CreatePair(pair, rootKey, min, max));
     }
 
     private void AddJointIslandNodes()

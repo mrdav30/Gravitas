@@ -6452,6 +6452,138 @@ CI. Changed C# passed formatting. DocFX built with warnings as errors and the
 Pages check passed. Captures are in `artifacts/dist-3ea07081/` with the final
 comparisons under `result/`.
 
+<a id="volley-impact-variation"></a>
+
+#### 2026-12-26 · Spatial impact variability at 512 shots
+
+**Reproduce.** Use clean Release archives of `f94ac10b` and its workflow pins
+with `UseLocalLsfStack=true` on Windows x64. Disable tiering and enable frame
+CSV. Before edits, three fresh runs of `volley-3d 512 sync continuous` gave a
+median 10.44 ms of physics on frame 94. On CPU 4, the
+[spatial adaptation](#spatial-first-launch) with 31 rehearsal frames took a
+median 10.00 ms at impact. Including the first cycle, 16 of 32 impacts exceeded
+10 ms and the worst took 17.10 ms.
+
+**Where the variation appears.** In a separate 48-cycle run, sample thread
+cycles around the fixed-step phases. Exclude the first volley and rank the
+remaining 47 impacts by elapsed physics time. The fastest 23 and slowest eight
+took medians of 9.33 and 10.94 ms. Median million cycles per phase follow. The
+phase medians need not sum to the whole tick.
+
+| Work                                            | Faster 23 | Slowest 8 |
+| ----------------------------------------------- | --------: | --------: |
+| CCD preparation                                 |      2.09 |      2.49 |
+| Body motion including sweeps                    |     13.05 |     14.74 |
+| Partition refresh                               |      6.71 |      7.45 |
+| Distribution including deferred contact updates |      5.27 |      5.77 |
+| Island grouping                                 |      0.77 |      0.94 |
+| Wake and solve                                  |      3.10 |      3.72 |
+| Active pairs                                    |      0.41 |      0.69 |
+| Whole physics tick                              |     33.56 |     37.65 |
+
+Extra cycles span several phases. In a separate 24-cycle probe, median deferred
+updates took 0.83 and 0.84 ms in the faster half and slowest eight. Thread
+cycles measure work while running. They cannot by themselves explain the worst
+elapsed stall.
+
+**Changes.** Retain both rotation and translation decisions. Reuse an intact
+[frame-start candidate list](../site/guides/CONTINUOUS_COLLISION_DETECTION.md)
+only on exact bounds equality. Check changed paths and lifetimes every time. For
+all-hit sphere sweeps, a sorted role list can repeat a prefix or suffix of the
+previous list. Retain that wider list as the comparison and keep the normal
+stamp for other overlaps. Skip unit scale arithmetic, full matrix decomposition
+for translated identity roots and spin arithmetic at rest. Keep quaternion
+normalization and all motion state publication.
+
+For an awake body in an entirely awake partition, check the sorted IDs directly
+before attempting insertion. Missing members and stale awake bits still take the
+repair path. In the absence of joints or contacts between movable bodies, use
+the sole movable body ID as the
+[island key](../site/guides/COLLISION_RESPONSE.md#response-islands). Keep the
+final constraint order, sleep gate and multi-contact solve.
+
+**Attribution.** A disposable counter trial on frame 94 counted 1,024 requests
+and 608 frame-start searches. Sphere sweeps visited 17,344 IDs versus
+[43,776 previously](#spatial-flight-impact). All 640 deferred updates ran. All
+640 constraints belonged to single-body islands. The trial deferred 12,240 B of
+graph scratch from frame 9 to frame 16 in `melee-3d 256 shared sync`. The final
+build reserves one node per movable endpoint after the empty-list check.
+Ascending partition appends remain constant-time when storage is available.
+
+In three alternating pairs of 12 cycles before the empty-list guard, median
+million thread cycles across 33 repeat impacts per build fell from 2.16 to 1.69
+in preparation, 13.21 to 12.23 in motion, 6.32 to 5.65 in partition refresh and
+0.77 to 0.35 in island grouping. Distribution including deferred updates moved
+from 5.19 to 5.15 and the wake and solve phase from 3.14 to 3.02. Median impact
+improved in all three pairs, from 32.79 to 30.10 million cycles overall. Early
+isolated experiments overlapped other validation work. Use the paired
+comparisons in the quiet window for conclusions.
+
+**Sustained load.** Alternate fresh processes in four pairs of 32 cycles on
+CPU 4. Repeat with the other build starting first. Each comparison covers 8,192
+measured frames per build and 124 repeat impacts. Physics times are in ms. Count
+misses over 10 ms across all 128 impacts.
+
+| Series        | Median repeat |   Repeat p95 |  Worst repeat | Median million cycles | Impact misses |
+| ------------- | ------------: | -----------: | ------------: | --------------------: | ------------: |
+| HEAD starts   |   8.97 → 8.08 | 10.06 → 9.16 | 11.41 → 10.62 |         32.18 → 28.97 |         8 → 2 |
+| Change starts |   8.76 → 7.99 | 10.41 → 8.67 |  11.99 → 9.97 |         31.43 → 28.74 |         9 → 0 |
+
+Median repeat time and cycles improved in every pair. Across 248 repeats, median
+time fell from 8.82 to 8.03 ms and nearest-rank p95 from 10.14 to 9.00 ms.
+Median thread cycles fell from 31.69 to 28.79 million and p95 from 36.01 to
+32.22 million. Including first impacts, 17 → 2 of 256 exceeded 10 ms. No other
+physics tick exceeded 10 ms and no scenario exceeded 31.25 ms. Repeat launch,
+flight and impact allocated zero bytes. Work and terminal hashes and every
+per-frame work counter agreed. Initial graph storage saved 6,072 B at frame 17
+and 12,312 B at frame 30. Other frame allocations matched.
+
+**Variability.** The preceding trial, before guarding the empty graph
+reservation and removing a redundant awake check, had 30 → 12 misses in the same
+design. Repeat p95 fell from 10.77 to 9.99 ms, but the worst impact rose from
+15.53 to 21.83 ms. In that process launch at frame 1,371 took 46.03 ms of
+physics for 25.63 million cycles, three ticks before the 21.83 ms impact.
+Compare builds within each window. HEAD also ran faster in the final window. A
+scheduling trace would help explain long elapsed delays with little extra thread
+work.
+
+**Short controls.** Median physics ms in alternating fresh processes. Use the
+stock runner except for the CPU 4 series with thread counters and solver hashes.
+
+| Shots              | Pairs |  First impact | Repeat impact |
+| ------------------ | ----: | ------------: | ------------: |
+| 512 spatial        |     6 |   9.67 → 8.50 |   9.16 → 8.47 |
+| 512 spatial, CPU 4 |     6 |   8.76 → 7.96 |   8.70 → 7.98 |
+| 1,024 spatial      |     4 | 17.78 → 17.31 | 16.44 → 16.30 |
+| 512 planar         |     3 |   3.32 → 3.32 |   3.19 → 3.38 |
+
+At 512 shots, both spatial impacts improved in all twelve pairs. All six solver
+hashes agreed across the pinned runs. At 1,024 shots, first launch still took
+22.74 ms of scenario time including 11.84 ms of physics, down from 25.07 and
+13.16 ms respectively. The small change in repeat impact at 1,024 is
+inconclusive.
+
+The planar repeat was slower in two of three pairs. Reversing the starting order
+and pinning the stock runner to CPU 4 for eight more pairs gave 3.33 → 3.24 ms
+at first impact and 3.27 → 3.10 ms at repeat, with both improving in every pair.
+Three pairs each of `melee-3d 256 shared sync` and `arena-3d 128 objective` took
+median summed physics times of 202.10 → 190.34 and 135.38 → 122.75 ms. Melee
+exceeded 10 ms on frame 17 in all runs. Frame 9 saved 6,072 B and all later
+allocations matched. Arena stayed within budget. All short controls matched
+work, traces and collection counts.
+
+**Decision.** Keep 059 active. At 1,024 shots isolate host registration and
+physics preparation at launch. Check impact separately. At 512, capture
+scheduling alongside phase cycles if the long stalls recur.
+
+**Verification.** Windows and Linux x64 each passed 10,202 Release and 10,063
+ReleaseLean tests with full reported line, branch and executable method
+coverage. All 14 replay fixtures matched across the four lanes. ARM64 requires
+hosted CI. Changed C# passed formatting. DocFX built with warnings as errors and
+the Pages check passed. Captures are under `artifacts/var-f94ac10b/`. Use
+`accepted/` for the phase comparison, `verified/` for coverage and replay, and
+`decision/` for the final whole-tick timings.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -6472,9 +6604,10 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow the [distribution and response comparison](#volley-spatial-distribution)
-  with thread cycles by phase on slow and typical 512-shot impacts. Separate
-  deferred contact updates from pair admission and the velocity solve.
+  follow the [impact variability comparison](#volley-impact-variation)
+  with the first recurring miss at 1,024 shots. Separate host registration
+  from physics preparation on launch. If the 512-shot stalls recur, capture
+  scheduling alongside phase cycles.
   Keep first-use and sustained comparisons at 512, the 1,024 control and the
   [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)

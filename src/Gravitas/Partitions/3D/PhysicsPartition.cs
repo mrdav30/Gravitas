@@ -278,6 +278,13 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
     {
         ChronicleGuard.ThrowIfNegative(item, nameof(item));
         ContainedDynamicObjects ??= new();
+        // Keep ascending appends constant-time. Probe existing IDs directly
+        // only when membership also proves the requested awake state.
+        ReadOnlySpan<int> ids = ContainedDynamicObjects.AsReadOnlySpan();
+        if (awake == true && AwakeDynamicObjectCount == ids.Length
+            && !ids.IsEmpty && item <= ids[ids.Length - 1] && ids.BinarySearch(item) >= 0)
+            return;
+
         if (ContainedDynamicObjects.TryAddUnique(item))
         {
             MarkOccupied(item);
@@ -285,7 +292,7 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
             if (ContainedDynamicObjects.Count == 1)
                 ActivationId = Owner.ActivatePartition(this);
         }
-        else if (awake.HasValue && (!awake.Value || AwakeDynamicObjectCount != DynamicObjectCount))
+        else if (awake.HasValue)
         {
             SetMemberAwake(item, awake.Value);
         }

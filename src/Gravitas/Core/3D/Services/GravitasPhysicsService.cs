@@ -274,6 +274,7 @@ public sealed partial class GravitasPhysicsService
         _discreteResponsePairs.Clear(clearRetainedReferences: true);
         _discreteIslandNodes.Clear(clearRetainedReferences: true);
         _discreteIslandConstraints.Clear(clearRetainedReferences: true);
+        _lastFrameQuery = null;
         _continuousCollisionCandidates.Clear();
         _dirtyContinuousCollisionCandidates.Clear();
         _continuousCollisionCandidateLifetimes.Clear();

@@ -11,6 +11,20 @@ namespace Gravitas.Tests.Colliders;
 public sealed class ColliderExactScaleAdmissionTests
 {
     [Fact]
+    public void SpatialRootTranslation_PreservesExactPositionAndBasis()
+    {
+        var position = new Vector3d(Fixed64.MinIncrement, Fixed64.MaxValue, Fixed64.FromRaw(-123456789));
+        var root = new FixedTransform(position, FixedQuaternion.Identity, Vector3d.One);
+        Assert.True(root.TryGetLocalToWorldMatrix(out var expected));
+
+        var scale = ColliderScalePolicy.Capture(root, out var matrix, out var rotation);
+
+        Assert.Equal(expected, matrix);
+        Assert.Equal(Vector3d.One, scale);
+        Assert.Equal(FixedQuaternion.Identity, rotation);
+    }
+
+    [Fact]
     public void PlanarRootTranslation_PreservesExactPositionAndMixedHeight()
     {
         var position = new Vector3d(Fixed64.Epsilon, (Fixed64)(-7), Fixed64.FromRaw(123456789));

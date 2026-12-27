@@ -850,6 +850,9 @@ public partial class SolidBody
         Vector3d angularVelocity,
         Fixed64 deltaTime)
     {
+        if (angularVelocity == Vector3d.Zero)
+            return startRotation.Normalized;
+
         FixedQuaternion angularVelocityQuaternion = new(
             angularVelocity.X,
             angularVelocity.Y,

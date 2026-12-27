@@ -570,6 +570,26 @@ public sealed class GravitasQuery3DServiceSweepTests
     }
 
     [Fact]
+    public void SweepSphereAll_ShouldKeepNewMembersAfterNarrowerOverlaps()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        // In ID order the wall is a suffix on the left and a prefix on the right.
+        var left = CreateDynamicCollider(context, new LSSphereCollider(), Vector3d.Left * 3, immovable: true);
+        var wall = CreateDynamicCollider(context, new LSCuboidCollider { Size = new Vector3d(12, 1, 1) },
+            Vector3d.Zero, immovable: true);
+        var right = CreateDynamicCollider(context, new LSSphereCollider(), Vector3d.Right * 3, immovable: true);
+        var hits = new SwiftList<Physics3DHit>();
+        Vector3d end = Vector3d.Right * 8;
+
+        context.Query3D.SweepSphereAll(-end, end, Fixed64.Quarter, IncludeLayerZero, hits).Should().Be(3);
+
+        context.Query3D.LastQueryCandidateCount.Should().Be(3);
+        hits[0].Collider.Should().BeSameAs(wall);
+        hits[1].Collider.Should().BeSameAs(left);
+        hits[2].Collider.Should().BeSameAs(right);
+    }
+
+    [Fact]
     public void SweepSphereAll_ShouldSuppressDuplicatesAndOrderByImpactDistance()
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();

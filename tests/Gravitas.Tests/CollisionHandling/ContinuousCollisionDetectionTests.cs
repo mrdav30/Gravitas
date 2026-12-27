@@ -35,6 +35,50 @@ public sealed partial class ContinuousCollisionDetectionTests
     }
 
     [Fact]
+    public void RepeatedSpatialSweep_ShouldRespectExactBoundsAndCurrentParticipation()
+    {
+        using var scenario = CreateCcdScenario();
+        var target = scenario.CreateSphere(Vector3d.Zero).Body;
+        var physics = scenario.Context.Physics;
+        Fixed64 edge = target.ResolveContinuousCollisionProxyRadius();
+        Vector3d extent = Vector3d.One * (edge + Fixed64.One);
+        var touching = new FixedBoundVolume(-extent, new Vector3d(extent.X, extent.Y, -edge));
+        var outside = new FixedBoundVolume(-extent, touching.Max - Vector3d.Forward * Fixed64.MinIncrement);
+
+        physics.QueryContinuousCollisionCandidates(outside).Should().BeEmpty();
+        physics.QueryContinuousCollisionCandidates(touching).Should().Equal(target.DynamicId);
+        target.Collider.IsActive = false;
+        physics.QueryContinuousCollisionCandidates(touching).Should().BeEmpty();
+        target.Collider.IsActive = true;
+        physics.QueryContinuousCollisionCandidates(touching).Should().Equal(target.DynamicId);
+    }
+
+    [Fact]
+    public void RepeatedSpatialSweep_ShouldReplaceChangedPathsAndPreserveOrder()
+    {
+        using var scenario = CreateCcdScenario();
+        var physics = scenario.Context.Physics;
+        Vector3d point = Vector3d.Right * 6;
+        var incoming = scenario.CreateSphere(Vector3d.Zero).Body;
+        var departing = scenario.CreateSphere(point + Vector3d.Left * 4).Body;
+        var stationary = scenario.CreateSphere(point).Body;
+        departing.AddLinearImpulse(Vector3d.Right * 4);
+        var bounds = new FixedBoundVolume(point, point);
+
+        physics.QueryContinuousCollisionCandidates(bounds).Should().Equal(departing.DynamicId, stationary.DynamicId);
+        physics.QueryContinuousCollisionCandidates(bounds).Should().Equal(departing.DynamicId, stationary.DynamicId);
+
+        departing.ApplyContinuousCollisionHandoff(point + Vector3d.Left * 2, Vector3d.Left * 4,
+            Fixed64.Half, null, null).Should().BeTrue();
+        incoming.ApplyContinuousCollisionHandoff(Vector3d.Zero, point * 2,
+            Fixed64.Half, null, null).Should().BeTrue();
+
+        // Unchanged paths precede the changed suffix, even with a higher ID.
+        physics.QueryContinuousCollisionCandidates(bounds).Should().Equal(stationary.DynamicId, incoming.DynamicId);
+        physics.QueryContinuousCollisionCandidates(bounds).Should().Equal(stationary.DynamicId, incoming.DynamicId);
+    }
+
+    [Fact]
     public void PreparedContinuousCollisionIndex_MotionTypeTransitions_ShouldRebuildCurrentRole3D()
     {
         using PhysicsScenarioBuilder scenario = CreateCcdScenario();

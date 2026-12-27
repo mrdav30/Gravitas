@@ -111,6 +111,12 @@ The solver orders the completed constraints by island, contact before joint,
 then stable endpoint IDs and joint ID. Planar physics also orders the contact
 pairs for grounding.
 
+When a 3D step has no enabled joints and every contact has at most one
+movable body, each movable body already identifies its own island. The
+service groups contacts directly by that ID. Multiple contacts on the same
+body still solve together. An enabled joint or a contact linking two
+movable bodies in a multi-pair step requires the full graph.
+
 | Domain | Contact rows                            | Joint rows | Island key                 |
 | ------ | --------------------------------------- | ---------- | -------------------------- |
 | 3D     | `CollisionPair` / `ContactManifold`     | `Joint3D`  | `SolidBody.DynamicId`      |

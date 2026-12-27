@@ -210,6 +210,13 @@ preparation, index edits and mixed queries that share the buffers discard the
 lookup. Removing an inactive entry also discards it so that a reactivated
 collider can return on the next sweep.
 
+The 3D service also shares a frame-start lookup between successive spatial
+or mixed searches when all six bounds match exactly. Each request checks
+lifetimes again and searches the changed paths. Removing a frame-start ID
+or appending a changed path makes the combined list ineligible for reuse.
+Rebuilding the frame index also discards the lookup. Rotation and translation
+still evaluate their own collision rules.
+
 Handoff boundaries are right-continuous: when a target reverses exactly at a
 shared boundary, the successor segment owns that instant. Because canonical
 segments are chronological and non-overlapping, the first admitted non-boundary

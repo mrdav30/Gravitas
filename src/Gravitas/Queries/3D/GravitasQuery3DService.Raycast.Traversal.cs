@@ -107,11 +107,15 @@ public sealed partial class GravitasQuery3DService
             if (members == null || members.Count == 0)
                 return;
 
-            // The cast and filters are fixed throughout traversal. Equal role
-            // lists repeat every candidate. Partial overlaps still use RaycastVersion.
+            // A narrower voxel can repeat either end of the last sorted role list.
+            // Keep the larger list as the hint. Other overlaps still use RaycastVersion.
             ReadOnlySpan<int> ids = members.AsReadOnlySpan();
-            if (previous != null && ids.SequenceEqual(previous.AsReadOnlySpan()))
-                return;
+            if (previous != null)
+            {
+                ReadOnlySpan<int> prior = previous.AsReadOnlySpan();
+                if (prior.StartsWith(ids) || prior.EndsWith(ids))
+                    return;
+            }
 
             previous = members;
             foreach (int colliderId in ids)

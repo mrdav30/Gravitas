@@ -16,6 +16,10 @@ namespace Gravitas;
 /// <content>Maintains spatial sweep candidates and coordinates continuous collision handoffs and iteration limits.</content>
 public sealed partial class GravitasPhysicsService
 {
+    // Only an intact frame-start result can be reused. Changed paths and
+    // registration lifetimes are checked again even on an identical sweep.
+    private FixedBoundVolume? _lastFrameQuery;
+
     internal bool HasProcessedMotion(SolidBody body) => _processedContinuousCollisionBodies.Contains(body);
 
     internal void RefreshChangedMotion(SolidBody body)
@@ -38,6 +42,7 @@ public sealed partial class GravitasPhysicsService
 
         // A ground callback may redirect a body already in this index.
         using var changes = _context.CaptureMotionChanges();
+        _lastFrameQuery = null;
         _continuousCollisionCandidates.Clear();
         _dirtyContinuousCollisionCandidates.Clear();
         _dirtyContinuousCollisionBodyIds.Clear();
@@ -66,6 +71,7 @@ public sealed partial class GravitasPhysicsService
 
         _continuousCollisionCandidateLifetimes[body.DynamicId] =
             new ColliderLifetimeToken(body.Collider);
+        _lastFrameQuery = null;
         _continuousCollisionCandidates.Add(
             body.DynamicId,
             DynamicCcdCandidateIndex.CreateBoundsBetween(
@@ -75,14 +81,16 @@ public sealed partial class GravitasPhysicsService
         body.InitialContinuousCollisionPathIndexed = true;
     }
 
-    /// <summary>
-    /// Runs this context's visual interpolation step for dynamic bodies.
-    /// </summary>
-
+    /// <summary>Returns borrowed IDs. Read without modifying until the next spatial or mixed lookup.</summary>
     internal SwiftList<int> QueryContinuousCollisionCandidates(FixedBoundVolume sourceBounds)
     {
         PrepareContinuousCollisionFrame();
-        _continuousCollisionCandidates.Query(sourceBounds, _continuousCollisionCandidateIds);
+        if (_lastFrameQuery is not { } prior || prior.Min != sourceBounds.Min || prior.Max != sourceBounds.Max)
+        {
+            _lastFrameQuery = null;
+            _continuousCollisionCandidates.Query(sourceBounds, _continuousCollisionCandidateIds);
+            _lastFrameQuery = sourceBounds;
+        }
         _dirtyContinuousCollisionCandidates.Query(sourceBounds, _dirtyContinuousCollisionCandidateIds);
         int retainedCount = 0;
         for (int i = 0; i < _continuousCollisionCandidateIds.Count; i++)
@@ -94,6 +102,9 @@ public sealed partial class GravitasPhysicsService
                 _continuousCollisionCandidateIds[retainedCount++] = dynamicId;
             }
         }
+
+        if (retainedCount != _continuousCollisionCandidateIds.Count || _dirtyContinuousCollisionCandidateIds.Count > 0)
+            _lastFrameQuery = null;
 
         while (_continuousCollisionCandidateIds.Count > retainedCount)
             _continuousCollisionCandidateIds.RemoveAt(

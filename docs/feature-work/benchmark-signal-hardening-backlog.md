@@ -576,6 +576,16 @@ Including first impacts, 94 → 29 of 128 exceeded 10 ms. Repeat p95 still reach
 impact took 19.51 → 17.88 ms. Keep 059 active and compare thread cycles by phase
 for slow and typical 512-shot impacts.
 
+**2026-12-26 ·
+[Spatial impact variability](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#volley-impact-variation).**
+Against `f94ac10b`, median spatial repeat impact at 512 shots fell from 8.82 to
+8.03 ms and p95 from 10.14 to 9.00 ms across eight pairs of 32 cycles on CPU 4.
+Median thread cycles fell from 31.69 to 28.79 million. Including first impacts,
+17 → 2 of 256 exceeded 10 ms. Repeat volleys allocated zero bytes. The preceding
+trial saw 30 → 12 misses and one 21.83 ms impact. Capture scheduling if those
+stalls recur. Keep 059 active. At 1,024 shots, separate registration from step
+preparation at launch.
+
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup

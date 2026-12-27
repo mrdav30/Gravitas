@@ -62,6 +62,13 @@ internal static class ColliderScalePolicy
         out FixedQuaternion worldRotation)
     {
         ChronicleGuard.ThrowIfNull(transform, nameof(transform));
+        if (transform.Parent == null && transform.LocalRotation == FixedQuaternion.Identity
+            && transform.LocalScale == Vector3d.One)
+        {
+            worldMatrix = Fixed4x4.CreateTranslation(transform.LocalPosition);
+            worldRotation = FixedQuaternion.Identity;
+            return Vector3d.One;
+        }
         ValidateAncestry(transform);
 
         Vector3d worldScale = default;
@@ -206,6 +213,9 @@ internal static class ColliderScalePolicy
         Fixed64 partScale,
         Fixed64 divisor)
     {
+        if (ownerScale == Fixed64.One && partScale == Fixed64.One && divisor == Fixed64.One)
+            return value;
+
         ChronicleGuard.ThrowIfArgument(
             !Fixed64.TryMultiplyDivide(value, ownerScale, partScale, divisor, out Fixed64 result),
             nameof(value),

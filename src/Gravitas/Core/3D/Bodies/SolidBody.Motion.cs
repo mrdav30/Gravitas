@@ -835,6 +835,11 @@ public partial class SolidBody
         Vector3d startVelocity,
         Vector3d angularAcceleration)
     {
+        // Drag, friction and damping vanish at rest. Still publish the step's
+        // speed, direction and acceleration in RefreshAngularMotionState.
+        if (startVelocity == Vector3d.Zero && angularAcceleration == Vector3d.Zero)
+            return Vector3d.Zero;
+
         Fixed64 deltaTime = Context.DeltaTime;
         Vector3d velocity = startVelocity
             + ProjectAngularMotion(angularAcceleration * deltaTime);
