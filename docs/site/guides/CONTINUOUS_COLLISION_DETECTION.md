@@ -409,6 +409,18 @@ gap must strictly exceed the combined motion bound.
 Pending geometry, unrepresentable samples and inconclusive gaps fall back
 to ordinary pose sampling and contact detection.
 
+Frame preparation computes the end pose of an off-center body even in
+discrete mode. Movement can reuse that result while the starting pose,
+mass pivot and projected travel still match. Spatial motion also checks
+angular velocity and step duration. Planar motion compares the signed
+turn before wrapping the angle. If a callback changes an input, movement
+uses the current motion.
+
+The original endpoint stays in the trajectory while queries sample
+other fractions. A collision handoff or an orbit sample using a different
+pivot or spatial step duration clears eligibility for movement reuse.
+Only fresh preparation can restore it.
+
 A prepared trajectory can reuse its last off-center position for another
 query at the same frame fraction and pivot. Spatial sampling also requires
 the same step duration. Replacing, shortening or clearing a trajectory

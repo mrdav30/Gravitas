@@ -64,6 +64,8 @@ The [density comparison](#volley-density) separates shot spacing from
 the cost of testing and updating spatial targets.
 The [discrete orbit comparison](#discrete-orbits) separates moving a mass
 center from sorting occupied voxels that cannot produce a contact.
+[Prepared motion](#prepared-orbits) removes a second origin calculation
+when the body still follows the same path.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -7834,6 +7836,126 @@ fixtures matched across the four lanes. ARM64 was not run. Formatting, DocFX and
 562 rendered pages passed. Local captures are under `artifacts/spin-4dc7b443/`.
 Driver and timing changes stay outside the source tree.
 
+<a id="prepared-orbits"></a>
+
+#### 2026-12-27 · Reusing prepared motion for off-center bodies
+
+**Cost.** [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055) paid
+twice to recover the body origin from its moving mass center. Even discrete
+bodies prepare trajectories so continuous sources can test them. Movement
+repeated the same calculation.
+
+Repeat the [discrete orbit comparison](#discrete-orbits) on `21a07f0a` with its
+four CI pins. The two initial spatial offset-mass runs at 1,024 bodies took
+16.54 and 14.19 ms per physics step. Instrumenting HEAD and the first version of
+reuse showed 2,048 → 1,024 calls to `ResolveMotionPosition` on each of 48
+offset-mass steps per dimension. Median inclusive time fell from 4.74 to 2.35 ms
+in 3D and 1.18 to 0.59 ms in 2D. The shifted-origin control kept 2,048 calls to
+the cheap zero-pivot path, under 0.05 ms combined.
+
+**Change.** Each body seeds its existing orbit sample with the prepared
+endpoint. [Movement](../site/guides/CONTINUOUS_COLLISION_DETECTION.md) checks
+the live pose, pivot and projected displacement, plus angular velocity and step
+duration in 3D or the signed angular delta in 2D. Sampling another fraction of
+the same orbit keeps the original endpoint eligible. A sample with a different
+pivot or spatial step duration, a handoff or a path reset clears eligibility. No
+change to the solver, sweep admission, replay format or host settings.
+
+**Why retain the endpoint?** The first version cleared eligibility on any new
+sample. With 1,024 spatial bodies, movement then reused 1,024 endpoints in
+discrete mode, 776 with one continuous source per 4 × 4 patch and only one with
+all sources continuous. The first timing series gave 13.42 → 10.96, 15.47 →
+13.69 and 28.07 → 28.13 ms respectively. The shifted-origin discrete control
+rose 14.60 → 14.76 ms, then split four pairs each way on a reverse repeat. A
+competing job overlapped a trigger control. Keep that exploratory series
+separate.
+
+Retaining the endpoint across samples of the same orbit allowed all 1,024 bodies
+to reuse it in each mode. In the all-continuous probe, total position
+calculations per step fell from 5,119 to 4,096 spatial and from 6,142 to 5,119
+planar. Intermediate queries still compute the requested positions.
+
+**Comparison.** Windows x64, i7-9700K, .NET 10 Release, tiering off. Gravitas
+DLL SHA-256 prefixes `B81E7B129397` → `E33F22BA6E04`. Alternate fresh processes
+on logical CPU 4 and reverse case order. Use the same 32 Hz scenarios, 17 warmup
+steps and 48 measured steps. Each cell gives the median of six process results
+in ms for `Simulate` plus `LateSimulate` (25th sorted step per process).
+
+| Discrete       |    256 planar |   256 spatial |  1,024 planar | 1,024 spatial |
+| -------------- | ------------: | ------------: | ------------: | ------------: |
+| Still          | 0.154 → 0.157 | 0.196 → 0.190 | 0.746 → 0.727 |   1.15 → 1.12 |
+| Centered spin  | 0.169 → 0.169 | 0.629 → 0.604 | 0.807 → 0.763 |   2.87 → 2.86 |
+| Offset mass    | 0.732 → 0.588 |   2.90 → 2.21 |   3.30 → 2.73 | 13.49 → 11.02 |
+| Shifted origin |   1.10 → 1.09 |   3.20 → 3.16 |   5.04 → 4.97 | 14.64 → 14.66 |
+
+The offset-mass cases took less time and fewer thread cycles in all six pairs at
+both scales in both dimensions. For 1,024 spatial bodies, the six process
+results ranged from 13.33 to 14.25 ms on HEAD and 10.90 to 11.09 ms with reuse.
+Median thread cycles fell from 48.39 to 39.47 million. The shifted-origin
+control has a zero pivot. Its cycles split three pairs each way. Both spatial
+orbits exceeded 10 ms on all 288 steps each per build. Neither exceeded 31.25
+ms. The 256-body planar stationary control rose by about 3 µs, with five of six
+pairs slower.
+
+**Other workloads.** Four pairs per row on the same CPU. Use a single static
+trigger of radius one at +X near the first body in the first row. The other rows
+have no trigger.
+
+| 1,024 bodies                               |        Planar |       Spatial |
+| ------------------------------------------ | ------------: | ------------: |
+| Discrete offset mass with a static trigger |   4.65 → 4.06 | 13.36 → 10.94 |
+| Offset mass, 1 in 16 continuous            |   4.52 → 3.86 | 15.28 → 12.85 |
+| Offset mass, all continuous                | 13.29 → 12.68 | 28.13 → 25.49 |
+| Shifted origin, all continuous             |   6.83 → 6.85 | 17.42 → 17.41 |
+
+All four spatial pairs improved on both time and cycles for each offset-mass
+case. With continuous collision on every spatial source, the 31.25 ms miss count
+fell from nine to zero across 192 steps. Treat that as a run observation, not a
+bound. The planar trigger and fully continuous offset-mass cases each improved
+in three of four pairs.
+
+**Memory.** Warm steps in both orbit layouts without a trigger reported 0 B per
+step on the calling thread. With the trigger, both builds reported 608 B once in
+2D and 2,736 B once in 3D per process. Placing a flag inside the sample tuple
+initially added 8 B per body. Keeping it on the body and updating both fields
+together retained the HEAD object sizes in a Windows x64 allocation probe (1,088
+B planar and 1,856 B spatial, excluding referenced objects).
+
+The stationary and centered-spin controls had five isolated nonzero allocation
+readings on HEAD and six with reuse, up to 5,328 B. Repeating just those
+controls with build order reversed gave zero across 2,304 steps per build. Their
+cause remains unresolved. The small planar stationary increase narrowed to 0.5
+µs. At 1,024 spatial bodies all six stationary repeats ran slower (1.110 → 1.138
+ms), reversing the direction of the main comparison. No consistent benefit is
+claimed for centered bodies.
+
+**Gameplay controls.** Four alternating unpinned pairs matched frame work,
+allocations and traces. Median summed physics time was 187.04 → 187.53 ms for
+`melee-3d 256 shared sync`, 220.36 → 219.24 ms for
+`volley-3d 512 sync continuous` and 44.48 → 44.39 ms for
+`volley-2d 512 sync continuous`. The differences were small and mixed. Neither
+build missed 31.25 ms in those scenarios.
+
+**Correctness.** All 65 steps of the two discrete orbit layouts at 1,024 bodies
+in both dimensions matched HEAD byte for byte for collider centers (266,240
+samples). Final replay hashes matched per case. Trusting any end-of-frame sample
+failed all 14 original edit cases in a disposable build. Allowing two samples on
+the edited orbit to re-enable the original endpoint failed both pivot tests and
+the spatial step-duration case. The tests compare movement after each edit to
+preparation with the edit already applied. All 61 focused cases passed against
+the HEAD DLL. Windows and Linux x64 each passed 10,239 Release and 10,100
+ReleaseLean tests with full reported line, branch and method coverage. All 14
+native replay fixtures matched across those four lanes. ARM64 was not run.
+Formatting, DocFX and 562 rendered pages passed. Local evidence is under
+`artifacts/pivot-21a07f0a/` and `artifacts/pivot-21a07f0a-retained/`.
+Instrumentation stays outside the source tree.
+
+**Decision.** Keep the reuse check and leave 055 open. The two equivalent orbits
+still miss the spatial physics budget. Next compare collider pose publication
+against voxel refresh at 1,024. Preserve shape versions, callback order and the
+shifted-origin control. Check the prevalence of each layout in host traces
+before making a capacity claim.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -7865,10 +7987,10 @@ control. Take these investigations in order of measured host impact.
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial
   control and sustained 128-shot timing with thread cycles.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
-  follow the [discrete orbit comparison](#discrete-orbits) by measuring
-  reuse of the prepared endpoint when all motion inputs still match.
-  Include ground callbacks and same-step handoffs. Keep rotational
-  candidate admission in [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053).
+  compare collider pose publication and partition refresh in both
+  [off-center layouts](#prepared-orbits) at 1,024 spatial bodies.
+  Check how often hosts use each layout. Keep rotational candidate
+  admission in [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053).
 - For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),
   compare host reuse and fresh construction under identical retirement,
   registration and query schedules. Check the higher 20 Hz march allocation.

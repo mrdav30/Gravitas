@@ -69,6 +69,71 @@ public sealed partial class ContinuousCollisionDetectionTests
             body.SampleContinuousCollisionPosition(Fixed64.Half));
     }
 
+    [Theory]
+    [InlineData("position")]
+    [InlineData("rotation")]
+    [InlineData("travel")]
+    [InlineData("spin")]
+    [InlineData("pivot")]
+    [InlineData("resampled pivot")]
+    [InlineData("duration")]
+    [InlineData("resampled duration")]
+    public void PreparedOrbit_UsesLiveMotionAfterAnEdit(string edit)
+    {
+        Assert.Equal(Move(false), Move(true));
+
+        (Vector3d Position, FixedQuaternion Rotation) Move(bool prepareBeforeEdit)
+        {
+            using var scene = CreateCcdScenario();
+            var context = scene.Context;
+            context.SetFrameRate(1);
+            var collider = new LSSphereCollider { Radius = Fixed64.Half, LocalOffset = Vector3d.Right };
+            var body = scene.CreateBody(collider, Vector3d.Zero, FixedQuaternion.Identity).Body;
+            body.UseManualGrounding();
+            body.ApplyCollisionAngularVelocityDelta(Vector3d.Up);
+            context.AdvanceLateSimulateToken();
+            if (prepareBeforeEdit)
+                body.EnsureContinuousCollisionFramePrepared(context.LateSimulateToken);
+
+            switch (edit)
+            {
+                case "position":
+                    body.SetPosition(Vector3d.Right);
+                    break;
+                case "rotation":
+                    body.SetRotation(PhysicsScenarioBuilder.Yaw(90));
+                    break;
+                case "travel":
+                    body.ApplyCollisionLinearVelocityDelta(Vector3d.Right);
+                    break;
+                case "spin":
+                    body.ApplyCollisionAngularVelocityDelta(Vector3d.Up);
+                    break;
+                case "pivot":
+                case "resampled pivot":
+                    body.Agent.Transform.LocalScale = Vector3d.One * Fixed64.Two;
+                    Assert.True(collider.RebuildRuntimeShapeOnly());
+                    break;
+                case "duration":
+                case "resampled duration":
+                    context.SetFrameRate(2);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(edit));
+            }
+
+            if (prepareBeforeEdit && edit is "resampled pivot" or "resampled duration")
+            {
+                // The second sample shares the edited orbit. It cannot restore the old endpoint.
+                body.SampleContinuousCollisionPosition(Fixed64.Half);
+                body.SampleContinuousCollisionPosition(Fixed64.One);
+            }
+
+            body.LateSimulate();
+            return (body.Position3d, body.Rotation);
+        }
+    }
+
     [Fact]
     public void PreparedOrbit_TracksSampleInputsAndRefreshedMassCenter()
     {

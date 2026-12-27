@@ -895,14 +895,30 @@ public partial class SolidBody
         return friction * _normalForce.Magnitude * Context.DeltaTime;
     }
 
+    private Vector3d ResolveProposedMotion(Vector3d start, out FixedQuaternion rotation)
+    {
+        var travel = ProjectLinearMotion(_linearVelocity) * Context.DeltaTime;
+        // Earlier callbacks can edit the pose or velocity after frame preparation.
+        if (_canReusePreparedEndpoint && _lastOrbitSample.Pivot == MotionPivot
+            && _lastOrbitSample.DeltaTime == Context.DeltaTime)
+        {
+            var segment = _continuousCollisionTrajectory[0];
+            if (segment.StartPosition == start && segment.StartRotation == Rotation
+                && segment.Displacement == travel && segment.AngularVelocity == _angularVelocity)
+            {
+                rotation = segment.TargetRotation;
+                return segment.EndPosition;
+            }
+        }
+
+        rotation = IntegrateAngularRotation(Rotation, Context.DeltaTime);
+        return ResolveMotionPosition(start, travel, Rotation, rotation);
+    }
+
     private void NonKinematicUpdate(Vector3d angularVelocityStateStart)
     {
         Vector3d start = Position3d;
-        // An earlier movement callback or a sub-threshold handoff can
-        // change the pose or velocity after frame preparation.
-        FixedQuaternion rotation = IntegrateAngularRotation(Rotation, Context.DeltaTime);
-        Vector3d position = ResolveMotionPosition(start, ProjectLinearMotion(_linearVelocity) * Context.DeltaTime,
-            Rotation, rotation);
+        Vector3d position = ResolveProposedMotion(start, out FixedQuaternion rotation);
         bool rotationalSweep = TryResolveRotationalContinuousCollision(start, ref position, Rotation, ref rotation);
         if (!rotationalSweep)
             ResolveTranslationalMotion(start, ref position, ref rotation, Context.DeltaTime, Fixed64.Zero, false);

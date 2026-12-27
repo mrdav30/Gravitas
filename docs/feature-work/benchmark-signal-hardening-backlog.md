@@ -1257,10 +1257,18 @@ spin fell from 11.19 to 3.66 ms. Both orbits still exceeded 10 ms on every
 measured spatial step at 1,024. Planar callbacks require the full traversal when
 any pair is possible.
 
-**Next check.** Measure the two exact pivot calculations per body during
-preparation and movement. Test reuse only when trajectory inputs still match
-after callbacks and handoffs. Compare shifted-origin pose publication and check
-host frequency. Keep rotational CCD admission in 053.
+**2026-12-27 ·
+[Prepared orbits](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#prepared-orbits).**
+On `21a07f0a`, 1,024 discrete bodies with an offset mass center calculated their
+origins twice per tick. Reusing the prepared endpoint cut those calls from 2,048
+to 1,024. Median physics time fell from 13.49 to 11.02 ms in 3D and from 3.30 to
+2.73 ms in 2D. The shifted origin has a zero mass pivot and takes a different
+path. Both spatial layouts still exceeded 10 ms on all 288 measured steps per
+build.
+
+**Next check.** Compare the cost of publishing the shifted collider pose with
+partition refresh in both layouts. Check how often hosts use each. Keep
+rotational candidate admission in 053.
 
 ## Experimental Signals
 

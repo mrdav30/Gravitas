@@ -131,6 +131,15 @@ public partial class SolidBody
     // still be checked for every pair. A default sample always misses since
     // zero pivots take the linear path before the lookup.
     private (Fixed64 Fraction, Vector3d Pivot, Fixed64 DeltaTime, Vector3d Position) _lastOrbitSample;
+    private bool _canReusePreparedEndpoint;
+
+    private void SetOrbitSample(
+        (Fixed64 Fraction, Vector3d Pivot, Fixed64 DeltaTime, Vector3d Position) sample,
+        bool canReuseEndpoint = false)
+    {
+        _lastOrbitSample = sample;
+        _canReusePreparedEndpoint = canReuseEndpoint;
+    }
 
     // A stop at t=1 has no tail segment to distinguish it from a fresh path.
     private bool _stoppedAtFrameEnd;
@@ -151,13 +160,14 @@ public partial class SolidBody
         if (pivot == Vector3d.Zero || segment.AngularVelocity == Vector3d.Zero)
             return segment.SamplePosition(frameFraction);
 
-        if (_lastOrbitSample.Pivot == pivot && _lastOrbitSample.Fraction == frameFraction
-            && _lastOrbitSample.DeltaTime == Context.DeltaTime)
+        bool sameOrbit = _lastOrbitSample.Pivot == pivot && _lastOrbitSample.DeltaTime == Context.DeltaTime;
+        if (sameOrbit && _lastOrbitSample.Fraction == frameFraction)
             return _lastOrbitSample.Position;
 
         var position = ResolveMotionPosition(segment.StartPosition, segment.SampleDisplacement(frameFraction),
             segment.StartRotation, segment.SampleRotation(frameFraction, Context.DeltaTime));
-        _lastOrbitSample = (frameFraction, pivot, Context.DeltaTime, position);
+        SetOrbitSample((frameFraction, pivot, Context.DeltaTime, position),
+            canReuseEndpoint: _canReusePreparedEndpoint && sameOrbit);
         return position;
     }
 
@@ -336,14 +346,17 @@ public partial class SolidBody
         _continuousCollisionFrameToken = -1;
         InitialContinuousCollisionPathIndexed = false;
         _continuousCollisionAngularVelocityStepStart = Vector3d.Zero;
-        _lastOrbitSample = default;
+        SetOrbitSample(default);
         _continuousCollisionTrajectory.FastClear();
     }
 
     private void SetSingleContinuousCollisionSegment(
         ContinuousCollisionMotionSegment3D segment)
     {
-        _lastOrbitSample = default;
+        // The segment keeps the endpoint even when queries sample another fraction.
+        // Only preparation can enable reuse. A handoff or changed orbit clears it.
+        SetOrbitSample((Fixed64.One, MotionPivot, Context.DeltaTime, segment.EndPosition),
+            canReuseEndpoint: MotionPivot != Vector3d.Zero);
         _continuousCollisionTrajectory.FastClear();
         _stoppedAtFrameEnd = false;
         _continuousCollisionTrajectory.Add(segment);
@@ -384,7 +397,7 @@ public partial class SolidBody
         _continuousCollisionFrameToken = Context.LateSimulateToken;
         InitialContinuousCollisionPathIndexed = false;
         // A handoff can replace the whole trajectory under the same frame token.
-        _lastOrbitSample = default;
+        SetOrbitSample(default);
         RemoveSupersededContinuousCollisionSegments(
             startFraction,
             positionAtElapsedTime,

@@ -145,6 +145,15 @@ public sealed partial class SolidBody2D
     // still be checked for every pair. A default sample always misses since
     // zero pivots take the linear path before the lookup.
     private (Fixed64 Fraction, Vector2d Pivot, Vector2d Position) _lastOrbitSample;
+    private bool _canReusePreparedEndpoint;
+
+    private void SetOrbitSample(
+        (Fixed64 Fraction, Vector2d Pivot, Vector2d Position) sample,
+        bool canReuseEndpoint = false)
+    {
+        _lastOrbitSample = sample;
+        _canReusePreparedEndpoint = canReuseEndpoint;
+    }
 
     internal Vector2d SampleContinuousCollisionPosition(Fixed64 frameFraction)
     {
@@ -156,12 +165,14 @@ public sealed partial class SolidBody2D
         if (pivot == Vector2d.Zero || segment.AngularDelta == Fixed64.Zero)
             return segment.SamplePosition(frameFraction);
 
-        if (_lastOrbitSample.Pivot == pivot && _lastOrbitSample.Fraction == frameFraction)
+        bool sameOrbit = _lastOrbitSample.Pivot == pivot;
+        if (sameOrbit && _lastOrbitSample.Fraction == frameFraction)
             return _lastOrbitSample.Position;
 
         var position = ResolveMotionPosition(segment.StartPosition, segment.SampleDisplacement(frameFraction),
             segment.StartRotation, segment.SampleRotation(frameFraction));
-        _lastOrbitSample = (frameFraction, pivot, position);
+        SetOrbitSample((frameFraction, pivot, position),
+            canReuseEndpoint: _canReusePreparedEndpoint && sameOrbit);
         return position;
     }
 
@@ -347,7 +358,10 @@ public sealed partial class SolidBody2D
 
     private void SetContinuousCollisionFrameSegment(ContinuousCollisionMotionSegment2D segment)
     {
-        _lastOrbitSample = default;
+        // The segment keeps the endpoint even when queries sample another fraction.
+        // Only preparation can enable reuse. A handoff or changed orbit clears it.
+        SetOrbitSample((Fixed64.One, MotionPivot, segment.EndPosition),
+            canReuseEndpoint: MotionPivot != Vector2d.Zero);
         _continuousCollisionTrajectory.FastClear();
         _stoppedAtFrameEnd = false;
         _continuousCollisionTrajectory.Add(segment);
@@ -387,7 +401,7 @@ public sealed partial class SolidBody2D
         _continuousCollisionFrameToken = Context.LateSimulateToken;
         InitialContinuousCollisionPathIndexed = false;
         // A handoff can replace the whole trajectory under the same frame token.
-        _lastOrbitSample = default;
+        SetOrbitSample(default);
         RemoveSupersededContinuousCollisionFrameSegments(
             startFraction,
             positionAtElapsedTime);
@@ -571,7 +585,7 @@ public sealed partial class SolidBody2D
     {
         _continuousCollisionFrameToken = -1;
         InitialContinuousCollisionPathIndexed = false;
-        _lastOrbitSample = default;
+        SetOrbitSample(default);
         _continuousCollisionTrajectory.FastClear();
     }
 }

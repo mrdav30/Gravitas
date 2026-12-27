@@ -94,6 +94,66 @@ public sealed partial class ContinuousCollision2DTests
             body.SampleContinuousCollisionPosition(Fixed64.Half));
     }
 
+    [Theory]
+    [InlineData("position")]
+    [InlineData("rotation")]
+    [InlineData("travel")]
+    [InlineData("spin")]
+    [InlineData("pivot")]
+    [InlineData("resampled pivot")]
+    [InlineData("duration")]
+    public void PreparedOrbit_UsesLiveMotionAfterAnEdit(string edit)
+    {
+        Assert.Equal(Move(false), Move(true));
+
+        (Vector2d Position, Fixed64 Rotation) Move(bool prepareBeforeEdit)
+        {
+            using var context = CreateSpinContext(1);
+            var collider = new LSCircleCollider2D(Fixed64.Half) { LocalOffset = Vector2d.Right };
+            var body = CreateBody(context, collider, Vector2d.Zero, immovable: false);
+            body.ApplyCollisionAngularVelocityDelta(Fixed64.One);
+            context.AdvanceLateSimulateToken();
+            if (prepareBeforeEdit)
+                body.EnsureContinuousCollisionFramePrepared(context.LateSimulateToken);
+
+            switch (edit)
+            {
+                case "position":
+                    body.SetPosition(Vector2d.Right);
+                    break;
+                case "rotation":
+                    body.SetRotation(Fixed64.Quarter);
+                    break;
+                case "travel":
+                    body.ApplyCollisionLinearVelocityDelta(Vector2d.Right);
+                    break;
+                case "spin":
+                    body.ApplyCollisionAngularVelocityDelta(Fixed64.One);
+                    break;
+                case "pivot":
+                case "resampled pivot":
+                    body.Agent.Transform.LocalScale = Vector3d.One * Fixed64.Two;
+                    Assert.True(collider.RebuildRuntimeShapeOnly());
+                    break;
+                case "duration":
+                    context.SetFrameRate(2);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(edit));
+            }
+
+            if (prepareBeforeEdit && edit == "resampled pivot")
+            {
+                // The second sample shares the edited orbit. It cannot restore the old endpoint.
+                body.SampleContinuousCollisionPosition(Fixed64.Half);
+                body.SampleContinuousCollisionPosition(Fixed64.One);
+            }
+
+            body.LateSimulate();
+            return (body.Position, body.Rotation);
+        }
+    }
+
     [Fact]
     public void PreparedOrbit_TracksSampleInputsAndRefreshedMassCenter()
     {

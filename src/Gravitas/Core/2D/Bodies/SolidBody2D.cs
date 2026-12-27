@@ -803,13 +803,10 @@ public sealed partial class SolidBody2D : IRecordable
                 return;
 
             Fixed64 startRotation = _rotation;
-            Fixed64 proposedRotation = startRotation + _angularVelocity * Context.DeltaTime;
-
+            Fixed64 angularDelta = _angularVelocity * Context.DeltaTime;
+            Fixed64 proposedRotation = startRotation + angularDelta;
             Vector2d startPosition = _position;
-            // A subthreshold handoff may update velocity without queuing a
-            // tail. Use the current motion, not a cached stationary endpoint.
-            Vector2d proposedPosition = ResolveMotionPosition(startPosition,
-                ProjectLinearMotion(_linearVelocity) * Context.DeltaTime, startRotation, proposedRotation);
+            Vector2d proposedPosition = ResolveProposedMotion(startPosition, angularDelta);
             if (ShouldUseRotationalContinuousCollisionArbiter(
                     startPosition,
                     proposedPosition,
@@ -850,6 +847,20 @@ public sealed partial class SolidBody2D : IRecordable
             return;
 
         SetHostWorldPose(Agent.Transform, _position, _rotation);
+    }
+
+    private Vector2d ResolveProposedMotion(Vector2d start, Fixed64 angularDelta)
+    {
+        var travel = ProjectLinearMotion(_linearVelocity) * Context.DeltaTime;
+        if (_canReusePreparedEndpoint && _lastOrbitSample.Pivot == MotionPivot)
+        {
+            var segment = _continuousCollisionTrajectory[0];
+            if (segment.StartPosition == start && segment.StartRotation == _rotation
+                && segment.Displacement == travel && segment.AngularDelta == angularDelta)
+                return segment.EndPosition;
+        }
+
+        return ResolveMotionPosition(start, travel, _rotation, _rotation + angularDelta);
     }
 
     private void UpdateKinematicPositionAndRotation(bool updateColliderState)
