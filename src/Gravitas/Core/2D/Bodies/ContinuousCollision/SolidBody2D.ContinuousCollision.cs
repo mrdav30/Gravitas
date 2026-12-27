@@ -191,6 +191,9 @@ public sealed partial class SolidBody2D
     {
         ContinuousCollisionMotionSegment2D segment =
             _continuousCollisionTrajectory[_continuousCollisionTrajectory.Count - 1];
+        if (segment.StartFraction == Fixed64.Zero)
+            return segment.StartPosition;
+
         Vector2d frameDisplacement = ResolveLegacyContinuousCollisionFrameDisplacement();
         return segment.StartPosition - frameDisplacement * segment.StartFraction;
     }

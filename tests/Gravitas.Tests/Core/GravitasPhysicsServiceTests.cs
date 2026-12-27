@@ -33,6 +33,20 @@ public sealed class GravitasPhysicsServiceTests
         contextB.Physics.ColliderCount.Should().Be(1);
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(int.MinValue)]
+    [InlineData(int.MaxValue)]
+    public void TryGetColliderById_ShouldReturnNullForOutOfRangeIds(int id)
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+
+        context.Physics.TryGetColliderById(id, out var spatial).Should().BeFalse();
+        context.Physics2D.TryGetColliderById(id, out var planar).Should().BeFalse();
+        spatial.Should().BeNull();
+        planar.Should().BeNull();
+    }
+
     [Fact]
     public void TryGetColliderById_ShouldResolveOnlyWithinOwningContext()
     {

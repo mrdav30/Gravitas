@@ -597,6 +597,19 @@ repeat launch took 9.26 → 7.85 ms and 10 of 128 changed impacts exceeded 10 ms
 Keep 059 active. Separate static sweep traversal from voxel refresh in flight
 and capture scheduling for the remaining stalls.
 
+**2026-12-26 ·
+[Spatial motion and voxel refresh](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-motion-refresh).**
+Against `8c2974f7`, combined launch and flight physics at 1,024 shots fell from
+265.31 to 245.63 million thread cycles in six pinned pairs. Stock flight
+improved in nine of twelve pairs. Launch timing split evenly and 69 of 72
+changed launch and flight ticks still exceeded 10 ms. Across eight pinned pairs
+of 32 cycles at 512 shots, launch and flight misses fell from 122 to 58. Five
+pinned changed ticks exceeded the full frame budget against none on HEAD. Across
+twelve unpinned pairs the median repeat flight fell from 6.16 to 6.03 ms, with
+one full frame overrun on HEAD and two after the change. Keep 059 active. Check
+projected circle membership updates during voxel refresh and capture scheduler
+activity for long stalls.
+
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup

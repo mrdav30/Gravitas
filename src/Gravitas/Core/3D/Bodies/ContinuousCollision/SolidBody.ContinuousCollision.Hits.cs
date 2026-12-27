@@ -23,6 +23,8 @@ public partial class SolidBody
     private bool TryGetFirstContinuousCollisionHit(
         Vector3d startPosition,
         Vector3d proposedPosition,
+        Vector3d displacement,
+        Fixed64 segmentLength,
         Fixed64 proxyRadius,
         Fixed64 elapsedFrameFraction,
         out Vector3d normal,
@@ -56,7 +58,8 @@ public partial class SolidBody
                 : ContinuousCollisionTargetKind.None;
             bool foundDynamic3D = TryGetFirstDynamicContinuousCollisionHit(
                 startPosition,
-                proposedPosition,
+                displacement,
+                segmentLength,
                 proxyRadius,
                 elapsedFrameFraction,
                 out Physics3DHit dynamicHit3D,
@@ -77,7 +80,8 @@ public partial class SolidBody
                 : Fixed64.Zero;
             bool foundDynamicMixed = TryGetFirstDynamicMixedContinuousCollisionHit(
                 startPosition,
-                proposedPosition,
+                displacement,
+                segmentLength,
                 proxyRadius,
                 elapsedFrameFraction,
                 out DynamicMixedIntervalHit dynamicMixed);

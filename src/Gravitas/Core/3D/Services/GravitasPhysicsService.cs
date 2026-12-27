@@ -442,16 +442,8 @@ public sealed partial class GravitasPhysicsService
     /// <param name="collider">The resolved collider, if present.</param>
     /// <returns>True when the ID resolves in this context.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool TryGetColliderById(int id, out LSCollider? collider)
-    {
-        if (id < 0)
-        {
-            collider = null;
-            return false;
-        }
-
-        return _colliders.TryGetById(id, out collider);
-    }
+    public bool TryGetColliderById(int id, out LSCollider? collider) =>
+        _colliders.TryGetById(id, out collider);
 
     internal bool TryGetColliderByServiceIndex(int serviceIndex, out LSCollider? collider) =>
         _colliders.TryGetByServiceIndex(serviceIndex, out collider);

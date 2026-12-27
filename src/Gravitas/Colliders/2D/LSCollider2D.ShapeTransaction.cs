@@ -112,6 +112,12 @@ public abstract partial class LSCollider2D
     internal bool TryGetCurrentScaledOffset(out Vector2d scaledOffset)
     {
         Vector2d ownerScale = GetCurrentOwnerScale();
+        if (ownerScale == Vector2d.One || _localOffset == Vector2d.Zero)
+        {
+            scaledOffset = _localOffset;
+            return true;
+        }
+
         bool representable = Fixed64.TryMultiplyDivide(
                 _localOffset.X,
                 ownerScale.X,

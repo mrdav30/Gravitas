@@ -19,7 +19,8 @@ public partial class SolidBody
 {
     private bool TryGetFirstDynamicContinuousCollisionHit(
         Vector3d startPosition,
-        Vector3d proposedPosition,
+        Vector3d sourceDisplacement,
+        Fixed64 sourceLength,
         Fixed64 proxyRadius,
         Fixed64 elapsedFrameFraction,
         out Physics3DHit hit,
@@ -28,8 +29,6 @@ public partial class SolidBody
         hit = default;
         closingSpeed = Fixed64.Zero;
 
-        Vector3d sourceDisplacement = proposedPosition - startPosition;
-        Fixed64 sourceLength = sourceDisplacement.Magnitude;
         bool found = false;
         Physics3DHit best = default;
         Fixed64 bestClosingSpeed = Fixed64.Zero;
@@ -315,7 +314,8 @@ public partial class SolidBody
 
     private bool TryGetFirstDynamicMixedContinuousCollisionHit(
         Vector3d startPosition,
-        Vector3d proposedPosition,
+        Vector3d sourceDisplacement,
+        Fixed64 sourceLength,
         Fixed64 proxyRadius,
         Fixed64 elapsedFrameFraction,
         out DynamicMixedIntervalHit hit)
@@ -325,9 +325,6 @@ public partial class SolidBody
         if (!Context.Settings.RuntimeMode.RunsMixedContacts())
             return false;
 
-        Vector3d sourceDisplacement = proposedPosition - startPosition;
-        Fixed64 sourceLength = sourceDisplacement.Magnitude;
-        Vector3d sourceDirection = sourceDisplacement.Normalized;
         bool found = false;
         DynamicMixedIntervalHit best = default;
         long token = Context.LateSimulateToken;

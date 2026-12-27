@@ -113,17 +113,8 @@ internal sealed partial class ColliderRegistry<TCollider>
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool TryGetById(int id, out TCollider? collider)
-    {
-        if (id < 0 || !_byId.TryGetValue(id, out TCollider? value))
-        {
-            collider = null;
-            return false;
-        }
-
-        collider = value;
-        return true;
-    }
+    public bool TryGetById(int id, out TCollider? collider) =>
+        _byId.TryGetValue(id, out collider);
 
     public bool TryGetByServiceIndex(int serviceIndex, out TCollider? collider)
     {

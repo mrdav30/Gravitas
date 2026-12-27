@@ -330,6 +330,8 @@ public partial class SolidBody
                 if (!TryGetFirstContinuousCollisionHit(
                         currentPosition,
                         segmentEnd,
+                        displacement,
+                        segmentLength,
                         proxyRadius,
                         elapsedFraction,
                         out Vector3d hitNormal,

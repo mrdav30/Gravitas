@@ -131,6 +131,28 @@ public sealed class PartitionDeltaRefreshTests
     }
 
     [Fact]
+    public void SpatialCoverage_ShouldRefreshPaddingWhenCrossingIntoLargerCells()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.World.TryAddGrid(new GridConfiguration(new Vector3d(-16, -16, -16),
+            new Vector3d(0, 16, 16), topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)4)), out _)
+            .Should().BeTrue();
+        context.World.TryAddGrid(new GridConfiguration(new Vector3d(0, -16, -16),
+            new Vector3d(16, 16, 16), topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)16)), out _)
+            .Should().BeTrue();
+
+        var (body, _) = CreateBody(context, new Vector3d(-2, 6, 6), planar: false, mixed: false);
+        Move(body, null, new Vector3d(0, 6, 6), mixed: false);
+
+        // The coarse voxel starts at (0, 0, 0). Reusing the first grid's
+        // four-unit padding would reject it on both Y and Z.
+        var coordinates = body!.Collider.PartitionCoordinates!;
+        coordinates.Select(cell => cell.GridIndex).Distinct().Should().HaveCount(2);
+        foreach (var cell in coordinates)
+            GetDynamicMembership(context, cell, planar: false, mixed: false).Should().Contain(body.Collider.Id);
+    }
+
+    [Fact]
     public void MovingBetweenGridsWithMatchingLocalIndices_ShouldRemoveOldMemberships()
     {
         using GravitasWorldContext context = CreateContext(mixed: false);

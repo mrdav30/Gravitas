@@ -91,6 +91,12 @@ public abstract partial class LSCollider
     internal bool TryGetCurrentScaledOffset(out Vector3d scaledOffset)
     {
         Vector3d ownerScale = GetCurrentOwnerScale();
+        if (ownerScale == Vector3d.One || _offset == Vector3d.Zero)
+        {
+            scaledOffset = _offset;
+            return true;
+        }
+
         bool representable = Fixed64.TryMultiplyDivide(
                 _offset.X,
                 ownerScale.X,

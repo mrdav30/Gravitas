@@ -188,6 +188,9 @@ public partial class SolidBody
     {
         ContinuousCollisionMotionSegment3D segment =
             _continuousCollisionTrajectory[_continuousCollisionTrajectory.Count - 1];
+        if (segment.StartFraction == Fixed64.Zero)
+            return segment.StartPosition;
+
         Vector3d frameDisplacement = ResolveLegacyContinuousCollisionFrameDisplacement();
         return segment.StartPosition - frameDisplacement * segment.StartFraction;
     }

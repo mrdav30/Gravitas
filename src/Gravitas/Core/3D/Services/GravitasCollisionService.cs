@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
+using FixedMathSharp.Geometry;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
 using GridForge.Grids;
@@ -208,10 +209,22 @@ public sealed class GravitasCollisionService
 
         var traversal = new GridTraversalState(world, GridTraversalPaddingMode.MaxCellEdge);
         int coveredCount = 0;
+        Fixed64 previousEdge = default;
+        FixedBoundBox paddedBounds = default;
         for (int i = 0; i < _coveredVoxels.Count; i++)
         {
             Voxel voxel = _coveredVoxels[i];
-            if (collider.IsPositionInBounds(traversal.GetCellEdge(voxel), voxel.WorldPosition))
+            Fixed64 edge = traversal.GetCellEdge(voxel);
+            // A footprint can cross grids. With nonnegative cell edges we can
+            // pad the bounds once per edge change, including at fixed-point limits.
+            if (i == 0 || edge != previousEdge)
+            {
+                previousEdge = edge;
+                Vector3d padding = new(edge, edge, edge);
+                paddedBounds = FixedBoundBox.FromMinMax(collider.BoundsMin - padding, collider.BoundsMax + padding);
+            }
+
+            if (paddedBounds.Contains(voxel.WorldPosition))
                 _coveredVoxels[coveredCount++] = voxel;
         }
 
