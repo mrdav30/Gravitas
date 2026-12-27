@@ -363,7 +363,7 @@ public sealed partial class SolidBody2D : IRecordable
     /// <summary>
     /// Gets whether solver-side response may translate this pure 2D body.
     /// </summary>
-    public bool CanTranslate => Active && DynamicId >= 0 && IsDynamic && !IsPositionFullyFrozen && InverseMass > Fixed64.Zero;
+    public bool CanTranslate => Active && DynamicId >= 0 && IsDynamic && !IsPositionFullyFrozen && Mass > Fixed64.Zero;
 
     /// <summary>
     /// Gets whether solver-side response may rotate this pure 2D body around its yaw axis.

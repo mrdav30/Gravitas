@@ -271,6 +271,30 @@ public sealed class ExactMassPropertiesTests
     }
 
     [Fact]
+    public void ScaledOffsetsWithoutDisplacement_RetainEveryGuardBit()
+    {
+        Fixed64 raw = Fixed64.FromRaw(1);
+        Vector3d outer = new(Fixed64.MinValue, -raw, Fixed64.MaxValue);
+        Vector3d scale = new(Fixed64.MinValue, Fixed64.Half, Fixed64.MaxValue);
+        Vector3d offset = new(Fixed64.MinValue, raw, -Fixed64.MaxValue);
+        Vector3d innerScale = new(Fixed64.MinValue, raw, Fixed64.MaxValue);
+        FixedQuaternion rotation = FixedQuaternion.FromEulerAnglesInDegrees((Fixed64)17, (Fixed64)29, (Fixed64)43);
+
+        // Adding one raw unit to the X offset changes the scaled result by -1/2.
+        // Undo that in the full rotation path to compare the 129-bit sum on X,
+        // a sub-raw remainder on Y and exact cancellation on Z.
+        ExactMassPoint3D expected = ExactMassPoint3D.CreateScaledLocalComposition(
+            outer, scale, offset + new Vector3d(raw, Fixed64.Zero, Fixed64.Zero), innerScale,
+            new Vector3d(Fixed64.Half, Fixed64.Zero, Fixed64.Zero), FixedQuaternion.Identity);
+        ExactMassPoint3D actual = ExactMassPoint3D.CreateScaledLocalComposition(
+            outer, scale, offset, innerScale, Vector3d.Zero, rotation);
+
+        Assert.Equal(expected, actual);
+        Assert.Throws<ArgumentException>(() => ExactMassPoint3D.CreateScaledLocalComposition(
+            outer, scale, offset, innerScale, Vector3d.Zero, default));
+    }
+
+    [Fact]
     public void ParallelAxis3d_RetainsWidePointUntilTheFinalTensor()
     {
         ExactMassPoint3D point = ExactMassPoint3D.CreateScaledLocalComposition(

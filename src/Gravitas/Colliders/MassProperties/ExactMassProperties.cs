@@ -231,9 +231,9 @@ internal static class ExactMassProperties
 
     internal static ExactMassPoint3D CreatePoint(Vector3d point) =>
         new(
-            Product(Signed192.Raw(point.X), One, One),
-            Product(Signed192.Raw(point.Y), One, One),
-            Product(Signed192.Raw(point.Z), One, One));
+            ToMassCoordinate(point.X),
+            ToMassCoordinate(point.Y),
+            ToMassCoordinate(point.Z));
 
     internal static ExactMassPoint3D CreatePoint(
         Vector3d outerPoint,
@@ -243,6 +243,16 @@ internal static class ExactMassProperties
         Vector3d innerDisplacement,
         FixedQuaternion innerRotation)
     {
+        // Only the displacement rotates. Without it the basis denominator cancels,
+        // so both scaled offsets can stay exact until after addition.
+        if (innerDisplacement == Vector3d.Zero)
+        {
+            return new ExactMassPoint3D(
+                ComposeAxis(outerPoint.X, outerScale.X, innerOffset.X, innerScale.X),
+                ComposeAxis(outerPoint.Y, outerScale.Y, innerOffset.Y, innerScale.Y),
+                ComposeAxis(outerPoint.Z, outerScale.Z, innerOffset.Z, innerScale.Z));
+        }
+
         WideRationalBasis3d basis = new(innerRotation);
         Signed576 denominator = Signed576.ExtendValue(
             WideArithmetic.MultiplySigned192(
@@ -512,13 +522,13 @@ internal static class ExactMassProperties
 
         Signed320 dx = WideArithmetic.SubtractSigned320(
             point.XNumerator,
-            Product(Signed192.Raw(referencePoint.X), One, One));
+            ToMassCoordinate(referencePoint.X));
         Signed320 dy = WideArithmetic.SubtractSigned320(
             point.YNumerator,
-            Product(Signed192.Raw(referencePoint.Y), One, One));
+            ToMassCoordinate(referencePoint.Y));
         Signed320 dz = WideArithmetic.SubtractSigned320(
             point.ZNumerator,
-            Product(Signed192.Raw(referencePoint.Z), One, One));
+            ToMassCoordinate(referencePoint.Z));
         if (dx.IsZero && dy.IsZero && dz.IsZero)
         {
             tensor = centerTensor;
@@ -658,16 +668,17 @@ internal static class ExactMassProperties
             denominator,
             out value);
 
-    private static Signed320 Product(
-        Signed192 first,
-        Signed192 second,
-        Signed192 third) =>
-        Signed320.NarrowValue(
-            WideArithmetic.MultiplySigned576(
-                Signed576.ExtendValue(
-                    Signed320.ExtendValue(first)),
-                second,
-                third));
+    // Mass points have 96 fractional bits. Two Q32.32 products need at most
+    // 129 signed bits for their sum, leaving room for the 32-bit shift.
+    private static Signed320 ComposeAxis(Fixed64 outer, Fixed64 outerScale, Fixed64 inner, Fixed64 innerScale) =>
+        Signed320.ExtendValue(WideArithmetic.ShiftLeftSigned192By32(
+            WideArithmetic.AddSigned192(
+                Fixed64.GetExactRawProduct(outer, outerScale),
+                Fixed64.GetExactRawProduct(inner, innerScale))));
+
+    private static Signed320 ToMassCoordinate(Fixed64 value) =>
+        Signed320.ExtendValue(WideArithmetic.ShiftLeftSigned192By32(
+            WideArithmetic.ShiftLeftSigned192By32(Signed192.Raw(value))));
 
     private static Signed576 PowerOfOne(int exponent)
     {

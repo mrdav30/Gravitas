@@ -10,6 +10,18 @@ namespace Gravitas.Tests.Core;
 
 public sealed class SolidBody2DMassPropertiesTests
 {
+    [Theory]
+    [InlineData(1L, long.MaxValue)]
+    [InlineData(long.MaxValue, 2L)]
+    public void TranslationAtPositiveMassExtremes_PreservesEffectiveInverseMass(long raw, long inverseRaw)
+    {
+        using GravitasWorldContext context = Physics2DTestWorld.CreateContext();
+        SolidBody2D body = CreateBody(context, new LSCircleCollider2D(Fixed64.One), Fixed64.FromRaw(raw));
+
+        body.CanTranslate.Should().BeTrue();
+        body.EffectiveInverseMass.Should().Be(Fixed64.FromRaw(inverseRaw));
+    }
+
     [Fact]
     public void CapsuleTinyMassMutation_ShouldRetainBothCapsAndAngularResponse()
     {

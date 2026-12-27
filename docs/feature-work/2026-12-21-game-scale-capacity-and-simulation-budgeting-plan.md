@@ -6584,6 +6584,118 @@ the Pages check passed. Captures are under `artifacts/var-f94ac10b/`. Use
 `accepted/` for the phase comparison, `verified/` for coverage and replay, and
 `decision/` for the final whole-tick timings.
 
+<a id="spatial-launch-preparation"></a>
+
+#### 2026-12-26 · Spatial launch registration and physics preparation
+
+**Reproduce.** On Windows x64 Release, run `volley-3d 1024 sync continuous` with
+tiering off and frame CSV enabled. Use `530238a0` and its workflow pins. Before
+edits, the median of three fresh processes was 26.38 ms for launch including
+14.35 ms of physics. Reuse took 18.37 ms including 11.39 ms of physics. Frame 27
+creates and registers the bodies. Frame 91 reuses and registers them again.
+
+**Where it went.** Time the registration calls separately from the fixed step in
+a disposable build. On CPU 4 the 1,024 collider initializations took 6.59 ms at
+first launch and 3.55 ms on reuse. These include initial partitioning and any
+collection pauses. The separate mass refresh took 2.01 and 1.95 ms. In the step,
+motion and partition refresh were the largest costs at 15.69 and 15.37 million
+thread cycles on first launch, 16.25 and 12.73 million on reuse. Preparing CCD
+candidates took 4.16 and 4.07 million. These probes include timing overhead.
+
+**Changes.** Only the inner displacement rotates in a composed mass point. When
+it is zero, sum the exact scaled offsets and shift once to retain all 96
+fractional bits. Convert plain coordinates by shifting as well. Keep quaternion
+validation and the full rational path for a rotated displacement. The mass-only
+trial measured 0.44 and 0.42 ms. The boundary test compares the full stored
+point for a 129-bit signed sum, a sub-raw remainder and exact cancellation.
+
+Both dimensions test positive mass directly for translation. Even the largest
+positive mass has a reciprocal of two raw units. Spatial insertion reads awake
+state once per collider and only refreshes empty eligibility for a partition on
+the empty list. The first linear CCD segment reuses its validated endpoint and
+length. Recompute both after every response or conservative continuation.
+Normalize an all-hit sphere sweep's direction once per request when the first
+candidate passes the bounds check.
+
+**Discarded trials.** A sorted awake list cut first-launch scenario allocation
+to 8,989,080 B but made arbitrary wake changes sensitive to list shifts. A
+separate trial shared rotational candidate lists across bodies and reached
+9,499,856 B. Both put a collection on first impact in the exploratory runs. Keep
+the hash set and body-owned candidates. The machine was shared during
+exploration. Use the separate alternating runs below for the timing comparison.
+
+**First-launch allocation experiment.** Reserving coordinate storage from the
+admitted voxel count saved 352,256 B at launch, with no change to retained
+capacity. Six alternating stock pairs measured 26.29 → 24.86 ms for first launch
+but the non-physics part was nearly flat at 12.20 → 12.12 ms. In six separate
+pairs pinned to CPU 4, the median command collection pause grew from 2.52 to
+7.47 ms. Command cycles rose from 41.27 to 43.87 million on first use despite
+falling from 22.16 to 14.69 million on reuse. Test ordinary list growth with the
+other changes held fixed.
+
+Across four 32-cycle pairs of the [spatial adaptation](#spatial-first-launch)
+with 31 rehearsal frames, the reservation trial reduced median repeat launch
+from 9.62 to 8.19 ms at 512 shots. Repeat impacts measured 9.34 → 9.27 ms.
+Including first impacts, 32 → 37 of 128 exceeded 10 ms. One changed flight took
+30.47 ms of physics.
+
+**Keep ordinary list growth.** Repeat on the same source with just the two
+coordinate reservations removed. In four new alternating pairs on CPU 4, median
+first-launch command pause returned to 2.13 ms against 2.22 on HEAD. Command
+work fell from 39.42 to 32.35 million thread cycles on first use and 21.38 to
+14.76 million on reuse. Physics took 45.31 → 42.60 and 38.64 → 36.33 million
+cycles respectively. Each build still collected once during commands and once
+during physics on first launch. Neither collected at impact. Solver hashes
+matched at launch, impact and retirement for both volleys.
+
+**Stock comparison at 1,024 shots.** Alternate four fresh pairs, then six
+starting in the opposite order. Median ms across all ten, with no affinity
+override. Scenario includes physics. Measure time outside physics per sample
+before taking its median.
+
+| Frame              |      Scenario | Outside physics |       Physics | Physics over 10 ms |
+| ------------------ | ------------: | --------------: | ------------: | -----------------: |
+| 27 · first launch  | 24.73 → 21.69 |    11.14 → 9.12 | 13.38 → 12.34 |            10 → 10 |
+| 30 · first impact  | 18.45 → 18.46 |               — | 18.40 → 18.42 |            10 → 10 |
+| 91 · reuse         | 17.34 → 14.65 |     6.00 → 4.32 | 11.22 → 10.37 |             10 → 8 |
+| 94 · repeat impact | 17.29 → 17.08 |               — | 17.26 → 17.04 |            10 → 10 |
+
+First launch improved in all ten pairs, reuse in nine. First launch ranged from
+23.37–32.06 to 20.44–23.65 ms. Median scenario totals through retirement fell
+from 72.27 to 69.10 ms and 60.59 to 57.11 ms. In the initial four pairs the
+combined physics time of the four flight ticks rose from 42.72 to 44.26 ms. In
+the reversed six it fell from 42.90 to 41.03 ms. The pinned repeat impact rose
+from 16.23 to 16.84 ms. Flight and impact differences remain inconclusive. The
+trace stayed `ed423d3e9434db40a95740ba8d6e152a`. First launch still allocated
+10,335,440 B including 1,999,984 B of physics. Reuse allocated zero.
+
+**Sustained 512.** Across four more pairs of 32 cycles on CPU 4, repeat launch
+took 9.26 → 7.85 ms including 6.39 → 5.95 ms of physics. Repeat flight took 6.25
+→ 5.96 ms of physics and repeat impact 9.06 → 8.85 ms with p95 at 10.85 → 10.18
+ms. Including first impacts, 16 → 10 of 128 exceeded the physics cap. Worst
+repeat impacts reached 37.17 and 13.76 ms. Three changed ticks outside the
+volley took 15.24–23.69 ms against only 2.16–8.39 million thread cycles. All
+four pairs matched frame work, allocation, ordered work and terminal state.
+Repeat launch, flight and impact allocated zero bytes.
+
+**Controls.** Four stock 512-shot spatial pairs gave 6.68 → 6.26 ms of physics
+at launch and 9.49 → 9.17 at repeat impact. In two pairs each, median summed
+physics took 213.22 → 198.02 ms for `melee-3d 256 shared sync` and 137.92 →
+131.24 for `arena-3d 128 objective`. Melee still missed on frame 17. Planar 512
+rose from 47.87 to 50.18 ms but six more pairs on CPU 4 gave 47.37 → 46.97. All
+final controls matched work, trace and per-frame allocation.
+
+**Decision.** Keep 059 active. Check spatial motion and voxel refresh across
+launch and flight before pursuing another change to registration. Capture
+scheduler activity alongside thread cycles for long stalls at 512.
+
+**Verification.** Windows and Linux x64 each passed 10,207 Release and 10,068
+ReleaseLean tests with full reported line, branch and executable method
+coverage. All 14 replay fixtures agreed across these four lanes. ARM64 remains a
+hosted CI check. Captures under `artifacts/shot-530238a0/` include the baseline
+and probes, `result/` for the reservation trial, `decision/` for final
+measurements and `verified/` for coverage and replay.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -6604,10 +6716,10 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow the [impact variability comparison](#volley-impact-variation)
-  with the first recurring miss at 1,024 shots. Separate host registration
-  from physics preparation on launch. If the 512-shot stalls recur, capture
-  scheduling alongside phase cycles.
+  follow the [launch comparison](#spatial-launch-preparation) with a
+  profile of spatial motion and voxel refresh on frames 27–29 and 91–93.
+  Compare static sweep traversal with partition repair at 1,024 shots.
+  Capture scheduling alongside phase cycles for the 512-shot stalls.
   Keep first-use and sustained comparisons at 512, the 1,024 control and the
   [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)

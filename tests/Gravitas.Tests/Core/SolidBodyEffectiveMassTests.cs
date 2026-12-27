@@ -8,6 +8,18 @@ namespace Gravitas.Tests.Core;
 
 public sealed class SolidBodyEffectiveMassTests
 {
+    [Theory]
+    [InlineData(1L, long.MaxValue)]
+    [InlineData(long.MaxValue, 2L)]
+    public void TranslationAtPositiveMassExtremes_PreservesEffectiveInverseMass(long raw, long inverseRaw)
+    {
+        using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
+        SolidBody body = scenario.CreateSphere(Vector3d.Zero, mass: Fixed64.FromRaw(raw)).Body;
+
+        body.CanTranslate.Should().BeTrue();
+        body.EffectiveInverseMass.Should().Be(Fixed64.FromRaw(inverseRaw));
+    }
+
     [Fact]
     public void EffectiveMass_ForMovableBody_ShouldExposeRawInverseMassAndInertia()
     {

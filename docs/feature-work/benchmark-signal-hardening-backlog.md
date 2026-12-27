@@ -586,6 +586,17 @@ trial saw 30 → 12 misses and one 21.83 ms impact. Capture scheduling if those
 stalls recur. Keep 059 active. At 1,024 shots, separate registration from step
 preparation at launch.
 
+**2026-12-26 ·
+[Spatial launch preparation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-launch-preparation).**
+Against `530238a0`, ten alternating pairs at 1,024 shots gave median first
+launch of 24.73 → 21.69 ms and reuse of 17.34 → 14.65 ms. Physics still exceeded
+10 ms on all ten first launches and eight repeats. First impact stayed near 18.4
+ms. Keep ordinary coordinate growth. Pre-sizing saved 352,256 B but increased
+the command collection pause. Across four pairs of 32 cycles at 512 shots,
+repeat launch took 9.26 → 7.85 ms and 10 of 128 changed impacts exceeded 10 ms.
+Keep 059 active. Separate static sweep traversal from voxel refresh in flight
+and capture scheduling for the remaining stalls.
+
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup

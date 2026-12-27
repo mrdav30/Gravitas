@@ -486,7 +486,7 @@ public sealed partial class GravitasQuery3DService
         try
         {
             BeginSweepTrace(start3d, end3d, radius, segmentLength, layerMask, excludedCollider, includeTriggers, staticTargetsOnly);
-            TraceSweepForAllHits(start3d, end3d, radius, segment.Normalized, results);
+            TraceSweepForAllHits(start3d, end3d, radius, segment, results);
             Physics3DHitSorter.SortByDistance(results);
             _context.Diagnostics.EmitRayQuery(
                 start3d,

@@ -199,6 +199,8 @@ public sealed class GravitasQuery3DBatchTests
         closestSweeps[3].Collider.Should().BeNull();
         sweepHits[sweepRanges[0].Start].Collider.Should().BeSameAs(first);
         sweepHits[sweepRanges[1].Start].Collider.Should().BeSameAs(second);
+        sweepHits[sweepRanges[0].Start].Direction.Should().Be(closestSweeps[0].Direction);
+        sweepHits[sweepRanges[1].Start].Direction.Should().Be(closestSweeps[1].Direction);
         sweepRanges[2].Count.Should().Be(0);
         sweepRanges[3].Count.Should().Be(0);
         overlapClosestCount.Should().Be(2);

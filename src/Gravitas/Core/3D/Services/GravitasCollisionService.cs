@@ -219,8 +219,10 @@ public sealed class GravitasCollisionService
 
         // Even a survivor may need a missing partition, ID or awake bit repaired.
         partitionedCoordinates.FastClear();
+
+        bool awake = kind == PhysicsMobilityType.Dynamic && collider.Body!.IsAwakeForCollision;
         for (int i = 0; i < coveredCount; i++)
-            PartitionVoxel(collider, partitionedCoordinates, _coveredVoxels[i], kind);
+            PartitionVoxel(collider, partitionedCoordinates, _coveredVoxels[i], kind, awake);
     }
 
     private void RemoveDepartures(
@@ -285,7 +287,8 @@ public sealed class GravitasCollisionService
         LSCollider collider,
         SwiftList<WorldVoxelIndex> partitionedCoordinates,
         Voxel voxel,
-        PhysicsMobilityType kind)
+        PhysicsMobilityType kind,
+        bool awake)
     {
         if (!voxel.TryGetPartition(out PhysicsPartition? partition))
         {
@@ -300,7 +303,7 @@ public sealed class GravitasCollisionService
 
         partitionedCoordinates.Add(voxel.WorldIndex);
         if (kind == PhysicsMobilityType.Dynamic)
-            partition!.AddDynamicObject(collider.Id, collider.Body!.IsAwakeForCollision);
+            partition!.AddDynamicObject(collider.Id, awake);
         else if (kind == PhysicsMobilityType.Kinematic)
             partition!.AddKinematicObject(collider.Id);
         else

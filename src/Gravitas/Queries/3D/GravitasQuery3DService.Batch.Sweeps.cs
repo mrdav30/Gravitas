@@ -749,7 +749,7 @@ public sealed partial class GravitasQuery3DService
                 segmentLength,
                 request.LayerMask,
                 request.ExcludedCollider);
-            TraceSweepForAllHits(request.Start, request.End, request.Radius, segment.Normalized, results);
+            TraceSweepForAllHits(request.Start, request.End, request.Radius, segment, results);
             Physics3DHitSorter.SortByDistance(results);
             return results.Count;
         }

@@ -515,7 +515,8 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
         if (_retainedIndex >= 0)
             _owner!.AddPlanarMembership(id);
         _emptySinceFrame = -1;
-        _owner?.RefreshRetainedPartitionEligibility(this);
+        if (EmptyIndex >= 0)
+            _owner!.RefreshRetainedPartitionEligibility(this);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

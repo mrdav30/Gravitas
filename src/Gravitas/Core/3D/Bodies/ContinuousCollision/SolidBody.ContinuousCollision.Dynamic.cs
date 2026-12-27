@@ -288,8 +288,9 @@ public partial class SolidBody
 
         // Shape casts hold the initial rotation throughout their linear sweep.
         Vector3d displacement = ProjectLinearMotion(_linearVelocity) * initialRemainingTime;
+        Vector3d segmentEnd = AddPositionDisplacement(startPosition, displacement);
         _ = ContinuousCollisionSweepRange.ValidateEndpoint(
-            startPosition, AddPositionDisplacement(startPosition, displacement), displacement, out _);
+            startPosition, segmentEnd, displacement, out Fixed64 segmentLength);
 
         Fixed64 displacementMagnitudeSquared = displacement.MagnitudeSquared;
         if (displacementMagnitudeSquared <= Fixed64.Epsilon)
@@ -315,14 +316,15 @@ public partial class SolidBody
         {
             while (LastContinuousCollisionToiIterationCount < maxToiIterations)
             {
-                Vector3d requestedSegmentDisplacement = ProjectLinearMotion(_linearVelocity) * remainingTime;
-                Vector3d requestedSegmentEnd = AddPositionDisplacement(currentPosition, requestedSegmentDisplacement);
-                Vector3d segmentDisplacement = ContinuousCollisionSweepRange.ValidateEndpoint(
-                    currentPosition,
-                    requestedSegmentEnd,
-                    requestedSegmentDisplacement,
-                    out Fixed64 segmentLength);
-                Vector3d segmentEnd = requestedSegmentEnd;
+                // The first segment was validated before the auto-mode distance check.
+                // Every continuation needs the new velocity and remaining time.
+                if (resolved)
+                {
+                    displacement = ProjectLinearMotion(_linearVelocity) * remainingTime;
+                    segmentEnd = AddPositionDisplacement(currentPosition, displacement);
+                    _ = ContinuousCollisionSweepRange.ValidateEndpoint(
+                        currentPosition, segmentEnd, displacement, out segmentLength);
+                }
 
                 Fixed64 elapsedFraction = elapsedTime / Context.DeltaTime;
                 if (!TryGetFirstContinuousCollisionHit(

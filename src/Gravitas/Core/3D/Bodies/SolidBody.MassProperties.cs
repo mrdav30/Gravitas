@@ -86,7 +86,7 @@ public partial class SolidBody
     /// <summary>
     /// Gets whether solver-side response may translate this body.
     /// </summary>
-    public bool CanTranslate => Active && _dynamicId >= 0 && IsDynamic && !IsPositionFullyFrozen && InverseMass > Fixed64.Zero;
+    public bool CanTranslate => Active && _dynamicId >= 0 && IsDynamic && !IsPositionFullyFrozen && Mass > Fixed64.Zero;
 
     /// <summary>
     /// Gets whether solver-side response may rotate this body.

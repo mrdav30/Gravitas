@@ -84,9 +84,10 @@ public sealed partial class GravitasQuery3DService
         Vector3d start,
         Vector3d end,
         Fixed64 radius,
-        Vector3d direction,
+        Vector3d segment,
         SwiftList<Physics3DHit> results)
     {
+        Vector3d? direction = null;
         PrepareSweepBounds(start, end, radius, out Vector3d coverageMin, out Vector3d coverageMax);
         ResidentGridTracer.GetCoveredVoxelsInto(_context.World, coverageMin, coverageMax, _coveredVoxels, _traceScratch);
 
@@ -122,7 +123,7 @@ public sealed partial class GravitasQuery3DService
             {
                 if (TryGetSweepCandidate(colliderId, out LSCollider? collider)
                     && _sweepWorker.BoundsOverlap(collider!)
-                    && TryBuildSweepHit(collider!, direction, out Physics3DHit hit))
+                    && TryBuildSweepHit(collider!, direction ??= segment.Normalized, out Physics3DHit hit))
                     results.Add(hit);
             }
         }
