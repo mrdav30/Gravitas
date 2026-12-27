@@ -6,6 +6,7 @@
 //=======================================================================
 
 using System;
+using System.Runtime.CompilerServices;
 using FixedMathSharp;
 using Gravitas.Colliders;
 using GridForge.Grids;
@@ -91,7 +92,7 @@ public sealed partial class GravitasQuery3DService
         PrepareSweepBounds(start, end, radius, out Vector3d coverageMin, out Vector3d coverageMax);
         ResidentGridTracer.GetCoveredVoxelsInto(_context.World, coverageMin, coverageMax, _coveredVoxels, _traceScratch);
 
-        SwiftSortedList<int>? dynamics = null, kinematics = null, statics = null;
+        ReadOnlySpan<int> dynamics = default, kinematics = default, statics = default;
         foreach (Voxel voxel in _coveredVoxels.AsReadOnlySpan())
         {
             if (!voxel.TryGetPartition(out PhysicsPartition? partition))
@@ -103,7 +104,9 @@ public sealed partial class GravitasQuery3DService
             Visit(partition.ContainedStaticObjects, ref statics);
         }
 
-        void Visit(SwiftSortedList<int>? members, ref SwiftSortedList<int>? previous)
+        // Reject repeated lists before entering the candidate loop.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        void Visit(SwiftSortedList<int>? members, ref ReadOnlySpan<int> previous)
         {
             if (members == null || members.Count == 0)
                 return;
@@ -111,21 +114,28 @@ public sealed partial class GravitasQuery3DService
             // A narrower voxel can repeat either end of the last sorted role list.
             // Keep the larger list as the hint. Other overlaps still use RaycastVersion.
             ReadOnlySpan<int> ids = members.AsReadOnlySpan();
-            if (previous != null)
-            {
-                ReadOnlySpan<int> prior = previous.AsReadOnlySpan();
-                if (prior.StartsWith(ids) || prior.EndsWith(ids))
-                    return;
-            }
+            if (previous.StartsWith(ids) || previous.EndsWith(ids))
+                return;
 
-            previous = members;
+            previous = ids;
+            Collect(ids);
+        }
+
+        void Collect(ReadOnlySpan<int> ids)
+        {
             foreach (int colliderId in ids)
             {
                 if (TryGetSweepCandidate(colliderId, out LSCollider? collider)
-                    && _sweepWorker.BoundsOverlap(collider!)
-                    && TryBuildSweepHit(collider!, direction ??= segment.Normalized, out Physics3DHit hit))
-                    results.Add(hit);
+                    && _sweepWorker.BoundsOverlap(collider!))
+                    TryAddHit(collider!);
             }
+        }
+
+        // Keep the large hit temporary off the stack until a candidate passes bounds.
+        void TryAddHit(LSCollider collider)
+        {
+            if (TryBuildSweepHit(collider, direction ??= segment.Normalized, out Physics3DHit hit))
+                results.Add(hit);
         }
     }
 

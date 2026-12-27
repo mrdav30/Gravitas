@@ -7208,6 +7208,127 @@ fixtures matched across the four lanes. ARM64 remains a hosted CI check. See
 `artifacts/fly-e7863738/` for the baseline, timers, write counts and controls
 and `result/` within it for paired timings, coverage and replay captures.
 
+<a id="spatial-static-sweep-collection"></a>
+
+#### 2026-12-27 · Spatial static sweep collection
+
+**Baseline.** Use `3b0544e8` and its four workflow pins on Windows x64 Release
+with `DOTNET_TieredCompilation=0` and `GRAVITAS_STRATEGY_FRAME_CSV=1`. A
+concurrent test overlapped the initial series. Before editing, rerun three fresh
+processes per workload with load checks. At `volley-3d 512 sync continuous`
+median physics took 5.05, 5.19 and 7.91 ms on frames 28–30 and 5.89, 5.52 and
+8.32 ms on 92–94. At 1,024 shots the two impacts took 15.78 and 14.68 ms.
+
+**What repeats.** Each 512-shot flight and impact tick runs 512 static sphere
+sweeps. Both builds make 9,216 voxel visits and check 18,432 kinematic and
+static role lists including empty ones. The lists contain 53,760 IDs on frame 28
+and 101,376 on 29 and 30. Skipping repeated lists leaves 2,528 lists and 17,344
+ID visits per tick. Filtering and visit stamps leave 12,288 candidates. None
+pass bounds in flight. At impact, 512 reach exact testing, including kinematic
+targets that still need a relative test for CCD. Frames 92–94 repeat these
+counts.
+
+**Cost.** Inspect the Release JIT output with
+`DOTNET_JitDisasm=*TraceSweepForAllHits*`. On this machine, the old list visitor
+reserved 1,080 stack bytes and cleared an 864-byte region in a loop before
+checking for a missing list. The revised collider loop reserves 56 bytes. Only
+the hit helper contains the large clearing loop. Keep the last sorted span for
+each role local to this traversal. Inline the small list check, send only new
+lists to the collider loop and keep the large hit temporary in a separate
+function reached only after bounds admission. Candidate counts, moving targets,
+hit order and diagnostics retain their existing rules. Public and batched
+all-hit sphere sweeps share the change. Bounded queries, planar queries and
+GridForge ownership stay unchanged.
+
+**Alternatives.** Extending the overlap check by walking sorted IDs did little
+for total collection time. Forcing candidate filters inline also gave mixed
+results. Isolate the list and hit work in a disposable public `SweepSphereAll`
+driver on CPU 4. Use 128 columns from the volley range, 8 × 4 × 8 cells, a floor
+and a sphere of radius 1/32 moving from Z 44 to 48 or 48 to 52. In four
+alternating process pairs the flight query took 6,826 thread cycles on HEAD,
+4,325 with a separate list check and span hints, 4,324 separating only hit
+construction and 3,979 combining the two. The corresponding impact measurements
+were 9,001, 6,680, 6,635 and 6,365 cycles. Use the median of process medians
+over seven batches of 4,096 queries after 100 warmups.
+
+**Public confirmation.** In six fresh pairs with the retained code, flight fell
+from 6,849 to 4,109 cycles per query and impact from 9,147 to 6,701. Both
+improved in every pair. Long cross-range, empty and floor controls also improved
+in all six. With default .NET tiering, four short pairs gave 26,217 → 23,516
+cycles in flight and 40,408 → 37,676 at impact. These batches include JIT warmup
+effects. They do not predict a long-running host's tiered throughput. Hit counts
+matched and measured loops allocated zero bytes.
+
+**Collection timing.** Four alternating pairs with nested timers gave the
+following median milliseconds. Compare each row separately. The timers log
+variable-length text inside the step, so use the uninstrumented pairs for
+allocations. The gain is in handling role lists before the ID loop. The loop
+itself took slightly longer in flight. Voxel coverage and exact hit work changed
+little.
+
+| Work                   |     Flight 29 |     Impact 30 |     Flight 93 |     Impact 94 |
+| ---------------------- | ------------: | ------------: | ------------: | ------------: |
+| Static collection      | 1.110 → 0.929 | 1.524 → 1.378 | 1.102 → 0.958 | 1.647 → 1.396 |
+| GridForge coverage     | 0.226 → 0.224 | 0.235 → 0.243 | 0.227 → 0.230 | 0.251 → 0.239 |
+| ID loop including hits | 0.303 → 0.315 | 0.689 → 0.720 | 0.298 → 0.320 | 0.737 → 0.727 |
+| Exact hit construction |             0 | 0.307 → 0.307 |             0 | 0.316 → 0.310 |
+
+**Full 512-shot workload.** Alternate eight fresh HEAD and candidate process
+pairs. Sum frames before taking medians. In the stock driver, launch physics
+(frames 27 and 91) took 11.38 → 10.77 ms. Flight (28–29 and 92–93) took 20.88 →
+19.96 ms, lower in seven pairs. Impacts together took 16.51 → 15.67 ms, lower in
+six. First impact took 7.92 → 7.61 ms and repeat took 8.50 → 7.65 ms. Including
+commands and both retirement ticks, the ten ticks took 61.86 → 58.99 ms, lower
+in seven. Only frame 33 on HEAD exceeded 10 ms. No full tick exceeded 31.25 ms.
+
+Eight separate [CPU 4 pairs](#spatial-first-launch) gave 77.29 → 71.64 million
+thread cycles for flight physics and 59.20 → 55.03 million for both impacts. The
+ten ticks took 225.93 → 210.69 million, lower in all eight. All six replay
+hashes including solver caches matched.
+
+**Sustained 512.** Run four pairs of the
+[spatial adaptation](#spatial-first-launch) on CPU 4 with 32 cycles and 31
+rehearsal frames. Across 124 repeat volleys per build the median flight step
+took 5.293 → 4.899 ms and repeat impact 8.019 → 7.615 ms. Repeat impact took
+28.82 → 27.24 million thread cycles. HEAD missed 10 ms on one flight and two
+impacts. The candidate missed none during volleys and peaked at 9.51 ms on
+repeat impact. Seven other misses on HEAD and one on the candidate occurred
+during march or quiet steps. Those stalls need scheduling evidence. Neither
+build exceeded 31.25 ms. Work and terminal hashes matched. Repeat launch, flight
+and impact allocated zero bytes.
+
+**Expansion.** In four stock pairs of `volley-3d 1024 sync continuous`, flight
+physics fell from 37.69 to 33.65 ms across four ticks. First impact took 16.81 →
+15.46 ms and repeat took 15.25 → 14.26 ms. All three measurements fell in every
+pair. The ten ticks took 115.63 → 106.39 ms. Physics misses fell from 15 to 12.
+First launch and both impacts still exceeded 10 ms every time. No full tick
+exceeded 31.25 ms.
+
+In four separate CPU 4 pairs, flight took 122.89 → 113.18 million cycles and the
+two impacts took 106.09 → 99.57 million. Retirement ticks including commands
+rose from 36.13 to 37.80 million, higher in three pairs. Stock retirement time
+was 10.99 → 10.70 ms. The ten ticks took 377.23 → 361.86 million cycles, lower
+in all four. All six replay hashes matched.
+
+**Controls.** Four stock pairs of `melee-3d 256 shared sync` gave summed physics
+of 190.54 → 193.34 ms. Frame 17 rose in all four from a median 12.12 to 12.54
+ms. In eight more pairs metering only the physics steps, the sum was 670.00 →
+670.37 million cycles, lower in six. Frame 17 took 11.58 → 11.70 ms, lower in
+three. Melee uses circle overlaps. These results do not establish a consistent
+whole-workload change. Three pairs each of `arena-3d 128 objective` and
+`volley-2d 512 sync continuous` took 123.15 → 122.54 and 43.64 → 43.91 ms of
+summed physics. Frame work, bytes and traces matched in the stock comparisons.
+
+**Verification.** In a disposable build, treating equal list lengths as
+identical membership lost one of the four hits in
+`SweepSphereAll_ShouldVisitChangedRolesAcrossRepeatedVoxelLists`. The retained
+code passed all 2,040 focused tests. Windows and Linux x64 each passed 10,218
+Release and 10,079 ReleaseLean tests with full reported line, branch and
+executable method coverage. All 14 replay fixtures matched across these lanes.
+ARM64 remains a hosted CI check. See `artifacts/trace-3b0544e8/` for the clean
+baseline (`free*`), query driver, JIT listings and individual trials. See
+`result/` within it for final pairs, phase timings, coverage and replay.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -7228,10 +7349,10 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow the [flight and impact comparison](#spatial-ccd-lookup)
-  by separating voxel coverage, repeated role lists and bounds checks
-  in the 512 static sweeps per tick. Preserve query diagnostics and
-  moving-target admission. Retain melee and expansion controls.
+  follow the [static sweep comparison](#spatial-static-sweep-collection)
+  by profiling the full 1,024-shot impact step. Compare CCD, partition
+  refresh, discrete distribution and response at 512 and 1,024 with
+  matching shot paths. Keep the melee control.
   Capture scheduling alongside phase cycles for the 512-shot stalls.
   Keep first-use and sustained comparisons at 512, the 1,024 control and the
   [circle](#planar-circle-sweeps),

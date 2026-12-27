@@ -647,6 +647,17 @@ split evenly by thread cycles. Every 1,024-shot impact exceeded 10 ms. Keep 059
 active. Separate voxel collection and candidate filtering in the static sweep
 path, retaining the expansion and melee controls.
 
+**2026-12-27 ·
+[Spatial static sweeps](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-static-sweep-collection).**
+Against `3b0544e8`, separating role-list checks, candidate filtering and hit
+construction kept all sweep work counts intact. Across eight stock pairs at 512
+shots, four flight steps took 20.88 → 19.96 ms of physics and both impacts took
+16.51 → 15.67 ms. Sustained repeat impact took 8.02 → 7.62 ms with two → zero
+impact misses. At 1,024 shots the ten ticks including commands took 115.63 →
+106.39 ms. In all four stock pairs, first launch and both impacts still exceeded
+10 ms. Keep 059 active. Reprofile the full impact step at both sizes before
+choosing between CCD, partition refresh and discrete collision work.
+
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup
