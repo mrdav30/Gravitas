@@ -634,6 +634,19 @@ took 718.04 → 720.15 million cycles across ten pairs. Keep 059 active. Compare
 body motion and continuous collision work on the 512-shot flight and impact
 ticks, retaining melee and expansion controls.
 
+**2026-12-27 ·
+[Flight and impact](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-ccd-lookup).**
+Against `e7863738`, updating the spatial CCD lookup only when an existing body
+changes or leaves cut slot repairs from 8,384 to 256 across both 512-shot
+impacts and retirements. Repeat impact took 8.28 → 8.11 ms in eight pairs, lower
+in seven. Across four sustained pairs, repeat impact took 8.18 → 8.05 ms.
+Impacts exceeded 10 ms twice on HEAD and once with the change. Each build
+exceeded 31.25 ms once outside the volley. At 1,024 shots, repeat impact was
+slower in all four initial pairs, faster in six of eight more stock pairs and
+split evenly by thread cycles. Every 1,024-shot impact exceeded 10 ms. Keep 059
+active. Separate voxel collection and candidate filtering in the static sweep
+path, retaining the expansion and melee controls.
+
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup

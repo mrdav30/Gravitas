@@ -23,6 +23,7 @@ internal sealed class DynamicCcdCandidateIndex
     private int _maxExtentXCount;
     private int _unrepresentableExtentXCount;
     private int _sortedCount;
+    private int _firstMoved = int.MaxValue;
 
     public DynamicCcdCandidateIndex(int capacity = 0, bool supportsUpdates = false)
     {
@@ -39,6 +40,7 @@ internal sealed class DynamicCcdCandidateIndex
     public void Clear()
     {
         _entries.FastClear();
+        _firstMoved = int.MaxValue;
         _entryIndices?.Clear();
         _maxExtentX = Fixed64.Zero;
         _maxExtentXCount = 0;
@@ -60,7 +62,7 @@ internal sealed class DynamicCcdCandidateIndex
             entryIndices == null,
             nameof(DynamicCcdCandidateIndex),
             "Candidate index was not configured for updates.");
-        if (entryIndices.TryGetValue(dynamicId, out int index))
+        if (TryGetIndex(entryIndices, dynamicId, out int index))
         {
             Entry previous = _entries[index];
             _entries[index] = new Entry(dynamicId, bounds);
@@ -88,7 +90,7 @@ internal sealed class DynamicCcdCandidateIndex
     public bool Remove(int dynamicId)
     {
         SwiftDictionary<int, int>? entryIndices = _entryIndices;
-        if (entryIndices == null || !entryIndices.TryGetValue(dynamicId, out int index))
+        if (entryIndices == null || !TryGetIndex(entryIndices, dynamicId, out int index))
             return false;
 
         Entry removed = _entries[index];
@@ -121,13 +123,26 @@ internal sealed class DynamicCcdCandidateIndex
         else
             _entries.SortInPlace(default(EntryComparer));
 
-        if (_entryIndices != null)
+        _firstMoved = Math.Min(_firstMoved, firstChanged);
+        _sortedCount = _entries.Count;
+    }
+
+    // Sorting preserves the keys. Coalesce overlapping shifts across searches
+    // until a mutation needs an existing slot. Later appends are still in place.
+    private bool TryGetIndex(SwiftDictionary<int, int> indices, int dynamicId, out int index)
+    {
+        if (!indices.TryGetValue(dynamicId, out index))
+            return false;
+
+        if (_firstMoved != int.MaxValue)
         {
-            for (int i = firstChanged; i < _entries.Count; i++)
-                _entryIndices[_entries[i].DynamicId] = i;
+            for (int i = _firstMoved; i < _sortedCount; i++)
+                indices[_entries[i].DynamicId] = i;
+            _firstMoved = int.MaxValue;
+            index = indices[dynamicId];
         }
 
-        _sortedCount = _entries.Count;
+        return true;
     }
 
     private int InsertAppendedEntries()

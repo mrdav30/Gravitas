@@ -349,6 +349,44 @@ public sealed class DynamicCcdCandidateIndexTests
         results.Should().Equal(System.Linq.Enumerable.Range(2, count - 1));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Query3D_AfterSuccessiveInsertions_ShouldFindAnIdShiftedByAnEarlierSort(bool remove)
+    {
+        var index = new DynamicCcdCandidateIndex(3, supportsUpdates: true);
+        var results = new SwiftList<int>();
+        var lane = CreateBounds(Fixed64.Zero, Fixed64.Zero);
+        var other = CreateBounds(Fixed64.Two, Fixed64.Zero);
+        index.AddOrUpdate(10, lane);
+        index.AddOrUpdate(30, lane);
+        index.AddOrUpdate(50, lane);
+        index.Query(lane, results);
+        results.Should().Equal(10, 30, 50);
+
+        // The second insertion only shifts 50. The first also moved 10.
+        index.AddOrUpdate(5, lane);
+        index.Query(lane, results);
+        results.Should().Equal(5, 10, 30, 50);
+        index.AddOrUpdate(40, lane);
+        index.Query(lane, results);
+        results.Should().Equal(5, 10, 30, 40, 50);
+        index.Remove(99).Should().BeFalse();
+
+        if (remove)
+            index.Remove(10).Should().BeTrue();
+        else
+            index.AddOrUpdate(10, other);
+
+        index.Query(lane, results);
+        results.Should().Equal(5, 30, 40, 50);
+        index.Query(other, results);
+        if (remove)
+            results.Should().BeEmpty();
+        else
+            results.Should().Equal(10);
+    }
+
     [Fact]
     public void Query3D_AppendedImpactPair_ShouldPreserveOrderAndShiftedIdentities()
     {

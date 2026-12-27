@@ -7083,6 +7083,131 @@ CI check. Captures under `artifacts/exit-c49164a3/` include the HEAD runs, slot
 counters, flight and melee breakdowns and public partition controls. See
 `result/` for the stock, cycle, sustained, coverage and replay comparisons.
 
+<a id="spatial-ccd-lookup"></a>
+
+#### 2026-12-27 · Body motion and CCD at 512 shots
+
+**Baseline.** Use `e7863738` and its four workflow pins, Windows x64 Release,
+`DOTNET_TieredCompilation=0` and `GRAVITAS_STRATEGY_FRAME_CSV=1`. Before edits,
+three fresh processes running `volley-3d 512 sync continuous` gave median
+physics times of 5.08, 5.66 and 8.72 ms at frames 28–30 and 5.38, 5.32 and 8.27
+ms at 92–94. Each impact had 384 hits and 128 misses.
+
+**Where time goes.** In four separate baseline processes, time each method with
+`Stopwatch.GetTimestamp` and sum by frame. These median milliseconds include
+nested calls and timer overhead. Compare each row across ticks.
+
+| Work per tick                         | Flight 29 | Impact 30 | Flight 93 | Impact 94 |
+| ------------------------------------- | --------: | --------: | --------: | --------: |
+| Body late simulation, 800 calls       |     2.071 |     3.568 |     2.051 |     3.782 |
+| Rotational CCD, 768 calls             |     0.330 |     0.424 |     0.298 |     0.517 |
+| Translational motion, 768 calls       |     1.441 |     2.863 |     1.456 |     2.921 |
+| First hit search, 512 calls           |     1.353 |     2.358 |     1.365 |     2.412 |
+| Static sweep collection, 512 calls    |     1.020 |     1.459 |     1.027 |     1.484 |
+| Dynamic search, 512 calls             |     0.123 |     0.613 |     0.123 |     0.622 |
+| Relative tests, 0 then 128            |         0 |     0.413 |         0 |     0.418 |
+| Dynamic response attempts, 0 then 384 |         0 |     0.206 |         0 |     0.199 |
+
+**Candidate order.** Flight and impact each run 1,024 spatial candidate queries.
+During impact, successive searches sort newly changed trajectories into the same
+range. Queries read sorted bounds and IDs. Only an update or removal of an
+existing ID needs its current slot. Keep keys live, remember the earliest shift
+and repair through the sorted prefix on the first such mutation. Appends already
+have valid slots. Clearing the index discards pending work. This also applies to
+spatial bounds in Mixed mode. Pure planar queries use their own index.
+
+**Deferred work.** Count reverse lookup writes from sorting and repair through
+the next retirement command. At 512 shots the two impacts went from 4,064 and
+4,320 writes to zero, with 128 at each retirement. At 1,024 shots the counts
+went from 16,064 and 17,088 to 256 at each retirement. At 512 shots, four runs
+with fewer timers put candidate queries at 289 → 242 µs on frame 30 and 283 →
+242 µs on frame 94 in the prototype. Reusing results across dirty searches added
+no consistent gain. Reject the combined sweep and stopped-trajectory shortcut.
+It preserved the workload trace but changed both impact replay hashes, and
+skipping kinematic sweep hits would change query diagnostics.
+
+**Index control.** In a disposable driver, reserve the index and results for 128
+or 256 point bounds at integer X equal to ID. Insert IDs in order
+`(73 * i) % count`, query each new point and remove all IDs in ascending order.
+Use four alternating process pairs on logical CPU 4, each with two warm and five
+measured batches of 256 passes. Taking the median of process medians, thread
+cycles per pass fell from 182k to 77k at 128 and 615k to 199k at 256. Reverse
+insertion saved 69% and 77%. Ordered insertion, one bulk query and updating each
+ID immediately after its query all stayed within 2%. Results matched with zero
+measured allocations.
+
+**Complete steps.** Alternate HEAD and candidate in eight fresh process pairs.
+Sum ticks within each run before taking medians. On the stock 512-shot driver,
+flight physics across 28–29 and 92–93 took 21.52 → 21.46 ms. The two impacts
+took 16.80 → 16.22 ms, lower in five pairs. Repeat impact alone took 8.28 → 8.11
+ms, lower in seven. Retirement outside physics took 2.44 → 2.47 ms. All ten
+ticks from launch through retirement took 63.13 → 62.76 ms, lower in five.
+Neither build missed either budget here.
+
+In eight separate pairs with the [thread cycle driver](#spatial-first-launch) on
+CPU 4, impact physics took 57.67 → 57.40 million cycles and both retirement
+commands took 8.67 → 8.26 million. The ten ticks took 226.90 → 221.13 million,
+lower in four pairs. All six replay hashes including solver caches matched. The
+reduction in slot repairs is consistent. Whole-step timings vary.
+
+**Sustained 512.** Four pairs of the same
+[spatial adaptation](#spatial-first-launch) ran 32 cycles each after a 31-frame
+rehearsal. Across 124 repeat impacts per build, median physics took 8.184 →
+8.053 ms and 29.31 → 28.96 million cycles. Two impacts on HEAD and one on the
+candidate exceeded 10 ms. Both builds missed the 31.25 ms ceiling once outside
+the volley. A march tick on HEAD took 177.28 ms with 8.07 million physics
+cycles. A settling tick on the candidate took 47.98 ms with 10.14 million.
+Neither allocated. Capture scheduling before assigning either stall to
+simulation. Work and terminal hashes matched and repeat launches, flights and
+impacts allocated zero bytes.
+
+**Expansion.** Four stock pairs of `volley-3d 1024 sync continuous` gave 15.20 →
+15.63 ms at repeat impact, higher in all four. Both impacts together took 31.14
+→ 31.34 ms. Both builds had 13 physics misses.
+
+Eight more alternating stock pairs gave 16.68 → 16.23 ms on first impact and
+15.72 → 15.42 ms on repeat, lower in four and six pairs respectively. Both
+impacts together took 32.53 → 31.71 ms, lower in seven. The ten ticks took
+115.64 → 114.22 ms. Keep the 39.97 ms repeat tick on HEAD in pair eight. The
+median paired repeat physics difference was only −0.07 ms.
+
+In eight more pairs on CPU 4, repeat impact took 55.52 → 56.13 million cycles,
+lower in four. Both impacts together took 114.37 → 117.33 million, also lower in
+four. The mean difference across both impacts was +5.43 million cycles when the
+candidate ran first and −1.49 million when it ran second. The ten ticks took
+412.50 → 417.03 million. All six replay hashes matched. These series do not
+establish a consistent change at 1,024. Every impact exceeded 10 ms.
+
+**Controls.** Four stock pairs of `melee-3d 256 shared sync` gave summed physics
+of 192.10 → 192.11 ms. Six pairs metering only the physics steps gave 680.04 →
+674.62 million cycles, lower in four. Three pairs each of
+`arena-3d 128 objective` and `volley-2d 512 sync continuous` gave summed physics
+of 134.68 → 125.58 and 45.21 → 44.33 ms. Frame work, allocations and traces
+matched throughout. These controls do not establish a general speedup.
+
+**Memory.** First impact still allocated 1,352,688 bytes at 512 shots and
+2,513,136 at 1,024. Repeat volley frames remained allocation-free. The final
+live heap reading at 512 was usually 64 bytes higher in stock runs and varied in
+12,288-byte steps across processes. To isolate construction, measure 512
+update-capable indexes at capacity 16 and 128 owned worlds after warmup with
+`GC.GetAllocatedBytesForCurrentThread`. Both builds allocated 1,392 bytes per
+index and 323,120 per world.
+
+**Next.** Keep 059 active and retain the current capacity estimate. The 512
+static sweeps took about a millisecond even in flight, when none called
+`TryBuildSweepHit`. Separate voxel collection, role-list visits and bounds
+rejection on the same ticks. Preserve diagnostics, moving-target selection and
+the melee and expansion controls.
+
+**Verification.** Both new tests failed when a disposable mutation kept only the
+most recent shift. All 1,047 focused tests passed with the earliest shift. A
+separate reference model checked 100,000 operations including 25,003 ordered
+queries. Windows and Linux x64 each passed 10,218 Release and 10,079 ReleaseLean
+tests with full reported line, branch and executable method coverage. All 14
+fixtures matched across the four lanes. ARM64 remains a hosted CI check. See
+`artifacts/fly-e7863738/` for the baseline, timers, write counts and controls
+and `result/` within it for paired timings, coverage and replay captures.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -7103,9 +7228,10 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow the [voxel departure comparison](#spatial-voxel-departures)
-  by separating body motion and continuous collision costs on the
-  512-shot repeat flight and impact ticks. Keep melee and expansion controls.
+  follow the [flight and impact comparison](#spatial-ccd-lookup)
+  by separating voxel coverage, repeated role lists and bounds checks
+  in the 512 static sweeps per tick. Preserve query diagnostics and
+  moving-target admission. Retain melee and expansion controls.
   Capture scheduling alongside phase cycles for the 512-shot stalls.
   Keep first-use and sustained comparisons at 512, the 1,024 control and the
   [circle](#planar-circle-sweeps),
