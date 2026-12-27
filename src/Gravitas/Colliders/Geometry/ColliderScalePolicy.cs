@@ -213,8 +213,15 @@ internal static class ColliderScalePolicy
         Fixed64 partScale,
         Fixed64 divisor)
     {
-        if (ownerScale == Fixed64.One && partScale == Fixed64.One && divisor == Fixed64.One)
-            return value;
+        if (ownerScale == Fixed64.One && partScale == Fixed64.One)
+        {
+            if (divisor == Fixed64.One)
+                return value;
+
+            // Multiplication by one half rounds once with the same ties-to-even rule.
+            if (divisor == Fixed64.Two)
+                return value * Fixed64.Half;
+        }
 
         ChronicleGuard.ThrowIfArgument(
             !Fixed64.TryMultiplyDivide(value, ownerScale, partScale, divisor, out Fixed64 result),

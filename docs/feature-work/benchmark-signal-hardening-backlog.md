@@ -668,6 +668,19 @@ Sustained repeat physics took 7.66 → 7.73 ms at 512 and 14.60 → 14.54 ms at
 1,024. Every 1,024-shot repeat impact exceeded 10 ms. Keep 059 active. Separate
 lane density from shot count and preserve replay-visible hit counts.
 
+**2026-12-27 ·
+[Volley density](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#volley-density).**
+At 1,024 shots, doubling columns removed 128 moving-target tests but added 32
+kinematic boxes and barely changed physics cycles. Keep the firing pattern.
+Reuse cuboid area at unchanged extents, simplify unit-scale box sizing and use
+exact scalar ratios when the offset and its absolute components fit. Against
+`798c3cf7`, median repeat impact physics fell from 7.13 to 6.96 ms at 512 shots
+and 13.59 to 13.17 ms at 1,024. Repeat impacts allocated zero bytes. All 152
+reference repeats per build at 1,024 missed the 10 ms budget. One short 512-shot
+run missed at 10.26 ms. Keep the capacity estimate. Pause further local changes
+unless a host needs this larger burst. Separate voxel visits from occupant
+checks if work resumes.
+
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup

@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-24 · Phase 8 in progress · Planar impact tick**
+**2026-12-27 · Phase 8 in progress · Spatial volley density**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -60,6 +60,8 @@ The [capture profile](#contact-capture) measures how much of that
 work goes into expressing contact points relative to each body.
 The [impact profile](#impact-tick) compares the first volley with a repeat
 and isolates the cost of rebuilding planar shapes as bodies move.
+The [density comparison](#volley-density) separates shot spacing from
+the cost of testing and updating spatial targets.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -7499,6 +7501,173 @@ DocFX and 562 rendered pages passed. Local captures are under
 `artifacts/double-4c7b67fb/` and its `result/` directory. Probes and driver
 changes stay outside the source tree.
 
+<a id="volley-density"></a>
+
+#### 2026-12-27 · Volley density and box contacts
+
+**Question.** How much of the [impact cost](#spatial-impact-profile) comes from
+eight shots per lane instead of four?
+
+**Baseline.** Build clean archives of Gravitas `798c3cf7` and its four workflow
+pins with `UseLocalLsfStack=true`. Use Windows x64 (i7-9700K, .NET 10, Release),
+tiering off and frame CSV. Three initial runs of `volley-3d 512 sync continuous`
+gave 8.07 / 7.81 ms of physics on frames 30 / 94. At 1,024 shots they gave 16.26
+/ 14.90 ms. Trailblazer was also building during the initial investigation. Use
+the quiet paired runs below for acceptance.
+
+**Density control.** In a disposable [spatial volley](#spatial-impact-profile)
+driver on CPU 4, use a common grid from X −144 to +144. Double the columns to
+keep four shots per lane. That also doubles the moving targets from 32 to 64.
+Separately halve the shot spacing from 1/16 to 1/32 in the original 128 columns
+to retain the same targets. Shots ignore each other. Use this compressed layout
+only to isolate the extra searches. Three alternating runs of nine cycles gave
+24 repeat impacts per case. Times are medians in ms with nested timers.
+
+| Shots | Columns | Spacing | Relative tests | Exact relative sweeps | Moving search | Static collection | Static hit construction |
+| ----: | ------: | ------: | -------------: | --------------------: | ------------: | ----------------: | ----------------------: |
+|   512 |     128 |    1/16 |            128 |                   128 |          0.60 |              1.30 |                    0.32 |
+| 1,024 |     128 |    1/16 |            384 |                   352 |          1.46 |              2.59 |                    0.64 |
+| 1,024 |     256 |    1/16 |            256 |                   256 |          1.21 |              2.64 |                    0.64 |
+| 1,024 |     128 |    1/32 |            320 |                   256 |          1.38 |              2.59 |                    0.64 |
+
+Static hit construction is included in static collection. All three 1,024-shot
+layouts visited 18,432 voxels, tested 1,024 static sweep candidates and
+delivered 768 impacts. With the original spacing and columns, the last flight
+tick cost 1.63 ms for static collection alone, with the same voxel count and
+zero hit builds. The wider range removed 128 relative tests but required 32 more
+kinematic refreshes. The full physics step took 54.40 → 54.24 million cycles.
+Narrower spacing removed all 96 extra exact relative sweeps but left 64 extra
+proxy checks. The full step took 55.66 million physics cycles. Changing the shot
+pattern alone gave little relief.
+
+**Simplify the math.** The surface normal for an axial offset depends only on
+its sign. Use FixedMathSharp's vector normalization for this case, including
+coincident endpoints. Keep exact component ratios for multi-axis offsets. Reuse
+committed cuboid area when the half-extents match, just as for the proxy radius.
+When both scale factors are one, multiply by one half for box half-extents in
+both dimensions. Preserve single ties-to-even rounding and positive-size checks.
+Pose samples and restoration still publish in order. No change to query counts,
+host APIs, replay data or dependencies.
+
+**First experiment.** Use the
+[static sweep probe](#spatial-static-sweep-collection) with 4,096 public sphere
+sweeps per batch. Also sample a unit-scale ¾ × 1 × 1 kinematic box 16,384 times,
+alternating X between 0 and ⅛. Measure 32,768 exterior face anchors and 8,192
+edge anchors separately. After 100 warmups, take the median thread cycles per
+call over seven batches, then the median across four processes per variant on
+CPU 4.
+
+| Change       | Box pose | Face |  Edge | Impact sweep |
+| ------------ | -------: | ---: | ----: | -----------: |
+| HEAD         |    1,285 |  500 | 1,066 |        6,625 |
+| Axial normal |    1,276 |  141 | 1,063 |        5,841 |
+| Unit scale   |      903 |  500 | 1,104 |        6,435 |
+| Area reuse   |      757 |  503 | 1,054 |        6,618 |
+| Together     |      417 |  143 | 1,101 |        5,751 |
+
+These three changes cut median repeat impact physics from 13.45 to 13.01 ms at
+1,024 shots (152 samples per build). The last two flight frames at 512 shots
+rose from 9.27 to 9.66 ms combined in eight stock pairs. Eight pairs starting in
+reverse order gave 9.56 → 9.48 ms. Edge anchors cost more in all eight follow-up
+pairs (1,041 → 1,071 cycles per call). This prompted a second experiment.
+
+**Final normal calculation.** For multi-axis offsets with representable absolute
+components, use FixedMathSharp's `Vector3d.GetScaleNormalized` directly. Its
+first division gives the same nearest-even ratios as the wide path. The largest
+ratio has magnitude one, so rescaling the ratios again cannot change them. Keep
+the original wide calculation on subtraction overflow or a component equal to
+`MinValue`. Its positive magnitude cannot fit. For example, a perpendicular
+component of ¼ then gives exactly half a raw unit, which rounds to zero.
+
+Eight alternating pairs reduced median cycles per call in every pair for pose
+samples (1,241 → 390), face anchors (483 → 138), edge anchors (1,043 → 644) and
+public impact sweeps (6,250 → 5,610). Misses took 3,925 → 3,923 and initial
+floor overlaps 9,446 → 9,543 cycles. All checksums matched and timed batches
+allocated zero bytes.
+
+**Sustained impact.** After competing builds and timings finished, alternate
+HEAD and the candidate, reversing order each pair. Use the
+[20-cycle spatial driver](#spatial-impact-profile) on CPU 4, recording thread
+cycles around physics. The 128-column reference uses the stock grid. Both
+controls use the wider grid. Compare pooled medians for the last 19 impacts per
+process. Compare builds within each layout.
+
+| 1,024 shots  | Pairs |    Physics ms | Million cycles |  Full tick ms |
+| ------------ | ----: | ------------: | -------------: | ------------: |
+| Reference    |     8 | 13.59 → 13.17 |  48.68 → 47.16 | 13.62 → 13.21 |
+| 256 columns  |     4 | 13.19 → 12.83 |  47.38 → 46.02 | 13.22 → 12.86 |
+| Half spacing |     4 | 14.00 → 13.21 |  50.16 → 47.40 | 14.03 → 13.24 |
+
+All three measures improved on process medians in six of eight reference pairs
+and all eight control pairs. The half-spacing control varied most, with savings
+of 0.04 to 1.65 ms across pairs. All 304 repeat impacts per build exceeded 10
+ms. Work, terminal hashes and physics allocations matched per layout. Repeat
+launches, flights and impacts allocated zero bytes.
+
+Reference launches took 8.19 → 8.23 ms of repeat physics and flight 7.93 → 7.99
+ms. Launch misses rose from one to three of 152. Flight misses rose from three
+to five of 304. Neither change was consistent across layouts. Only the first
+HEAD reference launch exceeded 31.25 ms for the whole tick (37.00 ms, including
+9.77 ms of physics). It also allocated 368 extra bytes outside physics compared
+with the other 15 reference launches on frame 27.
+
+**Sustained at 512.** Four 32-cycle pairs on CPU 4 with a 31-frame rehearsal
+gave 124 repeat impacts per build. Median impact physics fell from 7.13 to 6.96
+ms (25.61 → 25.01 million cycles). All four process medians fell in elapsed
+time. The full impact tick took 7.17 → 6.99 ms. Repeat launch physics took 4.76
+→ 4.77 ms and flight 4.61 → 4.63 ms. Neither build missed either budget in this
+set. Work and terminal hashes matched. Repeat launches, flights and impacts
+allocated zero bytes.
+
+**Stock workloads.** Eight alternating pairs per size, without affinity or
+internal timers. Median physics times in ms for the first and second impacts
+follow. The last column counts all ticks exceeding 10 ms.
+
+| Shots |      Frame 30 |      Frame 94 |  Misses |
+| ----: | ------------: | ------------: | ------: |
+|   512 |   7.39 → 7.01 |   7.51 → 7.06 |   0 → 1 |
+| 1,024 | 14.55 → 13.81 | 14.04 → 13.07 | 23 → 19 |
+
+In each column of impact times, seven of eight pairs improved at each size. The
+512-shot miss took 10.26 ms at frame 94 in pair three without allocating. No
+stock scenario tick exceeded 31.25 ms. First impact allocated 1,352,688 and
+2,513,136 bytes respectively. The second allocated zero. Work, traces and
+allocations matched. Eight more pairs per size on CPU 4 agreed on six
+solver-cache replay samples each. At 1,024 shots, combined physics cycles for
+both impacts fell in every pinned pair (99.77 → 96.39 million).
+
+**Controls.** Summed physics in four stock pairs of `melee-3d 256 shared sync`
+took 179.76 → 178.14 ms with one miss per run. Eight pairs measuring physics
+thread cycles split evenly (645.90 → 641.58 million cycles). Three pairs each of
+`arena-3d 128 objective` and `volley-2d 512 sync continuous` gave 117.33 →
+118.12 and 42.92 → 43.68 ms. Eight more planar pairs starting in reverse order
+gave 43.28 → 42.93 ms. Neither control missed a budget. Work and allocations
+matched in all controls.
+
+**Decision.** Keep the collider changes and the current capacity estimate. The
+1,024-shot reference still needs about 3.2 ms off the median to reach 10 ms.
+Even eliminating the measured cost of building static hits alone would leave
+most of that gap. Pause further local tuning of 059 and prioritize the matched
+discrete control for
+[055](benchmark-signal-hardening-backlog.md#grv-benchmark-055). Revisit the
+larger volley if a host needs this burst size.
+
+**Verification.** All 2,780 focused tests passed against HEAD and the candidate.
+In a disposable build, the tests caught three deliberate errors — truncating
+halves, reusing stale area after resizing and narrowing multi-axis offsets at
+extreme coordinates. A separate driver (seed 2759) compared raw values against
+HEAD for 262,144 halvings around zero, both signed limits and across random
+inputs. It also checked 65,536 sphere and cuboid normals at (1, −2, 3) with all
+eight combinations of equal coordinates, plus area and extents across 4,096
+poses and 1,024 sizes. All outputs matched byte for byte.
+
+On Windows and Linux x64, Release passed 10,222 tests per OS and ReleaseLean
+passed 10,083 with full reported line, branch and method coverage. All 14 replay
+fixtures agreed across the four lanes. ARM64 was not run. Formatting, DocFX and
+checks of 562 rendered pages passed. Local captures are under
+`artifacts/density-798c3cf7/` with final comparisons in `ratio/result/`. Drivers
+and probes remain outside the source tree.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -7519,10 +7688,10 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow the [impact profile](#spatial-impact-profile) by separating
-  static sweep traversal from exact hit construction at 1,024. Compare
-  128-column volleys with a wider range holding shots per column fixed.
-  Track neighboring moving-box tests and preserve replay hit counts.
+  retain the [density comparison](#volley-density) as a reference.
+  If 1,024 synchronized shots are a host requirement, measure the cost
+  of visiting 18,432 voxels separately from testing their occupants.
+  Preserve candidate order and replay hit counts.
   Capture scheduling alongside phase cycles for the 512-shot stalls.
   Keep first-use and sustained comparisons at 512, the 1,024 control and the
   [circle](#planar-circle-sweeps),

@@ -90,13 +90,14 @@ public sealed class LSCuboidCollider : LSCollider
             snapshot.OwnerScale,
             snapshot.PartScale,
             Fixed64.Two);
-        SetPreparedGeometryReach(HasCommittedShape && halfExtents == _orientedBox.HalfExtents
+        bool sameExtents = HasCommittedShape && halfExtents == _orientedBox.HalfExtents;
+        SetPreparedGeometryReach(sameExtents
             ? CanonicalCenteredProxyRadius : ColliderGeometryPolicy.Magnitude(halfExtents));
         _preparedOrientedBox = new FixedOrientedBox(
             snapshot.Center,
             snapshot.Rotation,
             halfExtents);
-        _preparedArea = GetSurfaceArea(halfExtents);
+        _preparedArea = sameExtents ? Area : GetSurfaceArea(halfExtents);
         SetPreparedBounds(_preparedOrientedBox.GetBoundsClippedToDomain());
     }
 

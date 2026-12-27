@@ -346,6 +346,38 @@ public sealed class ColliderExactScaleAdmissionTests
     }
 
     [Fact]
+    public void UnitScaleBoxHalfExtents_ShouldRoundMidpointsToEvenInBothDimensions()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Both;
+        var size = new Vector3d(Fixed64.FromRaw(3), Fixed64.FromRaw(5), Fixed64.FromRaw(7));
+        var box = new LSCuboidCollider { Size = size };
+        var planar = new LSAABBoxCollider2D(size.ToVector2d());
+
+        box.InitializeWithNoBody(new TestMatterAgent(context));
+        planar.InitializeWithNoBody(new TestMatterAgent(context));
+
+        var expected = new Vector3d(Fixed64.FromRaw(2), Fixed64.FromRaw(2), Fixed64.FromRaw(4));
+        box.OrientedBox.HalfExtents.Should().Be(expected);
+        planar.ScaledHalfExtents.Should().Be(expected.ToVector2d());
+
+        // A full width of one raw unit rounds to zero and cannot replace a live shape.
+        Action shrinkBox = () => box.Size = Vector3d.One * Fixed64.MinIncrement;
+        Action shrinkPlanar = () => planar.Size = Vector2d.One * Fixed64.MinIncrement;
+        shrinkBox.Should().Throw<ArgumentException>();
+        shrinkPlanar.Should().Throw<ArgumentException>();
+        box.Size.Should().Be(size);
+        planar.Size.Should().Be(size.ToVector2d());
+    }
+
+    [Fact]
+    public void UnitScale_ShouldStillHonorOtherDivisors()
+    {
+        ColliderScalePolicy.Scale(Fixed64.One, Fixed64.One, Fixed64.One, (Fixed64)3)
+            .Should().Be(Fixed64.FromFraction(1, 3));
+    }
+
+    [Fact]
     public void CompoundCuboidHalfExtents_ShouldNotRequireRepresentableCombinedScale()
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();

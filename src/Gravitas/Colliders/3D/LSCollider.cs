@@ -882,11 +882,28 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
 
     // Keep the exact component ratios used for anchor normals, even when
     // subtracting two representable positions would overflow a Fixed64.
-    private protected static Vector3d GetSurfaceDirection(Vector3d origin, Vector3d point) =>
-        WideNormalization.GetNormalized(
+    private protected static Vector3d GetSurfaceDirection(Vector3d origin, Vector3d point)
+    {
+        // For an axial separation only the sign matters, even if subtraction saturates.
+        bool sameX = point.X == origin.X;
+        bool sameY = point.Y == origin.Y;
+        bool sameZ = point.Z == origin.Z;
+        if ((sameX && sameY) || (sameX && sameZ) || (sameY && sameZ))
+            return WideNormalization.GetNormalized(point - origin);
+
+        // Scale by the largest absolute component, just like the wide path.
+        // MinValue has no representable positive magnitude.
+        if (Vector3d.TrySubtract(point, origin, out Vector3d offset)
+            && offset.X != Fixed64.MinValue
+            && offset.Y != Fixed64.MinValue
+            && offset.Z != Fixed64.MinValue)
+            return Vector3d.GetScaleNormalized(offset);
+
+        return WideNormalization.GetNormalized(
             Signed320.ExtendValue(WideArithmetic.Difference(point.X, origin.X)),
             Signed320.ExtendValue(WideArithmetic.Difference(point.Y, origin.Y)),
             Signed320.ExtendValue(WideArithmetic.Difference(point.Z, origin.Z)));
+    }
 
     /// <summary>
     /// Returns the semantic closest surface feature without requiring its

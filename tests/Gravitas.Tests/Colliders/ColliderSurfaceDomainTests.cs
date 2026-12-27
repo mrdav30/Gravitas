@@ -101,6 +101,20 @@ public sealed class ColliderSurfaceDomainTests
     }
 
     [Fact]
+    public void CuboidArea_ShouldFollowExtentsAcrossTranslationAndResize()
+    {
+        using var context = CreatePositiveScalarFaceContext();
+        var box = new LSCuboidCollider { Size = Vector3d.One };
+        Initialize(context, box);
+
+        box.Position = ScalarFaceCenter - Vector3d.Right * Fixed64.Two;
+        box.Area.Should().Be((Fixed64)6);
+        box.Size = new Vector3d(2, 1, 1);
+        box.Simulate();
+        box.Area.Should().Be((Fixed64)10);
+    }
+
+    [Fact]
     public void AxisAlignedCuboid_ShouldKeepExactExteriorAnchorsAndInteriorFaceTies()
     {
         using var context = CreatePositiveScalarFaceContext();
@@ -114,6 +128,9 @@ public sealed class ColliderSurfaceDomainTests
         {
             (center, Vector3d.Right),
             (center + Vector3d.Up * Fixed64.Half, Vector3d.Up),
+            (center - Vector3d.Up * (Fixed64.Half + raw), -Vector3d.Up),
+            (center + Vector3d.Forward * (Fixed64.Half + raw), Vector3d.Forward),
+            (center - Vector3d.Forward, -Vector3d.Forward),
             (new Vector3d(Fixed64.MaxValue, Fixed64.One, raw), Vector3d.Up),
             (new Vector3d(Fixed64.MinValue, raw, raw), -Vector3d.Right),
             (corner + diagonal * raw, diagonal.Normalized),
@@ -159,6 +176,23 @@ public sealed class ColliderSurfaceDomainTests
                 center.Should().Be(segment.GetPointAtDistance(distance, length));
             }
         }
+    }
+
+    [Fact]
+    public void SphereNormal_ShouldRoundHalfRawRatiosToZeroAtMinimumOffsets()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        var sphere = new LSSphereCollider();
+        sphere.InitializeWithNoBody(new TestMatterAgent(context));
+
+        // Quarter / |MinValue| is exactly half a raw unit. Saturating the
+        // denominator to MaxValue would instead round the component to one.
+        var x = new Vector3d(Fixed64.MinValue, Fixed64.Quarter, Fixed64.Zero);
+        var y = new Vector3d(Fixed64.Zero, Fixed64.MinValue, Fixed64.Quarter);
+        var z = new Vector3d(Fixed64.Quarter, Fixed64.Zero, Fixed64.MinValue);
+        sphere.GetNormalAtPoint(x).Should().Be(-Vector3d.Right);
+        sphere.GetNormalAtPoint(y).Should().Be(-Vector3d.Up);
+        sphere.GetNormalAtPoint(z).Should().Be(-Vector3d.Forward);
     }
 
     [Fact]
