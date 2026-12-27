@@ -136,6 +136,31 @@ public sealed class ProjectedCircleMembershipTests
     }
 
     [Fact]
+    public void ProjectedCircles_KeepCollidingRawIdsSeparateAcrossRoleChanges()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out _));
+        var target = AddSphere(context, Vector3d.Up * (Fixed64)8);
+        AddSphere(context, Vector3d.Zero, layer: 1);
+        Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out var voxel));
+        Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
+        var hits = new SwiftList<Physics3DHit>();
+
+        // The raw ID and the target share low hash bits. The raw membership
+        // occupies the target's usual slot before its first direct addition.
+        int rawId = target.Id + (1 << 24);
+        partition!.AddStaticObject(rawId);
+        partition.AddKinematicObject(target.Id);
+        AssertCircleHits(context, hits, target);
+        partition.RemoveStaticObject(rawId);
+        partition.AddStaticObject(target.Id);
+        partition.RemoveKinematicObject(target.Id);
+        AssertCircleHits(context, hits, target);
+        partition.RemoveStaticObject(target.Id);
+        AssertCircleHits(context, hits, null);
+    }
+
+    [Fact]
     public void ProjectedCircles_UseCurrentPoseWhenLastMembershipReturnsBeforeNextQuery()
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();

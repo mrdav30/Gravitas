@@ -40,7 +40,7 @@ public sealed class GravitasCollisionService
     private readonly SwiftList<int> _distributionNewDynamicIds = new();
     private readonly SwiftList<int> _distributionStaticIds = new();
     // An ID can occupy several voxels and several mobility roles within one voxel.
-    private readonly SwiftDictionary<int, long> _planarMembershipCounts = new();
+    private readonly PlanarMembershipCounts _planarMembershipCounts = new();
     private readonly SwiftSparseSet _pendingPlanarRemovals = new();
     private readonly DynamicCcdCandidateIndex2D _planarQueryCandidates = new();
     private readonly Action<PhysicsPartition> _releaseRetainedPartition;
@@ -179,10 +179,12 @@ public sealed class GravitasCollisionService
             nameof(collider),
             "Collider must belong to this collision service context.");
 
+        // A new membership publishes its own bounds. Existing and pending leaves
+        // must follow this pose even when the last geometric membership departs.
+        bool refreshPlanar = _planarMembershipCounts.HasRoles(collider.Id)
+            || _pendingPlanarRemovals.Contains(collider.Id);
         PartitionCoveredVoxels(collider, partitionedCoordinates, GetMobilityKind(collider));
-        // A last removal can still be cancelled before the next query. Keep that leaf at the
-        // committed pose even if the collider currently has no geometry-assigned membership.
-        if (_planarMembershipCounts.ContainsKey(collider.Id) || _pendingPlanarRemovals.Contains(collider.Id))
+        if (refreshPlanar)
             PublishPlanarQueryBounds(collider);
         if (partitionedCoordinates.Count == 0)
         {
@@ -383,11 +385,42 @@ public sealed class GravitasCollisionService
         _planarQueryCandidates.Query(bounds, results);
     }
 
+    // Signal only the first and last role for an ID. Intermediate changes update
+    // one existing entry without probing the dictionary again through its indexer.
+    private sealed class PlanarMembershipCounts : SwiftDictionary<int, long>
+    {
+        private int FindRole(int id)
+        {
+            // Dense IDs often occupy their own slot. Validate it on every edit.
+            // Raw IDs can collide, and growth or removal can change the slot.
+            if ((uint)id < (uint)_entries.Length && _entries[id].IsUsed && _entries[id].Key == id)
+                return id;
+
+            return FindEntry(id);
+        }
+
+        public bool HasRoles(int id) => FindRole(id) >= 0;
+
+        public bool AddRole(int id)
+        {
+            int slot = FindRole(id);
+            if (slot < 0)
+                return Add(id, 1);
+
+            _entries[slot].Value++;
+            return false;
+        }
+
+        public bool RemoveRole(int id)
+        {
+            int slot = FindRole(id);
+            return slot >= 0 && --_entries[slot].Value == 0 && Remove(id);
+        }
+    }
+
     internal void AddPlanarMembership(int id)
     {
-        _planarMembershipCounts.TryGetValue(id, out long count);
-        _planarMembershipCounts[id] = count + 1;
-        if (count > 0 || _pendingPlanarRemovals.Remove(id))
+        if (!_planarMembershipCounts.AddRole(id) || _pendingPlanarRemovals.Remove(id))
             return;
         if (_context.Physics.TryGetColliderById(id, out LSCollider? collider) && collider!.IsActive)
             PublishPlanarQueryBounds(collider);
@@ -395,16 +428,9 @@ public sealed class GravitasCollisionService
 
     internal void RemovePlanarMembership(int id)
     {
-        if (!_planarMembershipCounts.TryGetValue(id, out long count))
+        if (!_planarMembershipCounts.RemoveRole(id))
             return;
 
-        if (count > 1)
-        {
-            _planarMembershipCounts[id] = count - 1;
-            return;
-        }
-
-        _planarMembershipCounts.Remove(id);
         // A last removal followed by a re-add before the next query needs no tree edit.
         if (_planarQueryCandidates.Contains(id))
             _pendingPlanarRemovals.Add(id);

@@ -610,6 +610,18 @@ one full frame overrun on HEAD and two after the change. Keep 059 active. Check
 projected circle membership updates during voxel refresh and capture scheduler
 activity for long stalls.
 
+**2026-12-27 ·
+[Projected circle membership](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#projected-membership-refresh).**
+Against `664af58c`, a 12-voxel add and remove fell from 0.545 to 0.406 µs.
+Moving 200 spheres, stepping and querying took 573.70 → 558.65 µs with zero warm
+allocation. Across sixteen 1,024-shot pairs, median scenario time for the ten
+launch-through-retirement ticks fell from 140.53 to 137.84 ms. CPU 4 total
+cycles were nearly flat. The two four-pair 512-shot sets gave 20 → 26 and 155 →
+111 physics misses. Repeat flight across both sets took 6.29 → 6.14 ms. Melee
+was slower in eight of nine stock pairs. A separate twelve-pair comparison gave
+775.09 → 778.69 million cycles. Keep 059 active. Break down voxel lookup and
+removal costs during flight and retirement, retaining the melee control.
+
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup

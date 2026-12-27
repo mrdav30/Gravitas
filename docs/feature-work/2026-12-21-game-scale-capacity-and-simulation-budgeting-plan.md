@@ -6807,6 +6807,138 @@ across the four lanes. ARM64 remains a hosted CI check. See
 `artifacts/air-8c2974f7/` for baseline and probes, and `result/` for paired
 comparisons, coverage logs and replay.
 
+<a id="projected-membership-refresh"></a>
+
+#### 2026-12-27 · Projected circle membership during spatial refresh
+
+**Baseline.** On Windows x64 Release, run `volley-3d 1024 sync continuous` with
+`DOTNET_TieredCompilation=0` and `GRAVITAS_STRATEGY_FRAME_CSV=1`. Use `664af58c`
+and the dependency revisions in its workflow. Before edits, three fresh
+processes gave median first launch of 22.66 ms including 13.41 ms of physics.
+The two flight ticks took 11.58 and 11.00 ms of physics. Reuse took 15.25 ms
+including 11.11 ms of physics.
+
+**Where it went.** Count successful role changes, transitions through zero and
+calls to publish projected bounds separately in the launch command and fixed
+step. In the step, expanding footprints added 6,144 memberships and removed 384.
+Contraction reversed those counts. None of those 6,528 edits crossed zero.
+Timing the calls in the baseline probe gave about 0.16 ms total for the count
+changes and 0.22–0.24 ms for the 1,568 bounds updates. Both include timer
+overhead. The volley never called the projected circle query itself, so use the
+separate public host below to check the query cost.
+
+**What changed.** Each launch adds 12,288 memberships for 1,024 projectiles.
+Bounds publications fell from 2,048 to 1,024 during registration. Retirement
+still removes 12,288 memberships and 1,024 candidates. The first role already
+publishes the collider's bounds. Checking for an existing or pending entry
+before refresh lets us skip a duplicate publication, while still updating the
+pose if the last geometric membership disappears. A direct role can remain
+elsewhere or come back before the next query.
+
+The 3D collision service updates an existing count in one dictionary lookup.
+Dense collider IDs often occupy the matching slot. Verify the stored key and
+occupancy every time, and use ordinary probing on a miss. First and last
+memberships still go through the collection's insert and remove operations. No
+retained slot cache, additional per-ID storage or deferred counting. The change
+applies to 3D projected circles. Pure 2D and mixed query services do not own
+this index.
+
+**Query control.** Use a disposable external Release host with 200 bodyless
+spheres of radius 0.25 on a unit lattice. A separate sphere above the grid has
+only the roles added directly by the host. Alternate eight fresh pairs. Warm the
+timer and each operation, take seven samples per process, then compare the
+medians. All measured operations allocated zero on both builds and returned
+matching results.
+
+| Operation                                                               | Calls per sample |       Median µs | Faster pairs |
+| ----------------------------------------------------------------------- | ---------------: | --------------: | -----------: |
+| Add one ID as kinematic in 12 voxels, then remove it from all 12        |           25,000 |   0.545 → 0.406 |          8/8 |
+| Add one role, query, remove it, query again                             |            5,000 |   3.025 → 3.077 |          4/8 |
+| Add then remove one role before querying                                |            5,000 |   1.450 → 1.465 |          5/8 |
+| Move all 200 spheres by alternating half-unit X offsets, step and query |               96 | 573.70 → 558.65 |          7/8 |
+
+Use `OverlapCircleAll` at (0, 20, 0) with radius 0.25 after each indicated
+change. `Simulate` and `LateSimulate` precede the last row's query. The 12-voxel
+edit used 25.6% fewer cycles. The moving step used 2.7% fewer cycles and
+improved in all eight cycle comparisons. Single-voxel differences are
+inconclusive. In exploration the single-probe version without the validated slot
+check saved about 18% of edit cycles against 25% with it.
+
+**Stock 1,024.** Alternate eight fresh process pairs, then another eight
+starting in reverse order. Sum each run before taking medians. Across frames
+27–31 and 91–95, scenario time fell from 140.53 to 137.84 ms in aggregate and
+improved in 11 of 16 pairs. Omitting the first two reverse pairs that could
+overlap the end of another project's tests gave 139.54 → 137.44 ms and ten wins
+in fourteen. The trace stayed `ed423d3e9434db40a95740ba8d6e152a`.
+
+| Physics, ms       |   First eight | Reversed eight |      Combined | Faster pairs |
+| ----------------- | ------------: | -------------: | ------------: | -----------: |
+| Both launches     | 25.75 → 24.97 |  24.64 → 24.12 | 25.50 → 24.43 |        11/16 |
+| Four flight ticks | 45.48 → 46.12 |  45.17 → 43.25 | 45.29 → 44.81 |        10/16 |
+| Both impacts      | 38.58 → 40.41 |  38.79 → 37.22 | 38.70 → 39.15 |         7/16 |
+
+Total physics across the ten ticks took 115.00 → 114.62 ms. The non-physics
+portion of both retirement frames fell from 9.33 to 8.57 ms. Flight and impact
+changed direction between batches. The clearest savings are in the membership
+operation itself.
+
+**CPU 4.** Other benchmark work overlapped part of the initial six-pair batch
+and the first sustained attempt. Use eight fresh pairs for the 1,024-shot
+comparison and restart the sustained set. Across the ten ticks median thread
+cycles were nearly flat at 440.23 → 440.42 million. First launch rose from 75.25
+to 78.25 million, including a longer command collection pause (2.33 → 2.60 ms).
+Reuse fell from 51.67 to 49.95 million. All six sampled state hashes matched.
+The first launch still allocated 10,335,440 B with 1,999,984 B inside physics.
+Reuse allocated zero.
+
+**Sustained 512.** In four CPU 4 pairs of 32 cycles of the
+[spatial adaptation](#spatial-first-launch), repeat launch physics was 6.00 →
+6.00 ms, flight 5.89 → 5.82 ms and impact 8.86 → 8.79 ms. The repeat flight p95
+fell from 8.16 to 7.24 ms. Physics misses across all ticks increased from 20 to
+26, including 17 → 20 of 128 impacts. No scenario tick exceeded 31.25 ms. Repeat
+launch, flight and impact allocated zero. Frame counters, allocations, ordered
+work and terminal state matched.
+
+Four more pairs starting in reverse order ran under a different load. Physics
+misses fell from 155 to 111. The two batches combined gave repeat physics
+medians of 6.33 → 6.21 ms on launch, 6.29 → 6.14 ms in flight and 9.69 → 9.30 ms
+on impact. One baseline flight tick exceeded 31.25 ms. Miss counts varied
+substantially with the run window, so these timings do not establish a new
+capacity limit.
+
+**Controls.** Four stock 512-shot spatial pairs gave first launch physics of
+6.39 → 6.48 ms, reuse 6.18 → 5.82 and repeat impact 8.57 → 9.14. Three pairs
+each gave median physics totals of 47.25 → 46.11 ms for
+`volley-2d 512 sync continuous`, 134.29 → 129.04 ms for `arena-3d 128 objective`
+and 198.95 → 204.75 ms for `melee-3d 256 shared sync`. All matched frame work,
+allocation and trace.
+
+**Melee check.** Six additional stock pairs starting in reverse order gave
+227.71 → 239.53 ms of summed physics and six → ten physics misses. The change
+ran slower in eight of nine stock pairs across both sets. In twelve additional
+pairs, bracket each measured physics step with thread cycle reads. Summed
+physics time was 229.07 → 226.00 ms, with five faster pairs. Median work was
+775.09 → 778.69 million cycles, with four faster pairs. All frame work, traces
+and per-frame bytes matched. The size and cause of the timing difference remain
+uncertain. Retain this control and separate partition work from contact solving
+in the next comparison.
+
+**Next.** Keep 059 active. Isolate the remaining voxel departure cost during
+flight and retirement. Compare looking up the previous voxel by its full world
+identity, removing its sorted role ID and retiring its awake membership.
+Preserve the no-error path for retired grids and check direct removal, missing
+IDs and generation reuse. Capture scheduler activity alongside cycles if long
+512-shot stalls recur.
+
+**Verification.** In a disposable build, bypassing the stored key check made all
+three projected circle queries miss the target in the new collision test. With
+the check, Windows and Linux x64 each passed 10,212 Release and 10,073
+ReleaseLean tests with full reported line, branch and executable method
+coverage. All 14 replay fixtures agreed across the four lanes. ARM64 remains a
+hosted CI check. Captures under `artifacts/proj-664af58c/` include the baseline,
+operation counts and public host runs. See `result/` for the paired comparisons,
+coverage logs and replay.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -6827,9 +6959,9 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow the [motion and refresh comparison](#spatial-motion-refresh)
-  by isolating projected circle membership updates on 1,024-shot
-  expansion and contraction ticks. Preserve direct membership edits.
+  follow the [projected circle comparison](#projected-membership-refresh)
+  with a breakdown of voxel lookup and role removal on contraction
+  and retirement ticks at 1,024 shots.
   Capture scheduling alongside phase cycles for the 512-shot stalls.
   Keep first-use and sustained comparisons at 512, the 1,024 control and the
   [circle](#planar-circle-sweeps),
