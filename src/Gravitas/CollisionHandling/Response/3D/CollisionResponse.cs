@@ -138,7 +138,7 @@ public static partial class CollisionResponse
         }
     }
 
-    private static bool IsCorrectionOwner(CollisionPair pair, SolverContact3D contact)
+    private static bool IsCorrectionOwner(CollisionPair pair, in SolverContact3D contact)
     {
         // Position correction is translational: repeated samples of the same
         // direction must not multiply it. Velocity rows keep their own levers.
@@ -240,7 +240,7 @@ public static partial class CollisionResponse
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool TryCalculateExactNormalResult(
         CollisionPair pair,
-        SolverContact3D contact,
+        in SolverContact3D contact,
         Vector3d responsePositionA,
         Vector3d responsePositionB,
         Fixed64 restitutionVelocityThreshold,
@@ -273,7 +273,7 @@ public static partial class CollisionResponse
             out result, pair.ResponseSnapshot.Impact);
     }
 
-    private static void ApplyPositionCorrection(SolverContact3D contact, Fixed64 contactShare)
+    private static void ApplyPositionCorrection(in SolverContact3D contact, Fixed64 contactShare)
     {
         Fixed64 correctionDepth = contact.Depth - PenetrationSlop;
         if (correctionDepth <= Fixed64.Zero)
@@ -293,7 +293,7 @@ public static partial class CollisionResponse
 
     private static bool TryApplyCachedImpulse(
         CollisionPair pair,
-        SolverContact3D contact,
+        in SolverContact3D contact,
         Vector3d responsePositionA,
         Vector3d responsePositionB)
     {
@@ -319,7 +319,7 @@ public static partial class CollisionResponse
 
     private static bool TryApplyContactImpulseCombination(
         CollisionPair pair,
-        SolverContact3D contact,
+        in SolverContact3D contact,
         Vector3d responsePositionA,
         Vector3d responsePositionB,
         Vector3d firstAxis,
@@ -362,7 +362,7 @@ public static partial class CollisionResponse
 
     private static bool TryApplyContactImpulse(
         CollisionPair pair,
-        SolverContact3D contact,
+        in SolverContact3D contact,
         Vector3d responsePositionA,
         Vector3d responsePositionB,
         Vector3d impulse)
@@ -385,7 +385,7 @@ public static partial class CollisionResponse
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool TryApplyContactImpulseExact(
         CollisionPair pair,
-        SolverContact3D contact,
+        in SolverContact3D contact,
         Vector3d responsePositionA,
         Vector3d responsePositionB,
         Vector3d impulse)
@@ -407,7 +407,7 @@ public static partial class CollisionResponse
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool TryApplyContactImpulseCombinationExact(
         CollisionPair pair,
-        SolverContact3D contact,
+        in SolverContact3D contact,
         Vector3d responsePositionA,
         Vector3d responsePositionB,
         Vector3d firstAxis,
@@ -454,7 +454,7 @@ public static partial class CollisionResponse
 
     private static bool TryApplyNormalImpulse(
         CollisionPair pair,
-        SolverContact3D contact,
+        in SolverContact3D contact,
         ContactNormalImpulseResult3D result)
     {
         if (result.LinearVelocityDeltaA == Vector3d.Zero
@@ -514,7 +514,7 @@ public static partial class CollisionResponse
                 : body.AngularVelocity);
 
     private static bool TryApplyExactImpulse(
-        SolverContact3D contact,
+        in SolverContact3D contact,
         in ExactLever3D exactA,
         in ExactLever3D exactB,
         Vector3d impulseB)
@@ -557,7 +557,7 @@ public static partial class CollisionResponse
     }
 
     private static bool TryApplyCompactImpulse(
-        SolverContact3D contact,
+        in SolverContact3D contact,
         Vector3d impulseB)
     {
         Vector3d impulseA = -impulseB;
@@ -621,7 +621,7 @@ public static partial class CollisionResponse
     }
 
     private static bool TryPrepareVelocityStates(
-        SolverContact3D contact,
+        in SolverContact3D contact,
         Vector3d linearA,
         Vector3d angularA,
         Vector3d linearB,
@@ -648,7 +648,7 @@ public static partial class CollisionResponse
     }
 
     private static bool TryApplyVelocityDeltas(
-        SolverContact3D contact,
+        in SolverContact3D contact,
         Vector3d linearA,
         Vector3d angularA,
         Vector3d linearB,
@@ -678,7 +678,7 @@ public static partial class CollisionResponse
     }
 
     private static void ApplyVelocityStates(
-        SolverContact3D contact,
+        in SolverContact3D contact,
         Vector3d linearA,
         Vector3d angularA,
         Vector3d linearB,
@@ -690,7 +690,7 @@ public static partial class CollisionResponse
 
     private static void GetExactLevers(
         CollisionPair pair,
-        SolverContact3D contact,
+        in SolverContact3D contact,
         Vector3d responsePositionA,
         Vector3d responsePositionB,
         out ExactLever3D exactA,
@@ -708,7 +708,7 @@ public static partial class CollisionResponse
                 contact.B.Body.Rotation, contact.B.Body.MotionPivot));
     }
 
-    private static void RejectResponse(CollisionPair pair, SolverContact3D contact)
+    private static void RejectResponse(CollisionPair pair, in SolverContact3D contact)
     {
         ClearWarmStartImpulse(pair, contact);
         GravitasLogger.Channel.Error($"Contact response is outside the representable velocity domain.");
@@ -716,7 +716,7 @@ public static partial class CollisionResponse
 
     private static void ClearWarmStartImpulse(
         CollisionPair pair,
-        SolverContact3D contact) =>
+        in SolverContact3D contact) =>
         pair.RemoveWarmStartImpulse(pair.Manifold.GetGroup(contact.GroupIndex).Key, contact.ContactId);
 
     private static bool IsWarmStartCompatible(Vector3d cachedNormal, Vector3d normal) =>

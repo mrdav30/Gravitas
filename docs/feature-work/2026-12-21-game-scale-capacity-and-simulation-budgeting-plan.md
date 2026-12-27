@@ -7329,6 +7329,176 @@ ARM64 remains a hosted CI check. See `artifacts/trace-3b0544e8/` for the clean
 baseline (`free*`), query driver, JIT listings and individual trials. See
 `result/` within it for final pairs, phase timings, coverage and replay.
 
+<a id="spatial-impact-profile"></a>
+
+#### 2026-12-27 · Spatial impact at 512 and 1,024 shots
+
+**Baseline.** Start with Gravitas `4c7b67fb` and the four workflow revisions,
+built from clean archives with `UseLocalLsfStack=true`. Use Windows x64
+(i7-9700K, .NET 10, Release), tiering off and frame CSV. In three stock
+processes per size, `volley-3d 512 sync continuous` took 7.81 and 8.76 ms of
+physics on frames 30 and 94. At 1,024 shots the medians were 15.53 and 15.08 ms.
+The same 256 actors march behind both volleys.
+
+**Where the tick goes.** Five alternating processes per size on CPU 4. Read
+thread cycles at phase boundaries in the
+[spatial driver](#spatial-first-launch). Each entry is a median in millions of
+cycles. The complete physics measurement includes the probe output. Rows have
+independent medians.
+
+| Work                                | 512 first | 1,024 first | 512 repeat | 1,024 repeat |
+| ----------------------------------- | --------: | ----------: | ---------: | -----------: |
+| Commands                            |      0.12 |        0.13 |       0.12 |         0.14 |
+| Simulate                            |     0.003 |       0.004 |      0.004 |        0.004 |
+| Preparation including CCD           |      1.79 |        3.22 |       1.94 |         3.31 |
+| Body motion including sweeps        |     10.68 |       22.92 |      10.72 |        22.93 |
+| Handoffs                            |     0.003 |       0.003 |      0.003 |        0.003 |
+| Collision partitions                |      5.23 |        9.29 |       5.17 |         9.75 |
+| Discrete distribution and detection |      7.14 |       11.67 |       5.17 |         9.14 |
+| Response and scratch cleanup        |      3.78 |        5.34 |       3.28 |         5.68 |
+| Retire retained partitions          |     0.008 |       0.008 |      0.008 |        0.010 |
+| Active pairs                        |      0.56 |        0.71 |       0.34 |         0.75 |
+| Sleep                               |      0.09 |        0.16 |       0.07 |         0.17 |
+| Publication through query refresh   |      1.28 |        1.38 |       1.25 |         1.36 |
+| Complete physics                    |     31.23 |       54.83 |      27.91 |        53.81 |
+
+**Shot spacing.** In 128 lanes the outer shots move from 3/32 to 7/32 off
+center. Relative tests against moving boxes rise from 128 to 384. At 512 shots
+all 128 hit. At 1,024 shots 256 hit, with 128 extra checks against neighboring
+lanes. Sphere admission rejected 32 neighbors and exact sweeps rejected 96.
+Total hits were 384 → 768.
+
+Four runs per size with nested timers put repeat static collection at 1.24 →
+2.56 ms and moving-target search at 0.58 → 1.49 ms, including 0.42 → 1.07 ms in
+relative tests. Body motion accounts for 43% of repeat physics cycles at 1,024.
+Skipping moving boxes in the static query would change the hit count recorded
+for replay.
+
+**Decision.** Pass the existing readonly `SolverContact3D` by `in` through
+private response helpers. The solver still constructs each row locally and owns
+warm starts, correction, friction and rejection. Planar and Mixed keep their own
+row types. No API, state, dependencies or host settings change.
+
+With `DOTNET_JitDisasm=*:CalculateImpulse`, the three-argument solver lost nine
+`rep movsq` sites copying 240 bytes each. The paths taken depend on the contact.
+Stack reservation fell from 3,288 to 1,928 bytes on Windows and 2,744 to 1,480
+on Linux x64 under WSL. These figures depend on JIT code generation.
+
+**Screening.** In four alternating pairs, nested timers around 1,024 calls to
+`CalculateImpulse` gave 1.52 → 1.29 ms at first impact and 1.49 → 1.31 ms at
+repeat. In the earlier six-pair screen, the sum of both impact steps rose from
+104.91 to 109.73 million cycles, lower in only two pairs. Neither separating
+rotational admission nor changing the unfrozen-axis check gave a consistent
+whole-step gain. Omit those changes and the mixed selection and snapshot
+experiments.
+
+**Prepared pairs.** Reuse `CollisionResponseBenchmarks` in a disposable CPU 4
+driver. Set 64 fresh pairs, default materials and four solver iterations. Time
+only `CalculateImpulseForPreparedPairs`. Take the median of 25 batches after
+five warmups, then the median across eight processes per build with reversed run
+order on alternate rounds. The table shows thread cycles per pair. Exclude the
+pilot that overlapped other tests.
+
+| Case                |    HEAD | Candidate | Lower runs |
+| ------------------- | ------: | --------: | ---------: |
+| SingleContact       |  20,036 |    19,308 |        7/8 |
+| GroupSingle         |  10,561 |     9,953 |        6/8 |
+| GroupIndependent    |  68,445 |    64,476 |        8/8 |
+| FaceManifold        | 217,586 |   212,130 |        8/8 |
+| RestingFaceManifold | 349,127 |   343,763 |        7/8 |
+
+The measured loops allocated zero bytes. Passing the normal impulse result by
+reference as well gave 19,271 cycles for SingleContact and 62,958 for
+GroupIndependent. The contact-only build always ran in the middle of this
+three-way comparison. Keep the simpler change until a direct comparison
+establishes the additional gain in a full step.
+
+**Response in context.** In six alternating pairs at 1,024 shots, the response
+phase fell from 5.94 → 5.59 million cycles on first impact and 5.24 → 4.87
+million on repeat, lower in five pairs each. The two impacts summed to 11.53 →
+10.63 million. At 512 shots they rose from 3.47 → 3.79 and 3.45 → 3.62 million,
+lower in three pairs each. Median paired changes were +0.035 and +0.002 million.
+The preceding warm pass gave 3.65 → 3.35 and 3.54 → 3.44 million. The smaller
+workload is inconclusive.
+
+**Short runs.** Use eight alternating stock process pairs per size and another
+eight pairs on CPU 4 with thread-cycle counters. Each cell is the median on HEAD
+→ candidate. Sum frames 30 and 94 within each process before taking the median.
+The full tick includes commands and scheduled queries. Neither impact tick
+issues a host query.
+
+| Shots | Stock first physics, ms | Stock repeat physics, ms | Both complete ticks, ms | Both complete ticks on CPU 4, million cycles |
+| ----: | ----------------------: | -----------------------: | ----------------------: | -------------------------------------------: |
+|   512 |             7.95 → 7.55 |              8.05 → 8.03 |           15.97 → 15.58 |                                55.15 → 55.84 |
+| 1,024 |           15.52 → 15.62 |            14.38 → 14.75 |           30.27 → 31.21 |                              109.29 → 106.29 |
+
+The two stock ticks together fell in four pairs at 512 and two at 1,024. CPU 4
+cycles fell in three and six respectively. At 1,024 the two ticks on CPU 4 took
+30.51 → 29.67 ms. All ten launch, flight, impact and retirement ticks together
+took 106.83 → 109.94 ms stock and 107.32 → 106.95 ms on CPU 4. Stock physics
+misses across all frames were 0 → 0 at 512 and 25 → 28 at 1,024. All 1,024-shot
+impacts missed 10 ms. No stock tick exceeded 31.25 ms. Work, frame allocations,
+traces and six CPU 4 replay samples per workload matched. First impact allocated
+1,352,688 bytes at 512 and 2,513,136 at 1,024. Repeat impact allocated zero.
+
+**Sustained at 512.** Use the same 32-cycle spatial driver and 31-frame
+rehearsal as the [static sweep comparison](#spatial-static-sweep-collection).
+Four pairs gave repeat physics of 7.61 → 7.71 ms at impact. Six more pairs
+starting in reverse order gave 7.69 → 7.74 ms. The second series split three
+each way on process median impact cycles.
+
+Across all 310 repeats per build, impact took 7.66 → 7.73 ms (27.50 → 27.70
+million cycles), flight 4.92 → 4.92 ms and launch 5.02 → 5.09 ms. HEAD missed 10
+ms twice at impact. The candidate missed once at impact and once in flight. The
+latter took 11.69 ms and 20.59 million cycles. No complete tick missed 31.25 ms.
+Work and terminal hashes matched. Repeat launches, flights and impacts allocated
+zero bytes. Retain the small increase in the pooled median when assessing the
+budget.
+
+**Sustained at 1,024.** Run six alternating pairs on CPU 4 with the original
+Release binaries. In a disposable copy of `VolleyWorkload.Sustain`, select the
+spatial path and 1,024 shots, require 768 hits and 256 misses, rehearse 31
+frames and measure 20 cycles. Read thread cycles around `Simulate` and
+`LateSimulate` together. Record the impact sample after the step. Compare 114
+repeat impacts per build.
+
+Median physics took 14.60 → 14.54 ms and 52.15 → 51.84 million cycles. The full
+tick took 14.63 → 14.57 ms. All three process medians fell in five of six pairs.
+Every repeat impact still exceeded 10 ms. Each build missed 31.25 ms once. HEAD
+took 35.24 ms during march on frame 680 in pair three. The candidate took 32.63
+ms at impact on frame 670 in pair two with 56.11 million physics cycles. Neither
+tick allocated. Capture scheduling before attributing the stalls.
+
+**Isolate the solver.** In separate builds, time only
+`SolveDiscreteResponsePairs`, stopping before scratch cleanup. Run four pairs
+per size with the same 20-cycle schedule. Across 76 repeat impacts per build,
+median solver cycles fell in all four pairs at each size. At 512 shots the
+median fell from 3.15 to 2.89 million and at 1,024 from 4.89 to 4.49 million.
+Work and terminal hashes matched and repeat impacts allocated zero bytes
+throughout.
+
+**Decision for 059.** Keep the contact change and the current capacity estimate.
+The measured response reduction is about 8% at both sizes. Full-step differences
+are small and change direction between runs. Separate shot density from total
+count next. Keep 512 shots in 128 lanes, then compare 1,024 in 128 and 256
+lanes. Count exact static sweeps and neighboring moving-box admissions. Check
+target count and partition work separately since widening the range adds boxes.
+
+**Controls.** Four stock pairs of `melee-3d 256 shared sync` took 191.74 →
+184.79 ms of summed physics. Six pairs measuring cycles only around the physics
+steps gave 697.19 → 669.53 million cycles, lower in five pairs. Melee still
+missed 10 ms on one tick per run. Three pairs each of `arena-3d 128 objective`
+and `volley-2d 512 sync continuous` gave 124.87 → 122.45 and 44.64 → 44.26 ms.
+The planar solver is unchanged.
+
+**Verification.** All 364 focused response, manifold and warm-start tests
+passed. On Windows and Linux x64, Release passed 10,218 tests and ReleaseLean
+passed 10,079 per OS with full reported line, branch and method coverage. Four
+native lanes agreed on all 14 replay fixtures. ARM64 was not run. Formatting,
+DocFX and 562 rendered pages passed. Local captures are under
+`artifacts/double-4c7b67fb/` and its `result/` directory. Probes and driver
+changes stay outside the source tree.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -7349,10 +7519,10 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow the [static sweep comparison](#spatial-static-sweep-collection)
-  by profiling the full 1,024-shot impact step. Compare CCD, partition
-  refresh, discrete distribution and response at 512 and 1,024 with
-  matching shot paths. Keep the melee control.
+  follow the [impact profile](#spatial-impact-profile) by separating
+  static sweep traversal from exact hit construction at 1,024. Compare
+  128-column volleys with a wider range holding shots per column fixed.
+  Track neighboring moving-box tests and preserve replay hit counts.
   Capture scheduling alongside phase cycles for the 512-shot stalls.
   Keep first-use and sustained comparisons at 512, the 1,024 control and the
   [circle](#planar-circle-sweeps),

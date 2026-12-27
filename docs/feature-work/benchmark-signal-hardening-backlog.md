@@ -658,6 +658,16 @@ impact misses. At 1,024 shots the ten ticks including commands took 115.63 →
 10 ms. Keep 059 active. Reprofile the full impact step at both sizes before
 choosing between CCD, partition refresh and discrete collision work.
 
+**2026-12-27 ·
+[Spatial impact profile](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-impact-profile).**
+Against `4c7b67fb`, body motion took 43% of repeat impact at 1,024 shots. Wider
+shot patterns added 128 moving-box checks against neighboring columns. Passing
+the 240-byte contact by read-only reference reduced solver cycles by about 8% in
+repeat impacts at both sizes. Short stock and pinned tick comparisons disagreed.
+Sustained repeat physics took 7.66 → 7.73 ms at 512 and 14.60 → 14.54 ms at
+1,024. Every 1,024-shot repeat impact exceeded 10 ms. Keep 059 active. Separate
+lane density from shot count and preserve replay-visible hit counts.
+
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup

@@ -15,7 +15,7 @@ public static partial class CollisionResponse
 {
     private static bool TrySolveFrictionImpulse(
         CollisionPair pair,
-        SolverContact3D contact,
+        in SolverContact3D contact,
         Vector3d responsePositionA,
         Vector3d responsePositionB,
         Fixed64 normalImpulseScalar,
@@ -59,7 +59,7 @@ public static partial class CollisionResponse
     }
 
     private static bool TryGetCompactFrictionResponse(
-        SolverContact3D contact,
+        in SolverContact3D contact,
         Fixed64 normalImpulseScalar,
         out Fixed64 tangentImpulse,
         out Fixed64 secondaryTangentImpulse,
@@ -179,7 +179,7 @@ public static partial class CollisionResponse
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool TrySolveFrictionImpulseExact(
         CollisionPair pair,
-        SolverContact3D contact,
+        in SolverContact3D contact,
         Vector3d responsePositionA,
         Vector3d responsePositionB,
         Fixed64 normalImpulseScalar,
@@ -258,7 +258,7 @@ public static partial class CollisionResponse
     }
 
     private static bool TryGetCompactTangentImpulseDelta(
-        SolverContact3D contact,
+        in SolverContact3D contact,
         Vector3d relativeVelocity,
         Vector3d tangent,
         out Fixed64 impulseDelta)

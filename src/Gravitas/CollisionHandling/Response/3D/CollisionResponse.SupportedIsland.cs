@@ -236,7 +236,7 @@ public static partial class CollisionResponse
         return true;
     }
 
-    private static bool TryReadIslandFriction(SolverContact3D contact, out IslandMotion first, out IslandMotion second)
+    private static bool TryReadIslandFriction(in SolverContact3D contact, out IslandMotion first, out IslandMotion second)
     {
         first = second = default;
         if (contact.CachedTangentImpulse == Fixed64.Zero && contact.CachedSecondaryTangentImpulse == Fixed64.Zero)
