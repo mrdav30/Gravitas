@@ -6,6 +6,7 @@
 //=======================================================================
 
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
@@ -328,11 +329,19 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
     /// <param name="item">Context-local collider ID.</param>
     public void RemoveDynamicObject(int item)
     {
-        if (ContainedDynamicObjects?.Remove(item) != true)
+        // Ordered drains can run in either direction. Search only for interior or absent IDs.
+        ReadOnlySpan<int> ids = ContainedDynamicObjects == null ? default : ContainedDynamicObjects.AsReadOnlySpan();
+        int index = ids.IsEmpty ? -1
+            : ids[0] == item ? 0
+            : ids[ids.Length - 1] == item ? ids.Length - 1
+            : ids.BinarySearch(item);
+        if (index < 0)
         {
             GravitasLogger.DebugChannel.Info($"Dynamic item not removed - {item}");
             return;
         }
+
+        ContainedDynamicObjects!.RemoveAt(index);
 
         MembershipRemoved(item);
         ContainedAwakeDynamicObjects?.Remove(item);
@@ -394,11 +403,28 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
             SetMemberAwake(item, awake);
     }
 
+    // Spatial neighbors can share the same low ID bits. Rotate the golden-ratio
+    // product so those strides spread across power-of-two buckets. The 12-bit
+    // rotation kept both consecutive and strided removals cheap. This set only
+    // gates work. The sorted member list still defines traversal order.
+    private sealed class AwakeIdComparer : IEqualityComparer<int>
+    {
+        public static readonly AwakeIdComparer Instance = new();
+
+        public bool Equals(int x, int y) => x == y;
+
+        public int GetHashCode(int id)
+        {
+            uint hash = unchecked((uint)id * 0x9E3779B9u);
+            return unchecked((int)((hash >> 12) | (hash << 20)));
+        }
+    }
+
     private void SetMemberAwake(int item, bool awake)
     {
         if (awake)
         {
-            ContainedAwakeDynamicObjects ??= new();
+            ContainedAwakeDynamicObjects ??= new(AwakeIdComparer.Instance);
             ContainedAwakeDynamicObjects.Add(item);
             return;
         }

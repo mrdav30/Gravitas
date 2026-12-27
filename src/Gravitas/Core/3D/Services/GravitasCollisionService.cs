@@ -264,7 +264,7 @@ public sealed class GravitasCollisionService
 
         // The new list is a subsequence. Retire the gaps in the original activation order.
         int next = 0;
-        foreach (WorldVoxelIndex coordinate in previous)
+        foreach (ref readonly WorldVoxelIndex coordinate in previous)
         {
             if (next < covered.Length && coordinate.Equals(covered[next].WorldIndex))
                 next++;
@@ -355,23 +355,32 @@ public sealed class GravitasCollisionService
         PhysicsMobilityType partitionKind,
         bool preserveCovered)
     {
-        foreach (WorldVoxelIndex coordinate in coordinates.AsReadOnlySpan())
+        foreach (ref readonly WorldVoxelIndex coordinate in coordinates.AsReadOnlySpan())
         {
             if (!preserveCovered || !_nextCoveredCoordinates.Contains(coordinate))
                 RemoveMembership(collider, coordinate, partitionKind);
         }
     }
 
-    private void RemoveMembership(LSCollider collider, WorldVoxelIndex coordinate, PhysicsMobilityType kind)
+    private void RemoveMembership(LSCollider collider, in WorldVoxelIndex coordinate, PhysicsMobilityType kind)
     {
-        GridWorld world = _context.World;
         // Leave empty partitions attached for reuse until the retirement sweep.
-        if (world.ActiveGrids.IsAllocated(coordinate.GridIndex)
-            && world.TryGetVoxel(coordinate, out Voxel? voxel)
+        if (FindPartition(_context.World, coordinate) is PhysicsPartition partition)
+            RemoveObject(partition, collider.Id, kind);
+    }
+
+    // A grid can retire between refreshes. Probe the slot once without logging
+    // a missing grid, but reject reuse of either the world or the grid.
+    private static PhysicsPartition? FindPartition(GridWorld world, in WorldVoxelIndex coordinate)
+    {
+        if (world.IsActive && world.SpawnToken == coordinate.WorldSpawnToken
+            && world.ActiveGrids.TryGetValue(coordinate.GridIndex, out VoxelGrid grid)
+            && grid.SpawnToken == coordinate.GridSpawnToken
+            && grid.TryGetVoxel(coordinate.VoxelIndex, out Voxel? voxel)
             && voxel!.TryGetPartition(out PhysicsPartition? partition))
-        {
-            RemoveObject(partition!, collider.Id, kind);
-        }
+            return partition;
+
+        return null;
     }
 
     internal void QueryPlanarColliderCandidates(
@@ -467,18 +476,8 @@ public sealed class GravitasCollisionService
         bool awake = body.IsAwakeForCollision;
         GridWorld world = _context.World;
 
-        for (int i = 0; i < coordinates.Count; i++)
-        {
-            WorldVoxelIndex coordinate = coordinates[i];
-            if (!world.ActiveGrids.IsAllocated(coordinate.GridIndex)
-                || !world.TryGetVoxel(coordinate, out Voxel? voxel)
-                || !voxel!.TryGetPartition(out PhysicsPartition? partition))
-            {
-                continue;
-            }
-
-            partition!.SetDynamicObjectAwake(collider.Id, awake);
-        }
+        foreach (ref readonly WorldVoxelIndex coordinate in coordinates.AsReadOnlySpan())
+            FindPartition(world, coordinate)?.SetDynamicObjectAwake(collider.Id, awake);
     }
 
     internal void CheckAndDistributeCollisions()

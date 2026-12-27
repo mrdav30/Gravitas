@@ -259,6 +259,63 @@ public sealed class GravitasCollisionServiceTests
     }
 
     [Fact]
+    public void StaleGridMembership_ShouldNotSleepOrRemoveTheSameIdInAReplacementGrid()
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        LSSphereCollider collider = CreateDynamicSphere(context);
+        WorldVoxelIndex old = collider.PartitionCoordinates![0];
+        GridConfiguration configuration = context.World.ActiveGrids[old.GridIndex].Configuration;
+        Assert.True(context.World.TryRemoveGrid(old.GridIndex));
+        Assert.True(context.World.TryAddGrid(configuration, out ushort slot));
+        Assert.Equal(old.GridIndex, slot);
+
+        VoxelGrid grid = context.World.ActiveGrids[slot];
+        Assert.NotEqual(old.GridSpawnToken, grid.SpawnToken);
+        Assert.True(grid.TryGetVoxel(old.VoxelIndex, out Voxel? voxel));
+        PhysicsPartition replacement = context.Collisions.RentPartition();
+        Assert.True(voxel!.TryAddPartition(replacement));
+        replacement.AddDynamicObject(collider.Id);
+
+        collider.Body!.Sleep();
+        Assert.True(replacement.ContainsAwakeDynamicObject(collider.Id));
+        Assert.True(context.Collisions.ClearPartitionedObject(collider, force: true));
+        Assert.True(replacement.ContainsAwakeDynamicObject(collider.Id));
+        Assert.True(voxel.TryRemovePartition<PhysicsPartition>());
+    }
+
+    [Fact]
+    public void ClearPartitionedObject_ShouldIgnoreForeignWorldAndMissingVoxelAddresses()
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        using GravitasWorldContext other = GravitasWorldContext.CreateOwned();
+        LSSphereCollider collider = CreateDynamicSphere(context);
+        WorldVoxelIndex address = collider.PartitionCoordinates![0];
+        Assert.True(context.World.TryGetVoxel(address, out Voxel? voxel));
+        Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
+        WorldVoxelIndex foreign = address;
+        foreign.WorldSpawnToken = other.World.SpawnToken;
+        collider.PartitionCoordinates[0] = foreign;
+        address.VoxelIndex = new VoxelIndex(-1, 0, 0);
+        collider.PartitionCoordinates.Add(address);
+
+        Assert.True(context.Collisions.ClearPartitionedObject(collider, force: true));
+        Assert.True(partition!.ContainsAwakeDynamicObject(collider.Id));
+        partition.RemoveDynamicObject(collider.Id);
+    }
+
+    [Fact]
+    public void ClearPartitionedObject_AfterWorldDeactivation_ShouldForgetTheOldCoordinates()
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        LSSphereCollider collider = CreateDynamicSphere(context);
+        context.World.Reset(deactivate: true);
+
+        Assert.True(context.Collisions.ClearPartitionedObject(collider, force: true));
+        Assert.Empty(collider.PartitionCoordinates!);
+        Assert.Equal(0, context.Collisions.ActivePartitionCount);
+    }
+
+    [Fact]
     public void RefreshPartitionAwakeState_WithMissingGridOrVoxelPartition_ShouldIgnoreStaleCoordinates()
     {
         using GravitasWorldContext detachedPartitionContext = GravitasWorldContext.CreateOwned();

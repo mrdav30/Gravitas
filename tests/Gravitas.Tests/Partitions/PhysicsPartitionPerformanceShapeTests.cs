@@ -56,6 +56,40 @@ public sealed class PhysicsPartitionPerformanceShapeTests
     }
 
     [Fact]
+    public void DynamicObjectRemoval_ShouldKeepAwakeAndSleepingNeighborsAcrossBothEndsAndInterior()
+    {
+        using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
+        PhysicsPartition partition = context.Collisions.RentPartition();
+        partition.RemoveDynamicObject(0);
+        Assert.False(partition.IsAllocated);
+        Assert.Null(partition.ContainedDynamicObjects);
+
+        foreach (int id in new[] { 512, 0, 128, int.MaxValue, 384, 256 })
+            partition.AddDynamicObject(id);
+
+        partition.SetDynamicObjectAwake(128, false);
+        partition.SetDynamicObjectAwake(512, false);
+        partition.RemoveDynamicObject(0);
+        partition.RemoveDynamicObject(int.MaxValue);
+        partition.RemoveDynamicObject(256);
+        partition.RemoveDynamicObject(512);
+        partition.RemoveDynamicObject(256);
+
+        var ids = new SwiftList<int>();
+        partition.CopyAllColliderIds(ids);
+        Assert.Equal(new[] { 128, 384 }, ids);
+        Assert.Equal(1, partition.AwakeDynamicObjectCount);
+        Assert.False(partition.ContainsAwakeDynamicObject(128));
+        Assert.True(partition.ContainsAwakeDynamicObject(384));
+        partition.RemoveDynamicObject(384);
+        Assert.True(partition.IsAllocated);
+        Assert.Equal(0, partition.AwakeDynamicObjectCount);
+        partition.RemoveDynamicObject(128);
+        Assert.False(partition.IsAllocated);
+        context.Collisions.ReleasePartition(partition);
+    }
+
+    [Fact]
     public void DynamicObjectRemoval_ShouldIgnoreMissingIdsAndDeactivateOnlyAfterLastDynamic()
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();

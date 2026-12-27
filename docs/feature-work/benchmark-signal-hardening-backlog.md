@@ -622,6 +622,18 @@ was slower in eight of nine stock pairs. A separate twelve-pair comparison gave
 775.09 → 778.69 million cycles. Keep 059 active. Break down voxel lookup and
 removal costs during flight and retirement, retaining the melee control.
 
+**2026-12-27 ·
+[Voxel departures](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-voxel-departures).**
+Against `c49164a3`, a single grid slot lookup, sorted removal from either end
+and a different bucket hash for awake IDs reduced the two 1,024-shot retirement
+commands from 27.50 to 24.70 million cycles in eight paired runs. All ten
+launch-through-retirement ticks went from 437.93 to 428.80 million cycles. Stock
+time was 122.11 → 121.63 ms. Four 32-cycle pairs at 512 shots gave 13 → 15
+physics misses, no full tick misses and zero repeat volley allocations. Melee
+took 718.04 → 720.15 million cycles across ten pairs. Keep 059 active. Compare
+body motion and continuous collision work on the 512-shot flight and impact
+ticks, retaining melee and expansion controls.
+
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup

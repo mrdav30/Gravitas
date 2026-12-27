@@ -6939,6 +6939,150 @@ hosted CI check. Captures under `artifacts/proj-664af58c/` include the baseline,
 operation counts and public host runs. See `result/` for the paired comparisons,
 coverage logs and replay.
 
+<a id="spatial-voxel-departures"></a>
+
+#### 2026-12-27 · Spatial voxel lookup and membership removal
+
+**Baseline.** Start from `c49164a3` and its workflow dependency revisions. Use
+Windows x64 Release with `DOTNET_TieredCompilation=0` and
+`GRAVITAS_STRATEGY_FRAME_CSV=1`. Before edits, three fresh processes running
+`volley-3d 1024 sync continuous` gave 13.73 and 13.14 ms of physics on the first
+flight ticks. First retirement took 9.99 ms including 2.89 ms of physics. The
+`melee-3d 256 shared sync` control gave 238.96 ms of summed physics. Rerun HEAD
+alongside each candidate to account for machine load.
+
+**Where to look.** Each contraction in flight and at impact removed 6,144
+memberships. The host retired 12,288 more before the next physics step. All were
+in fully awake partitions. First retirement always removed the lowest dynamic
+ID. Only 102 of 12,288 repeat removals took the lowest ID. Melee removed 192
+memberships on frame 17, including 66 from the front.
+
+**Separate trials.** In four alternating rounds on logical CPU 4, the two
+retirement commands cost a median 27.58 million thread cycles. Probing the grid
+slot once gave 25.83 million. Checking the ends of the sorted list before an
+integer binary search gave 25.34 million. Together they took 25.24 million. The
+four contracting steps spent 43.96 → 41.62 million cycles in partition
+preparation. The corresponding expansion total rose from 47.21 to 50.68 million.
+These probes include instrumentation.
+
+**Awake IDs.** Members from different rows can share low bits, starting their
+searches in the same bucket. Tracking only sleepers with reserved storage added
+685,744 scenario bytes to the volley. A standard `HashSet<int>` saved 329,688
+but added 62,160 physics bytes on melee frame 17. Keep the existing set and
+change only how awake IDs pick a bucket. Multiply by the 32-bit golden-ratio
+constant and rotate right by 12 to move higher bits into the bucket index.
+Equality remains exact and the sorted list still determines collision order. The
+grid lookup still requires a live world, both generation tokens, an existing
+voxel and its attached partition. Mixed worlds also use this 3D path. The planar
+and cross-dimensional partition implementations are unchanged.
+
+**Probe counts.** In disposable builds count slots visited by awake-set
+insertion and removal, including a search past deleted entries. The final
+rotation cut average probes per first launch insert from 4.97 to 1.74. Removals
+on contraction and retirement fell from 1.74 to 1.00–1.01. The 384 inserts on
+repeat flight contraction went from 4.41 to 5.40. At melee frame 17 the mean
+insertion fell from 4.32 to 2.26 and the maximum rose from 6 to 12. An earlier
+version folding the two product halves averaged 2.11 for first launch inserts
+and 1.12 for first retirement removals.
+
+**Public partition control.** In four process pairs, repeatedly add 128 dynamic
+IDs to an attached partition and remove them in ascending, descending or
+shuffled order. With consecutive IDs the median cycles per add and removal fell
+from 328 to 269, 323 to 258 and 412 to 373 respectively. With stride 128 they
+fell from 2,588 to 2,154, 2,221 to 1,824 and 2,744 to 2,392. Awake inspection
+alone cost 15.6 → 16.4 cycles for consecutive IDs and 118.5 → 16.4 for strided
+IDs. All warm batches allocated zero bytes.
+
+**1,024 shots.** Alternate the order of HEAD and the final build across eight
+fresh process pairs. In a separate eight pairs on logical CPU 4, bracket host
+commands and physics with thread cycle reads. Use the existing instrumented
+driver with the benchmarked runtime and matching GridForge, SwiftCollections and
+FixedMathSharp binaries. Both sides retain the driver's Chronicler and recording
+adapter binaries from the same sources. Median sums in millions of cycles are
+per process. Lower counts are better.
+
+| Work across both volleys   |   HEAD |  Final | Fewer cycles |
+| -------------------------- | -----: | -----: | -----------: |
+| Launch commands            |  46.69 |  47.03 |          4/8 |
+| Flight physics, four steps | 145.41 | 141.78 |          7/8 |
+| Impact physics, two steps  | 122.27 | 121.98 |          3/8 |
+| Retirement commands        |  27.50 |  24.70 |          8/8 |
+| Retirement physics         |  16.52 |  16.82 |          2/8 |
+| All ten commands and steps | 437.93 | 428.80 |          7/8 |
+
+The stock runs gave 12.21 → 11.55 ms for both retirement ticks, lower in seven
+pairs. The four flight steps took 39.85 → 40.18 ms of physics, lower in four.
+The cycle improvement was concentrated in first flight (75.10 → 69.99 million).
+Repeat flight went from 70.77 to 72.88 million. All ten ticks took 122.11 →
+121.63 ms of scenario time. Over the full workload, physics exceeded 10 ms on 42
+→ 47 ticks. Neither build exceeded 31.25 ms. The stock live heap after both
+volleys was 16,335,216 → 16,335,320 bytes. Collection counts and measured
+per-frame allocations matched, with zero bytes on the five repeat ticks. All six
+replay samples agreed.
+
+**512 shots.** Four stock pairs gave repeat impact physics of 9.18 → 8.62 ms.
+Both repeat flight steps were slower by median. In four pairs of the
+[32-cycle spatial driver](#spatial-first-launch), 8,192 ticks per build, repeat
+physics medians were 5.75 → 5.66 ms at launch, 5.64 → 5.59 in flight and 8.50 →
+8.54 at impact. The 10 ms miss count was 13 → 15. Neither build exceeded the
+full tick ceiling. Work, terminal state and per-frame allocation matched, with
+zero repeat launch, flight and impact allocations.
+
+**Isolating the flight result.** In six more alternating pairs per size, read
+thread cycles around partition preparation. Median sums in millions exclude
+command time and include the cost of the probes.
+
+| Partition preparation                     | 512 HEAD → final | 1,024 HEAD → final |
+| ----------------------------------------- | ---------------: | -----------------: |
+| First flight, both steps                  |    10.34 → 10.67 |      20.92 → 20.43 |
+| Repeat flight, both steps                 |    10.87 → 10.49 |      21.23 → 19.33 |
+| Contracting flight steps                  |    10.86 → 10.19 |      21.91 → 20.08 |
+| Expanding flight steps                    |    10.35 → 10.95 |      21.29 → 20.26 |
+| Both impacts                              |    11.29 → 10.40 |      21.71 → 20.82 |
+| All eight launch, flight and impact steps |    43.65 → 42.96 |      90.90 → 87.14 |
+
+The eight-step total fell in five of six pairs at 512 and all six at 1,024. At
+512, the expansion total rose in five pairs even though mean insertion probes
+fell from 2.64 to 1.44 on first flight and 3.69 to 2.01 on repeat. Fewer hash
+probes alone cannot predict the complete refresh cost.
+
+**512-shot recheck.** During a ten-round comparison another build interrupted
+rounds 1–4. Report the six complete rounds after the machine cleared separately.
+Expansion took 9.63 million cycles on HEAD, 9.80 in the earlier lookup and
+sorted-removal prototype and 9.66 in the final build. The final build was slower
+on expansion in four of those six rounds. Across the eight preparation steps it
+took 39.86 → 38.73 million cycles and both retirement commands took 9.07 → 7.78
+million, each lower in five rounds. Across the two quiet sets the expansion
+medians vary with load. Keep watching this slice separately from the improvement
+in contraction.
+
+**Melee and other controls.** Eight stock melee pairs gave 199.58 → 201.14 ms of
+summed physics, faster in three pairs, with eight misses each. Ten more pairs
+metering only the physics step gave 718.04 → 720.15 million cycles, lower in
+four. In six pairs with finer instrumentation, partition preparation went from
+70.23 to 69.12 million cycles, distribution from 281.03 to 280.52 and response
+through cleanup from 243.35 to 246.51. The late step through partition refresh
+took 718.23 → 718.55 million cycles. These measurements do not resolve a
+consistent whole-melee gain or loss. Three stock pairs each of
+`arena-3d 128 objective` and `volley-2d 512 sync continuous` gave summed physics
+of 127.65 → 128.99 and 46.32 → 46.43 ms. All controls matched frame work, bytes
+and traces.
+
+**Next.** Keep 059 active. At 512 shots the repeat impact spent 11.99 million
+cycles in `BeginLateSimulateBodies`, up from 6.49 on the preceding flight tick.
+Separate motion integration, CCD candidate collection and exact sweeps on those
+same ticks before tuning. Keep the expansion and melee controls. The timing
+spread and remaining impact misses preclude raising the capacity estimate.
+
+**Verification.** Disabling both generation checks in a disposable build failed
+the replacement-grid and foreign-world tests. All 97 focused tests passed with
+the checks. Windows and Linux x64 each passed 10,216 Release and 10,077
+ReleaseLean tests with full reported line, branch and executable method
+coverage. All 14 fixtures matched across the four lanes. ARM64 remains a hosted
+CI check. Captures under `artifacts/exit-c49164a3/` include the HEAD runs, slot
+counters, flight and melee breakdowns and public partition controls. See
+`result/` for the stock, cycle, sustained, coverage and replay comparisons.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -6959,9 +7103,9 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  follow the [projected circle comparison](#projected-membership-refresh)
-  with a breakdown of voxel lookup and role removal on contraction
-  and retirement ticks at 1,024 shots.
+  follow the [voxel departure comparison](#spatial-voxel-departures)
+  by separating body motion and continuous collision costs on the
+  512-shot repeat flight and impact ticks. Keep melee and expansion controls.
   Capture scheduling alongside phase cycles for the 512-shot stalls.
   Keep first-use and sustained comparisons at 512, the 1,024 control and the
   [circle](#planar-circle-sweeps),
