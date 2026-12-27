@@ -39,6 +39,36 @@ public sealed class Physics2DPartitionCandidateTransitionTests
     }
 
     [Fact]
+    public void ContactCallback_ShouldAdmitNewPartnerInLaterIsolatedVoxelOnSameStep()
+    {
+        using var context = Physics2DTestWorld.CreateContext();
+        context.World.TryAddGrid(new GridConfiguration(
+            new Vector3d(96, 0, 96), new Vector3d(128, 0, 128),
+            topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)16, Fixed64.One, (Fixed64)16)), out _)
+            .Should().BeTrue();
+        var left = CreateCircle(context, new Vector2d(100, 100), PhysicsMobilityType.Dynamic);
+        var right = CreateCircle(context, new Vector2d(116, 100), PhysicsMobilityType.Dynamic);
+        var target = CreateCircle(context, new Vector2d(116, 100), PhysicsMobilityType.Static);
+        target.Collider.IsActive = false;
+        Step(context);
+        context.Physics2D.LastBroadPhaseCandidateCount.Should().Be(0);
+
+        CreateCircle(context, new Vector2d(100, 100), PhysicsMobilityType.Static);
+        left.Collider.OnContactEnter += _ => target.Collider.IsActive = true;
+        int enters = 0;
+        right.Collider.OnContactEnter += other =>
+        {
+            other.Should().BeSameAs(target);
+            enters++;
+        };
+
+        Step(context);
+
+        context.Physics2D.LastBroadPhaseCandidateCount.Should().Be(2);
+        enters.Should().Be(1);
+    }
+
+    [Fact]
     public void SharedVoxelPair_MovingFromSeparatedBoundsThroughContactAndBack_ShouldPreserveCandidatesAndEvents()
     {
         using GravitasWorldContext context = Physics2DTestWorld.CreateContext();

@@ -1247,12 +1247,20 @@ on the calling thread.
 | COM +X, continuous | 5.45–5.57 | 9.41–10.19 | 26.88–27.86 | 41.39–42.01 |
 | Origin +X, continuous | 2.38–2.46 | 6.94–7.00 | 13.31–14.22 | 31.67–32.07 |
 
-**Next check.** The centered control changes both motion and collision
-mode relative to the discrete row. Add centered and shifted-origin
-discrete controls. Compare the two equivalent physical orbits first.
-Measure partition changes, pose publication and integration separately,
-including a stationary control. Confirm the frequency of these motions
-in the host workload before tuning. Keep rotational CCD admission in 053.
+**2026-12-27 ·
+[Discrete orbits](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#discrete-orbits).**
+On `4dc7b443`, 1,024 separated spatial bodies sorted 27,648 active voxels per
+step even when stationary. None could produce a pair. Filtering by membership
+before sorting reduced median discrete physics from 22.82 to 14.80 ms for the
+offset mass and 24.76 to 16.43 ms for the equivalent shifted origin. Centered
+spin fell from 11.19 to 3.66 ms. Both orbits still exceeded 10 ms on every
+measured spatial step at 1,024. Planar callbacks require the full traversal when
+any pair is possible.
+
+**Next check.** Measure the two exact pivot calculations per body during
+preparation and movement. Test reuse only when trajectory inputs still match
+after callbacks and handoffs. Compare shifted-origin pose publication and check
+host frequency. Keep rotational CCD admission in 053.
 
 ## Experimental Signals
 

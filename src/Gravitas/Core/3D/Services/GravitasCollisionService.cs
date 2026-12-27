@@ -486,8 +486,21 @@ public sealed class GravitasCollisionService
         PhysicsPartition? covered = null;
 
         _distributionPartitions.FastClear();
+        if (_activePartitions.Count == 0)
+            return;
+
+        // Reserve for the whole active set so moving isolated bodies together
+        // doesn't defer scratch growth to their first contact.
+        _distributionPartitions.EnsureCapacity(_activePartitions.Count);
+        _distributionNewDynamicIds.EnsureCapacity(1);
         foreach (PhysicsPartition partition in _activePartitions)
-            _distributionPartitions.Add(partition);
+        {
+            // Active voxels already contain a dynamic. Membership is stable
+            // until spatial notifications, but contacts can wake later bodies.
+            if (partition.DynamicObjectCount > 1 || partition.StaticObjectCount != 0
+                || partition.KinematicObjectCount != 0)
+                _distributionPartitions.Add(partition);
+        }
 
         _distributionPartitions.SortInPlace(PartitionOrderComparer);
 

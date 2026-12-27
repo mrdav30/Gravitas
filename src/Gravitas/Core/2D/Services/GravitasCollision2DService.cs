@@ -266,8 +266,23 @@ public sealed class GravitasCollision2DService
         Version++;
 
         _distributionPartitions.FastClear();
+        // Planar callbacks can add a partner to a later singleton during
+        // distribution. Skip the pass only if no pair can start it.
+        bool hasPartner = false;
         foreach (PhysicsPartition2D partition in _activePartitions)
+        {
             _distributionPartitions.Add(partition);
+            hasPartner = hasPartner || partition.DynamicObjectCount > 1
+                || partition.StaticObjectCount != 0 || partition.KinematicObjectCount != 0;
+        }
+
+        if (!hasPartner)
+        {
+            // Warm the ID buffer before isolated bodies first meet.
+            if (_distributionPartitions.Count != 0)
+                _distributionDynamicIds.EnsureCapacity(1);
+            return;
+        }
 
         _distributionPartitions.SortInPlace(PartitionOrderComparer);
 

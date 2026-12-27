@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-27 · Phase 8 in progress · Spatial volley density**
+**2026-12-27 · Phase 8 in progress · Discrete off-center motion**
 
 How many units can one strategy match move, bring into contact and wake
 together? How many players can an action server support while projectiles,
@@ -62,6 +62,8 @@ The [impact profile](#impact-tick) compares the first volley with a repeat
 and isolates the cost of rebuilding planar shapes as bodies move.
 The [density comparison](#volley-density) separates shot spacing from
 the cost of testing and updating spatial targets.
+The [discrete orbit comparison](#discrete-orbits) separates moving a mass
+center from sorting occupied voxels that cannot produce a contact.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -7668,6 +7670,170 @@ checks of 562 rendered pages passed. Local captures are under
 `artifacts/density-798c3cf7/` with final comparisons in `ratio/result/`. Drivers
 and probes remain outside the source tree.
 
+<a id="discrete-orbits"></a>
+
+#### 2026-12-27 · Discrete orbits and isolated bodies
+
+**Question.** How much of
+[055](benchmark-signal-hardening-backlog.md#grv-benchmark-055) comes from
+rotating an offset body? At 1,024 bodies the spatial broad phase spent millions
+of cycles even when nothing moved.
+
+**Reproduction.** Archive Gravitas `4dc7b443` and its four workflow pins. Build
+Release with `UseLocalLsfStack=true` on Windows x64 (.NET 10, i7-9700K) and set
+`DOTNET_TieredCompilation=0`. The original 055 driver gave 28.16 and 29.61 ms
+for 1,024 spatial bodies with an offset mass center in discrete mode. Other CPU
+work overlapped the initial investigation. Use the separate alternating
+comparisons below to judge the change.
+
+Use the 055 grid, pitch, radius and 32 Hz setup for four discrete cases. Keep
+sleep disabled. Leave the first group stationary and spin the other three at 1
+rad/s.
+
+| Case           | Body origin relative to grid point | Local mass center | Local sphere or circle center |
+| -------------- | ---------------------------------- | ----------------- | ----------------------------- |
+| Still          | 0                                  | 0                 | 0                             |
+| Centered spin  | 0                                  | 0                 | 0                             |
+| Offset mass    | 0                                  | +X                | 0                             |
+| Shifted origin | +X                                 | 0 (explicit)      | −X                            |
+
+The last two rows describe the same orbit. Explicitly set the shifted body's
+local mass center to zero after initialization. Otherwise it follows the
+collider. Discard the preliminary shifted control that inherited that default.
+Comparing every center for 65 steps and 1,024 bodies, those two layouts agreed
+exactly in 2D and within two raw units per component in 3D. Each layout matched
+HEAD byte for byte in both dimensions.
+
+**Attribution on HEAD.** In a disposable build, record thread cycles around each
+stage and nested times and counts for pose and partition work. These are medians
+over 48 measured steps, in millions of cycles. The preparation column includes
+trajectory construction and indexing before the separate tree sort. The
+distribution columns cover the entire active list, even for isolated bodies.
+
+| 1,024 spatial  | Prepare | Body updates | Refresh partitions | Sort voxels | Visit sorted voxels |
+| -------------- | ------: | -----------: | -----------------: | ----------: | ------------------: |
+| Still          |    2.76 |         1.59 |               1.08 |       21.03 |                4.89 |
+| Centered spin  |    3.76 |         7.47 |               1.38 |       22.57 |                5.11 |
+| Offset mass    |   13.01 |        19.61 |              17.54 |       19.79 |                5.80 |
+| Shifted origin |   10.93 |        18.89 |              24.74 |       19.36 |                5.85 |
+
+All four sorted 27,648 active voxels. None could emit a pair. Both orbit layouts
+refreshed partition coverage for 1,024 bodies per step. Only the offset mass
+case paid for exact pivot recovery twice per body, once during preparation and
+again during movement. The shifted origin instead paid more to rebuild its
+offset shape. Planar sorting cost 1.91 million cycles for 4,096 active voxels in
+either orbit.
+
+**Change.** Preserve active membership, ordering, version advancement and
+scratch space for future contacts. The spatial service sorts only voxels
+containing a dynamic and a potential partner. It still checks awake state during
+traversal. The planar service skips sorting only when the entire pass has no
+possible pairs. A contact callback can introduce a partner to a later voxel. See
+[pair distribution](../site/guides/COLLISION_BROAD_PHASE.md#active-partitions-and-pair-distribution).
+
+**Matched comparison.** Use the same uninstrumented Gravitas binaries for the
+orbit and gameplay runs. Alternate fresh processes on logical CPU 4, reversing
+build and case order. Measure `Simulate` and `LateSimulate` together after one
+initial step and 16 warmups. Each cell below is the median across six processes
+of the 25th sorted time in 48 steps, in ms. Builds and tests had finished.
+Background desktop work still varied. Compare physics thread cycles alongside
+elapsed times. Retain all runs.
+
+| Discrete       |  256 planar | 256 spatial | 1,024 planar | 1,024 spatial |
+| -------------- | ----------: | ----------: | -----------: | ------------: |
+| Still          | 0.40 → 0.16 | 1.30 → 0.21 |  2.65 → 1.03 |   9.00 → 1.49 |
+| Centered spin  | 0.41 → 0.17 | 1.69 → 0.68 |  2.76 → 1.07 |  11.19 → 3.66 |
+| Offset mass    | 0.89 → 0.78 | 4.66 → 3.43 |  4.71 → 4.36 | 22.82 → 14.80 |
+| Shifted origin | 1.28 → 1.20 | 5.11 → 3.92 |  6.39 → 6.21 | 24.76 → 16.43 |
+
+Spatial elapsed time and cycles fell in every pair for every row. At 1,024
+bodies the offset mass case took 79.26 → 51.56 million cycles and the shifted
+origin 85.18 → 57.20 million. Both still exceeded the 10 ms physics budget on
+all 288 steps each. The 31.25 ms full-tick miss counts were 43 → 0 and 43 → 4
+respectively. The first HEAD process accounted for many stalls. Treat the counts
+as run observations. At 1,024 planar bodies the shifted origin split three pairs
+each way on time. Its cycles fell in five of six pairs.
+
+At 1,024 planar bodies the 10 ms miss counts rose from zero to three for the
+offset mass and from two to nine for the shifted origin in 288 steps each.
+Candidate process two had a 37.42 ms offset step (20.86 million cycles) and a
+37.63 ms shifted step (27.45 million cycles). Both exceeded 31.25 ms. These runs
+do not establish a latency guarantee.
+
+**Other workloads.** Run four alternating pairs per case at 1,024. With a single
+stationary trigger of radius one at +X near the first body, discrete offset mass
+took 23.79 → 15.61 ms in 3D and 6.52 → 6.08 ms in 2D. A possible pair keeps the
+full planar traversal. With no trigger and continuous collision on one source
+per 4 × 4 patch, spatial offset mass took 27.03 → 18.18 ms. Enabling every
+source gave 41.43 → 33.13 ms and 28.53 → 20.31 ms for the shifted origin. The
+search radius difference remains with
+[053](benchmark-signal-hardening-backlog.md#grv-benchmark-053).
+
+**Allocations.** Offset motion and centered spin allocated zero measured bytes
+per step for both builds without the trigger. The trigger added 608 B on
+measured step 34 in 2D and 2,736 B on step 17 in 3D in every pair, unchanged
+from HEAD. Check first dynamic membership in existing static partitions
+alongside GRV-Benchmark-036 if these one-time costs matter.
+
+The candidate's 256 stationary spatial bodies reported 3,048 and 3,184 B on two
+of 288 steps, both in reverse case order. With `DOTNET_gcConcurrent=0`, matching
+the test suite's blocking collection policy, two more reverse-order pairs
+reported zero throughout. Twelve isolated repetitions of that case also gave
+zero on all 576 steps per build. The two original readings remain unexplained.
+
+**Gameplay controls.** Four unpinned stock pairs gave the following medians for
+summed physics time. Eight more pairs starting in reverse order measured thread
+cycles around physics on CPU 4.
+
+| Command                         |        Stock ms | Pinned million cycles | Pairs with lower cycles |
+| ------------------------------- | --------------: | --------------------: | ----------------------: |
+| `melee-3d 256 shared sync`      | 218.70 → 223.11 |       753.66 → 742.81 |                     4/8 |
+| `volley-3d 512 sync continuous` | 252.78 → 259.77 |       896.00 → 901.71 |                     3/8 |
+| `volley-2d 512 sync continuous` |   50.40 → 52.20 |       173.08 → 173.44 |                     3/8 |
+
+All four stock spatial volleys took longer. Pinned impact cycles split four each
+way. Work and traces matched. Spatial allocation fell by 56 B on melee frame 9
+and 2,072 B on volley frame 27. Other frame allocations matched.
+
+**Isolate distribution.** In a disposable binary switch only
+`CheckAndDistributeCollisions` between HEAD and the candidate. Run two processes
+per control on CPU 4 with opposite starting orders. Discard two warmup runs per
+process, then alternate in balanced blocks for 16 pairs total. Sum thread cycles
+over sampled frames for the pass and for the whole physics step. All traces
+matched.
+
+| Control        | Distribution, million cycles | Pairs with lower pass cost | Physics, million cycles |
+| -------------- | ---------------------------: | -------------------------: | ----------------------: |
+| Spatial melee  |              293.40 → 293.65 |                       9/16 |         732.45 → 735.08 |
+| Spatial volley |              210.77 → 210.92 |                       7/16 |         884.49 → 885.46 |
+| Planar volley  |                12.39 → 12.48 |                       7/16 |         179.11 → 179.14 |
+
+The distribution medians rose by less than 1% and the direction varied between
+pairs. The larger stock volley slowdown did not repeat reliably in the isolated
+comparison. Budget these controls separately from the savings for separated
+bodies.
+
+**Decision.** Keep the distribution change. Keep 055 open for the remaining
+off-center cost. Next measure reuse of the exact endpoint prepared for the
+current frame, with a fallback when a callback or handoff changes the motion.
+Check pivot, projected travel, angular velocity, pose and step duration. Compare
+both layouts and establish their prevalence in host traces before extrapolating
+to a game. FixedMathSharp's FMS-Issue-048 records a separate negative-limit
+anchor failure found during this investigation. No math or dependency change is
+needed for this optimization.
+
+**Verification.** The 24 focused tests passed on both builds. Deliberately
+dropping single-dynamic spatial voxels with a static or kinematic partner lost
+two contacts. Applying the spatial rule to the planar pass missed the partner
+activated by the first callback. Both new tests caught these errors in a
+disposable build.
+
+On Windows and Linux x64, Release passed 10,224 tests per OS and ReleaseLean
+passed 10,085 with full reported line, branch and method coverage. All 14 replay
+fixtures matched across the four lanes. ARM64 was not run. Formatting, DocFX and
+562 rendered pages passed. Local captures are under `artifacts/spin-4dc7b443/`.
+Driver and timing changes stay outside the source tree.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -7699,8 +7865,10 @@ control. Take these investigations in order of measured host impact.
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial
   control and sustained 128-shot timing with thread cycles.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
-  isolate discrete off-center motion first, then vary the share of
-  continuous sources on matched paths.
+  follow the [discrete orbit comparison](#discrete-orbits) by measuring
+  reuse of the prepared endpoint when all motion inputs still match.
+  Include ground callbacks and same-step handoffs. Keep rotational
+  candidate admission in [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053).
 - For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),
   compare host reuse and fresh construction under identical retirement,
   registration and query schedules. Check the higher 20 Hz march allocation.

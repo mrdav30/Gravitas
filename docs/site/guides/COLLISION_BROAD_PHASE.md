@@ -181,9 +181,20 @@ and Mixed contacts follow their own paths.
 
 ## Active Partitions And Pair Distribution
 
-An active partition is one with awake dynamic members. Active partitions emit
-candidate pairs against local static, kinematic, dynamic, and awake-dynamic
-members according to the owning service's rules.
+A pure 2D or 3D partition stays active as long as it contains a dynamic
+collider, even if every member sleeps. Pair generation checks for an awake
+dynamic when the ordered traversal reaches the voxel. An earlier contact can
+wake a body during the same pass.
+
+Spatial distribution sorts only active voxels with a second dynamic or a
+static or kinematic partner. Spatial notifications run after distribution.
+Planar contact callbacks run during distribution and can activate a partner
+in a later voxel. The planar service therefore keeps the full active list
+in order whenever any voxel can start a pair. If every active voxel contains
+only one dynamic and nothing else, it skips the pass.
+
+Both services retain the original partition memberships for queries and
+subsequent steps.
 
 Candidate generation must be deterministic:
 

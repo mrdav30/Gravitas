@@ -45,6 +45,30 @@ public sealed class PhysicsPartitionAwakeTests
     }
 
     [Fact]
+    public void Distribute_IsolatedDynamicsShouldAdmitNewPartnersInVoxelOrder()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        var context = scenario.Context;
+        var first = scenario.CreateSphere(Vector3d.Zero).Collider;
+        var cells = OrderedPartitions(context, first);
+        int a = Detach(context, first);
+        int b = Detach(context, scenario.CreateSphere(Vector3d.Zero).Collider);
+        int wall = Detach(context, scenario.CreateSphere(Vector3d.Zero, immovable: true).Collider);
+        int mover = Detach(context, scenario.CreateSphere(Vector3d.Zero, isKinematic: true).Collider);
+
+        // Activate in reverse order, leaving isolated voxels between the pairs.
+        for (int i = 6; i >= 0; i--)
+            cells[i].AddDynamicObject(a);
+        context.Diagnostics.Enable(eventCapacity: 16, drawCommandCapacity: 0);
+        CollectContacts(context).Should().BeEmpty();
+
+        cells[5].AddDynamicObject(b);
+        cells[3].AddKinematicObject(mover);
+        cells[1].AddStaticObject(wall);
+        CollectContacts(context).Should().Equal((a, wall), (a, mover), (a, b));
+    }
+
+    [Fact]
     public void Distribute_OverlappingMemberships_ShouldPreserveFirstContactOrderOnEachPass()
     {
         using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
