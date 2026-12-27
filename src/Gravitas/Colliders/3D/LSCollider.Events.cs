@@ -16,6 +16,8 @@ public abstract partial class LSCollider
 
     internal int CollisionPairHolderCount => _pairState.CollisionPairHolderCount;
 
+    internal int? SingleCollisionPartnerId => _pairState.SinglePartnerId;
+
     internal ColliderPairState<CollisionPair>.Cursor ReadPairs() => _pairState.Read();
 
     /// <summary>Raised while this collider is touching another collider that owns a 3D body.</summary>

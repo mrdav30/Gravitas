@@ -12,8 +12,10 @@ namespace Gravitas.Tests.CollisionHandlingTests;
 
 public sealed class CollisionPairLifecycleHardeningTests
 {
-    [Fact]
-    public void FullStep_ShouldAcquirePairAtInclusiveTouchAndNotifyExitAfterSeparation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FullStep_ShouldAcquirePairAtInclusiveTouchAndNotifyExitAfterSeparation(bool staticFirst)
     {
         using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
         scenario.Context.Environment.Gravity = Fixed64.Zero;
@@ -22,8 +24,13 @@ public sealed class CollisionPairLifecycleHardeningTests
         var separated = start + Vector3d.Right * Fixed64.Half;
         var touching = start + Vector3d.Right * Fixed64.Quarter;
         var shape = ColliderShapeDefinition.Sphere(radius);
+        ScenarioBody<LSSphereCollider> CreateStatic() =>
+            scenario.CreateBody(new LSSphereCollider(shape), separated, FixedQuaternion.Identity, immovable: true);
+
+        var second = staticFirst ? CreateStatic() : default;
         var first = scenario.CreateBody(new LSSphereCollider(shape), start, FixedQuaternion.Identity);
-        var second = scenario.CreateBody(new LSSphereCollider(shape), separated, FixedQuaternion.Identity, immovable: true);
+        if (!staticFirst)
+            second = CreateStatic();
         first.Body.UseManualGrounding();
         int enters = 0, exits = 0;
         first.Collider.OnContactEnter += _ => enters++;
@@ -45,6 +52,8 @@ public sealed class CollisionPairLifecycleHardeningTests
         first.Body.SetPosition(start);
         Step(scenario.Context);
         Assert.Same(pair, GetPair(first.Collider, second.Collider));
+        Assert.Same(staticFirst ? second.Collider : first.Collider, pair.ColliderA);
+        Assert.Equal(scenario.Context.Collisions.Version, pair.PartitionVersion);
         Assert.False(pair.Manifold.HasContact);
         Assert.Equal(1, exits);
 

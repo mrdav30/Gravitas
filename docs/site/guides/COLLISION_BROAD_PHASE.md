@@ -255,6 +255,12 @@ bounds. Exact touching remains eligible for narrow phase. Retained pairs
 still run through their normal update and retirement paths so separation
 and exit notifications can reach both endpoints.
 
+For a dynamic collider with compact pair storage, distribution can identify
+a lone existing partner even when the other collider owns the pair. Only
+that partner needs a separation check. All other candidates must overlap
+because response waits until distribution finishes. With several links or
+larger pair tables, the service checks ownership in both directions.
+
 Pair culling may delay checks only for non-colliding retained pairs according to
 stable distance, velocity, age, and size scores. It must not skip active
 contacts or nearby candidate pairs because a host considers an object less

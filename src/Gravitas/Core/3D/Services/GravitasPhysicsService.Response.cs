@@ -92,8 +92,8 @@ public sealed partial class GravitasPhysicsService
             return;
         }
 
-        if (_discreteResponsePairs.Count > 1)
-            _discreteResponsePairs.SortInPlace(ResponsePairComparer);
+        // Union chooses the smallest body key regardless of pair order.
+        // Sort the final constraints once their island keys are known.
         BuildDiscreteIslands();
         if (_discreteIslandConstraints.Count == 0)
             return;

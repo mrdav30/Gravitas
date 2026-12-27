@@ -44,6 +44,26 @@ internal struct ColliderPairState<TPair>
 
     public int CollisionPairHolderCount => _storage?.Holders?.Count ?? _holderCount;
 
+    // -1 means no partner. Null requires an ordinary pair lookup. Never scan
+    // a promoted table here: even one remaining entry can be far into it.
+    public int? SinglePartnerId
+    {
+        get
+        {
+            if (_storage == null)
+                return -1;
+            if (_storage.Pairs != null || _storage.Holders != null || _ownedCount + _holderCount > 1)
+                return null;
+
+            int mask = _ownedMask | _holderMask;
+            if (mask == 0)
+                return -1;
+
+            ref Link link = ref _storage.Links[FirstSlot(mask)];
+            return _ownedMask != 0 ? link.OtherId : link.HolderId;
+        }
+    }
+
     public bool TryGetCollisionPair(int otherId, out TPair? collisionPair)
     {
         if (_storage?.Pairs is { } pairs)
@@ -189,6 +209,14 @@ internal struct ColliderPairState<TPair>
         return slot;
     }
 
+    private static int FirstSlot(int mask)
+    {
+        int slot = 0;
+        while ((mask & (1 << slot)) == 0)
+            slot++;
+        return slot;
+    }
+
     public Cursor Read() => new(this);
 
     // Consume before mutating the collider. Services snapshot pair lifetimes
@@ -227,10 +255,7 @@ internal struct ColliderPairState<TPair>
 
         private static int Take(ref int mask)
         {
-            int slot = 0;
-            while ((mask & (1 << slot)) == 0)
-                slot++;
-
+            int slot = FirstSlot(mask);
             mask &= mask - 1;
             return slot;
         }

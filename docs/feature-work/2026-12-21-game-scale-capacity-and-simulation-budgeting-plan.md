@@ -6331,6 +6331,127 @@ Changed C# passed formatting. DocFX built with warnings as errors. The Pages
 check passed for 562 rendered pages and 27 required files. Local captures are in
 `artifacts/issue212-80fc857f/result/`.
 
+<a id="volley-spatial-distribution"></a>
+
+#### 2026-12-26 · Spatial volley distribution and response
+
+**Baseline.** On Windows x64 Release with tiering disabled, build `3ea07081` and
+its workflow pins from clean archives using `UseLocalLsfStack=true`. Run
+`volley-3d 512 sync continuous` with frame CSV enabled. Three fresh processes
+before changes gave median physics times of 12.45 ms at first impact, 7.31 ms in
+repeat flight and 10.93 ms at repeat impact. Each impact registered 384 hits and
+128 misses. Use paired timings below for comparison.
+
+**What the solver needs.** During repeat impact, distribution looked up 13,680
+dynamic and 17,648 static or kinematic candidates. Of those, 26,884 were
+separated along X alone. Only 640 needed a deferred update. Skipping all
+disjoint pairs would miss separation on a retained contact. Instead, read a
+source's compact links once per nonempty partner row. Keep its one existing
+partner eligible in either ownership direction. Other pairs can only be created
+on inclusive bounds overlap. Response waits until the end of distribution, so a
+pair created during this row cannot separate during it. Keep ordinary lookup for
+multiple links and promoted tables. A trial that enumerated even a single
+remaining dictionary entry could scan vacant slots after a crowd dispersed. The
+final check reads at most eight compact slots, with no extra retained storage.
+
+**Response.** The island builder already picks the minimum movable body ID and
+sorts the final constraints. Remove the preliminary 3D pair sort. Planar
+ordering also serves grounding and stays intact. Each of the 640 spatial
+responses in this impact has a single row. Reuse the warm-start contact for the
+velocity solve and skip comparing its correction with itself. A rejected warm
+start rebuilds the row after clearing its impulses. Several contacts still warm
+together before solving.
+
+**Attribution.** Count operations separately from timing. Time distribution
+including deferred updates and time discrete response in two alternating pairs
+of eight cycles of the [spatial adaptation](#spatial-first-launch) on CPU 4 with
+31 rehearsal frames. Medians in ms over 14 repeat cycles per build. Full pair
+lookups count service calls after the bounds filter.
+
+| Frame within volley | Full pair lookups | Deferred updates | Distribution |    Response |
+| ------------------- | ----------------: | ---------------: | -----------: | ----------: |
+| Flight 92           |      32,648 → 960 |              256 |  1.30 → 0.77 | 0.60 → 0.55 |
+| Flight 93           |      48,496 → 840 |              256 |  1.60 → 0.83 | 0.61 → 0.56 |
+| Impact 94           |    31,328 → 1,644 |              640 |  2.13 → 1.55 | 1.30 → 1.14 |
+
+Resolving only the source once or scanning occupied slots with a bit operation
+still left most lookups intact. Neither was as useful as excluding disjoint
+candidates. An early trial with the enumerating version had a 137.68 ms baseline
+repeat impact. Keep those captures separate. The final comparison uses fresh
+processes and the bounded lookup.
+
+**Whole ticks.** Alternate order in fresh processes. Median physics ms against
+`3ea07081` for synchronous continuous fire. Timing columns use the first and
+repeat impacts at frames 30 and 94.
+
+| Shots                            | Pairs |  First impact | Repeat impact |
+| -------------------------------- | ----: | ------------: | ------------: |
+| 512 spatial                      |     6 | 11.15 → 11.46 | 10.66 → 10.34 |
+| 512 spatial, CPU 4 with counters |     3 |  11.00 → 9.30 |  10.56 → 9.12 |
+| 1,024 spatial                    |     4 | 20.28 → 19.32 | 19.51 → 17.88 |
+| 512 planar                       |     3 |   3.64 → 3.52 |   3.41 → 3.40 |
+
+The unpinned 512-shot series improved five repeat impacts but only two first
+impacts. Run four on the changed build also missed the 31.25 ms scenario ceiling
+at frames 33 and 117. With counters on CPU 4, all six solver-cache hashes
+matched and median physics cycles fell from 39.29 to 32.96 million at first
+impact and 37.94 to 32.66 million at repeat impact. With CPU 4 affinity on the
+uninstrumented runner and the starting order reversed, the two stalls did not
+recur. First impact remained inconclusive at 10.71 → 10.75 ms with four of six
+improving. One first impact reached 21.83 ms. Repeat impact took 9.87 → 9.70 ms
+and split evenly. The sum of launch, two flights and impact on the repeat volley
+improved in all six pairs, from 31.65 to 29.91 ms. No scenario exceeded 31.25 ms
+in this series. At 1,024 all eight impacts improved, but launch, flight and
+impact still missed 10 ms on both builds.
+
+For three pairs each of `melee-3d 256 shared sync` and `arena-3d 128 objective`,
+median summed physics time across measured frames was 226.84 → 226.02 ms and
+149.71 → 143.81 ms respectively. Melee had three versus four frames over 10 ms.
+Arena and planar stayed within budget. On CPU 4, the 512-shot planar repeat
+impact took 3.53 → 3.30 ms. Across four pinned melee pairs, summed physics took
+216.10 → 212.39 ms but first impact rose from 12.36 to 13.08 ms and was slower
+in all four. The unpinned impact median had fallen from 13.96 to 13.56 ms. In a
+separate quiet window, reversing the starting order for six more CPU 4 pairs
+gave 12.36 → 12.60 ms at melee impact (four slower), with 896,776 physics bytes
+on both builds. Four pairs of eight cycles of `sustain measure melee-3d 256`
+with 31 rehearsal frames gave 14.36 → 14.48 ms and 50.17 → 50.53 million cycles
+at first impact. Two pairs used fewer cycles and two used more. Repeat impacts
+improved from 10.38 to 10.14 ms and 37.30 to 36.44 million cycles. Work and
+allocations matched. Keep the first-use result open under
+[058](benchmark-signal-hardening-backlog.md#grv-benchmark-058). All short
+comparisons matched work, traces, per-frame allocations and collection counts.
+
+**Sustained load.** Four alternating pairs of 32 cycles on CPU 4 at 512 shots,
+using the same rehearsal. Work and terminal hashes, every counter and all
+per-frame allocations matched across 8,192 measured frames per build. Repeat
+launches, flight and impacts allocated zero bytes. Each build had 124 repeat
+impacts after the first cycle of each run.
+
+| Repeat stage | Median physics ms | Median million thread cycles |
+| ------------ | ----------------: | ---------------------------: |
+| Launch       |       7.46 → 6.84 |                26.73 → 24.51 |
+| Flight       |       7.45 → 6.67 |                26.61 → 23.91 |
+| Impact       |      10.27 → 9.54 |                36.79 → 34.22 |
+
+Including the first impact, 94 → 29 of 128 exceeded 10 ms. Total physics misses
+fell from 99 to 31. Neither build exceeded the 31.25 ms scenario ceiling. Every
+paired run improved median impact time and cycles, but repeat impact p95 moved
+only from 11.38 to 11.32 ms and the worst repeat impact rose from 12.30 to 12.88
+ms. The updated runtime used a median 36.82 million cycles on repeat misses
+versus 33.70 million within budget. Four of the five slowest impacts came from
+one process. Keep 059 active. Time the individual phases of those slower impacts
+in thread cycles before attributing the remaining misses to one phase or to
+scheduling.
+
+**Verification.** Tests covered separation with either endpoint owning the pair,
+unregistered partition members, compact and promoted storage, failed warm starts
+and multi-contact islands. Windows and Linux x64 each passed 10,196 Release and
+10,057 ReleaseLean tests with full reported line, branch and executable method
+coverage. All 14 replay fixtures agreed across four runs. ARM64 requires hosted
+CI. Changed C# passed formatting. DocFX built with warnings as errors and the
+Pages check passed. Captures are in `artifacts/dist-3ea07081/` with the final
+comparisons under `result/`.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -6351,10 +6472,10 @@ control. Take these investigations in order of measured host impact.
   alongside the spatial objective. Check loading cost, later bursts
   and host reserve before choosing a deployment policy.
 - For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  after the [ground callback fix](#ground-callback-ccd-paths), repeat the
-  [flight and impact comparison](#spatial-flight-impact) to isolate the
-  remaining distribution and response work. Keep first-use and sustained comparisons
-  at 512, the 1,024 control and the
+  follow the [distribution and response comparison](#volley-spatial-distribution)
+  with thread cycles by phase on slow and typical 512-shot impacts. Separate
+  deferred contact updates from pair admission and the velocity solve.
+  Keep first-use and sustained comparisons at 512, the 1,024 control and the
   [circle](#planar-circle-sweeps),
   [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial

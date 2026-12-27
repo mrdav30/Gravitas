@@ -58,18 +58,6 @@ public sealed partial class GravitasPhysicsService
         maxColliderId = idA;
     }
 
-    private sealed class CollisionPairStableKeyComparer : IComparer<CollisionPair>
-    {
-        public int Compare(CollisionPair? left, CollisionPair? right)
-        {
-            GetStablePairKey(left!, out int leftMin, out int leftMax);
-            GetStablePairKey(right!, out int rightMin, out int rightMax);
-
-            int compare = leftMin.CompareTo(rightMin);
-            return compare != 0 ? compare : leftMax.CompareTo(rightMax);
-        }
-    }
-
     private sealed class DiscreteIslandConstraintComparer : IComparer<DiscreteIslandConstraint>
     {
         public int Compare(DiscreteIslandConstraint left, DiscreteIslandConstraint right)

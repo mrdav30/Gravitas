@@ -78,19 +78,24 @@ public static partial class CollisionResponse
 
         // Warm every admitted row before solving. Updating one cache must not
         // change which impulse another row uses for this warm-start pass.
+        bool single = pair.Manifold.Count == 1;
+        bool reuse = false;
+        SolverContact3D contact = default;
         if (applyCachedImpulse || applyPositionCorrection)
         {
             for (int group = 0; group < pair.Manifold.GroupCount; group++)
             {
                 for (int point = 0; point < pair.Manifold.GetGroup(group).Count; point++)
                 {
-                    if (!TryCreateContact(pair, bodyA, bodyB, group, point, out SolverContact3D contact))
+                    if (!TryCreateContact(pair, bodyA, bodyB, group, point, out contact))
                         continue;
-                    if (applyPositionCorrection && IsCorrectionOwner(pair, contact))
+                    if (applyPositionCorrection && (single || IsCorrectionOwner(pair, contact)))
                         ApplyPositionCorrection(contact, Fixed64.One);
                     if (applyCachedImpulse && !TryApplyCachedImpulse(pair, contact,
                             responsePositionA, responsePositionB))
                         ClearWarmStartImpulse(pair, contact);
+                    else
+                        reuse = single;
                 }
             }
         }
@@ -100,7 +105,9 @@ public static partial class CollisionResponse
         {
             for (int point = 0; point < pair.Manifold.GetGroup(group).Count; point++)
             {
-                if (!TryCreateContact(pair, bodyA, bodyB, group, point, out SolverContact3D contact))
+                // A lone row keeps its incoming geometry. Rebuild after a rejected
+                // warm start so the solver sees the cleared impulse cache.
+                if (!reuse && !TryCreateContact(pair, bodyA, bodyB, group, point, out contact))
                     continue;
                 ContactNormalImpulseResult3D normalResult = default;
                 bool resolved = !contact.RelativeA.IsExact && !contact.RelativeB.IsExact

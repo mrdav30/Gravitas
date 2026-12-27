@@ -104,8 +104,12 @@ otherwise unrelated bodies does not merge their islands.
 
 ### Which Bodies Solve Together?
 
-After active partitions distribute candidates, the owning physics service sorts
-queued response pairs by stable pair key and combines them with enabled joints:
+After active partitions distribute candidates, the owning physics service
+groups contacts and enabled joints into islands. In 3D the smallest movable
+body ID identifies each island regardless of the order contacts arrive.
+The solver orders the completed constraints by island, contact before joint,
+then stable endpoint IDs and joint ID. Planar physics also orders the contact
+pairs for grounding.
 
 | Domain | Contact rows                            | Joint rows | Island key                 |
 | ------ | --------------------------------------- | ---------- | -------------------------- |
@@ -131,6 +135,11 @@ For a fixed pure 2D or 3D manifold, the solver reuses the first point's
 moment arms across passes. It measures all other points from the body
 motion frame captured before correction. Each pass still reads current
 velocities and accumulated impulses. A new solve captures a fresh frame.
+
+For one 3D contact, the solver can reuse the prepared contact from the
+warm start for the velocity calculation. If the cached impulse cannot be
+applied, the solver clears it and rebuilds the contact. With several contacts
+the solver warms all rows before solving any of them.
 
 A 3D contact with representable levers can skip the tangent frame when
 both combined friction coefficients and both cached tangent impulses are

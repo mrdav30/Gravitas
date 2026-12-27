@@ -124,6 +124,30 @@ public sealed class PhysicsPartitionTests
     }
 
     [Fact]
+    public void Distribute_ShouldSkipUnregisteredMembersAndStillVisitLivePartners()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        var retired = CreateDynamicSphere(context);
+        var (first, second) = CreateOverlappingPair(context);
+        int missing = retired.Id;
+        retired.Deactivate();
+
+        PhysicsPartition partition = context.Collisions.RentPartition();
+        partition.AddDynamicObject(missing);
+        partition.AddDynamicObject(first.Id);
+        partition.AddDynamicObject(second.Id);
+        partition.AddStaticObject(int.MaxValue);
+
+        PhysicsPartition? covered = null;
+        partition.TryDistribute(ref covered, null, new(), new()).Should().BeTrue();
+
+        first.TryGetCollisionPair(second.Id, out CollisionPair? pair).Should().BeTrue();
+        pair!.PartitionVersion.Should().Be(context.Collisions.Version);
+        first.CollisionPairCount.Should().Be(1);
+        context.Collisions.ReleasePartition(partition);
+    }
+
+    [Fact]
     public void Distribute_ShouldResolvePairsThroughOwningServiceWithoutSharedScratchState()
     {
         using GravitasWorldContext contextA = GravitasWorldContext.CreateOwned();

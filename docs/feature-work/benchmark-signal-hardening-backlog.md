@@ -564,7 +564,17 @@ missed the physics budget on nearly every sustained spatial impact (63 → 64 of
 64). For the
 [ground callback fix](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#ground-callback-ccd-paths)
 against `80fc857f`, impact misses were 25 → 26 of 64 with identical work and
-allocations. Reprofile distribution and response on matched work.
+allocations.
+
+**2026-12-26 ·
+[Spatial distribution and response](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#volley-spatial-distribution).**
+Against `3ea07081`, 512-shot impact pair lookups fell from 31,328 to 1,644 with
+all 640 deferred updates preserved. In four pairs of 32 cycles on CPU 4, repeat
+impact fell from 10.27 to 9.54 ms and 36.79 to 34.22 million thread cycles.
+Including first impacts, 94 → 29 of 128 exceeded 10 ms. Repeat p95 still reached
+11.32 ms and the unpinned short runs split on first impact. At 1,024, repeat
+impact took 19.51 → 17.88 ms. Keep 059 active and compare thread cycles by phase
+for slow and typical 512-shot impacts.
 
 <a id="grv-benchmark-061"></a>
 
@@ -723,6 +733,13 @@ impact failed the 10 ms screen every time. Recheck 128 as the spatial
 control under isolated load. At 256 planar, 10 / 9 impacts missed the cap. Neither
 dimension allocated during reuse. Keep repeated impacts separate
 from the first attack scan and the 3,000 sustained hold samples.
+
+**2026-12-26 · [Melee control for 059](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#volley-spatial-distribution).**
+Against `3ea07081`, first impact in `melee-3d 256 shared sync` was slower in
+eight of ten CPU 4 pairs, with the unpinned median moving the other way.
+First-impact cycles split evenly in four sustained pairs. Repeat impact
+took 10.38 → 10.14 ms. Check allocation pauses and island construction at
+first contact separately from the warmed solve.
 
 <a id="grv-benchmark-056"></a>
 

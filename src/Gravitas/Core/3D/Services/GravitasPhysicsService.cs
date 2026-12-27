@@ -23,7 +23,6 @@ public sealed partial class GravitasPhysicsService
     private const int DefaultColliderSize = 2048;
     private const int DefaultBodySize = DefaultColliderSize / 4;
     private const int DefaultColliderIdSize = DefaultColliderSize / 8;
-    private static readonly CollisionPairStableKeyComparer ResponsePairComparer = new();
     private static readonly IslandNodeKeyComparer<DiscreteIslandNode> IslandNodeComparer = new();
     private static readonly DiscreteIslandConstraintComparer IslandConstraintComparer = new();
 

@@ -36,10 +36,37 @@ public sealed class ColliderRuntimeStateTests
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         allocated.Should().Be(0);
+        state.SinglePartnerId.Should().BeNull();
         state.CollisionPairCount.Should().Be(1);
         state.CollisionPairHolderCount.Should().Be(1);
         state.TryGetCollisionPair(holderFirst ? 8 : 7, out object? found).Should().BeTrue();
         found.Should().BeSameAs(pair);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PairState_SinglePartner_ShouldFallBackAfterPromotion(bool holder)
+    {
+        var state = new ColliderPairState<object>();
+        state.SinglePartnerId.Should().Be(-1);
+        for (int id = 7; id >= 0; id--)
+        {
+            if (holder) state.TryAddCollisionPairHolder(id);
+            else state.TryAddCollisionPair(id, new object());
+            if (id == 7) state.SinglePartnerId.Should().Be(7);
+        }
+
+        for (int id = 0; id < 7; id++)
+        {
+            if (holder) state.TryRemoveCollisionPairHolder(id);
+            else state.TryRemoveCollisionPair(id, out _);
+        }
+
+        state.SinglePartnerId.Should().BeNull();
+        var cursor = state.Read();
+        if (holder) cursor.NextHolder().Should().Be(7);
+        else cursor.NextOwned().Should().NotBeNull();
     }
 
     [Fact]
@@ -60,6 +87,7 @@ public sealed class ColliderRuntimeStateTests
         state.TryRemoveCollisionPair(8, out missing).Should().BeFalse();
         state.TryRemoveCollisionPair(7, out found).Should().BeTrue();
         found.Should().BeSameAs(pair);
+        state.SinglePartnerId.Should().Be(-1);
 
         state.TryAddCollisionPairHolder(7).Should().BeTrue();
         state.TryAddCollisionPairHolder(7).Should().BeFalse();

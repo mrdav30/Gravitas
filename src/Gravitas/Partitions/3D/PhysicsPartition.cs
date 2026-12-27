@@ -7,6 +7,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
 using GridForge.Grids;
 using GridForge.Spatial;
@@ -151,6 +152,8 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
         ReadOnlySpan<int> remaining,
         ReadOnlySpan<int> staticIds)
     {
+        GravitasCollisionService owner = Owner;
+
         // A new source needs every later partner. A covered source only needs later new IDs.
         // Both lists are sorted, so the first visit to each pair stays in the original order.
         for (int j = 0; j < current.Length; j++)
@@ -163,11 +166,18 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
                 partners = current.Slice(j + 1);
             }
 
+            if (partners.IsEmpty && staticIds.IsEmpty)
+                continue;
+            if (!owner.Context.Physics.TryGetColliderById(id1, out LSCollider? source))
+                continue;
+
+            // Keep a separating partner eligible regardless of which end owns it.
+            int? retained = source!.SingleCollisionPartnerId;
             foreach (int id2 in partners)
-                ProcessPair(id1, id2);
+                ProcessPair(owner, source!, retained, id2);
 
             foreach (int id2 in staticIds)
-                ProcessPair(id1, id2);
+                ProcessPair(owner, source!, retained, id2);
         }
     }
 
@@ -238,12 +248,17 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
         destination.AddRange(source.AsReadOnlySpan());
     }
 
-    private void ProcessPair(int id1, int id2)
+    private static void ProcessPair(GravitasCollisionService owner, LSCollider source, int? retained, int id2)
     {
-        GravitasCollisionService owner = Owner;
-        CollisionPair? pair = owner.Context.Physics.GetCollisionPair(id1, id2);
+        // Distribution defers response. New pairs must overlap and their
+        // bounds cannot separate before this source finishes its row.
+        GravitasPhysicsService physics = owner.Context.Physics;
+        if (retained.HasValue && retained.Value != id2
+            && (!physics.TryGetColliderById(id2, out LSCollider? target)
+                || !CollisionPair.BoundsOverlapInclusive(source, target!)))
+            return;
 
-        //Ensures collision pairs are not run twice
+        CollisionPair? pair = physics.GetCollisionPair(source.Id, id2);
         if (pair == null || pair.PartitionVersion == owner.Version)
             return;
 
