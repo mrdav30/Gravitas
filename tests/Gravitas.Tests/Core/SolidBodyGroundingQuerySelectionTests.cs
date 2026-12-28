@@ -411,6 +411,39 @@ public sealed class SolidBodyGroundingQuerySelectionTests
         scenario.Context.Query3D.LastQueryCandidateCount.Should().Be(0);
     }
 
+    [Fact]
+    public void TurningBody_PublishesWorldInertiaBeforeGroundedCallback()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        var context = scenario.Context;
+        context.SetFrameRate(1);
+        context.Environment.Gravity = Fixed64.Zero;
+        context.Environment.AirDensity = context.Environment.DampingFactor = Fixed64.Zero;
+        context.Settings.GroundCheckLayerMask = new PhysicsLayerMask(1 << 1);
+        var size = new Vector3d(2, 1, 1);
+        var body = scenario.CreateBody(new LSCuboidCollider { Size = size },
+            new Vector3d(-2, 4, 0), FixedQuaternion.Identity).Body;
+        body.GroundProbeMode = GroundProbeMode.Ray;
+        body.GroundOriginOffset = Fixed64.Zero;
+        body.GroundedDistanceRay = body.GroundDownDistanceOnAir = (Fixed64)4;
+        AddBox(scenario, Fixed64.Zero);
+
+        var initial = body.InverseInertiaTensor;
+        Fixed3x3? observed = null;
+        body.OnGrounded = grounded =>
+        {
+            if (grounded)
+                observed = body.InverseInertiaTensor;
+        };
+        body.ApplyCollisionLinearVelocityDelta(Vector3d.Right * Fixed64.Two);
+        body.ApplyCollisionAngularVelocityDelta(Vector3d.Up);
+        context.Simulate();
+        context.LateSimulate();
+
+        Assert.NotEqual(initial, body.InverseInertiaTensor);
+        Assert.Equal(body.InverseInertiaTensor, observed);
+    }
+
     private static SolidBody CreateProbe(PhysicsScenarioBuilder scenario, GroundProbeMode mode, Vector3d? position = null)
     {
         scenario.Context.Settings.GroundCheckLayerMask = new PhysicsLayerMask((1 << 1) | (1 << 2));

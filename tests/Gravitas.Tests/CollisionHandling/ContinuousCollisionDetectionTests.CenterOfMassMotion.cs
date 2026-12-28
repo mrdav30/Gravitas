@@ -47,6 +47,36 @@ public sealed partial class ContinuousCollisionDetectionTests
     }
 
     [Fact]
+    public void TurningOffsetSphere_RefreshesMassAfterTemporaryScalePublication()
+    {
+        using var scene = CreateCcdScenario();
+        var context = scene.Context;
+        context.SetFrameRate(1);
+        var collider = new LSSphereCollider { Radius = Fixed64.Half, LocalOffset = Vector3d.Right };
+        var body = scene.CreateBody(collider, Vector3d.Zero, FixedQuaternion.Identity).Body;
+        body.UseManualGrounding();
+        body.ApplyCollisionAngularVelocityDelta(Vector3d.Up);
+        context.AdvanceLateSimulateToken();
+        body.EnsureContinuousCollisionFramePrepared(context.LateSimulateToken);
+
+        // A CCD query can publish geometry before the body consumes the new scale.
+        var initial = body.InverseInertiaTensor;
+        var scale = Vector3d.One * Fixed64.Two;
+        body.Agent.Transform.LocalScale = scale;
+        Assert.True(collider.RebuildRuntimeShapeOnly(refreshMassProperties: false));
+        Assert.Equal(initial, body.InverseInertiaTensor);
+        uint version = collider.RuntimeShapeVersion;
+
+        body.LateSimulate();
+
+        Assert.Equal(Vector3d.Right * Fixed64.Two, body.LocalCenterOfMassOffset);
+        Assert.NotEqual(initial, body.InverseInertiaTensor);
+        Assert.True(body.Rotation.TryTransformScaledPoint(body.Position3d, Vector3d.Right, scale, out var center));
+        Assert.Equal(center, collider.Center);
+        Assert.Equal(version + 1, collider.RuntimeShapeVersion);
+    }
+
+    [Fact]
     public void PreparedOrbit_SameFrameHandoffReplacesTheSampledPath()
     {
         using var scene = CreateCcdScenario();

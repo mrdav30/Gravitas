@@ -606,6 +606,28 @@ public sealed class ColliderExactScaleAdmissionTests
     }
 
     [Fact]
+    public void BodyAfterBodylessReuse_RecomputesTheOffsetInTheBodyFrame()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        var transform = new FixedTransform(Vector3d.Zero,
+            FixedQuaternion.FromAxisAngle(Vector3d.Up, Fixed64.One), Vector3d.One);
+        var scale = ColliderScalePolicy.Capture(transform, out _, out var rotation);
+        var collider = new LSSphereCollider { LocalOffset = Vector3d.Right * (Fixed64)3 };
+        collider.InitializeWithNoBody(new TestMatterAgent(context, transform));
+        var matrixCenter = collider.Center;
+        collider.Deactivate();
+
+        var agent = new TestMatterAgent(context, new FixedTransform(Vector3d.Zero, rotation, scale));
+        var body = new SolidBody(agent, collider);
+        body.Initialize(Vector3d.Zero, rotation);
+
+        // The rounded host matrix and direct quaternion placement differ at raw precision.
+        Assert.True(body.Rotation.TryTransformScaledPoint(Vector3d.Zero, collider.LocalOffset, scale, out var center));
+        Assert.NotEqual(matrixCenter, center);
+        Assert.Equal(center, collider.Center);
+    }
+
+    [Fact]
     public void BodySpatialCenter_ShouldRejectAtTrueBodyLocalLeverBoundary()
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();

@@ -1266,9 +1266,18 @@ to 1,024. Median physics time fell from 13.49 to 11.02 ms in 3D and from 3.30 to
 path. Both spatial layouts still exceeded 10 ms on all 288 measured steps per
 build.
 
-**Next check.** Compare the cost of publishing the shifted collider pose with
-partition refresh in both layouts. Check how often hosts use each. Keep
-rotational candidate admission in 053.
+**2026-12-27 ·
+[Orbit publication](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#orbit-publication).**
+Compared with `4a532d84`, reusing unchanged collider centers and local mass
+properties and filtering traced voxels in place brought the 1,024-body discrete
+spatial medians below 10 ms. Offset mass fell from 10.90 to 9.52 ms, shifted
+origin from 14.87 to 9.40 ms. Both improved across all six pairs. Over 288
+measured steps per layout, the 10 ms miss counts fell from 288 each to 53 and 24
+respectively. The voxel loop accounted for about 0.1 ms of the median saving.
+
+**Next check.** Each step traced 49,152 voxels and kept 27,648. Test earlier
+range trimming in GridForge against exact ordered coverage and the distribution
+of full-step times. Keep rotational candidate admission in 053.
 
 ## Experimental Signals
 

@@ -66,6 +66,8 @@ The [discrete orbit comparison](#discrete-orbits) separates moving a mass
 center from sorting occupied voxels that cannot produce a contact.
 [Prepared motion](#prepared-orbits) removes a second origin calculation
 when the body still follows the same path.
+The [pose and voxel comparison](#orbit-publication) separates local
+mass and center calculations from spatial membership updates.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -7956,6 +7958,146 @@ against voxel refresh at 1,024. Preserve shape versions, callback order and the
 shifted-origin control. Check the prevalence of each layout in host traces
 before making a capacity claim.
 
+<a id="orbit-publication"></a>
+
+#### 2026-12-27 · Collider pose publication and voxel refresh
+
+**Question.** [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055)
+still missed the 10 ms physics budget after [motion reuse](#prepared-orbits).
+Why did shifting the origin cost more when the sphere followed the same path?
+
+**Reproduction.** Repeat the [four discrete layouts](#discrete-orbits) with
+`4a532d84` and its four CI pins on Windows x64 (i7-9700K, .NET 10 Release,
+`UseLocalLsfStack=true`, `DOTNET_TieredCompilation=0`). The two initial HEAD
+runs at 1,024 spatial bodies gave 10.95 and 11.51 ms for offset mass, 14.58 and
+14.86 ms for the shifted origin. Gravitas DLL SHA-256 prefixes `0DA9A64F80B2` →
+`B24DCEF00FDC`.
+
+**Profile.** Both spatial layouts captured three snapshots per body per tick.
+Only one published a new shape. The shifted origin transformed its nonzero
+offset each time. Preparing CCD, publishing rotation and checking the final pose
+all needed to observe the same shape inputs.
+
+In two opposite-order instrumented runs at 1,024, the shifted-origin snapshot
+captures took 5.97–5.99 → 2.25–2.27 ms per step. Only 1,024 of 3,072 captures
+still transformed the offset. The 1,024 full mass refreshes per layout
+(1.89–1.92 ms) fell to zero. Rotation still transported the local tensor to
+world space.
+
+Spatial partition refresh took 4.28–4.39 → 4.18–4.25 ms across both layouts. On
+the new build the median step traced 49,152 voxels and kept 27,648. Tracing took
+1.43–1.48 ms, filtering 0.53 ms, departures 0.26–0.27 ms and publishing
+memberships 1.72–1.74 ms. These timings include probe overhead and overlap the
+full step.
+
+**Change.** The
+[3D collider](../site/guides/COLLISION_BROAD_PHASE.md#update-coverage) reuses
+the center only when the requested body pose and published center match the full
+committed snapshot. Scale validation still runs. A bodyless host matrix can
+round differently from a body rotation. Planar snapshots do not store the
+original pose origin needed for this comparison.
+
+Rotation alone now updates the world inertia before grounding callbacks without
+rebuilding local mass properties. Pending geometry and scale edits still require
+the full refresh. Planar yaw has scalar inertia.
+
+The spatial service filters traced voxels in place through a span of its
+existing scratch list. It still checks each cell edge, removes departures in
+order and repairs surviving memberships. A trial caching the previous grid
+identity in Gravitas duplicated GridForge validation and split two pairs each
+way for the shifted origin. Keep validation in GridForge.
+
+**Paired physics steps.** Alternate fresh processes on logical CPU 4 and reverse
+case order. Measure `Simulate` plus `LateSimulate` at 32 Hz after 17 warmup
+steps. Each discrete cell gives the median of six process results in ms (25th
+sorted time in 48 steps).
+
+| Discrete       |    256 planar |   256 spatial |  1,024 planar | 1,024 spatial |
+| -------------- | ------------: | ------------: | ------------: | ------------: |
+| Still          | 0.157 → 0.156 | 0.193 → 0.192 | 0.719 → 0.729 |   1.13 → 1.13 |
+| Centered spin  | 0.170 → 0.170 | 0.613 → 0.522 | 0.789 → 0.779 |   2.85 → 2.48 |
+| Offset mass    | 0.587 → 0.579 |   2.21 → 1.91 |   2.77 → 3.21 |  10.90 → 9.52 |
+| Shifted origin |   1.10 → 1.10 |   3.27 → 1.94 |   5.00 → 4.98 |  14.87 → 9.40 |
+
+At 1,024 spatial bodies both orbit layouts improved in all six pairs on elapsed
+time and thread cycles. Median cycles fell from 39.15 to 34.05 million for
+offset mass and 53.25 to 33.67 million for the shifted origin. Process results
+for the new code ranged from 9.47 to 9.81 ms and 9.21 to 9.65 ms respectively.
+
+Both medians now fit the 10 ms physics budget. The individual steps still missed
+it 53 and 24 times respectively out of 288, down from 288 each. The 95th
+percentiles (274th of 288) were 10.95 and 10.27 ms. Neither spatial orbit
+exceeded 31.25 ms on the new build at 1,024. These counts describe the measured
+steps only.
+
+**Collision controls.** Run four pairs at 1,024 with a single static trigger of
+radius one at +X near the first body, then vary continuous participation without
+the trigger. Use the same timing method.
+
+| 1,024 bodies                               |        Planar |       Spatial |
+| ------------------------------------------ | ------------: | ------------: |
+| Discrete offset mass with a static trigger |   4.18 → 4.10 |  10.87 → 9.44 |
+| Offset mass, 1 in 16 continuous            |   3.85 → 3.95 | 12.70 → 11.42 |
+| Offset mass, all continuous                | 12.71 → 12.76 | 25.40 → 24.00 |
+| Shifted origin, all continuous             |   6.96 → 6.85 | 17.59 → 10.11 |
+
+All four spatial pairs improved on time and cycles for each row. With continuous
+collision on every source, one new offset-mass step exceeded 31.25 ms. The
+shifted-origin case still exceeded 10 ms on 127 of 192 steps.
+
+**Isolating voxel refresh.** Six more spatial pairs compared the same pose and
+inertia changes with list indexing versus the span. The shifted origin fell from
+9.45 to 9.32 ms with all six pairs improving. Offset mass fell from 9.58 to 9.47
+ms in aggregate, with four pairs improving. Its 10 ms miss count rose from 30 to
+48 out of 288, with 36 misses in two processes. The shifted origin fell from 39
+to 16. Treat the span as a small median saving. Individual slow steps still need
+investigation.
+
+**Planar controls.** At 1,024 the discrete offset-mass comparison split three
+pairs each way despite the higher median. With one source in 16 continuous, all
+four pairs ran slower. Exclude two partial control retries that overlapped
+Trailblazer work. The main comparisons finished before the overlap.
+
+Eight quiet pairs starting with the new build gave 2.84 → 2.80 ms discrete (four
+faster) and 3.86 → 3.89 ms with one source in 16 continuous (one faster).
+Running the latter alone in 16 further quiet pairs gave 3.71 → 3.72 ms, eight
+faster on elapsed time and six on cycles. Neither instrumented build entered
+spatial shape, mass or partition work in that case. The mixed readings do not
+establish a planar performance change.
+
+**Gameplay controls.** Four unpinned pairs matched frame work, traces and
+allocations. Median summed physics time was 185.68 → 185.90 ms for
+`melee-3d 256 shared sync`, 219.57 → 215.20 ms for
+`volley-3d 512 sync continuous` and 43.74 → 44.20 ms for
+`volley-2d 512 sync continuous`. No scenario step exceeded 31.25 ms. These
+changes are small compared with the isolated rotating workload.
+
+**Allocations.** Both orbit layouts measured 0 B per warm step on the calling
+thread without the trigger. With it, both builds reported 608 B once per planar
+run and 2,736 B once per spatial run. The stationary and centered-spin controls
+had three isolated nonzero readings on HEAD and four on the new build, up to
+6,952 B. Their cause remains unresolved.
+
+**Verification.** All 107 focused tests passed on HEAD and the candidate. In a
+disposable build, reusing a bodyless center during body initialization missed by
+three raw units. Postponing inertia publication exposed the previous tensor to a
+grounding callback. Dropping deferred mass refresh left a scaled mass center at
+one unit instead of two. Each failed its own test.
+
+All 266,240 recorded collider centers matched HEAD byte for byte (65 steps,
+1,024 bodies, two orbit layouts, two dimensions). Final replay hashes matched
+per case. Windows and Linux x64 each passed 10,242 Release and 10,103
+ReleaseLean tests with full reported line, branch and method coverage. All 14
+native replay fixtures matched across those four lanes. ARM64 was not run.
+Formatting, DocFX and 562 rendered pages passed. See local
+`artifacts/pose-4a532d84/`. The drivers and instrumentation are disposable.
+
+**Decision.** Keep the changes. Leave 055 open for the remaining 10 ms misses.
+Test whether GridForge can trim rectangular voxel ranges before materializing
+candidates. Require identical ordered coverage, edge inclusion and survivor
+repair across grid boundaries. Retain the alternate layout and melee controls.
+Check host prevalence before using these orbits to estimate game capacity.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -7987,9 +8129,9 @@ control. Take these investigations in order of measured host impact.
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial
   control and sustained 128-shot timing with thread cycles.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
-  compare collider pose publication and partition refresh in both
-  [off-center layouts](#prepared-orbits) at 1,024 spatial bodies.
-  Check how often hosts use each layout. Keep rotational candidate
+  follow [orbit publication](#orbit-publication) by measuring early
+  rectangular range trimming in GridForge. Preserve exact ordered
+  coverage and compare both orbits and melee. Keep rotational candidate
   admission in [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053).
 - For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),
   compare host reuse and fresh construction under identical retirement,

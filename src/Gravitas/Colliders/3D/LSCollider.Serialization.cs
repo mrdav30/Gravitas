@@ -49,7 +49,7 @@ public abstract partial class LSCollider
         if (_context == null)
             return;
 
-        RebuildRuntimeShapeState();
+        RebuildRuntimeShapeOnly();
 
         if (!_active)
         {

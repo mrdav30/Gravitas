@@ -927,7 +927,10 @@ public partial class SolidBody
         if (rotationalSweep || rotation != Rotation)
         {
             Rotation = rotation;
-            Collider.RebuildRuntimeShapeOnly();
+            // Rotation preserves local mass properties. Publish world inertia
+            // before a grounding callback can read it or apply an impulse.
+            Collider.RebuildRuntimeShapeOnly(skipUnchangedMassProperties: true);
+            UpdateInertiaTensorOrientation();
         }
 
         CheckGroundForSimulation();

@@ -71,6 +71,17 @@ shape inputs, `LSCollider` rebuilds runtime shape data and asks
 internal snapshot so several local edits before a simulation call collapse into
 one bounds/shape rebuild.
 
+For an offset collider bound to a body, a matching snapshot lets Gravitas
+reuse the exact center. The comparison includes the body origin, orientation,
+scale, local shape inputs and published center. A bodyless collider uses the
+host matrix instead. Switching to a body requires fresh placement because the
+two transforms can round differently.
+
+During dynamic motion, rotation alone preserves the local mass properties.
+Gravitas updates world inertia before grounding callbacks. A geometry or
+scale change published during a collision query still requires a mass refresh
+when motion resumes.
+
 Prepared canonical geometry, analytical conservative bounds, and mass properties
 commit atomically. Bounds clipped to the representable coordinate domain exist
 only for partition coverage; narrow phase always consumes the canonical shape.

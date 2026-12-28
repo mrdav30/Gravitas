@@ -210,12 +210,13 @@ public sealed class GravitasCollisionService
             Fixed64.Half);
 
         var traversal = new GridTraversalState(world, GridTraversalPaddingMode.MaxCellEdge);
+        Span<Voxel> coverage = _coveredVoxels.AsSpan();
         int coveredCount = 0;
         Fixed64 previousEdge = default;
         FixedBoundBox paddedBounds = default;
-        for (int i = 0; i < _coveredVoxels.Count; i++)
+        for (int i = 0; i < coverage.Length; i++)
         {
-            Voxel voxel = _coveredVoxels[i];
+            Voxel voxel = coverage[i];
             Fixed64 edge = traversal.GetCellEdge(voxel);
             // A footprint can cross grids. With nonnegative cell edges we can
             // pad the bounds once per edge change, including at fixed-point limits.
@@ -227,17 +228,18 @@ public sealed class GravitasCollisionService
             }
 
             if (paddedBounds.Contains(voxel.WorldPosition))
-                _coveredVoxels[coveredCount++] = voxel;
+                coverage[coveredCount++] = voxel;
         }
 
-        RemoveDepartures(collider, partitionedCoordinates, kind, _coveredVoxels.AsReadOnlySpan().Slice(0, coveredCount));
+        coverage = coverage.Slice(0, coveredCount);
+        RemoveDepartures(collider, partitionedCoordinates, kind, coverage);
 
         // Even a survivor may need a missing partition, ID or awake bit repaired.
         partitionedCoordinates.FastClear();
 
         bool awake = kind == PhysicsMobilityType.Dynamic && collider.Body!.IsAwakeForCollision;
-        for (int i = 0; i < coveredCount; i++)
-            PartitionVoxel(collider, partitionedCoordinates, _coveredVoxels[i], kind, awake);
+        foreach (Voxel voxel in coverage)
+            PartitionVoxel(collider, partitionedCoordinates, voxel, kind, awake);
     }
 
     private void RemoveDepartures(

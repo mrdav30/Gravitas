@@ -172,6 +172,16 @@ public abstract partial class LSCollider
             ownerScale = ColliderScalePolicy.CaptureScale(transform);
             poseOrigin = requestedPosition;
             rotation = requestedRotation;
+            // A body offset has one exact center for these pose and shape inputs.
+            // Include the published center in the comparison so temporary sweep
+            // placements cannot stand in for the committed snapshot.
+            if (_offset != Vector3d.Zero && _body != null)
+            {
+                var previous = new ColliderShapeSnapshot(_committedCenter, rotation, ownerScale,
+                    Vector3d.One, _offset, _size, _radius, poseOrigin, rotation);
+                if (!_runtimeShapeState.ShouldRebuild(previous))
+                    return previous;
+            }
             // An origin-centered collider needs no rotated offset. Keep the
             // transform's nonzero quaternion requirement and scale validation.
             center = requestedPosition;

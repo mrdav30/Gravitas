@@ -61,7 +61,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
             _context.ThrowIfDispatchingColliderAttachments();
             if (value)
             {
-                RebuildRuntimeShapeState();
+                RebuildRuntimeShapeOnly();
                 _active = true;
                 InitialPartition();
                 if (_context.Settings.RuntimeMode.RunsMixedContacts())
@@ -644,7 +644,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
 
     private void InitialPartition()
     {
-        RebuildRuntimeShapeState();
+        RebuildRuntimeShapeOnly();
         RepartitionCommittedShape();
     }
 
@@ -683,7 +683,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
             return;
         }
 
-        bool refreshPartition = RebuildRuntimeShapeState(skipUnchangedMassProperties: skipUnchangedMassProperties)
+        bool refreshPartition = RebuildRuntimeShapeOnly(skipUnchangedMassProperties: skipUnchangedMassProperties)
             || Context.Collisions.IsPartitionRefreshRequired(this);
         PartitionChanged = false;
         if (refreshPartition)
@@ -732,7 +732,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
 
         try
         {
-            RebuildRuntimeShapeState();
+            RebuildRuntimeShapeOnly();
         }
         catch
         {
@@ -796,7 +796,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     internal bool ExcludesMixedCollisionWith(LSCollider2D other) =>
         _hierarchyState.ExcludesCollisionWith(other.HierarchyState, HierarchyKey, other.HierarchyKey);
 
-    private bool RebuildRuntimeShapeState(bool refreshMassProperties = true, bool geometryOnly = false,
+    internal bool RebuildRuntimeShapeOnly(bool refreshMassProperties = true, bool geometryOnly = false,
         bool skipUnchangedMassProperties = false)
     {
         ColliderShapeSnapshot snapshot = CaptureShapeSnapshot();
@@ -824,10 +824,6 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
         }
         return true;
     }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal bool RebuildRuntimeShapeOnly(bool refreshMassProperties = true, bool geometryOnly = false) =>
-        RebuildRuntimeShapeState(refreshMassProperties, geometryOnly);
 
     /// <summary>Marks derived runtime shape state for deterministic rebuilding.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
