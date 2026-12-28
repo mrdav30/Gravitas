@@ -6,6 +6,7 @@
 //=======================================================================
 
 using System;
+using System.Runtime.CompilerServices;
 using GridForge.Grids;
 using GridForge.Spatial;
 using SwiftCollections;
@@ -90,6 +91,9 @@ internal static class RetainedPartitionLifecycle
             RefreshEmptyEligibility(emptyPartitions, owner, partition);
     }
 
+    // Inlining these three membership transitions lets the JIT resolve
+    // partition interface calls against the sealed type in each service.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void Untrack<TPartition, TOwner>(
         SwiftList<TPartition> retainedPartitions,
         SwiftList<TPartition> emptyPartitions,
@@ -100,8 +104,8 @@ internal static class RetainedPartitionLifecycle
     {
         if (partition.EmptyIndex >= 0)
             UntrackEmpty<TPartition, TOwner>(emptyPartitions, partition);
-        int index = FindIndex(retainedPartitions, owner, partition);
-        if (index < 0)
+        int index = partition.RetainedIndex;
+        if ((uint)index >= (uint)retainedPartitions.Count || !ReferenceEquals(retainedPartitions[index], partition))
         {
             partition.ClearRetainedIndex();
             return;
@@ -160,6 +164,7 @@ internal static class RetainedPartitionLifecycle
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool TryRetireEmptyForReuse<TPartition, TOwner>(
         SwiftList<TPartition> emptyPartitions,
         SwiftStack<TPartition> inactivePartitionPool,
@@ -191,6 +196,7 @@ internal static class RetainedPartitionLifecycle
         return false;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void RefreshEmptyEligibility<TPartition, TOwner>(
         SwiftList<TPartition> emptyPartitions,
         TOwner owner,
@@ -241,19 +247,6 @@ internal static class RetainedPartitionLifecycle
 
         emptyPartitions.RemoveAt(lastIndex);
         partition.EmptyIndex = -1;
-    }
-
-    private static int FindIndex<TPartition, TOwner>(
-        SwiftList<TPartition> retainedPartitions,
-        TOwner owner,
-        TPartition partition)
-        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
-    {
-        _ = owner;
-        int index = partition.RetainedIndex;
-        return (uint)index < (uint)retainedPartitions.Count && ReferenceEquals(retainedPartitions[index], partition)
-            ? index
-            : -1;
     }
 
     private static bool ShouldRetire<TPartition, TOwner>(

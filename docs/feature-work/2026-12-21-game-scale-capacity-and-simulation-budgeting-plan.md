@@ -8676,6 +8676,140 @@ Keep the 2D orbit, shared-cell, volley and melee controls. Revisit borrowed
 references only if a repeatable benefit can justify their lifetime and storage
 costs.
 
+<a id="partition-detachment"></a>
+
+#### Detachment, reset and reattachment (2026-12-28)
+
+**Baseline.** Before editing, run the [departure and reuse](#partition-reuse)
+drivers in both orders on `3a27ed0a` with its CI dependency revisions. Windows
+x64, SDK 10.0.405, Release, `UseLocalLsfStack=true`, tiering off, logical CPU 4.
+Repeated 1,024-body crossings took 11.16–11.75 ms and typical orbit steps
+7.04–7.31 ms. For acceptance, alternate fresh HEAD and candidate processes,
+reversing layout order every two pairs. Report the median across processes of
+the 25th sorted time or cycle count in 48 steps.
+
+**Profile.** Instrument HEAD separately. Each measured crossing released 9,216
+payloads. Sum each operation within each step. In two runs per layout median
+rental took 2.79–2.84 ms, including 1.53–1.56 ms withdrawing the payload and
+running its release callback. The table shows separate parts of rental and
+destination registration. Timings include timestamp overhead. Adjacent
+timestamps alone cost 0.11–0.12 ms over the same count.
+
+| Operation                 | ms per crossing |
+| ------------------------- | --------------: |
+| Remove from retained list |       0.43–0.44 |
+| Reset payload             |       0.18–0.19 |
+| Return to inactive pool   |            0.15 |
+| Pop and bind owner        |            0.15 |
+| Attach to destination     |       0.39–0.42 |
+| Track at destination      |       0.19–0.20 |
+
+**Trials.** Encourage the JIT to inline five generic operations so the caller
+can use the concrete partition type. In four rounds this reduced repeated
+crossings from 11.06 to 10.51 and 10.79 to 10.37 ms. Clearing the awake set at
+last departure and skipping empty role cleanup on top gave 10.75 and 10.28 ms.
+Keep the original reset. Deleting the last awake ID can leave hash slots that
+still need clearing.
+
+Separately, build against GridForge `291bedb`. Checking the exact instance and
+detaching under one lock changed 10.44 to 10.46 and 10.41 to 10.28 ms in four
+rounds against the same Gravitas trial. The inconsistent benefit did not justify
+a new public overload. Keep the pinned version.
+
+**Kept.** Fold the index check into removal. Check both bounds and instance
+identity before moving the tail. Request inlining for removal, empty eligibility
+and rental selection. These three hints gave 10.55 and 10.40 ms in five rotating
+rounds against 10.92 and 10.77 ms on HEAD. Eligibility alone with the index
+change gave 10.76 and 10.53 ms. The wider five-hint trial gave 10.53 and 10.90
+ms in this run.
+
+In the optimized x64 disassembly the separate generic calls disappeared from the
+spatial path. Generated code for `RentPartition` grew from 188 to 1,048 bytes
+and `ReleasePartition` from 297 to 516 bytes. Inlining is runtime dependent.
+Registration, callbacks, pool reset, dense reuse order, activation IDs and the
+expiry cursor follow the same rules.
+
+**1,024 bodies.** Eight pairs for the repeated crossing, six for the original
+orbit and 2D and four per remaining control. Timed steps allocated zero bytes on
+the calling thread.
+
+| Workload                     | Offset mass ms | Shifted origin ms |
+| ---------------------------- | -------------: | ----------------: |
+| 32 Hz repeated crossing      |  10.50 → 10.12 |     10.42 → 10.07 |
+| Original orbit, step 17      |   10.30 → 9.98 |      10.31 → 9.95 |
+| Original orbit, typical step |    6.79 → 6.79 |       6.73 → 6.75 |
+| 4 Hz translation             |    6.94 → 6.62 |       8.32 → 7.97 |
+| Shared cells, no rentals     |  16.55 → 16.57 |     16.46 → 16.38 |
+| 2D orbit                     |    2.45 → 2.42 |       4.63 → 4.55 |
+| Pointy hex                   |    6.20 → 6.16 |       6.05 → 6.04 |
+| Flat hex                     |    5.98 → 6.04 |       5.90 → 5.97 |
+
+Repeated crossings improved in 15 of 16 comparisons for elapsed time and thread
+cycles. Median cycles fell from 37.64 to 36.37 and 37.37 to 36.18 million. Steps
+above 10 ms fell from 383 to 297 and 380 to 259 of 384. Pooled p95 went 11.35 →
+11.69 and 11.82 → 11.12 ms. Both original orbit layouts had three steps above 10
+ms out of 288, down from six each. No step in these comparisons exceeded 31.25
+ms.
+
+A six-pair repeat with the opposite starting binary gave 10.57 → 10.44 and 10.45
+→ 10.04 ms for the repeated crossings. Pooled p95 went 11.61 → 11.67 and 11.10 →
+10.99 ms. Keep the offset-mass tail visible. The flat hex control improved in
+one of eight comparisons initially. Eight new pairs gave 6.04 → 6.06 and 5.88 →
+5.91 ms, with four and three wins. A small cost there remains possible.
+
+**Gameplay.** Over six pinned pairs, melee frame 17 went 11.26 → 11.41 ms.
+Spatial and planar volley peaks went 6.58 → 6.68 and 3.06 → 3.13 ms. In eight
+pairs starting with HEAD instead, these measures went 11.45 → 11.41, 6.69 → 6.69
+and 3.07 → 3.03 ms. Measured physics totals in that repeat went 165.28 → 164.80,
+181.08 → 180.68 and 40.20 → 39.99 ms. No consistent gameplay shift. Traces,
+per-frame work and allocations matched.
+
+**Default tiering.** The crossing result above is specific to optimized code
+with tiering off. Repeat with the runtime default. On a single logical CPU the
+first layout was slow in both builds regardless of layout order. Its process
+medians clustered near 20 and 26 ms. In six pairs the median went 19.94 → 26.05
+ms. In eight more pairs running the two layouts twice per process it went 21.22
+→ 26.10 ms, with four wins. By the last layout the median was 8.96 → 8.99 ms.
+
+Isolate the first layout using offset mass alone. Twelve pinned pairs gave 26.10
+→ 25.79 ms, with seven wins but 115 → 137 steps above 31.25 ms. Median cycles
+summed over those 48 measured steps were 3.798 billion on both builds. The
+earlier median slowdown did not hold. Ceiling misses still warrant a check under
+the target host's scheduler.
+
+With normal scheduling, the first layout took 9.38 → 9.49 ms in eight pairs,
+9.26 → 9.38 ms in ten pairs running both layouts twice, and 9.78 → 9.98 ms in
+twelve offset-only pairs. Over these 30 pairs the candidate was slower on the
+25th sorted step in 14/15 pairs when it ran first (median paired change +0.20
+ms) and 7/15 pairs when HEAD ran first (−0.04 ms). Steps over 10 ms rose from
+578 to 635 of 1,440. Median summed time for these 48-step windows went 557.38 →
+555.50 ms. In the longer run the next three layouts took 8.98 → 8.94, 8.88 →
+8.89 and 8.95 → 9.00 ms. This leaves an order-sensitive early cost possible and
+does not establish a speedup on the default runtime.
+
+Keeping the separate index helper with all three hints gave 9.70 → 9.69 ms but
+504.15 → 565.62 ms summed over the first 48 steps in ten pairs. In six rotating
+rounds, moving the rental hint to registration gave 9.97 → 9.87 ms but 554.11 →
+587.15 ms summed. The selected version gave 10.12 ms and 559.43 ms in those
+rounds. No variant consistently improved the initial window.
+
+**Verification.** The [65-step comparison](#membership-publication) matched all
+8,520,144 visits and final replay hashes on rectangular and both hex grids.
+Extended stale-index coverage to include the first slot beyond the live range.
+Both cases passed on HEAD. The candidate passed 156 focused tests and all 10,250
+Release and 10,111 ReleaseLean tests on each of Windows and Linux x64 with full
+reported line, branch and executable-method coverage. The 14 replay fixtures
+matched across these four lanes. ARM64 was outside this run. Changed C#
+formatting passed. Timing and validation logs are under
+`artifacts/detach-3a27ed0a/`. Profiling and experimental changes stayed outside
+the maintained binaries.
+
+**Decision.** Keep the smaller shared implementation for its repeated crossing
+improvement with tiering off. Leave 055 open. Capture tier promotion and
+scheduling alongside per-step work in the target host, separating first use from
+repeated crossings. Retain both layouts and the shared-cell and gameplay
+controls. Keep runtime policy with the host.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -8707,10 +8841,10 @@ control. Take these investigations in order of measured host impact.
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial
   control and sustained 128-shot timing with thread cycles.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
-  follow [departure and reuse](#partition-reuse) by separating the
-  cost of detachment, pool reset and reattachment. Compare isolated
-  and shared cells and retain the gameplay controls. Keep rotational
-  candidate admission in
+  follow [detachment and reattachment](#partition-detachment) by
+  comparing first and sustained crossings under host scheduling and
+  tier promotion. Retain shared cells and the gameplay controls. Keep
+  rotational candidate admission in
   [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053).
 - For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),
   compare host reuse and fresh construction under identical retirement,

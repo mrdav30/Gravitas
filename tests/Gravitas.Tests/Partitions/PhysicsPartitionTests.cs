@@ -656,8 +656,10 @@ public sealed class PhysicsPartitionTests
         retirementCursor.Should().Be(0);
     }
 
-    [Fact]
-    public void RetainedPartitionLifecycle_Untrack_WithStaleCollidingIndex_ShouldNotRemoveTrackedPartition()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void RetainedPartitionLifecycle_Untrack_WithStaleIndex_ShouldNotRemoveTrackedPartition(int staleIndex)
     {
         var owner = new object();
         var retained = new SwiftList<RetainedPartitionProbe>();
@@ -665,7 +667,8 @@ public sealed class PhysicsPartitionTests
         RetainedPartitionProbe tracked = CreateProbe(owner);
         RetainedPartitionProbe stale = CreateProbe(owner);
         RetainedPartitionLifecycle.Track(retained, empty, owner, tracked, nameof(RetainedPartitionProbe));
-        stale.SetRetainedIndex(tracked.RetainedIndex);
+        // Slot zero belongs to another instance. Slot one is just past the live range.
+        stale.SetRetainedIndex(staleIndex);
         int retirementCursor = 0;
 
         RetainedPartitionLifecycle.Untrack(retained, empty, owner, stale, ref retirementCursor);

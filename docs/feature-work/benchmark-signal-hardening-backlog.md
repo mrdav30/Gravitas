@@ -1322,10 +1322,20 @@ now applies the known awake state once. The planar volley shifted three
 allocations of 816 bytes to later frames with the same total and peak. The 2D
 orbit results were mixed.
 
-**Next check.** Keep 055 open for the synchronized 10 ms budget miss. Separate
-detachment, pool reset and reattachment from ordinary motion. Retain the 2D
-orbit, shared-cell, volley and melee controls. Keep rotational candidate
-admission in 053.
+**2026-12-28 ·
+[Detachment and reattachment](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#partition-detachment).**
+Against `3a27ed0a`, inlining three shared partition operations and folding the
+retained-index check into removal reduced repeated 1,024-body crossings from
+10.50 to 10.12 and 10.42 to 10.07 ms with tiering off. Steps above 10 ms fell
+from 763 to 556 of 768. Offset-mass p95 rose from 11.35 to 11.69 ms. Changing
+pool reset or adding a GridForge API gave inconsistent results.
+
+**Next check.** Keep 055 open. Under default tiering, later layouts were close.
+In the first 48 measured steps with normal scheduling, the candidate missed 10
+ms on 635 steps versus 578 of 1,440 on HEAD. The median change depended on
+process order. Capture tier promotion and scheduling in a representative host
+across first and sustained crossings. Retain the 2D orbit, shared-cell, volley
+and melee controls. Keep rotational candidate admission in 053.
 
 ## Experimental Signals
 
