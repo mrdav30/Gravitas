@@ -87,7 +87,7 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
     /// <summary>Verifies that the collision service owns this partition before accepting the attachment.</summary>
     /// <param name="voxel">Grid voxel associated with this partition.</param>
     /// <exception cref="System.InvalidOperationException">PhysicsPartition is missing its owner collision service.</exception>
-    protected override void OnAddToVoxel(Voxel voxel) => RequireOwner();
+    protected override void OnAddToVoxel(Voxel voxel) => RequireOwner().InvalidateDistributionOrder();
 
     internal bool TryDistribute(
         ref PhysicsPartition? covered,
@@ -535,6 +535,7 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
 
     private void MembershipRemoved(int id)
     {
+        _owner?.InvalidateDistributionOrder();
         if (_retainedIndex >= 0)
             _owner!.RemovePlanarMembership(id);
     }
@@ -542,6 +543,7 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void MarkOccupied(int id)
     {
+        _owner?.InvalidateDistributionOrder();
         if (_retainedIndex >= 0)
             _owner!.AddPlanarMembership(id);
         _emptySinceFrame = -1;

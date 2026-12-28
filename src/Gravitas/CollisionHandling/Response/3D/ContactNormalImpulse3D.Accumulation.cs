@@ -308,7 +308,11 @@ internal static partial class ContactNormalImpulse3D
         Fixed64 impulseScale = normalVelocity < Fixed64.Zero
             ? positiveImpulseScale
             : negativeImpulseScale;
-        if (!Fixed64.TryMultiplyDivideBySum(
+        // With unit scale and an exact sum, the two-factor quotient has
+        // the same single rounding as the wide four-term calculation.
+        bool resolved = impulseScale == Fixed64.One && denominator.TryGetValue(out Fixed64 sum)
+            ? Fixed64.TryMultiplyDivide(normalVelocity, responseFactor, sum, out Fixed64 scaledImpulse)
+            : Fixed64.TryMultiplyDivideBySum(
                 normalVelocity,
                 responseFactor,
                 impulseScale,
@@ -317,7 +321,8 @@ internal static partial class ContactNormalImpulse3D
                 denominator.LinearB,
                 denominator.AngularA,
                 denominator.AngularB,
-                out Fixed64 scaledImpulse))
+                out scaledImpulse);
+        if (!resolved)
         {
             impulseDelta = default;
             return normalVelocity >= Fixed64.Zero

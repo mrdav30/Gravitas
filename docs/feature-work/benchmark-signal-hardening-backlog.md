@@ -105,10 +105,13 @@ loop still exceeded 10 ms on 120/192 Windows steps and 168/192 WSL steps.
 median physics from 7.06 to 9.85 ms on Windows and 7.74 to 10.63 ms on
 WSL. Both layouts showed the increase. It includes removing old roles
 and publishing new ones. In four aligned turns, eight ticks per turn
-replaced memberships. Those ticks accounted for 15 of 16 physics misses. Check
-departure counts during [056](#grv-benchmark-056) wake and travel before
-changing the partition lifecycle. Keep shared cells, planar orbits, melee
-and volleys as controls.
+replaced memberships. Those ticks accounted for 15 of 16 physics misses.
+[Supported movement](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#supported-movement)
+had no departures on the first wake tick and at most 1,536 per passage
+tick at 1,024. Revisit partition lifecycle costs for a host with frequent
+synchronized crossings. Keep shared cells, planar orbits, melee and
+volleys as controls.
+
 Rotational candidate admission stays in [053](#grv-benchmark-053).
 
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-055)
@@ -125,10 +128,14 @@ missed 10 ms on 205 and 208 of 281 ticks with [256 supported movers](2026-12-21-
 [island changes](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#island-wake) reduced work at 1,024. All 132 passage
 ticks per build still missed under concurrent load in the wake comparison.
 
-Rerun in isolation with planar and [mass-wake controls](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-3).
-Isolate pair distribution at fixed density with full progress and live
-floor contacts. Check planar membership growth after reset. Keep the
-distributed workload under [033](#grv-benchmark-033).
+In the [Phase 8 comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#supported-movement),
+both `55a88c26` and the candidate stayed below 10 ms at 256 and 512.
+At 1,024 the size 8 passage median fell from 8.07 to 7.31 ms but three
+of 264 ticks still missed. All movers cleared with floor support.
+Larger cells halved membership changes and nearly doubled pair visits.
+Separate dynamic rejection from floor contact work on slow ticks.
+Keep the distributed workload under [033](#grv-benchmark-033).
+
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-056)
 
 <a id="grv-benchmark-033"></a>
@@ -145,8 +152,16 @@ exceeded 5 ms physics on over 96% of crowded ticks at both sizes.
 Crowded physics allocated 2,016 bytes per cycle at 16 and zero at 8.
 The larger cells retained about 4.64 MB less live heap.
 
-Separate frame 65 allocation stacks from repeated partition work with
-matched replay and a warmed soak. Keep both cell sizes and the default.
+[Phase 8 comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#supported-movement) from
+`55a88c26` measured 297,400 / 406,872 B on frame 65 at sizes 8 / 16.
+The recurring size 16 cost is 768 B for four new pair buffers.
+Over 80-cycle sessions, crowded medians fell at both sizes. At size 8
+misses fell from 200 to 89 of 5,120 ticks. At 16 the second process
+had fewer misses in all four pairs regardless of build. Thread cycles
+fell but elapsed p99 rose in the uninstrumented runs. Trace scheduling
+under paced load before recommending a cell size. Retain both and
+the default.
+
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-033)
 
 <a id="grv-benchmark-058"></a>

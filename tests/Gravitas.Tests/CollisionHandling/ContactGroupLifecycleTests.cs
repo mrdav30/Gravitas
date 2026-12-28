@@ -187,6 +187,7 @@ public sealed class ContactGroupLifecycleTests
         manifold.LastUpdatedFrame.Should().Be(11);
         manifold.Count.Should().Be(0);
         manifold.GroupCount.Should().Be(0);
+        Assert.Throws<IndexOutOfRangeException>(() => manifold[0]);
         for (int group = 3; group >= 1; group--)
             manifold.AddContact(new ContactGroupKey(group, 0), Sample((ulong)group, Fixed64.One));
 
@@ -224,7 +225,11 @@ public sealed class ContactGroupLifecycleTests
         manifold.HasContact.Should().BeFalse();
         manifold.GroupCount.Should().Be(0);
         manifold.GetEnumerator().MoveNext().Should().BeFalse();
+        Assert.Throws<IndexOutOfRangeException>(() => manifold[0]);
         manifold.SetContact(Vector3d.Zero, Vector3d.Right, Fixed64.One, Vector3d.Right);
+        manifold.GetGroup(0).Key.Should().Be(default(ContactGroupKey));
+        manifold.PrimaryContact.Normal.Should().Be(Vector3d.Right);
+        Assert.Throws<IndexOutOfRangeException>(() => manifold[1]);
         manifold.Count.Should().Be(1);
         manifold.GroupCount.Should().Be(1);
     }

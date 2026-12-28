@@ -8905,6 +8905,163 @@ in `natural0.log` and `natural1.log`. Compare hashes within a layout and
 translation. All terminal hashes matched for equivalent inputs.
 Changing position changes replay state.
 
+<a id="supported-movement"></a>
+
+#### Supported movement and distributed wake (2026-12-28)
+
+**Question.** Does a formation pay mainly for changing cells, checking
+neighbors or solving floor contacts? Keep [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
+at 32 Hz separate from [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033) at 60 Hz. All
+1,024 actors move together in the former. The latter has four regions
+and peaks at 128 awake.
+
+**Method.** Start from `55a88c26` and the [Phase 9](#phase-9) pins.
+Windows x64, i7-9700K, SDK 10.0.405, .NET 10.0.16 Release, local stack.
+Run the [formation](../../tests/Gravitas.Benchmarks/SCENARIOS.md#single-formation-at-32-hz)
+and [strategy](../../tests/Gravitas.Benchmarks/SCENARIOS.md#opt-in-evolving-3d-strategy-workload) commands with
+`GRAVITAS_STRATEGY_FRAME_CSV=1`. Run HEAD and the candidate in separate processes in both
+orders with tiering off, then check runtime defaults separately.
+Use the same driver and dependency binaries, changing only Gravitas.
+Keep profiles separate. Repeat timings that overlap other .NET
+work. Results below show HEAD → candidate. Ordinary desktop load still varied. Keep per-launch stage
+percentiles, longest runs and scenario recovery in `stages.csv`.
+
+**Where the work went.** In the HEAD EventPipe trace of the
+1,024-actor shared mass run with size 8, 589 of 2,093 late-step samples
+included distribution, 542 included solving and 485 included partition
+refresh. Distribution includes narrow phase. In the distributed size 8
+run, partition sorting alone appeared in 80 of 575 late-step samples.
+Even a quiet step sorted 3,900 eligible voxels (1,248 at size 16).
+
+Count actual dynamic additions and removals in a separate candidate
+build. Frame 17 woke 1,024 movers without changing a single membership.
+Across ticks 21–26, size 8 added and removed 4,608 memberships each.
+During passage (27–48) it added and removed 15,360 each. Size 16 halved
+both totals but increased pair visits from 1.37 to 2.47 million during
+passage. The existing bounds check rejected 1.30 and 2.40 million
+respectively. Keep the [055](#sustained-crossing-cost) crossing as a
+control. Its 9,216 departures per step exceed even the 1,536 peak here.
+
+**Changes.** Keep the sorted spatial partition list until a membership
+or attachment changes. Read awake state at each visit so an earlier
+contact can still wake a later participant. The planar path can change
+later memberships during callbacks and keeps its own traversal.
+The spatial and mixed CCD indexes still gather every target but sort
+on their first search, as the planar index already did.
+
+Reuse the four inline contact slots by clearing counts and overwriting
+the key and first sample, following the planar manifold. For unit impulse
+scale and an exactly representable effective mass sum, use the two-factor
+FixedMathSharp quotient with the same single rounding. Retain the wide
+calculation for other inputs. At 1,024 movers the compact path ran
+1,024 times per passage tick.
+Forcing the pair helper inline did not consistently reduce CPU work.
+
+**Passage at 32 Hz.** Run `verify-formation-3d` at 256 and
+`scale-formation-3d N shared mass C` at 512 and 1,024. The latter covers
+fresh, reset and respawn in one world. Pool two runs per build at 256
+and 512 and four at 1,024. All movers cleared with live floor contacts
+and no stopped ticks during passage.
+
+| Movers / cell | Median ms | p95 ms | Above 10 ms |
+| --- | ---: | ---: | ---: |
+| 256 / 8 | 1.69 → 1.54 | 2.32 → 1.86 | 0 → 0 of 192 |
+| 512 / 8 | 3.47 → 3.16 | 4.55 → 4.19 | 0 → 0 of 132 |
+| 1,024 / 8 | 8.07 → 7.31 | 10.32 → 9.22 | 14 → 3 of 264 |
+| 1,024 / 16 | 8.05 → 7.62 | 9.77 → 9.21 | 12 → 6 of 264 |
+
+The 1,024 wake windows (four steps per traversal) went 7.71 → 6.94 ms
+at size 8 and 8.40 → 7.30 ms at size 16. A few slow HEAD runs contributed
+most of the misses. In the last two pairs alone, size 8 passage still
+improved from 7.99 to 7.68 ms but misses went from zero to one. Size 16
+had a slower worst passage tick in the full comparison (20.15 → 22.05 ms).
+
+**Distributed at 60 Hz.** Use `verify-strategy-3d 1024` with the default,
+8 and 16. The default reproduced the size 8 trace. For the
+[warmed runs](../../tests/Gravitas.Benchmarks/SCENARIOS.md#opt-in-evolving-strategy-soak)
+use `soak-strategy-3d 1024 C` with 512 warmup ticks and 80 measured
+cycles. Pool two pairs at size 8 and four at size 16, including
+two extra pairs to check conflicting results. Crowded includes phase 65.
+
+| Cell | Quiet median ms | Crowded median ms | Crowded p95 ms | Crowded above 5 ms |
+| --- | ---: | ---: | ---: | ---: |
+| 8 | 1.13 → 0.46 | 3.94 → 3.33 | 4.90 → 4.42 | 200 → 89 of 5,120 |
+| 16 | 0.70 → 0.45 | 3.64 → 3.22 | 4.87 → 4.78 | 387 → 367 of 10,240 |
+
+**Size 16 tails.** The candidate had the faster crowded median in
+all four pairs. The second process had fewer misses regardless of build.
+With HEAD first, misses went 46 → 27 and 179 → 30. With the candidate
+first, HEAD → candidate was 76 → 165 and 86 → 145. Crowded p99
+went 5.71 → 6.29 ms. Across all phases the scenario exceeded 16.67 ms
+on 5 → 7 ticks at size 8 and 6 → 5 at size 16. The longest backlog
+cleared within three ticks.
+
+In a separate diagnostic on logical CPU 4, bracket the complete physics
+step with `QueryThreadCycleTime`. Two 24-cycle runs per build at size
+16 gave 1,536 crowded ticks each. Median thread cycles fell from
+13.06 to 11.59 million and p99 from 16.80 to 15.31 million. Elapsed
+p99 stayed near 6.54 ms. The slowest candidate tick took 16.72 ms but
+used fewer cycles than the candidate maximum. The CPU reduction is
+clearer than the effect on deadline misses. A paced run with thread
+scheduling events could separate the remaining costs.
+
+**Allocations.** On HEAD, distributed frame 65 allocated 297,400 / 406,872 B
+at sizes 8 / 16. Distribution accounted for 262,320 / 349,456 B with
+96 / 122 new pairs. The stacks include pair and manifold creation, link
+storage and list growth. Solve and active-pair bookkeeping accounted for
+28,744 / 57,416 B and partition preparation for 6,336 / 0 B.
+In the warmed soak, eight fresh colliders first needed pair storage at
+phase 44 in both layouts (1,536 B per cycle). Four more needed it at
+phase 65 only at size 16 (768 B). Each first use creates storage and
+an eight-slot link array.
+
+Background GC complicated the byte counts. One size 8 soak reported
+an extra 5,720 B on the candidate at frame 7,489. HEAD reported an
+extra 8,144 B at 7,596. First formation wake also varied in both
+directions. With `DOTNET_gcConcurrent=0` as an allocation control,
+physics and scenario bytes matched frame by frame at 1,024 movers
+(size 8) and across both 80-cycle soaks. Only phases 44 and 65
+allocated in soak physics, exactly as above. Keep runtime policy
+with the host.
+
+In the planar 1,024-actor mass control, the reset and respawn runs allocated
+5,448 and 456 B in physics. Direct counters attributed 5,040 and 456 B
+to dynamic ID storage, with 408 B for awake IDs at tick 82. The 3D
+reset traversal allocated zero physics bytes at both sizes. Each
+3D respawn traversal allocated 1,531,904 B.
+
+**Runtime defaults.** With normal tiering, two pairs at size 8 gave
+9.66 → 8.16 ms for 1,024 in passage (45 → 4 misses of 132).
+Two eight-cycle sessions per size gave 128 → 59 and 102 → 83
+crowded misses out of 512. The candidate still exceeded the scenario
+interval once per size. Treat these as secondary checks. Machine load
+varied and the sessions were shorter than the tiering-off runs.
+
+**Controls and verification.** Across 46 paired checks, the reported
+hashes and work observations matched within each command. At 1,024 bodies the [055](#sustained-crossing-cost)
+crossing medians went 11.72 → 11.26 ms with offset mass and 11.14 → 10.88 ms
+with shifted origin. For shared cells (pitch 2) they went 11.30 → 11.28
+and 11.22 → 11.05 ms. Planar orbit medians went 3.42 → 3.51 and
+5.84 → 5.85 ms. Two pairs do not resolve those small differences.
+All measured orbit steps allocated zero bytes. The 128-unit shared
+melee hold went 2.69 → 2.43 ms and the four 512-shot synchronous
+continuous impacts per build had medians of 8.02 → 7.20 ms.
+
+Release and ReleaseLean passed 10,270 and 10,131 tests respectively
+on both Windows and Linux x64 (WSL), with full reported line, branch
+and executable-method coverage. All 14 replay fixtures matched across
+those four runs and against their expectations. ARM64 remains a CI check.
+
+**Decision.** Keep both signals active. The 256 and 512 passages
+fit the physics cap here. At 1,024, separate candidate rejection from
+floor contact work on the slow steps. Trace scheduling on late
+distributed ticks before attributing misses to cell size. Leave
+the host settings and the population target unchanged.
+
+Local evidence under `artifacts/move-55a88c26/` includes the source diff and
+binary hashes, `baseline-*`, `stacks-*`, `cost-meter-*`,
+`observe-roles-*`, `stages.csv`, coverage and replay captures.
+
 #### Remaining Phase 8 work
 
 Use [Phase 9](#phase-9) to distinguish runtime effects from repeatable
@@ -8913,12 +9070,11 @@ against uninstrumented controls. Separate commands, queries, motion,
 partition refresh, narrow phase, response, CCD and host work.
 
 1. **Supported movement ([056](benchmark-signal-hardening-backlog.md#grv-benchmark-056) and
-   [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033)).** Reprofile pair distribution
-   after the [wake changes](#island-wake). Keep all floor contacts during
-   the 32 Hz passage. Use the [055 comparison](#sustained-crossing-cost)
-   to separate changes in voxel membership from steady movement. Run the
-   distributed 60 Hz control with both cell sizes. Separate frame 65
-   allocation from [repeated play](#phase-7).
+   [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033)).** Follow the [paired results](#supported-movement).
+   At 1,024, separate the cost of rejecting dynamic neighbors from
+   updating floor contacts. Check both cell sizes and the 512 control.
+   Cross-check slow distributed ticks against thread CPU time and
+   scheduling before changing either partitioning or solver policy.
 2. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
    Recheck spatial impact and sustained hold after the [distribution
    changes](#spatial-distribution). Isolate first-contact allocation and

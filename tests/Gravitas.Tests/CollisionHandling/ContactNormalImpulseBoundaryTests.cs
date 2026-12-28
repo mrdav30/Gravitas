@@ -526,6 +526,26 @@ public sealed class ContactNormalImpulseBoundaryTests
             .BeFalse();
     }
 
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(3, 2)]
+    [InlineData(5, 2)]
+    public void AccumulatedNormalImpulse_ShouldRoundHalfUnitsToEven(int speed, int expected)
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        var body = scenario.CreateSphere(Vector3d.Zero).Body;
+        body.Mass = Fixed64.Half;
+
+        // A centered hit against a fixed surface divides the closing speed by two.
+        var velocity = Vector3d.Right * Fixed64.FromRaw(speed);
+        Assert.True(ContactNormalImpulse3D.TryCalculateAccumulatedDelta(
+            body, velocity, Vector3d.Zero, Vector3d.Zero,
+            null, Vector3d.Zero, Vector3d.Zero, Vector3d.Zero,
+            Vector3d.Right, Fixed64.Zero, Fixed64.Zero, Fixed64.Zero,
+            Fixed64.One, Fixed64.One, out var result));
+        Assert.Equal(Fixed64.FromRaw(expected), result.ImpulseScalar);
+    }
+
     [Fact]
     public void CompactAccumulatedKernel_ShouldRejectUnrepresentableLinearVelocityDelta()
     {

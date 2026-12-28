@@ -37,6 +37,7 @@ public sealed class GravitasCollisionService
     private readonly SwiftList<PhysicsPartition> _retainedPartitions = new();
     private readonly SwiftList<PhysicsPartition> _emptyRetainedPartitions = new();
     private readonly SwiftList<PhysicsPartition> _distributionPartitions = new();
+    private bool _distributionOrderValid;
     private readonly SwiftList<int> _distributionNewDynamicIds = new();
     private readonly SwiftList<int> _distributionStaticIds = new();
     // An ID can occupy several voxels and several mobility roles within one voxel.
@@ -115,6 +116,7 @@ public sealed class GravitasCollisionService
         _coveredVoxels.FastClear();
         _nextCoveredCoordinates.Clear();
         _traceScratch.Clear();
+        _distributionOrderValid = false;
         _distributionPartitions.FastClear();
         _distributionNewDynamicIds.FastClear();
         _distributionStaticIds.FastClear();
@@ -558,14 +560,13 @@ public sealed class GravitasCollisionService
             FindPartition(world, coordinate)?.SetDynamicObjectAwake(collider.Id, awake);
     }
 
-    internal void CheckAndDistributeCollisions()
-    {
-        Version++;
-        PhysicsPartition? covered = null;
+    internal void InvalidateDistributionOrder() => _distributionOrderValid = false;
 
+    // Membership determines eligibility and attachment determines order.
+    // Awake state can change during distribution and is read at each visit.
+    private void PrepareDistributionOrder()
+    {
         _distributionPartitions.FastClear();
-        if (_activePartitions.Count == 0)
-            return;
 
         // Reserve for the whole active set so moving isolated bodies together
         // doesn't defer scratch growth to their first contact.
@@ -581,6 +582,18 @@ public sealed class GravitasCollisionService
         }
 
         _distributionPartitions.SortInPlace(PartitionOrderComparer);
+        _distributionOrderValid = true;
+    }
+
+    internal void CheckAndDistributeCollisions()
+    {
+        Version++;
+        PhysicsPartition? covered = null;
+
+        if (_activePartitions.Count == 0)
+            return;
+        if (!_distributionOrderValid)
+            PrepareDistributionOrder();
 
         // X/Y/Z traversal often repeats the same Z run at the next height. A slot
         // identifies a processed partition. The actual IDs in each role prove coverage.
@@ -663,7 +676,11 @@ public sealed class GravitasCollisionService
         return _activePartitions.Add(partition);
     }
 
-    internal void DeactivatePartition(int activationId) => _activePartitions.TryRemoveAt(activationId);
+    internal void DeactivatePartition(int activationId)
+    {
+        InvalidateDistributionOrder();
+        _activePartitions.TryRemoveAt(activationId);
+    }
 
     internal PhysicsPartition RentPartition()
     {

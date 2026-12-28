@@ -226,7 +226,6 @@ public sealed class DynamicCcdCandidateIndexTests
         index.Add(30, CreateBounds(Fixed64.One, Fixed64.Zero));
         index.Add(10, CreateBounds(Fixed64.One, Fixed64.Zero));
         index.Add(20, CreateBounds(-Fixed64.One, Fixed64.Zero));
-        index.Sort();
 
         var results = new SwiftList<int>(4);
         index.Query(new FixedBoundVolume(new Vector3d((Fixed64)(-4), -Fixed64.One, -Fixed64.One), new Vector3d((Fixed64)4, Fixed64.One, Fixed64.One)), results);

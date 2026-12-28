@@ -66,6 +66,17 @@ public sealed class PhysicsPartitionAwakeTests
         cells[3].AddKinematicObject(mover);
         cells[1].AddStaticObject(wall);
         CollectContacts(context).Should().Equal((a, wall), (a, mover), (a, b));
+
+        // Awake changes alone must take effect on the next visit.
+        cells[1].SetDynamicObjectAwake(a, false);
+        CollectContacts(context).Should().Equal((a, mover), (a, b));
+        cells[1].SetDynamicObjectAwake(a, true);
+        CollectContacts(context).Should().Equal((a, wall), (a, mover), (a, b));
+
+        // Change the eligible voxels without changing the active count.
+        cells[1].RemoveStaticObject(wall);
+        cells[6].AddStaticObject(wall);
+        CollectContacts(context).Should().Equal((a, mover), (a, b), (a, wall));
     }
 
     [Fact]

@@ -66,9 +66,6 @@ public sealed partial class GravitasPhysics2DService
             }
         }
 
-        if (buildMixedIndex)
-            _mixedContinuousCollisionCandidates.Sort();
-
         // Ground callbacks during preparation can themselves use query scratch.
         _lastPlanarQuery = null;
         _continuousCollisionPreparedToken = token;

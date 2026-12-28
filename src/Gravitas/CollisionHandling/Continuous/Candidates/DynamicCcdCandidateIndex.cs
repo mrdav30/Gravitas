@@ -170,6 +170,7 @@ internal sealed class DynamicCcdCandidateIndex
         if (_entries.Count == 0)
             return;
 
+        // Discrete-only steps prepare possible targets but never search this index.
         Sort();
         Fixed64 scanMinX = _unrepresentableExtentXCount > 0
             || !Fixed64.TrySubtract(queryBounds.Min.X, _maxExtentX, out Fixed64 representableScanMinX)

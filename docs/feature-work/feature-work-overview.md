@@ -36,8 +36,9 @@ claiming a supported population. Follow this order for the next decisions.
 1. **Move the horde.** Continue [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work)
    with supported movement in one formation ([056](benchmark-signal-hardening-backlog.md#grv-benchmark-056))
    and distributed wake costs ([033](benchmark-signal-hardening-backlog.md#grv-benchmark-033)).
-   Check for [synchronized crossings](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#sustained-crossing-cost)
-   during movement. Keep first-use costs separate under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
+   Follow the [1,024-actor comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#supported-movement)
+   to separate neighbor checks from floor contacts and runtime stalls.
+   Keep first-use costs separate under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
 2. **Sustain melee.** Measure the first clash and the cost of holding a
    dense front ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).
 3. **Scale volleys.** Pursue 1,024 synchronized shots while protecting the

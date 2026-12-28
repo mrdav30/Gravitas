@@ -355,18 +355,23 @@ public sealed partial class ContactManifold : IEnumerable<ManifoldContact>
 
     internal void AddContact(in ContactGroupKey key, in ManifoldContact contact)
     {
+        if (GroupCount == 0)
+        {
+            _firstGroup.Key = key;
+            _count = _firstGroup.Add(contact);
+            GroupCount = 1;
+            return;
+        }
+
         int group = 0;
         while (group < GroupCount && GetGroup(group).Key.CompareTo(key) < 0)
             group++;
         if (group == GroupCount || GetGroup(group).Key.CompareTo(key) != 0)
         {
             ReserveGroups(GroupCount + 1);
-            if (GroupCount > 0)
-            {
-                _additionalGroups!.Add(default);
-                for (int i = GroupCount; i > group; i--)
-                    GetGroup(i) = GetGroup(i - 1);
-            }
+            _additionalGroups!.Add(default);
+            for (int i = GroupCount; i > group; i--)
+                GetGroup(i) = GetGroup(i - 1);
             GetGroup(group) = new ContactGroup { Key = key };
             GroupCount++;
         }
@@ -429,7 +434,8 @@ public sealed partial class ContactManifold : IEnumerable<ManifoldContact>
     private void ClearContacts()
     {
         _count = GroupCount = 0;
-        _firstGroup = default;
+        // Inactive samples contain only values. Overwrite them as the group fills.
+        _firstGroup.Count = 0;
         _additionalGroups?.FastClear();
     }
 

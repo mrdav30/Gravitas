@@ -58,7 +58,6 @@ public sealed partial class GravitasPhysicsService
             }
         }
 
-        _continuousCollisionCandidates.Sort();
         _continuousCollisionPreparedToken = token;
         changes.Publish();
     }

@@ -18,6 +18,13 @@ internal struct ContactGroup
 
     internal int Add(in ManifoldContact contact)
     {
+        if (Count == 0)
+        {
+            _contact0 = contact;
+            Count = 1;
+            return 1;
+        }
+
         for (int i = 0; i < Count; i++)
         {
             ManifoldContact existing = GetContactUnchecked(i);
