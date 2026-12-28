@@ -8797,6 +8797,114 @@ scheduling alongside per-step work in the target host, separating first use from
 repeated crossings. Retain both layouts and the shared-cell and gameplay
 controls. Keep runtime policy with the host.
 
+<a id="sustained-crossing-cost"></a>
+
+#### Sustained rotation with and without departures (2026-12-28)
+
+**Question.** How much of [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055)
+is ordinary motion and how much follows a change of cells? Start on
+`e7ef29df` with the [Phase 9](#phase-9) CI revisions, SDK 10.0.405,
+.NET 10.0.16, x64 Release and `UseLocalLsfStack=true`. The original
+paced Windows host matched both Phase 9 hashes. Offset mass took
+10.19 ms median and shifted origin 10.76 ms. Of 96 measured steps,
+66 exceeded 10 ms and five exceeded 31.25 ms.
+
+**Matched inputs.** Use the same [public 32 Hz loop](#phase-9), either pivot layout,
+1,024 isolated spheres at pitch 5 and exact reversals from tick 35.
+Translate all starting positions by −⅛ or +⅛ along X for two controls.
+The first sphere's center alternates around the half-cell boundary.
+Each translation stays on one side. The translated centers of the first
+sphere, corrected for that shift, matched their own layout on every
+measured tick. In a separate pass compare actual voxel and collider IDs
+before and after every step. All six arms held 27,648 active partitions
+and memberships. Crossings replaced 9,216 memberships per step. Neither
+control replaced any.
+
+Run the six cases twice in fresh worlds per process. Change starting
+order between launches. Use runtime defaults, normal scheduling and
+absolute deadlines. For example, run `dotnet Phase9.Host.dll` from
+the local `rot` probe with `PACE=1` and
+`LAYOUTS=fc,oh,fl,oc,fh,ol,fc,oh,fl,oc,fh,ol`. Use `f` for offset mass,
+`o` for shifted origin and `c/l/h` for crossing, −⅛ and +⅛.
+For membership counts use `WORK=1` without pacing. A separate unpaced
+counter run recorded no compilations in the second set of measured
+windows. Pool ticks 50–97 of each second-pass case below. Windows had
+four launches and Ubuntu under WSL had two.
+
+| Physics, 1,024 bodies | Median / p95 / max ms | Over 10 ms | Longest run | Over 31.25 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Windows, same cells | 7.06 / 8.46 / 19.63 | 10/768 | 2 | 0 |
+| Windows, crossings | 9.85 / 11.61 / 22.49 | 157/384 | 18 | 0 |
+| WSL, same cells | 7.74 / 9.25 / 19.28 | 9/384 | 2 | 0 |
+| WSL, crossings | 10.63 / 16.39 / 33.64 | 178/192 | 48 | 1 |
+
+For each launch and pivot layout subtract the median of both translated
+controls pooled together from the crossing median. The median paired
+difference was +2.79 ms on Windows and +2.89 ms on WSL. Every pair
+showed an increase.
+Windows median thread cycles rose from 25.33 to 35.25 million.
+Including wake lateness and commands, two Windows crossings and one WSL
+crossing missed the deadline. The WSL commands and physics backlog
+peaked at 2.79 ms and cleared on the next tick. All measured physics
+steps allocated zero bytes. The smaller 256-body control replaced 2,304
+of 6,912 memberships. Two unpaced launches per OS with tiering off gave
+1.65 → 2.49 ms on Windows and 1.87 → 2.88 ms on WSL. Only one WSL
+crossing exceeded 10 ms.
+
+**Attribution.** Separate Windows counters in the final measured window
+of each layout put partition publication at 1.91–2.02 ms with unchanged
+cells and 4.72–4.80 ms when crossing. Finding and removing departures
+took 1.85–1.88 ms including order checks. Rewriting coordinates and
+admitting arrivals took 1.43–1.47 ms. The active scan took 0.33–0.38 ms
+and found zero potential pairs in both cases. The difference covers the
+whole membership change. It cannot be assigned to pool reset alone.
+
+**Continuous rotation.** How often do crossings coincide during an
+uninterrupted turn? Keep spinning in one direction for 202 measured ticks
+after 49 startup ticks. In a second scene place each column and row at a different
+fractional position within its cell. Add `(2i + 1) / 64` on X and Z using
+the zero-based column and row respectively. This slightly increases spacing.
+Keep the same angular motion, body count and isolation. Run the four
+cases twice per unpaced Windows process at defaults, reverse order in
+a second launch and pool the repeat windows. No compilations were counted
+in those windows.
+
+| Placement | Departures per tick | Ticks per turn | Median physics ms | Over 10 ms across four turns |
+| --- | ---: | ---: | ---: | ---: |
+| Aligned | 0 | 194 | 6.85 | 1/776 |
+| Aligned | 9,216 | 8 | 9.99 | 15/32 |
+| Distributed | 0–573 | 202 | 7.08 | 5/808 |
+
+The two scenes replaced almost the same number of memberships per turn
+(73,728 and 73,821). Median total physics time was 1,433 and 1,449 ms.
+Synchronized changes concentrated the misses. The reversing fixture
+deliberately forces that burst every tick. It does not estimate a typical
+horde's crossing frequency.
+
+**Padding experiment.** Filtering covered voxels took about 1 ms even
+without departures. In a disposable build, reuse padded bounds while
+world token, grid slot and grid token match, checking every voxel center.
+Four unpaced Windows pairs with tiering off improved the median of the
+crossing windows from 11.45 to 10.88 ms. The +⅛ control also improved
+(7.56 → 7.34 ms), but −⅛ worsened in all four pairs (7.53 → 7.97 ms,
+26.99 → 28.23 million cycles). Reject the change on that control.
+A concurrent benchmark interrupted the extra default-tiering trial.
+The prototype has no accepted timing result at runtime defaults.
+
+**Decision.** Use [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055)
+as a control in supported movement. Record departures and new roles
+during synchronized wake and ordinary travel. Revisit removal and admission
+only if those changes explain repeated budget misses there. Keep the
+shared-cell, planar orbit, melee and volley controls for any runtime
+candidate. No runtime, API or dependency changes.
+
+Local evidence is under `artifacts/swing-e7ef29df/`. See `probes/`,
+`windows.csv`, `observed*`, `pace*`, `linpace*`, `meter.log` and the
+full turns listed in `quiet.txt`. Discard the overlapping full-turn timings
+in `natural0.log` and `natural1.log`. Compare hashes within a layout and
+translation. All terminal hashes matched for equivalent inputs.
+Changing position changes replay state.
+
 #### Remaining Phase 8 work
 
 Use [Phase 9](#phase-9) to distinguish runtime effects from repeatable
@@ -8804,23 +8912,19 @@ physics work. Profile one factor at a time, checking instrumented runs
 against uninstrumented controls. Separate commands, queries, motion,
 partition refresh, narrow phase, response, CCD and host work.
 
-1. **Synchronized crossings ([055](benchmark-signal-hardening-backlog.md#grv-benchmark-055)).**
-   Isolate the sustained cost of [crossings](#partition-detachment)
-   in both layouts after code promotion. Match the [paced loop](#phase-9)
-   against rotation without departures. Retain shared cells, planar
-   orbits, melee and volleys. Only revisit detachment if it explains
-   repeated misses of the 10 ms physics allowance.
-2. **Supported movement ([056](benchmark-signal-hardening-backlog.md#grv-benchmark-056) and
+1. **Supported movement ([056](benchmark-signal-hardening-backlog.md#grv-benchmark-056) and
    [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033)).** Reprofile pair distribution
    after the [wake changes](#island-wake). Keep all floor contacts during
-   the 32 Hz passage. Run the distributed 60 Hz control with both cell
-   sizes. Separate frame 65 allocation from [repeated play](#phase-7).
-3. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
+   the 32 Hz passage. Use the [055 comparison](#sustained-crossing-cost)
+   to separate changes in voxel membership from steady movement. Run the
+   distributed 60 Hz control with both cell sizes. Separate frame 65
+   allocation from [repeated play](#phase-7).
+2. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
    Recheck spatial impact and sustained hold after the [distribution
    changes](#spatial-distribution). Isolate first-contact allocation and
    island construction from six passes of velocity refresh and impulses.
    Keep independent movement, split fronts and pooled encounters as controls.
-4. **Synchronized volleys ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).**
+3. **Synchronized volleys ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).**
    Separate 18,432 voxel visits from occupant checks in the
    [1,024-shot reference](#volley-density). Keep candidate order, hit
    counts and recoil. Compare launch through retirement at 512 and 1,024,
@@ -8828,7 +8932,7 @@ partition refresh, narrow phase, response, CCD and host work.
    sustained 128-shot timing, [planar impacts](#planar-burst-impact),
    [circle](#planar-circle-sweeps), [static](#planar-static-collection)
    and [moving-target](#planar-relative-sweeps) controls.
-5. **Replacement ([057](benchmark-signal-hardening-backlog.md#grv-benchmark-057)).**
+4. **Replacement ([057](benchmark-signal-hardening-backlog.md#grv-benchmark-057)).**
    Compare host reuse and fresh construction under identical retirement,
    registration and query schedules. Check quiet frames after respawn,
    allocation at 20 Hz and recovery from whole and batched replacement.
@@ -9086,8 +9190,8 @@ matched both spatial sizes. Local captures, hashes and temporary probe
 sources are under `artifacts/phase9-c6e8fb17/`. Production code and CI pins
 are unchanged.
 
-**Decision.** Return to [Phase 8](#remaining-phase-8-work). For 055 compare
-sustained rotation with and without departures after promotion. Keep
+**Decision.** Return to [Phase 8](#remaining-phase-8-work). The [055 comparison](#sustained-crossing-cost)
+separates rotation and membership changes after warmup. Keep
 [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061) open until
 [Phase 10](#phase-10) checks startup, memory, pacing and gameplay headroom
 in the actual host. No platform setting or supported population follows

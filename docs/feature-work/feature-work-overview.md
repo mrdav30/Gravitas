@@ -33,24 +33,21 @@ is in Phase 8. The target is a large horde converging on fighting agents.
 Measure movement, close combat, volleys and replacement together before
 claiming a supported population. Follow this order for the next decisions.
 
-1. **Resume [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).** Use the
-   [Phase 9 controls](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9) to isolate repeated
-   [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055) crossing costs at normal tick pacing.
-   Track first actions and deployment choices separately under
-   [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
-2. **Move the horde.** Profile supported movement in one formation
-   ([056](benchmark-signal-hardening-backlog.md#grv-benchmark-056)) alongside distributed wake and partition
-   costs ([033](benchmark-signal-hardening-backlog.md#grv-benchmark-033)).
-3. **Sustain melee.** Measure the first clash and the cost of holding a
+1. **Move the horde.** Continue [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work)
+   with supported movement in one formation ([056](benchmark-signal-hardening-backlog.md#grv-benchmark-056))
+   and distributed wake costs ([033](benchmark-signal-hardening-backlog.md#grv-benchmark-033)).
+   Check for [synchronized crossings](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#sustained-crossing-cost)
+   during movement. Keep first-use costs separate under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
+2. **Sustain melee.** Measure the first clash and the cost of holding a
    dense front ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).
-4. **Scale volleys.** Pursue 1,024 synchronized shots while protecting the
+3. **Scale volleys.** Pursue 1,024 synchronized shots while protecting the
    512-shot workload ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).
-5. **Replace casualties.** Compare fresh construction and reuse under
+4. **Replace casualties.** Compare fresh construction and reuse under
    matched retirement and replacement schedules ([057](benchmark-signal-hardening-backlog.md#grv-benchmark-057)).
-6. **Verify the integrated host.** [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10)
+5. **Verify the integrated host.** [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10)
    checks strategy and action budgets, recovery and room for gameplay.
    Keep the [128-player arena](benchmark-signal-hardening-backlog.md#grv-benchmark-060) as a control.
-7. **Resume [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12)**
+6. **Resume [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12)**
    when Trailblazer can adopt spatial support queries. The plan is on hold
    after [native verification](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification) of Phases 1–11.
    [Phase 14](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14) owns signals 049–051. Bring replay profiling

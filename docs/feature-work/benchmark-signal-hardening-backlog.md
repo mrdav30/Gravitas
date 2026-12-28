@@ -99,8 +99,16 @@ process order. Later layouts were close.
 [Phase 9](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9) found larger variation between identical
 binaries than the earlier paired difference. At 32 Hz the public paced
 loop still exceeded 10 ms on 120/192 Windows steps and 168/192 WSL steps.
-Separate sustained departure work from rotation in both layouts before
-changing detachment. Retain shared cells, planar orbits, melee and volleys.
+
+[Matched sustained rotation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#sustained-crossing-cost) on
+`e7ef29df` kept 27,648 memberships. Replacing 9,216 each tick raised
+median physics from 7.06 to 9.85 ms on Windows and 7.74 to 10.63 ms on
+WSL. Both layouts showed the increase. It includes removing old roles
+and publishing new ones. In four aligned turns, eight ticks per turn
+replaced memberships. Those ticks accounted for 15 of 16 physics misses. Check
+departure counts during [056](#grv-benchmark-056) wake and travel before
+changing the partition lifecycle. Keep shared cells, planar orbits, melee
+and volleys as controls.
 Rotational candidate admission stays in [053](#grv-benchmark-053).
 
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-055)
