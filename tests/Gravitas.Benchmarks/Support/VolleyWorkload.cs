@@ -169,9 +169,9 @@ internal sealed partial class VolleyWorkload
         return regions[0].Observe(frame, query);
     }
 
-    internal static void Sustain(SustainedRun run)
+    internal static void Sustain(SustainedRun run, bool spatial, int count)
     {
-        var scene = new VolleyWorkload(run.World, spatial: false, count: Columns, spread: false,
+        var scene = new VolleyWorkload(run.World, spatial, count, spread: false,
             mode: ContinuousCollisionMode.Continuous);
         var regions = new[] { scene };
         for (int f = 1; f <= run.Last; f++)
@@ -180,7 +180,7 @@ internal sealed partial class VolleyWorkload
             var actors = scene._formation.Observe(f, shots.Queries, Columns / 4 + shots.Live, hash: false);
             int offset = Offset(f);
             if (offset == Period - 2)
-                Require(shots.Hits == 96 && shots.Misses == 32, f, "incomplete synchronized volley");
+                Require(shots.Hits == count * 3 / 4 && shots.Misses == count / 4, f, "incomplete synchronized volley");
             var work = new SustainedWork(Scale.Count, actors.Awake, FormationWorkload.Commanded(f, Scale),
                 actors.Moving, actors.Partitions, actors.Pairs, shots.Queries.HasValue ? 2 : 0, shots.Queries,
                 Peak: run.Detailed ? scene.PeakOccupancy(f, shots.Live) : 0, Live: shots.Live,

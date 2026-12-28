@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-28 · Phase 8 in progress · Phase 9 investigation scheduled next**
+**2026-12-28 · Phase 9 runtime comparison complete · Phase 8 in progress**
 
 How many agents can move, fight and fire together while the host still has
 time for the rest of the game? Report the largest passing population tested,
@@ -9,9 +9,9 @@ and quality level for each result.
 
 Follow [Active Coordination](feature-work-overview.md#active-coordination).
 With the maximum-distance [sphere sweep](issue-tracker.md#grv-issue-209)
-and [raycast](issue-tracker.md#grv-issue-213) fixes in place, bring the first
-[Phase 9](#phase-9) comparisons forward to interpret the early crossing
-results. Then [resume Phase 8](#remaining-phase-8-work) with those controls.
+and [raycast](issue-tracker.md#grv-issue-213) fixes in place,
+[resume Phase 8](#remaining-phase-8-work) using the
+[Phase 9](#phase-9) runtime controls.
 [Phase 10](#phase-10) owns integrated verification. The
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12) remains on hold for Trailblazer.
 
@@ -8805,10 +8805,11 @@ against uninstrumented controls. Separate commands, queries, motion,
 partition refresh, narrow phase, response, CCD and host work.
 
 1. **Synchronized crossings ([055](benchmark-signal-hardening-backlog.md#grv-benchmark-055)).**
-   Recheck [detachment and reattachment](#partition-detachment) under
-   normal scheduling in both layouts. Keep shared cells, planar orbits,
-   melee and volleys as controls. Compare early and sustained steps before
-   changing another partition operation.
+   Isolate the sustained cost of [crossings](#partition-detachment)
+   in both layouts after code promotion. Match the [paced loop](#phase-9)
+   against rotation without departures. Retain shared cells, planar
+   orbits, melee and volleys. Only revisit detachment if it explains
+   repeated misses of the 10 ms physics allowance.
 2. **Supported movement ([056](benchmark-signal-hardening-backlog.md#grv-benchmark-056) and
    [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033)).** Reprofile pair distribution
    after the [wake changes](#island-wake). Keep all floor contacts during
@@ -8856,65 +8857,241 @@ unverified platforms explicit. Record confirmed defects in the
 
 ### Phase 9 — Runtime execution, warmup and scheduling
 
-**Planned 2026-12-28.** Start with the order-sensitive [055 crossings](#partition-detachment).
-[061](benchmark-signal-hardening-backlog.md#grv-benchmark-061) owns the cost of first gameplay
-actions. Use this phase to test explanations shared across workloads.
-The [first-action measurements](#first-gameplay-action) identified
-compilation on the simulation thread. The [volley trace](#volley-tiers)
-also found slow early impacts with no compilation on that thread.
-The cause of the early crossing difference is still open.
+**2026-12-28 · Runtime comparison.** The earlier
+[055](#partition-detachment) difference did not reproduce reliably.
+A real budget problem remains. Even with normal tick pacing the public
+loop regularly exceeded the physics allowance. For
+[061](benchmark-signal-hardening-backlog.md#grv-benchmark-061), rehearsing
+the actual action helped more than repeating setup. A single rehearsal
+did too little for spatial fire. Keep compilation and loading choices
+with the host.
 
-**First comparison before resuming Phase 8.** Establish a baseline on
-current HEAD. To reproduce the earlier difference, compare `3d321e84`
-with its parent `3a27ed0a` using their matching pinned dependencies. Run
-fresh processes at runtime defaults with normal scheduling. Balance build
-and layout order independently. Compare the first 48 measured crossings
-with later windows, retaining individual ticks, total time, budget misses,
-thread cycles and work counts. Run identical binaries in both positions
-to estimate order effects. Repeat with fixed affinity as a separate
-diagnostic. Check the original workload against a public host loop with
-normal tick pacing. Record any unavailable host evidence.
+#### Revisiting the crossing result
 
-**Attribution.** In separate matched captures, align tick timestamps with
-method compilation, transitions to optimized code, garbage collections,
-thread switches and time waiting to run. Compare elapsed time with simulation
-thread CPU time and cycles. Record profiler overhead and missing events.
-Test one change per comparison, starting with Quick JIT, dynamic
-profile-guided optimization and tiered compilation individually disabled
-against defaults. Record effective settings and any features disabled
-together. Treat those comparisons as combined effects.
-A timing difference alone cannot identify a cause. Return to Phase 8 with
-a reproducible comparison protocol and a conclusion or a specific unresolved
-question for 055.
+Windows x64, i7-9700K, .NET 10.0.16, SDK 10.0.405, Release. Start from
+`c6e8fb17` and its CI pins (FixedMathSharp `f038d792`, SwiftCollections
+`1ea7caf5`, GridForge `0f9b614d`, Chronicler `66e67060`). The historical pair
+uses its own pins including FixedMathSharp `520905f9`. Check the loaded
+DLLs against each build. Use the same crossing driver in all three.
+Run the [1,024-body fixture](benchmark-signal-hardening-backlog.md#grv-benchmark-055)
+at 32 Hz. Advance 33 ticks, run 16 more, reversing spin before each
+except the first, then reverse before each of 48 timed steps. Repeat in
+a new world for the other origin layout. Both layouts retained their own
+terminal hash. Public inspection in a separate pass counted 27,648
+memberships and 9,216 departures each measured tick.
 
-**Check other workloads.** Carry that protocol into a supported formation,
-the [planar volley](#volley-tiers), both [spatial volley sizes](#volley-density)
-and the 128-player [arena](#arena-follow-ups). Include cold entry, first
-and later bursts, quiet movement and recovery. Check Windows and Linux
-separately. Compare NativeAOT where the same host and workload can be built.
-Verify equivalent inputs, loaded dependencies, work and replay for each
-comparison. Keep deployment settings under host control.
+On HEAD the first offset-mass window took 13.99 ms on the 25th sorted
+step, then 9.77 ms when that layout returned. Compare parent `3a27ed0a`
+(A) and child `3d321e84` (B) in fresh processes. Run AB, BA, BA, AB,
+alternating which layout starts each pair. Repeat that block once.
+Run a block with identical HEAD binaries and repeat both controls on
+logical CPU 4. Below are medians over the first window per process and
+pooled miss counts. All measured crossings allocated zero stepping-thread bytes.
 
-**Optional warmup during loading.** Compare a direct start with a short
-rehearsal, using the [volley results](#volley-tiers) as a starting point. Launch
-a fresh process for each trial. In the warmup trial, keep the rehearsal and
-match in the same process. Let the host choose representative work such as
-moving a small formation, making contact, querying, firing and reusing
-projectiles. Repeat bursts if needed. No prediction of player inputs is
-required. Measure capacity reservation separately.
+| Windows, first 48 | Pairs | Total ms A / B | Billion thread cycles A / B | Over 10 ms A / B | Over 31.25 ms A / B |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Parent / child | 8 | 589 / 590 | 2.07 / 2.05 | 233 / 228 | 8 / 7 |
+| HEAD / HEAD | 4 | 688 / 594 | 2.17 / 2.08 | 157 / 118 | 16 / 4 |
+| Parent / child pinned | 4 | 1,401 / 1,377 | 3.89 / 3.80 | 192 / 192 | 57 / 59 |
+| HEAD / HEAD pinned | 4 | 1,442 / 1,294 | 3.66 / 3.76 | 192 / 192 | 64 / 51 |
 
-Use a disposable world with its own settings, handlers and random streams. Keep
-it isolated from saves, networking and presentation. Start the match fresh and
-compare replay hashes and event order with a direct start. Measure loading time
-and memory alongside first and later bursts on each shipping runtime, including
-AOT where applicable. Leave runtime policy with the host. Consider a shared LSF
-helper only if an integrated trial shows a worthwhile benefit over a host
-running the same loop directly.
+The normal paired change on the 25th step was +0.04 ms median,
+−0.11 when B went second and +0.75 when B went first. Even identical
+binaries moved more. Second windows took 476 / 467 ms without pinning,
+651 / 663 pinned. The large pinned increase in cycles rules out explaining
+that entire slowdown as a thread waiting to run.
 
-**Exit.** Record the conditions that reproduce each stall, the attributed
-cost or remaining uncertainty, and loading time, memory and gameplay
-tradeoffs. Require uninstrumented repeats before recommending a host choice.
-Carry open deployment questions into Phase 10.
+**Public loop.** Supply the same spin via `AddAngularImpulse`, checking
+exact angular velocity. Reverse layout order on a second launch. Compare
+tight execution with sleeping to absolute deadlines from tick one, without
+skipping late steps. Both matched the original hashes. Across 192 measured
+steps per OS, tight → paced physics misses above 10 ms were 79 → 120 on
+Windows and 160 → 168 on Ubuntu x64 under WSL. No paced physics step took
+31.25 ms. Including wake lateness (up to 15.44 / 1.09 ms), commands and
+physics, two Windows steps and zero Linux steps finished past their deadline.
+These are synthetic host loops. Real steering and game work remain unmeasured.
+
+#### Compilation and scheduling
+
+On HEAD, rotate four launch orders and alternate the starting layout.
+Run both layouts twice per process. Change one environment variable per
+launch. All four comparisons are untraced. Times are medians across
+four launches, using the 25th sorted step for each window. Miss counts
+pool all 192 steps per window.
+
+| Process setting | First → fourth window, ms | 25th step, first → fourth, ms | First → fourth steps over 10 ms out of 192 |
+| --- | --- | --- | --- |
+| Defaults | 589 → 474 | 10.41 → 9.68 | 117 → 64 |
+| `DOTNET_TC_QuickJit=0` | 523 → 524 | 10.72 → 10.77 | 192 → 192 |
+| `DOTNET_TieredPGO=0` | 520 → 521 | 10.69 → 10.75 | 192 → 190 |
+| `DOTNET_TieredCompilation=0` | 519 → 520 | 10.69 → 10.72 | 192 → 192 |
+
+Separate EventPipe captures showed quick, instrumented and optimized
+Tier 1 loads at defaults. With PGO off, tiering continued without
+instrumented loads. With Quick JIT or tiering off, the observed Gravitas
+methods loaded optimized code directly. Neither comparison isolates
+profiling from code generation. Background compilation continued with
+Quick JIT off and stopped with tiering off. The settings event was absent.
+Recheck tiers on deployment.
+
+- In a Windows counter pass, the first 48 crossings spent 626 ms elapsed,
+  about 578 ms thread CPU and 2.16 billion cycles. The simulation thread
+  compiled four methods in 30 ms, three on a single 46 ms step. The next
+  window took 481 ms with no simulation-thread compilation. CPU readings
+  have 15.625 ms granularity. Use them only over many steps.
+- In a separate trace, align QPC step intervals to method IDs, code ranges,
+  sampled stacks and collections. During the first window 96 Gravitas,
+  GridForge or FixedMathSharp method loads advanced to optimized tiers,
+  including partition retirement and voxel removal. In 25 of 198 samples
+  on the simulation thread, the innermost matched frame in these
+  libraries ran instrumented code.
+  The next window had zero such samples in 260 and no further promotions
+  in those libraries.
+  These counts show changing code during play. They cannot assign the cost
+  to one method.
+- The pinned counter pass took 1,311 ms, about 1,016 ms thread CPU and
+  3.61 billion cycles with 1,079 switches. Process compilation overlapped
+  the window (275 ms) but none ran on the simulation thread. Windows
+  switch counts cannot separate blocked from runnable time. In WSL,
+  `/proc/thread-self/schedstat` recorded under 0.1 ms runnable delay in
+  each sampled crossing window. Guest CPU accounting was coarse and missed
+  time across sleeps. It cannot measure time withheld from the VM.
+- At planar impact 30, the Windows simulation thread compiled 537 methods
+  in 41.8 of 51.7 ms, then none at 94 or 158. WSL measured 33.5 of
+  44.9 ms. One rehearsal removed first-impact simulation-thread JIT in
+  both captures. The 512-shot WSL first impact still spent 12.3 of 48.9 ms
+  compiling after rehearsal. No collection overlapped these sampled impacts
+  or crossing windows.
+- All ten Windows traces reported zero lost events. Tracing changed the
+  first crossing total from 626 to 922 ms and planar first impact from
+  51.7 to 60.5 ms relative to the counter passes. Compare the uninstrumented
+  trials for decisions. A single traced spike cannot explain the earlier order
+  effect.
+
+#### What to rehearse during loading
+
+Use [sustained sessions](../../tests/Gravitas.Benchmarks/SCENARIOS.md#volley-compilation)
+without a preceding replay pass. Start each trial in a fresh process.
+For rehearsal, play the prefix in a disposable world, dispose it and start
+the match from scratch in the same process. Give practice its own settings,
+handlers and random streams. Keep it away from saves, networking and
+presentation. Exercise representative code paths without predicting inputs.
+
+Two launches per cell in opposite preparation order on each OS. Use eight
+initial ticks, then one formation cycle (four passages), three volley
+cycles or two objective arena cycles. Rehearse to the first wake (frame 25),
+first retirement (31) or first respawn (35). The formation is 2,048 planar
+actors. Spatial volleys also move 256 supported actors. Arena uses 128
+players. Record every tick including quiet motion and recovery. Compare
+physics to 10 ms at 32 Hz or 5 ms at 60 Hz and scenario to 31.25 or
+16.67 ms before reserving any gameplay time.
+
+Default JIT, direct → rehearsed, medians in ms. Load includes disposal,
+fresh setup and eight initial match ticks. MB are decimal allocations on
+the stepping thread during load, excluding process startup and sample
+storage. Action is the scenario window on the first and last wake or
+impact, excluding sleep between ticks. Times list Windows / WSL.
+Load MB are approximate for both.
+
+| Workload | Load | Load MB | First action | Last action |
+| --- | --- | --- | --- | --- |
+| Formation | 323 → 540 / 338 → 522 | 10.8 → 21.6 | 25.5 → 18.4 / 22.6 → 18.5 | 4.1 → 3.3 / 3.0 → 5.1 |
+| 128 planar shots | 257 → 544 / 296 → 426 | 2.3 → 5.6 | 52.3 → 7.0 / 45.2 → 7.1 | 8.6 → 9.7 / 8.6 → 7.5 |
+| 512 spatial shots | 269 → 701 / 290 → 691 | 4.1 → 15.7 | 58.2 → 44.3 / 55.5 → 38.5 | 23.7 → 24.4 / 20.6 → 18.9 |
+| 1,024 spatial shots | 275 → 819 / 302 → 808 | 4.1 → 22.7 | 92.8 → 58.7 / 93.7 → 70.9 | 41.2 → 29.0 / 30.3 → 33.5 |
+| Arena | 543 → 1,064 / 460 → 982 | 3.3 → 7.2 | 73.9 → 25.6 / 48.3 → 22.5 | 40.8 → 7.7 / 8.6 → 9.0 |
+
+The default spatial launches also exceeded 31.25 ms after rehearsal.
+At 512 the first took 39.6 / 44.5 ms. By the third cycle, quiet
+scenario ticks peaked at 1.33 / 1.00 ms in rehearsed runs at that size.
+In separate replay runs at 1,024, the managed heap after forced
+collection at match tick eight grew by only about 3 KB with rehearsal
+on both runtimes and systems. Allocation during loading and retained
+memory answer different questions.
+
+Eight practice ticks alone left planar first impacts at 50.4 / 44.7 ms.
+Four volleys (223 ticks) brought them to 5.2 / 4.2 ms for 793 / 765 ms of
+loading. With one volley, switching off Quick JIT, dynamic PGO or tiering
+individually gave 1.06 / 1.02, 5.73 / 6.66 or 0.99 / 1.07 ms. Loading
+took 778 / 786, 390 / 405 or 760 / 763 ms respectively. These process
+settings affect all code. Keep the [earlier slow rehearsals](#volley-tiers)
+as conflicting evidence across builds.
+
+At 512 shots four rehearsed volleys cost 2.14 seconds on each platform.
+All 768 scenario ticks then met 31.25 ms, but all 12 impacts missed
+10 ms physics. With Quick JIT off and one rehearsal, load took 961 / 947 ms.
+Peak physics fell to 9.35 / 9.19 ms. At 1,024, even that combination
+missed 10 ms on all 12 impacts and one Windows launch took 33.24 ms.
+The same setting hurt repeated crossings. Test both workloads in the
+target process before considering it.
+
+**Capacity control.** In a separate Windows driver, construct the match's
+projectile bodies, colliders and handlers during loading or on demand.
+Keep initialization, registration and impulses at launch. Run each option
+twice with and without one rehearsal. At 512 / 1,024, allocation at the
+first direct launch fell from 4.85 / 10.33 MB to 2.04 / 4.71 MB. The
+2.81 / 5.62 MB difference moved into load. Launch took 52.7 → 46.4 and
+85.4 → 77.3 ms. First impacts stayed near 57 and 92–94 ms. A disposable
+world warms code but cannot reserve the fresh world's storage. Leave
+preparation with the host. No new library helper.
+
+#### Native comparison and handoff
+
+We built a temporary console entry point around the same sustained sources
+and pinned assemblies for both JIT and NativeAOT. It calls
+`SustainedRun.Execute(args)` directly. For native publication, preserve
+`GridForge.Grids.Pools.ClearPools` with `DynamicDependency`. The initial
+trimmed Windows probe could not find it. The probe still reports reflection
+and MemoryPack analysis warnings. This tests individual workloads, without shipping or certifying
+an AOT benchmark package. The standalone JIT control retained the cold
+spikes, including a noisy 175 ms first Windows impact at 1,024.
+
+NativeAOT direct → one rehearsal, medians in ms, Windows / WSL.
+Two trials per cell, extended to four for formation and 512 shots.
+Loading allocations were within 0.1 MB of the JIT table.
+
+| Workload | Load | First action | Last action |
+| --- | --- | --- | --- |
+| Formation | 19 → 59 / 25 → 73 | 3.1 → 3.5 / 4.2 → 4.0 | 3.5 → 3.1 / 3.4 → 3.6 |
+| 128 planar shots | 4 → 16 / 10 → 24 | 1.4 → 1.1 / 2.0 → 1.5 | 1.2 → 1.1 / 1.3 → 1.2 |
+| 512 spatial shots | 6 → 71 / 7 → 81 | 8.7 → 8.4 / 9.2 → 9.5 | 8.5 → 7.8 / 8.9 → 8.8 |
+| 1,024 spatial shots | 6 → 99 / 7 → 112 | 15.6 → 16.0 / 18.4 → 17.3 | 15.4 → 17.0 / 16.5 → 17.0 |
+| Arena | 36 → 158 / 43 → 180 | 5.6 → 5.4 / 6.1 → 6.4 | 5.6 → 6.0 / 6.7 → 6.2 |
+
+Native rehearsal added load without a reliable benefit. At 512, five
+of 3,072 physics steps still missed 10 ms. At 1,024 every impact missed.
+One rehearsed WSL formation run had 89 physics misses and an 85 ms
+replacement tick with only 2.58 ms in physics. The other three rehearsed
+runs had no physics misses. Keep that outlier unresolved.
+
+<a id="native-warm-allocations"></a>
+
+**Repeat allocations ([062](benchmark-signal-hardening-backlog.md#grv-benchmark-062)).** Check the
+same standalone sources with eight cycles, no rehearsal, in a separate
+allocation pass on each OS. Across cycles 2–8, NativeAOT added 15,120
+physics bytes per spatial cycle at either size, 65,280 per arena cycle
+and 2,448 per planar volley cycle relative to JIT. JIT spatial volleys and
+arena allocated zero in these windows. Planar JIT still allocated 0–1,048 bytes per
+repeat cycle. Ordered work and terminal hashes agreed. Exclude these
+concurrent allocation probes from timing. Isolate callbacks before
+assigning the difference to the physics runtime.
+
+**Verification.** The sustained runner now accepts `volley-3d 512` and
+`volley-3d 1024` without a preceding replay pass. Require 384 / 768 hits,
+128 / 256 misses and retirement after each impact. Across all five workloads
+the direct and rehearsed matches agreed on ordered work, per-frame replay
+and terminal state on Windows and WSL, JIT and NativeAOT. Replay also
+checked rehearsal world collection and a fresh cycle. Windows ReleaseLean
+matched both spatial sizes. Local captures, hashes and temporary probe
+sources are under `artifacts/phase9-c6e8fb17/`. Production code and CI pins
+are unchanged.
+
+**Decision.** Return to [Phase 8](#remaining-phase-8-work). For 055 compare
+sustained rotation with and without departures after promotion. Keep
+[061](benchmark-signal-hardening-backlog.md#grv-benchmark-061) open until
+[Phase 10](#phase-10) checks startup, memory, pacing and gameplay headroom
+in the actual host. No platform setting or supported population follows
+from these short sessions.
 
 <a id="phase-9--integrated-host-verification-and-guidance"></a>
 <a id="phase-10"></a>
@@ -8935,7 +9112,9 @@ If scheduled hashing exhausts the reserve, bring forward the
 [050](benchmark-signal-hardening-backlog.md#grv-benchmark-050) comparison from
 [parity Phase 14](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14). Compare scripted and integrated inputs
 and explain differences in actual work. Recheck [Phase 9](#phase-9)
-loading options on the shipping runtime. Verify provider and consumer
+loading options on the shipping runtime. Charge memory and loading time
+for code rehearsal and reserved objects separately. Record late starts
+alongside physics and end-to-end deadlines. Verify provider and consumer
 revisions together and update downstream CI build and test pins after
 upstream changes land.
 

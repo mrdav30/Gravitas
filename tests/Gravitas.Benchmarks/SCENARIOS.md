@@ -674,7 +674,7 @@ for the defaults below. Every run starts with eight warmup steps.
 | --- | ---: | ---: | ---: |
 | `formation 20`, `formation 30`, `formation 32` | 20, 30, 32 Hz | 25 × 20 seconds | 10,000 / 15,000 / 16,000 |
 | `melee-2d 256`, `melee-3d 128` (either dimension accepts 128 or 256) | 32 Hz | 250 × 2 seconds | 16,000 |
-| `volley-2d` | 32 Hz | 250 × 2 seconds | 16,000 |
+| `volley-2d`, `volley-3d 512`, `volley-3d 1024` | 32 Hz | 250 × 2 seconds | 16,000 |
 | `arena-2d 64 dispersed`, `arena-3d 128 objective` (either dimension, size and layout) | 60 Hz | 56 × 3 seconds | 10,080 |
 
 **Formation.** Run 2,048 planar circles on the [shared route](#formation-scale-and-mass-wake-up)
@@ -696,11 +696,13 @@ Scan on ticks 10, 14, 18 and 22. Withdraw for eight ticks and rest
 through tick 64. Check floor support in 3D, opposing files, connected
 fronts, penetration, ordered attacks, withdrawal and sleep every cycle.
 
-**Volley.** Repeat the [128-shot synchronized planar burst](#projectile-volleys-at-32-hz)
+**Volley.** Repeat a [synchronized burst](#projectile-volleys-at-32-hz)
 with continuous detection. Reuse the 256-unit formation, range and
-projectiles. Require 96 hits and 32 clear lanes on tick 22 of each
-cycle and retire shots one tick later. During quiet ticks the formation
-sleeps while 32 kinematic targets continue their routes.
+projectiles. Fire one planar shot or four or eight spatial shots per lane
+across the same 128 lanes. On tick 22 of each cycle require 96 hits and
+32 misses in 2D, 384 and 128 at 512 shots or 768 and 256 at 1,024 shots.
+Retire all shots one tick later. During quiet ticks the formation sleeps
+while 32 kinematic targets continue their routes.
 
 **Arena.** Repeat both [action rounds](#multiplayer-action-arena-at-60-hz)
 in firing order, then brake once and leave the players uncommanded for
@@ -745,7 +747,7 @@ Remove-Item Env:GRAVITAS_STRATEGY_REHEARSAL_FRAMES, Env:GRAVITAS_STRATEGY_SOAK_C
 ```
 
 With 8 frames the arena repeats only movement and sensing. Frame 35 includes
-synchronized fire, impact, retirement and respawn. Try 31 for `volley-2d`
+synchronized fire, impact, retirement and respawn. Try 31 for any volley
 through retirement or 25 for `formation 32` through the first wake. Repeat with
 the host's actual runtime settings. A different compilation policy can change
 both loading and later ticks.
@@ -765,7 +767,7 @@ burst and later misses together.
 
 <a id="volley-compilation"></a>
 
-**Compare compilation during planar volleys.** Run each case in a fresh process.
+**Compare compilation during volleys.** Run each case in a fresh process.
 Use a fresh PowerShell session to avoid inheriting the tiering override above.
 Keep two measured cycles in every case. In this workload rehearsing through
 frame 31 fires once. Frame 72 adds recovery but no more shots. Frame 991 reaches
@@ -783,6 +785,16 @@ foreach ($frames in 0, 31, 72, 991) {
 }
 Remove-Item Env:GRAVITAS_STRATEGY_REHEARSAL_FRAMES, Env:GRAVITAS_STRATEGY_SOAK_CYCLES
 ```
+
+For spatial trials replace `volley-2d` in both commands with `volley-3d 512`
+or `volley-3d 1024` and use separate logs for each size. The short
+`volley-3d` command outside `sustain` runs two checks before timing, so
+it cannot measure a cold first impact.
+
+To repeat the [Phase 9 comparison](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9),
+use three measured cycles and prefixes 0, 31 and 223. The last rehearses
+four volleys through retirement. Add 8 for the planar setup control.
+Compare all three impacts at frames 30, 94 and 158.
 
 Compare the load total, impact frames 30 and 94, physics and scenario misses and
 the per-frame work. Repeat in reverse order. A longer prefix costs loading time
@@ -817,8 +829,9 @@ gate and replacements. For melee, `pairs` counts unit contacts,
 `occupants` counts directly engaged actors, `seen` counts overlap hits
 and `hits` counts strikes. Arena reports zone occupants, sensed opponents,
 pre-step hits, projectile contact entries and queued handoffs separately.
-Formation, volley and planar arena report broad-phase candidates in
-`pairs`. The spatial arena reports player contacts with the floor.
+Formation, planar volley and planar arena report broad-phase candidates in
+`pairs`. Spatial volley counts formation members touching the floor and
+spatial arena counts player contacts with the floor.
 Arena `handoffs` counts consumed queued continuations, excluding inline recoil.
 The volley uses `island_iterations`. Unused counters and event digests
 default to zero.

@@ -14,7 +14,7 @@ the work order across plans.
   of the same miss. Resolve any regression introduced by a change within
   that change.
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
-  `GRV-Benchmark-062`. Keep IDs and anchors through promotion and closure.
+  `GRV-Benchmark-063`. Keep IDs and anchors through promotion and closure.
 - Require a benchmark, profiler trace, allocation guard, or repeated validation
   run. Record the revision, profile, command, affected workload, measurements,
   impact, and smallest experiment that could change the decision. Link the
@@ -59,10 +59,13 @@ With the extended benchmark driver and unchanged `c4989ab1` runtime,
 at defaults cost 2.37–3.13 seconds of loading. Seven of eight impacts
 still exceeded 10 ms physics, even though the scenarios met 31.25 ms.
 
-Compare direct start and rehearsal under normal scheduling. Trace compilation,
-scheduling and collections across first and later actions. Verify load time,
-memory and host reserve in [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10). Keep runtime policy
+On `c6e8fb17`, [one rehearsal](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9) reduced first planar
+impact from 52 to 7 ms on Windows and 45 to 7 ms on WSL. Both spatial
+sizes still exceeded 31.25 ms after one volley at runtime defaults.
+In [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) verify first and later deadlines,
+loading time and memory on the shipping host. Keep runtime policy
 with the host and warmed volleys under [059](#grv-benchmark-059).
+
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-061)
 
 <a id="grv-benchmark-055"></a>
@@ -93,9 +96,13 @@ normal scheduling the first 48 measured steps missed 10 ms on 635 versus
 578 of 1,440 steps across 30 pairs. The median difference depended on
 process order. Later layouts were close.
 
-Use [Phase 9](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9) to compare first and sustained crossings
-before further tuning. Keep both layouts, shared cells, 2D orbits, volleys
-and melee. Rotational candidate admission stays in [053](#grv-benchmark-053).
+[Phase 9](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9) found larger variation between identical
+binaries than the earlier paired difference. At 32 Hz the public paced
+loop still exceeded 10 ms on 120/192 Windows steps and 168/192 WSL steps.
+Separate sustained departure work from rotation in both layouts before
+changing detachment. Retain shared cells, planar orbits, melee and volleys.
+Rotational candidate admission stays in [053](#grv-benchmark-053).
+
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-055)
 
 <a id="grv-benchmark-056"></a>
@@ -169,7 +176,8 @@ gave mixed complete-step results.
 
 Separate 18,432 voxel visits from occupant checks. Preserve the 768 hits
 and 256 misses at 1,024 and measure both sizes from launch through
-retirement. Check the 512-shot tails with [Phase 9](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9).
+retirement. Use the [Phase 9](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9) controls to separate
+first-launch capacity from repeated impact cost at both sizes.
 Keep first gameplay use under [061](#grv-benchmark-061).
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-059)
 
@@ -322,6 +330,23 @@ active counts before changing them. Check the first opposite registration and
 retirement as well as steady sleep.
 
 ## Experimental Signals
+
+<a id="grv-benchmark-062"></a>
+
+#### GRV-Benchmark-062 — Repeat physics allocations in NativeAOT sessions
+
+[Phase 9 measurements](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#native-warm-allocations) · [Sustained commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#sustained-load-and-recovery)
+
+Release `c6e8fb17`, Windows and WSL x64, .NET 10.0.16. Use the standalone
+runner with `GRAVITAS_STRATEGY_SOAK_CYCLES=8` and no rehearsal. Compare
+`sustain measure volley-3d 512`, `volley-3d 1024`, `volley-2d` and
+`arena-3d 128 objective`. NativeAOT added 15,120 physics bytes per repeat
+spatial cycle, 2,448 per planar cycle and 65,280 per arena cycle over JIT.
+The difference persisted through cycle eight with matching work.
+
+Promote if a target host adopts NativeAOT or an allocation guard reproduces
+the difference outside the benchmark. First isolate simulation from host
+callbacks and compare allocation sites in matching JIT and native builds.
 
 <a id="grv-benchmark-060"></a>
 
