@@ -17,6 +17,17 @@ namespace Gravitas;
 /// </summary>
 internal static class RetainedPartitionLifecycle
 {
+    // A grid can retire between refreshes. Probe the slot once without
+    // logging a missing grid and reject reuse of either the world or grid.
+    internal static bool TryGetVoxel(GridWorld world, in WorldVoxelIndex coordinate, out Voxel? voxel)
+    {
+        voxel = null;
+        return world.IsActive && world.SpawnToken == coordinate.WorldSpawnToken
+            && world.ActiveGrids.TryGetValue(coordinate.GridIndex, out VoxelGrid grid)
+            && grid.SpawnToken == coordinate.GridSpawnToken
+            && grid.TryGetVoxel(coordinate.VoxelIndex, out voxel);
+    }
+
     internal static void DetachAll<TPartition, TOwner>(
         SwiftList<TPartition> retainedPartitions,
         SwiftList<TPartition> emptyPartitions,
@@ -38,7 +49,7 @@ internal static class RetainedPartitionLifecycle
                 continue;
             }
 
-            if (world.TryGetVoxel(partition.WorldIndex, out Voxel? voxel)
+            if (TryGetVoxel(world, partition.WorldIndex, out Voxel? voxel)
                 && voxel!.TryGetPartition(out TPartition? attachedPartition)
                 && ReferenceEquals(attachedPartition, partition))
             {
@@ -60,7 +71,8 @@ internal static class RetainedPartitionLifecycle
         SwiftList<TPartition> emptyPartitions,
         TOwner owner,
         TPartition partition,
-        string partitionName)
+        string partitionName,
+        bool inserting = false)
         where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
     {
         ChronicleGuard.ThrowIfNull(partition, nameof(partition));
@@ -74,7 +86,8 @@ internal static class RetainedPartitionLifecycle
         // Every retained payload can become empty later. Reserve those slots
         // during registration so ordinary membership removal cannot allocate.
         emptyPartitions.EnsureCapacity(retainedPartitions.Count);
-        RefreshEmptyEligibility(emptyPartitions, owner, partition);
+        if (!inserting)
+            RefreshEmptyEligibility(emptyPartitions, owner, partition);
     }
 
     internal static void Untrack<TPartition, TOwner>(
@@ -85,7 +98,8 @@ internal static class RetainedPartitionLifecycle
         ref int retirementCursor)
         where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
     {
-        UntrackEmpty<TPartition, TOwner>(emptyPartitions, partition);
+        if (partition.EmptyIndex >= 0)
+            UntrackEmpty<TPartition, TOwner>(emptyPartitions, partition);
         int index = FindIndex(retainedPartitions, owner, partition);
         if (index < 0)
         {
@@ -160,7 +174,8 @@ internal static class RetainedPartitionLifecycle
         {
             int lastIndex = emptyPartitions.Count - 1;
             TPartition partition = emptyPartitions[lastIndex];
-            RemoveEmptyAt<TPartition, TOwner>(emptyPartitions, lastIndex);
+            emptyPartitions.RemoveAt(lastIndex);
+            partition.EmptyIndex = -1;
 
             // Recheck ownership and eligibility before detaching a selected payload,
             // without rediscovering occupied payloads or trusting stale cache entries.
@@ -263,13 +278,8 @@ internal static class RetainedPartitionLifecycle
         where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
     {
         _ = owner;
-        if (!world.TryGetVoxel(partition.WorldIndex, out Voxel? voxel))
-        {
-            releasePartition(partition);
-            return;
-        }
-
-        if (!voxel!.TryGetPartition(out TPartition? attachedPartition)
+        if (!TryGetVoxel(world, partition.WorldIndex, out Voxel? voxel)
+            || !voxel!.TryGetPartition(out TPartition? attachedPartition)
             || !ReferenceEquals(attachedPartition, partition))
         {
             releasePartition(partition);

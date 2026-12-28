@@ -1310,10 +1310,22 @@ and 13.02 to 12.21 ms for shifted origin across eight pairs. Six repeat
 pairs gave 13.20 → 11.61 and 14.23 → 11.79 ms. Ordinary steps varied.
 The crossing still exceeds the 10 ms physics budget.
 
-**Next check.** Keep 055 open. Separate lookup on departure from resolving
-the same voxel again during empty payload reuse. Compare against shared
-cells that remain occupied. Preserve activation IDs and dense reuse order,
-retain melee frame 17 and keep rotational candidate admission in 053.
+**2026-12-28 ·
+[Departure and reuse](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#partition-reuse).**
+On `adc2cfde` all 9,216 rentals revisited just-emptied payloads. Keeping recent
+voxel references gave inconsistent results. A single grid slot probe per
+resolution, vacant arrival checks and less empty-list bookkeeping reduced
+repeated 32 Hz crossings from 11.22 to 10.59 ms for offset mass and 11.16 to
+10.69 ms for shifted origin. Eleven of twelve comparisons improved on both
+measures. Shared cells had no rentals and little cycle change. Planar refresh
+now applies the known awake state once. The planar volley shifted three
+allocations of 816 bytes to later frames with the same total and peak. The 2D
+orbit results were mixed.
+
+**Next check.** Keep 055 open for the synchronized 10 ms budget miss. Separate
+detachment, pool reset and reattachment from ordinary motion. Retain the 2D
+orbit, shared-cell, volley and melee controls. Keep rotational candidate
+admission in 053.
 
 ## Experimental Signals
 

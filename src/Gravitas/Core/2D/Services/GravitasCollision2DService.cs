@@ -215,8 +215,7 @@ public sealed class GravitasCollision2DService
             if (preserveCovered && _nextCoveredCoordinates.Contains(coordinate))
                 continue;
 
-            if (!world.ActiveGrids.IsAllocated(coordinate.GridIndex)
-                || !world.TryGetVoxel(coordinate, out Voxel? voxel)
+            if (!RetainedPartitionLifecycle.TryGetVoxel(world, coordinate, out Voxel? voxel)
                 || !voxel!.TryGetPartition(out PhysicsPartition2D? partition))
             {
                 continue;
@@ -248,8 +247,7 @@ public sealed class GravitasCollision2DService
         for (int i = 0; i < coordinates.Count; i++)
         {
             WorldVoxelIndex coordinate = coordinates[i];
-            if (!world.ActiveGrids.IsAllocated(coordinate.GridIndex)
-                || !world.TryGetVoxel(coordinate, out Voxel? voxel)
+            if (!RetainedPartitionLifecycle.TryGetVoxel(world, coordinate, out Voxel? voxel)
                 || !voxel!.TryGetPartition(out PhysicsPartition2D? partition))
             {
                 continue;
@@ -529,7 +527,7 @@ public sealed class GravitasCollision2DService
         if (!_nextCoveredCoordinates.Contains(voxel.WorldIndex))
             return;
 
-        if (!voxel.TryGetPartition(out PhysicsPartition2D? partition))
+        if (!voxel.IsPartioned || !voxel.TryGetPartition(out PhysicsPartition2D? partition))
         {
             partition = RentPartition();
             ChronicleGuard.ThrowIfTrue(
@@ -541,11 +539,12 @@ public sealed class GravitasCollision2DService
         }
 
         partitionedCoordinates.Add(voxel.WorldIndex);
-        AddObject(partition!, collider.Id, kind);
-        // A surviving ID bypasses AddDynamicObject's initial awake refresh.
-        // Solver mobility may have changed without changing its partition role.
         if (kind == PhysicsMobilityType.Dynamic)
-            partition!.SetDynamicObjectAwake(collider.Id, collider.Body!.IsAwakeForCollision);
+            partition!.AddDynamicObject(collider.Id, collider.Body!.IsAwakeForCollision);
+        else if (kind == PhysicsMobilityType.Kinematic)
+            partition!.AddKinematicObject(collider.Id);
+        else
+            partition!.AddStaticObject(collider.Id);
     }
 
     private void GetPlanarCoverageBounds(LSCollider2D collider, out Vector2d coverageMin, out Vector2d coverageMax)
@@ -572,24 +571,6 @@ public sealed class GravitasCollision2DService
             : partitionKind == (int)PhysicsMobilityType.Static
                 ? PhysicsMobilityType.Static
                 : PhysicsMobilityType.Dynamic;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void AddObject(PhysicsPartition2D partition, int id, PhysicsMobilityType kind)
-    {
-        if (kind == PhysicsMobilityType.Static)
-        {
-            partition.AddStaticObject(id);
-            return;
-        }
-
-        if (kind == PhysicsMobilityType.Kinematic)
-        {
-            partition.AddKinematicObject(id);
-            return;
-        }
-
-        partition.AddDynamicObject(id);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -132,18 +132,25 @@ public sealed class PhysicsPartition2D : VoxelPartition, IRetainedPhysicsPartiti
 
     /// <summary>Adds a dynamic collider ID to this partition.</summary>
     /// <param name="item">Context-local collider ID.</param>
-    public void AddDynamicObject(int item)
+    public void AddDynamicObject(int item) => AddDynamicObject(item, awake: null);
+
+    // A service refresh also synchronizes surviving IDs. Direct duplicate
+    // adds leave the existing awake state alone.
+    internal void AddDynamicObject(int item, bool? awake)
     {
         ChronicleGuard.ThrowIfNegative(item, nameof(item));
         ContainedDynamicObjects ??= new();
-        if (!ContainedDynamicObjects.TryAddUnique(item))
-            return;
-
-        MarkOccupied();
-        SetDynamicObjectAwake(item, IsDynamicObjectAwake(item));
-
-        if (ContainedDynamicObjects.Count == 1)
-            ActivationId = Owner.ActivatePartition(this);
+        if (ContainedDynamicObjects.TryAddUnique(item))
+        {
+            MarkOccupied();
+            SetMemberAwake(item, awake ?? IsDynamicObjectAwake(item));
+            if (ContainedDynamicObjects.Count == 1)
+                ActivationId = Owner.ActivatePartition(this);
+        }
+        else if (awake.HasValue)
+        {
+            SetMemberAwake(item, awake.Value);
+        }
     }
 
     /// <summary>Adds a static collider ID to this partition.</summary>
@@ -230,13 +237,19 @@ public sealed class PhysicsPartition2D : VoxelPartition, IRetainedPhysicsPartiti
     /// <param name="awake">Whether the dynamic member should participate in awake traversal.</param>
     public void SetDynamicObjectAwake(int item, bool awake)
     {
-        if (ContainedDynamicObjects?.Contains(item) != true)
-            return;
+        if (ContainedDynamicObjects?.Contains(item) == true)
+            SetMemberAwake(item, awake);
+    }
 
+    private void SetMemberAwake(int item, bool awake)
+    {
         if (awake)
         {
             ContainedAwakeDynamicObjects ??= new();
-            ContainedAwakeDynamicObjects.Add(item);
+            // SwiftHashSet can grow before rejecting a duplicate. Refreshing
+            // an already awake member must not allocate at that threshold.
+            if (!ContainedAwakeDynamicObjects.Contains(item))
+                ContainedAwakeDynamicObjects.Add(item);
             return;
         }
 

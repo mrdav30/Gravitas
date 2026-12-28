@@ -141,11 +141,18 @@ and `RetainedPartitionRetirementSweepBudget` bounds how many retained partitions
 the collision service checks per distribution step.
 
 An explicit dense list tracks eligible empty payloads. If the inactive pool is
-empty, rental detaches the last dense eligible entry in constant time; occupied
-registration does not search all retained payloads. Reoccupation and release
-remove eligibility immediately. Expiry keeps its bounded retained-list sweep.
-These cache reuse rules apply to pure 2D, 3D and mixed partitions;
-collision/query ordering still uses sorted spatial identities and collider IDs.
+empty, rental takes the last eligible entry in constant time. Reoccupation and
+release remove eligibility immediately. Expiry keeps its bounded sweep. A new 3D
+payload reserves list capacity before adding its first role. It only needs to
+join the empty list if that insertion fails or the last role later leaves.
+
+For 2D, 3D and mixed partitions, departure and retirement each resolve the voxel
+against the live world and grid generations. Retirement checks that the same
+payload is still attached before detaching it. An arrival skips the typed lookup
+only when the voxel has no partitions of any type. Pure 2D and 3D refreshes
+supply the body's awake state when adding or revisiting a dynamic ID. A direct
+duplicate add preserves the existing awake state. Collision and query ordering
+still use sorted spatial identities and collider IDs.
 
 `GravitasWorldContext.Reset()` is a stronger session boundary: it detaches
 retained Gravitas partition payloads from GridForge voxels, clears retained

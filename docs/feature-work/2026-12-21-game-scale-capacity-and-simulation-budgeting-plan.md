@@ -8521,6 +8521,161 @@ lookup when their empty payloads are rented again. Compare isolated moves
 against shared voxels that stay occupied. Preserve dense reuse order,
 activation IDs and the melee frame 17 control.
 
+<a id="partition-reuse"></a>
+
+#### Departure lookup and empty payload reuse (2026-12-28)
+
+**Baseline.** On `adc2cfde` the
+[previous drivers and pinned dependencies](#ordered-crossings) gave 12.49–12.83
+ms for repeated 32 Hz crossings before edits. Another benchmark overlapped that
+pass. For acceptance, alternate HEAD and candidate in fresh processes, reversing
+layout order every two pairs. Use Windows x64, SDK 10.0.405, Release,
+`UseLocalLsfStack=true`, tiering off and logical CPU 4 unless specified. For
+each orbit, take the median across processes of the 25th sorted time or cycle
+count out of 48 complete steps.
+
+**Profile.** On instrumented HEAD, each crossing in both layouts removed 9,216
+memberships. All 9,216 rentals selected the payloads just emptied, in reverse
+order. Median totals per step include timestamp overhead. Departure lookups took
+0.83–0.92 ms. Rentals took 2.02–2.04 ms including 0.36–0.37 ms resolving the
+same voxels again, 0.26 ms confirming the attached instances and 0.87–0.88 ms
+detaching and releasing them.
+
+For a control, put an additional static ID in the partition at every cell of
+both alternating poses before warming. All 9,216 departures remained, with no
+empty transitions or rentals. The ID has no registered geometry. Compare this
+control against its own baseline because shared voxels also change collision
+distribution.
+
+**Trials.** A temporary stack of recent voxel references could bypass the second
+world lookup. The initial version duplicated eligibility checks and could retry
+a rejected detachment. A second version kept selection in the retirement owner
+and rechecked the attachment. In four pairs including the vacant arrival check
+it gave 12.11 → 11.93 ms for offset mass and 11.98 → 12.53 ms for shifted
+origin. We dropped both versions.
+
+In five alternating offset-mass rounds, median million thread cycles were 45.72
+on HEAD and 45.12 with only the vacant arrival check. Adding direct slot
+resolution gave 46.00 (45.09 excluding two runs with concurrent work). Adding
+the dense tail and dynamic insertion changes gave 45.50 (45.25 excluding one
+run). A trial delaying retention until after insertion gave 43.73 but could miss
+projected accounting if insertion failed midway. These exploratory runs cannot
+resolve each small contribution. Compare the corrected bundle as a whole.
+
+**Kept.** Resolve a stored address through one grid slot probe, checking the
+live world, both generation tokens and physical voxel. Use the same check for
+departures, awake edits, expiry, rental and teardown across dimensions. Keep
+independent resolution at retirement and confirm the actual attached instance. A
+destination with no payload skips the locked typed lookup. Otherwise check the
+exact type as before.
+
+Take the dense tail directly and avoid looking up an already removed empty slot
+during release. Spatial registration reserves retention capacity before adding
+the first role but skips immediately adding and removing an empty entry. A
+rejected insertion restores eligibility. Check for empty or ascending dynamic
+insertion before touching awake counts. No new cache, public API, host work or
+dependency change.
+
+**Why the bundle includes 2D.** The first version improved 32 Hz spatial
+crossings from 12.88 to 12.36 and 12.80 to 12.26 ms in six pairs, with one 33.11
+ms candidate step. Shared cells changed little (69.52 → 69.19 million cycles for
+offset mass). But the planar orbit slowed. In a longer 12-pair check it took
+2.57 → 2.62 and 4.69 → 4.89 ms, with higher candidate cycles in 9 and 11 pairs.
+The first pointy hex slowdown and the higher volley peaks did not hold in six
+pinned pairs. Melee frame 17 was slower in two sets of six pairs and split
+evenly over twelve more. One run in that last set overlapped a build at the end.
+
+On first insertion the planar service looked up the collider and checked
+membership, then repeated the awake update with the known body state. Pass the
+known state once for both new and surviving IDs, as in 3D. Direct duplicate adds
+still preserve the existing bit. Eight trial pairs gave 2.59 → 2.57 and 4.75 →
+4.76 ms. One candidate step took 41.18 ms. Spatial crossings improved in all six
+pairs. The 4 Hz translation trial had two candidate steps above 31.25 ms.
+
+Review caught a deferred allocation in that trial. With six awake bodies in one
+voxel, the first duplicate awake update allocated 408 bytes. `SwiftHashSet.Add`
+can grow before rejecting a duplicate. Check membership in the awake set first
+so unchanged membership never triggers growth. The same probe allocated zero on
+HEAD and the corrected version. Growth can now happen when a seventh ID enters
+the awake set, including an existing sleeper waking. HEAD paid for that growth
+when the sixth body registered.
+
+**Final 1,024-body results.** Compare the corrected build against fresh
+interleaved runs of HEAD. Use each row's own control as machine load varied
+across trials. Each timed orbit step allocated zero bytes on the calling thread.
+
+| Workload                        | Offset mass ms | Shifted origin ms |
+| ------------------------------- | -------------: | ----------------: |
+| Repeated crossing at 32 Hz      |  11.22 → 10.59 |     11.16 → 10.69 |
+| Original orbit, step 17         |  10.96 → 10.60 |     11.10 → 11.23 |
+| Original orbit, typical step    |    6.84 → 6.90 |       6.85 → 7.02 |
+| 4 Hz translation                |    7.64 → 6.97 |       9.27 → 8.40 |
+| Repeated crossing, shared cells |  16.49 → 16.57 |     16.44 → 16.52 |
+| Pointy hex orbit                |    6.27 → 6.21 |       6.11 → 6.06 |
+| Flat hex orbit                  |    6.03 → 6.04 |       5.96 → 5.92 |
+
+Across six pairs per spatial orbit, repeated crossings improved in 11 of 12
+comparisons for both time and cycles. Median thread cycles fell from 40.29 to
+38.02 and 40.05 to 38.37 million. Pooled p95 fell from 12.68 to 12.03 and 12.70
+to 11.91 ms. HEAD missed the 10 ms budget on all 576 steps and the candidate
+missed on 574. Neither exceeded 31.25 ms.
+
+One of six original orbit pairs overlapped another benchmark. Without it,
+typical steps went 6.83 → 6.89 and 6.74 → 6.83 ms. In four pairs per control,
+translation improved every time and steps above 10 ms fell from 2 to 0 and 30 to
+3 of 192. Shared cells had no rentals. Their cost rose about 0.08 ms in both
+layouts, with cycles higher in seven of eight pairs.
+
+Repeat with the opposite starting order. Eight fresh pairs of the original orbit
+gave 6.89 → 6.90 and 6.76 → 6.77 ms for typical steps and 11.09 → 10.49 and
+11.09 → 10.40 ms for step 17. Steps over 10 ms fell from 11 to 8 and 10 to 9
+of 384. Four fresh shared-cell pairs gave 16.76 → 16.69 and 16.63 → 16.61 ms,
+with two HEAD steps above 31.25 ms. The small shared-cell increase did not
+repeat. The clearest benefit is when many bodies leave empty cells behind at
+once.
+
+For 2D, five of twelve pairs overlapped other benchmarks. All twelve gave 2.45 →
+2.50 and 4.58 → 4.70 ms with one 35.89 ms HEAD step. The seven unflagged pairs
+gave 2.50 → 2.46 and 4.59 → 4.66 ms. Reversing starting order for twelve fresh
+pairs without detected overlap gave 2.48 → 2.61 and 4.78 → 4.69 ms. The
+candidate improved in five and seven pairs respectively. Keep the offset-mass
+control. The results leave a small planar cost possible.
+
+**Gameplay.** Six pinned pairs of the [three controls](#rectangular-coverage)
+matched on replay, per-frame work and total and peak allocations. Summed
+measured physics times went 165.37 → 165.83 ms for shared melee, 184.95 → 184.67
+ms for the spatial volley and 42.05 → 41.98 ms for the planar volley. Melee
+frame 17 split evenly at 11.29 → 11.33 ms. Median volley peaks were 7.23 → 6.81
+and 3.13 → 3.07 ms, each splitting evenly on elapsed time. No general gameplay
+improvement is established.
+
+Melee and spatial volley allocations matched frame by frame. In the planar
+volley, 816 bytes moved from frame 17 to 18, 26 to 28 and 35 to 37 in every
+pair. This is consistent with two 408-byte growths moving from duplicate updates
+to actual additions. Measured physics still allocated 1,120,872 bytes over 12
+frames, peaking at 559,104 bytes. Frame 37 now allocates where frame 35 used to.
+
+**Verification.** The [65-step check](#membership-publication) matched all
+8,520,144 membership visits and final replay hashes across rectangular and both
+hex grids. Added regression coverage for dense reuse order, activation IDs, a
+shared survivor, projected queries down to the final membership, a rejected
+first insertion and the six-member awake set.
+
+Windows and Linux x64 each passed 10,249 Release and 10,110 ReleaseLean tests
+with full reported line, branch and executable-method coverage. All 14 replay
+fixtures matched across those four lanes. ARM64 was outside this run. Changed C#
+formatting, DocFX and rendered link checks passed. Solution formatting flagged
+48 untouched files. Prettier also flagged all three Markdown files on HEAD. Keep
+unrelated formatting out of scope. Logs are under `artifacts/lookup-adc2cfde/`.
+Use `kept*`, `game*`, `typical`, `pooled`, `settled` and `verified/` for the
+final comparison. Instrumentation stayed outside the shipping code.
+
+**Decision.** Keep the changes and leave 055 open. Next profile the remaining
+spatial release and attachment work separately from the ordinary motion step.
+Keep the 2D orbit, shared-cell, volley and melee controls. Revisit borrowed
+references only if a repeatable benefit can justify their lifetime and storage
+costs.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -8552,9 +8707,9 @@ control. Take these investigations in order of measured host impact.
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial
   control and sustained 128-shot timing with thread cycles.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
-  follow [synchronized crossings](#ordered-crossings) by separating
-  departure lookup from empty payload retirement and reattachment.
-  Compare isolated and shared cells. Keep rotational
+  follow [departure and reuse](#partition-reuse) by separating the
+  cost of detachment, pool reset and reattachment. Compare isolated
+  and shared cells and retain the gameplay controls. Keep rotational
   candidate admission in
   [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053).
 - For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),

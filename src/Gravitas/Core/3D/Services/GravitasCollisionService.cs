@@ -141,7 +141,8 @@ public sealed class GravitasCollisionService
         _emptyRetainedPartitions,
         this,
         partition,
-        nameof(PhysicsPartition));
+        nameof(PhysicsPartition),
+        inserting: true);
 
     private void UntrackRetainedPartition(PhysicsPartition partition) => RetainedPartitionLifecycle.Untrack(
             _retainedPartitions,
@@ -368,7 +369,7 @@ public sealed class GravitasCollisionService
         PhysicsMobilityType kind,
         bool awake)
     {
-        if (!voxel.TryGetPartition(out PhysicsPartition? partition))
+        if (!voxel.IsPartioned || !voxel.TryGetPartition(out PhysicsPartition? partition))
         {
             partition = RentPartition();
             ChronicleGuard.ThrowIfTrue(
@@ -376,16 +377,26 @@ public sealed class GravitasCollisionService
                 nameof(GravitasCollisionService),
                 "Unable to attach 3D physics partition to voxel.");
 
+            // Reserve retention before the first role publishes projected bounds.
+            // The new payload never needs an empty slot unless insertion fails.
             TrackRetainedPartition(partition);
         }
 
-        partitionedCoordinates.Add(voxel.WorldIndex);
-        if (kind == PhysicsMobilityType.Dynamic)
-            partition!.AddDynamicObject(collider.Id, awake);
-        else if (kind == PhysicsMobilityType.Kinematic)
-            partition!.AddKinematicObject(collider.Id);
-        else
-            partition!.AddStaticObject(collider.Id);
+        try
+        {
+            partitionedCoordinates.Add(voxel.WorldIndex);
+            if (kind == PhysicsMobilityType.Dynamic)
+                partition!.AddDynamicObject(collider.Id, awake);
+            else if (kind == PhysicsMobilityType.Kinematic)
+                partition!.AddKinematicObject(collider.Id);
+            else
+                partition!.AddStaticObject(collider.Id);
+        }
+        catch
+        {
+            RefreshRetainedPartitionEligibility(partition!);
+            throw;
+        }
     }
 
     internal bool ClearPartitionedObject(LSCollider collider, bool force = false)
@@ -432,14 +443,9 @@ public sealed class GravitasCollisionService
             RemoveObject(partition, collider.Id, kind);
     }
 
-    // A grid can retire between refreshes. Probe the slot once without logging
-    // a missing grid, but reject reuse of either the world or the grid.
     private static PhysicsPartition? FindPartition(GridWorld world, in WorldVoxelIndex coordinate)
     {
-        if (world.IsActive && world.SpawnToken == coordinate.WorldSpawnToken
-            && world.ActiveGrids.TryGetValue(coordinate.GridIndex, out VoxelGrid grid)
-            && grid.SpawnToken == coordinate.GridSpawnToken
-            && grid.TryGetVoxel(coordinate.VoxelIndex, out Voxel? voxel)
+        if (RetainedPartitionLifecycle.TryGetVoxel(world, coordinate, out Voxel? voxel)
             && voxel!.TryGetPartition(out PhysicsPartition? partition))
             return partition;
 

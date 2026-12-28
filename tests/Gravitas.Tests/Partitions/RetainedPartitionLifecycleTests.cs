@@ -1,5 +1,9 @@
 using System;
 using System.Reflection;
+using FixedMathSharp;
+using Gravitas.Colliders;
+using Gravitas.Tests.Support;
+using GridForge.Configuration;
 using GridForge.Spatial;
 using SwiftCollections;
 using Xunit;
@@ -161,10 +165,19 @@ public sealed class RetainedPartitionLifecycleTests
         switch (dimension)
         {
             case 0:
-                PhysicsPartition partition3D = context.Collisions.RentPartition();
+                // A failed first publication leaves a real, attached empty payload.
+                var sphere = new LSSphereCollider { Radius = Fixed64.Quarter };
+                var body = new SolidBody(new TestMatterAgent(context), sphere);
+                body.Initialize(Vector3d.Zero, FixedQuaternion.Identity);
+                Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out _));
+                SwiftList<WorldVoxelIndex> coordinates = new RejectCoordinates();
+                Assert.Throws<InvalidOperationException>(() => context.Collisions.PartitionObject(sphere, ref coordinates));
+                Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out var voxel));
+                Assert.True(voxel!.TryGetPartition(out PhysicsPartition? attached));
+                PhysicsPartition partition3D = attached!;
                 VerifyOwnedEligibility(partition3D, context.Collisions, () => partition3D.AddStaticObject(17),
                     () => partition3D.RemoveStaticObject(17), partition3D.ResetRetainedMembership,
-                    () => context.Collisions.ReleasePartition(partition3D), context.Collisions.RentPartition);
+                    () => Assert.True(voxel.TryRemovePartition<PhysicsPartition>()), context.Collisions.RentPartition);
                 break;
             case 1:
                 PhysicsPartition2D partition2D = context.Collisions2D.RentPartition();
@@ -184,11 +197,12 @@ public sealed class RetainedPartitionLifecycleTests
     private static void VerifyOwnedEligibility<TPartition, TOwner>(
         TPartition partition, TOwner owner, Action occupy, Action empty, Action reset,
         Action release, Func<TPartition> rent)
-        where TPartition : class, IRetainedPhysicsPartition<TOwner>
+        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
         where TOwner : class
     {
-        owner.GetType().GetMethod("TrackRetainedPartition", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(owner, new object[] { partition });
+        if (!partition.IsPartitioned)
+            owner.GetType().GetMethod("TrackRetainedPartition", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(owner, new object[] { partition });
         Assert.Equal(0, partition.EmptyIndex);
         reset();
         Assert.Equal(0, partition.EmptyIndex);
@@ -204,6 +218,11 @@ public sealed class RetainedPartitionLifecycleTests
         Assert.Equal(-1, partition.RetainedIndex);
         Assert.Same(partition, rent());
         Assert.Equal(-1, partition.EmptyIndex);
+    }
+
+    private sealed class RejectCoordinates : SwiftList<WorldVoxelIndex>
+    {
+        public override void Add(WorldVoxelIndex item) => throw new InvalidOperationException();
     }
 
     private sealed class ProbePartition : VoxelPartition, IRetainedPhysicsPartition<object>

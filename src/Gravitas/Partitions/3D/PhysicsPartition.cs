@@ -282,8 +282,8 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
         // Keep ascending appends constant-time. Probe existing IDs directly
         // only when membership also proves the requested awake state.
         ReadOnlySpan<int> ids = ContainedDynamicObjects.AsReadOnlySpan();
-        if (awake == true && AwakeDynamicObjectCount == ids.Length
-            && !ids.IsEmpty && item <= ids[ids.Length - 1] && ids.BinarySearch(item) >= 0)
+        if (!ids.IsEmpty && item <= ids[ids.Length - 1] && awake == true
+            && AwakeDynamicObjectCount == ids.Length && ids.BinarySearch(item) >= 0)
             return;
 
         if (ContainedDynamicObjects.TryAddUnique(item))

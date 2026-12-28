@@ -257,6 +257,62 @@ public sealed class PartitionDeltaRefreshTests
     }
 
     [Fact]
+    public void CrossingIntoVacantVoxels_ShouldRespectPoolAndEmptyOrderAndKeepSharedPayloads()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, new Vector3d(0, 0, 50)), out _)
+            .Should().BeTrue();
+        var (body, _) = CreateBody(context, new Vector3d(0, 0, 12), planar: false, mixed: false);
+        body!.Collider.Radius = (Fixed64)9;
+        body.Collider.Simulate();
+        var coordinates = body.Collider.PartitionCoordinates!;
+        var previous = coordinates.Select(PartitionAt).ToArray();
+        previous.Should().HaveCount(21);
+        var activationIds = previous.Select(p => p.ActivationId).ToArray();
+        PhysicsPartition shared = previous[5];
+        shared.AddStaticObject(17);
+        var sharedIndex = shared.WorldIndex;
+        PhysicsPartition spare = context.Collisions.RentPartition();
+        context.Collisions.ReleasePartition(spare);
+
+        Move(body, null, new Vector3d(0, 0, 32), mixed: false);
+
+        // One survivor and twenty arrivals. The inactive pool takes precedence,
+        // followed by the dense tail of the nineteen emptied payloads.
+        var current = coordinates.Select(PartitionAt).ToArray();
+        current[0].Should().BeSameAs(previous[^1]);
+        current[1].Should().BeSameAs(spare);
+        current.Skip(2).Should().Equal(previous.SkipLast(1).Where(p => p != shared).Reverse());
+        current.Select(p => p.ActivationId).Should().Equal(activationIds.Reverse());
+        foreach (var partition in current)
+        {
+            partition.EmptyIndex.Should().Be(-1);
+            partition.ContainsAwakeDynamicObject(body.Collider.Id).Should().BeTrue();
+        }
+        PartitionAt(sharedIndex).Should().BeSameAs(shared);
+        shared.DynamicObjectCount.Should().Be(0);
+        shared.StaticObjectCount.Should().Be(1);
+        shared.EmptyIndex.Should().Be(-1);
+        context.Collisions.ActivePartitionCount.Should().Be(21);
+        context.Collisions.RetainedPartitionCount.Should().Be(22);
+
+        var mask = PhysicsLayerMask.FromLayer(0);
+        foreach (var partition in current.SkipLast(1))
+            partition.RemoveDynamicObject(body.Collider.Id);
+        context.Query3D.OverlapCircle(body.Position3d, Fixed64.Quarter, out var hit, mask).Should().BeTrue();
+        hit.Collider.Should().BeSameAs(body.Collider);
+        current[^1].RemoveDynamicObject(body.Collider.Id);
+        context.Query3D.OverlapCircle(body.Position3d, Fixed64.Quarter, out _, mask).Should().BeFalse();
+
+        PhysicsPartition PartitionAt(WorldVoxelIndex index)
+        {
+            context.World.TryGetVoxel(index, out var voxel).Should().BeTrue();
+            voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+            return partition!;
+        }
+    }
+
+    [Fact]
     public void SpatialCoverage_ShouldRefreshPaddingWhenCrossingIntoLargerCells()
     {
         using var context = GravitasWorldContext.CreateOwned();
@@ -406,6 +462,30 @@ public sealed class PartitionDeltaRefreshTests
         ContainsAwake(context, surviving, body3D, body2D).Should().BeFalse();
     }
 
+    [Fact]
+    public void PlanarAwakeRefresh_ShouldNotGrowTheSetWhenMembershipIsUnchanged()
+    {
+        using var context = CreateContext(mixed: false);
+        var position = new Vector3d(4, 4, 4);
+        var (_, body) = CreateBody(context, position, planar: true, mixed: false);
+        // Six awake IDs reach the initial SwiftHashSet growth threshold.
+        for (int i = 1; i < 6; i++)
+            CreateBody(context, position, planar: true, mixed: false);
+
+        var coordinate = Coordinates(null, body, mixed: false)[0];
+        context.World.TryGetVoxel(coordinate, out var voxel).Should().BeTrue();
+        voxel!.TryGetPartition(out PhysicsPartition2D? partition).Should().BeTrue();
+        partition!.AwakeDynamicObjectCount.Should().Be(6);
+        int id = body!.Collider.Id;
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        partition.SetDynamicObjectAwake(id, true);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        allocated.Should().Be(0);
+        partition.ContainsAwakeDynamicObject(id).Should().BeTrue();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -415,8 +495,8 @@ public sealed class PartitionDeltaRefreshTests
         var (body3D, body2D) = CreateBody(context, new Vector3d(4, 4, 4), planar, mixed: false, frozen: true);
         WorldVoxelIndex surviving = Coordinates(body3D, body2D, mixed: false)[0];
         int id = planar ? body2D!.Collider.Id : body3D!.Collider.Id;
-        // A surviving membership can retain an earlier disabled awake bit.
-        // Shape refresh must reconcile it against the body without removing ID.
+        // A direct duplicate add preserves a disabled awake bit. Shape
+        // refresh must reconcile it against the body without removing the ID.
         if (planar)
             body2D!.FreezeAxes = BodyFreezeAxes2D.None;
         else
@@ -426,11 +506,13 @@ public sealed class PartitionDeltaRefreshTests
         {
             voxel!.TryGetPartition(out PhysicsPartition2D? partition).Should().BeTrue();
             partition!.SetDynamicObjectAwake(id, awake: false);
+            partition.AddDynamicObject(id);
         }
         else
         {
             voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
             partition!.SetDynamicObjectAwake(id, awake: false);
+            partition.AddDynamicObject(id);
         }
         ContainsAwake(context, surviving, body3D, body2D).Should().BeFalse();
         var enumeration = GetDynamicMembership(context, surviving, planar, mixed: false).GetEnumerator();

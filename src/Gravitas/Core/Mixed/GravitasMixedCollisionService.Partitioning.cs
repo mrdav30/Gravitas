@@ -134,7 +134,7 @@ internal sealed partial class GravitasMixedCollisionService
             if (preserveCovered && _nextCoveredCoordinates.Contains(coordinate))
                 continue;
 
-            if (!world.TryGetVoxel(coordinate, out Voxel? voxel)
+            if (!RetainedPartitionLifecycle.TryGetVoxel(world, coordinate, out Voxel? voxel)
                 || !voxel!.TryGetPartition(out PhysicsMixedPartition? partition))
             {
                 continue;
@@ -177,7 +177,7 @@ internal sealed partial class GravitasMixedCollisionService
             if (preserveCovered && _nextCoveredCoordinates.Contains(coordinate))
                 continue;
 
-            if (!world.TryGetVoxel(coordinate, out Voxel? voxel)
+            if (!RetainedPartitionLifecycle.TryGetVoxel(world, coordinate, out Voxel? voxel)
                 || !voxel!.TryGetPartition(out PhysicsMixedPartition? partition))
             {
                 continue;
@@ -203,7 +203,7 @@ internal sealed partial class GravitasMixedCollisionService
         for (int i = 0; i < coordinates.Count; i++)
         {
             WorldVoxelIndex coordinate = coordinates[i];
-            if (!world.TryGetVoxel(coordinate, out Voxel? voxel)
+            if (!RetainedPartitionLifecycle.TryGetVoxel(world, coordinate, out Voxel? voxel)
                 || !voxel!.TryGetPartition(out PhysicsMixedPartition? partition))
             {
                 continue;
@@ -229,7 +229,7 @@ internal sealed partial class GravitasMixedCollisionService
         for (int i = 0; i < coordinates.Count; i++)
         {
             WorldVoxelIndex coordinate = coordinates[i];
-            if (!world.TryGetVoxel(coordinate, out Voxel? voxel)
+            if (!RetainedPartitionLifecycle.TryGetVoxel(world, coordinate, out Voxel? voxel)
                 || !voxel!.TryGetPartition(out PhysicsMixedPartition? partition))
             {
                 continue;
@@ -654,7 +654,7 @@ internal sealed partial class GravitasMixedCollisionService
 
     private PhysicsMixedPartition GetOrCreatePartition(Voxel voxel)
     {
-        if (voxel.TryGetPartition(out PhysicsMixedPartition? partition))
+        if (voxel.IsPartioned && voxel.TryGetPartition(out PhysicsMixedPartition? partition))
             return partition!;
 
         partition = RentPartition();
