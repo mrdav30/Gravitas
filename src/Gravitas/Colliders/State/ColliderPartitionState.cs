@@ -21,6 +21,9 @@ internal struct ColliderPartitionState
 
     public bool PartitionChanged { get; set; }
 
+    // Null until the complete spatial membership and its awake state are known.
+    public bool? PublishedAwake;
+
     public uint BroadPhaseVersion { get; private set; }
 
     public Vector3d LastGridBoundsMin { get; private set; }
@@ -42,7 +45,11 @@ internal struct ColliderPartitionState
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void MarkUnpartitioned() => IsPartitioned = false;
+    public void MarkUnpartitioned()
+    {
+        PublishedAwake = null;
+        IsPartitioned = false;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetPreviousGridBounds(Vector3d min, Vector3d max, int partitionKind = 0)

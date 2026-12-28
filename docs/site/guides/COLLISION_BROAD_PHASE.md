@@ -105,9 +105,17 @@ their original order. Other moves and mobility changes use a membership set.
 The service also fills the set on a new maximum coverage to warm its storage
 before a later sideways move.
 
-Every current voxel still gets a visit to repair missing partitions or IDs
-and synchronize dynamic awake state. The service republishes projected bounds.
-Moving within a cell can change a query result even when membership stays fixed.
+The spatial service keeps the coordinate list and skips the per-voxel writes
+when mobility, ordered identities and the published awake state all match.
+It records that state only after a complete publication. Removing a tracked
+role, detaching its payload or directly setting a member's awake bit invalidates
+the record for that collider. The next bounds refresh then visits every
+current voxel to repair missing payloads or IDs and synchronize awake state.
+This also handles direct edits that preserve the total membership count.
+
+Projected bounds still follow the current pose. Moving within a cell can
+change a circle query result even when membership stays fixed. The publication
+record is derived, scoped to the 3D collider and omitted from checkpoints.
 
 During fixed-step preparation, translation preserves a dynamic body's local
 center of mass and inertia. Motion updates world inertia on rotation. If a

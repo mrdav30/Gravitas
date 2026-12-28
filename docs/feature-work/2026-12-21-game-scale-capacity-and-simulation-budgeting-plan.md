@@ -70,6 +70,8 @@ The [pose and voxel comparison](#orbit-publication) separates local
 mass and center calculations from spatial membership updates.
 [Rectangular tracing](#rectangular-coverage) measures what GridForge
 can save without changing the voxels Gravitas receives.
+[Spatial membership publication](#membership-publication) checks which
+of those voxels need another write.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -8251,6 +8253,148 @@ also preserve anisotropic cells, sparse holes, mixed metrics and grid
 boundaries. Keep 055 open. Update the Gravitas CI pin after the upstream commit
 lands.
 
+<a id="membership-publication"></a>
+
+#### Spatial membership publication (2026-12-27)
+
+**Question.** [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055)
+revisited every surviving voxel even after [faster tracing](#rectangular-coverage).
+How much does it cost to confirm an already published membership?
+
+**Baseline.** Start from `3b11cd75`, GridForge `0f9b614d`, FixedMathSharp
+`520905f9`, SwiftCollections `1ea7caf5` and Chronicler `66e67060`.
+Build from isolated archives with `UseLocalLsfStack=true` on Windows x64,
+SDK 10.0.405, Release. Exclude concurrent GridForge edits. Run the
+[discrete orbit](#discrete-orbits) driver with tiering off, pinned to logical
+CPU 4. Use `dotnet Gravitas.Benchmarks.dll` and repeat with `reverse`.
+After 17 warm steps, measure 48 complete 32 Hz steps per layout, including
+`LateSimulate`. The two initial HEAD runs gave 11.55–12.05 ms for offset mass
+and 10.78–11.16 ms for shifted origin on the rectangular grid. Compare
+interleaved processes within this session. Absolute times varied with other
+work on the host.
+
+**Attribution.** Instrument HEAD separately. Compare the old list with the
+filtered trace before removing departures. Time each collider's publication
+loop, separating equal lists from changed ones. The extra classification
+pass is outside those timers. All 1,024 spheres kept their 27 memberships
+on 47 of 48 measured rectangular steps. Median publication on unchanged
+lists took 2.07 ms for offset mass and 2.02 ms for shifted origin. On
+measured step 17 all 1,024 crossed together. There were 18,432 survivors,
+9,216 arrivals and 9,216 departures. Departure processing took 2.53–2.61 ms
+and publishing the whole new list took 4.25–4.41 ms. These probes include
+instrumentation overhead.
+
+The same analysis found 46,080 unchanged lists out of 49,152 refreshes
+per layout on pointy hex grids, 46,368 on flat. Use unit radius and layer
+height, bounds (−120,−4,−8) to (295,4,170) on pointy grids and swap X/Z
+on flat grids. Keep the sphere lattice unchanged.
+
+**Change.** Reuse the ordered comparison that already finds nested coverage.
+Only an equal list with the same mobility and a matching published awake
+state can skip the coordinate rewrite and per-voxel lookups. A tracked
+role removal, payload release or direct awake edit invalidates that collider's
+record. Equal totals alone are insufficient. Swapping two dynamic IDs
+between partitions preserves both totals while losing the correct members.
+The [regression](../../tests/Gravitas.Tests/Partitions/PartitionDeltaRefreshTests.cs)
+also checks that repairing one ID preserves the other's sleep state.
+
+Keep tracing, filtering, fallback-set preparation, broad-phase versioning
+and projected circle bounds publication. A changed list still repairs
+every current voxel. Planar and mixed partitions have their own storage
+and ordering. Neither consumes this spatial record. It adds no checkpoint
+fields, public API or host work. The spatial partition state remained
+72 bytes on x64.
+
+**Initial paired runs.** Alternate process order and reverse the order of
+layouts in half the rectangular pairs. Report the median of process p50s
+(upper middle step). Flag a pair if a competing build, test or benchmark
+was detected at either process exit. This check cannot rule out all noise.
+The four unflagged pairs out of six gave the following results. Every
+pair used fewer thread cycles on both layouts.
+
+| 1,024 bodies | Physics ms | Million cycles | Over 10 ms / 192 | Over 31.25 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Offset mass | 11.08 → 8.93 | 34.77 → 28.18 | 149 → 34 | 0 → 0 |
+| Shifted origin | 11.09 → 8.86 | 34.47 → 28.24 | 134 → 53 | 0 → 1 |
+
+Including both flagged pairs gives 11.08 → 9.06 ms and 11.09 → 10.04 ms.
+The candidate exceeded 31.25 ms twice and three times respectively in
+those 288-step sets. No measured orbit step allocated on the calling thread.
+
+| Other discrete controls, three pairs | Offset mass ms | Shifted origin ms |
+| --- | ---: | ---: |
+| Rectangular, 256 | 2.12 → 1.67 | 2.18 → 1.68 |
+| Pointy, 1,024 | 10.30 → 8.41 | 10.63 → 8.08 |
+| Flat, 1,024 | 9.86 → 8.33 | 10.75 → 8.47 |
+
+**Gameplay controls.** Run the same [three commands](#rectangular-coverage)
+in four unpinned pairs. Each run reproduced its trace, per-frame work and
+allocation counts. Median summed physics times were 211.00 → 203.88 ms
+for shared melee and 247.96 → 218.87 ms for the spatial volley. Melee
+still missed 10 ms once per run. Its frame 17 increased in all four pairs,
+13.22 → 14.45 ms. The planar volley gave 52.33 → 50.59 ms with one flagged
+pair. Two of three centered controls were also flagged. Centered spin took
+3.06 → 3.21 ms across all three.
+
+A separate count of actual writes, excluding the eight warmup frames,
+gave 332,880 skipped and 11,856 remaining memberships in melee. Frame 17
+skipped 5,520, wrote 2,640 and invalidated a collider's saved state 192
+times. The spatial volley skipped 616,704 and wrote 142,080. The first
+impact skipped 6,144 and wrote 7,296.
+
+**Repeat on 2026-12-28.** Add stationary and centered spin controls to the
+same 1,024-body process. Four pairs finished without a detected competing
+job. The fifth overlapped Trailblazer. Median time and thread cycles fell
+for both off-center layouts in each of the four unflagged pairs.
+
+| Layout | Physics ms | P95 ms | Million cycles | Over 10 ms / 192 |
+| --- | ---: | ---: | ---: | ---: |
+| Offset mass | 10.31 → 8.75 | 14.40 → 12.00 | 34.29 → 28.94 | 120 → 29 |
+| Shifted origin | 10.32 → 8.54 | 14.34 → 9.97 | 34.42 → 28.07 | 124 → 9 |
+| Stationary | 1.43 → 1.42 | 3.08 → 2.85 | 5.14 → 5.05 | 0 → 0 |
+| Centered spin | 3.11 → 3.14 | 4.86 → 4.82 | 10.95 → 11.13 | 0 → 0 |
+
+Centered spin split two pairs each way. No step in these pairs exceeded
+31.25 ms. On the synchronized crossing, median time was 15.16 → 14.72 ms
+for offset mass and 15.06 → 15.53 ms for shifted origin. That step still
+cost about 50 million cycles on either build. The benefit concentrates
+on unchanged coverage. Including the flagged pair gives 10.44 → 8.85 ms
+and 10.12 → 8.58 ms for the two orbits.
+
+A second HEAD probe timed individual publication calls on the crossing.
+Classify each voxel against the previous list outside the timer. In two
+opposite-order runs, the 18,432 survivors took 1.34–1.48 ms in total
+and the 9,216 arrivals took 3.01–3.53 ms. The extra timestamps make
+these totals unsuitable for addition to the earlier loop timings.
+
+Repeat shared melee in six alternating pairs on logical CPU 4. Wrap
+`Simulate` and `LateSimulate` with `QueryThreadCycleTime` in a disposable
+benchmark build. Frame 17 measured 13.64 → 13.90 ms and 46.03 → 45.89
+million cycles. Elapsed time improved twice, cycles four times. Summed
+physics improved in five pairs, 220.93 → 209.82 ms, with identical traces,
+work and allocations. The repeat did not establish a consistent increase
+in CPU work at impact. Keep that frame as a control for the next pass.
+
+**Verification.** Over 65 steps per 1,024-body spatial layout and grid,
+compare HEAD and candidate centers, collider IDs, broad-phase versions,
+active partition counts and ordered full voxel coordinates. Inspect each
+actual payload, including its activation ID, role counts, sole occupant
+and awake membership. All 8,520,144 memberships matched, as did the final
+replay hashes. This verification used separate processes outside timing.
+
+On Windows and Linux x64, Release passed 10,243 tests and ReleaseLean passed
+10,104 on each platform. Both profiles reported full line, branch and
+executable-method coverage. All 14 replay fixtures agreed across the four
+lanes. ARM64 was outside the local run. Formatting, DocFX and rendered link
+checks passed. The isolated baseline, timings and validation results are in
+`artifacts/pub-3b11cd75/`. Instrumentation and drivers were disposable.
+
+**Decision.** Keep the spatial change. It eliminates repeated work on stable
+footprints without skipping repairs. Keep 055 open for the crossing burst.
+Start by separating partition activation, role insertion and projected
+membership accounting for arrivals. Preserve existing activation order
+and rerun melee frame 17 alongside the orbit.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -8282,9 +8426,10 @@ control. Take these investigations in order of measured host impact.
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial
   control and sustained 128-shot timing with thread cycles.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
-  follow [rectangular tracing](#rectangular-coverage) by separating
-  surviving memberships from arrivals and measuring the remaining
-  10 ms misses. Keep rotational candidate admission in
+  follow [spatial membership publication](#membership-publication)
+  with the synchronized crossing. Separate departed voxel lookup,
+  activation changes and new membership writes. Keep rotational
+  candidate admission in
   [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053).
 - For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),
   compare host reuse and fresh construction under identical retirement,

@@ -498,6 +498,12 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
 
     internal SwiftList<WorldVoxelIndex>? PartitionCoordinates => _partitionState.Coordinates;
 
+    internal bool? PublishedPartitionAwake
+    {
+        get => _partitionState.PublishedAwake;
+        set => _partitionState.PublishedAwake = value;
+    }
+
     internal int PartitionKind => _partitionState.LastPartitionKind;
 
     internal bool IsMixedPartitioned => _mixedPartitionState.IsPartitioned;

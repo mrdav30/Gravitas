@@ -400,7 +400,11 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
     public void SetDynamicObjectAwake(int item, bool awake)
     {
         if (ContainedDynamicObjects?.Contains(item) == true)
+        {
+            if (_retainedIndex >= 0)
+                _owner!.InvalidatePartitionPublication(item);
             SetMemberAwake(item, awake);
+        }
     }
 
     // Spatial neighbors can share the same low ID bits. Rotate the golden-ratio

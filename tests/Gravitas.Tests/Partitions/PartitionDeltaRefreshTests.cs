@@ -92,6 +92,37 @@ public sealed class PartitionDeltaRefreshTests
     }
 
     [Fact]
+    public void UnchangedSpatialCoverage_ShouldRepairSwappedIdsAndPreserveOtherMembers()
+    {
+        using var context = CreateContext(mixed: false);
+        var (first, _) = CreateBody(context, new Vector3d(4, 4, 4), planar: false, mixed: false);
+        var (second, _) = CreateBody(context, new Vector3d(-20, 4, 4), planar: false, mixed: false);
+        int a = first!.Collider.Id;
+        int b = second!.Collider.Id;
+        WorldVoxelIndex[] original = first.Collider.PartitionCoordinates!.ToArray();
+        context.World.TryGetVoxel(original[0], out Voxel? left).Should().BeTrue();
+        context.World.TryGetVoxel(second.Collider.PartitionCoordinates![0], out Voxel? right).Should().BeTrue();
+        left!.TryGetPartition(out PhysicsPartition? home).Should().BeTrue();
+        right!.TryGetPartition(out PhysicsPartition? away).Should().BeTrue();
+
+        // Both IDs and both partitions keep the same total number of memberships.
+        home!.RemoveDynamicObject(a);
+        away!.RemoveDynamicObject(b);
+        home.AddDynamicObject(b);
+        away.AddDynamicObject(a);
+        Move(first, null, new Vector3d(5, 4, 4), mixed: false);
+
+        first.Collider.PartitionCoordinates.Should().Equal(original);
+        home.ContainedDynamicObjects.Should().Equal(a, b);
+        home.AwakeDynamicObjectCount.Should().Be(2);
+        home.SetDynamicObjectAwake(b, false);
+        home.SetDynamicObjectAwake(a, false);
+        Move(first, null, new Vector3d(6, 4, 4), mixed: false);
+        home.ContainsAwakeDynamicObject(a).Should().BeTrue();
+        home.ContainsAwakeDynamicObject(b).Should().BeFalse();
+    }
+
+    [Fact]
     public void NestedSpatialCoverage_ShouldRetainRowsAndRemoveOnlyDepartures()
     {
         using var context = CreateContext(mixed: false);

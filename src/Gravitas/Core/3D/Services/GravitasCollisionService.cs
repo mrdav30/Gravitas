@@ -232,17 +232,21 @@ public sealed class GravitasCollisionService
         }
 
         coverage = coverage.Slice(0, coveredCount);
-        RemoveDepartures(collider, partitionedCoordinates, kind, coverage);
-
-        // Even a survivor may need a missing partition, ID or awake bit repaired.
-        partitionedCoordinates.FastClear();
-
         bool awake = kind == PhysicsMobilityType.Dynamic && collider.Body!.IsAwakeForCollision;
+        bool unchanged = RemoveDepartures(collider, partitionedCoordinates, kind, coverage);
+        if (unchanged && collider.PublishedPartitionAwake == awake)
+            return;
+
+        // An interrupted update must force a full publication on the next refresh.
+        collider.PublishedPartitionAwake = null;
+        partitionedCoordinates.FastClear();
         foreach (Voxel voxel in coverage)
             PartitionVoxel(collider, partitionedCoordinates, voxel, kind, awake);
+        collider.PublishedPartitionAwake = awake;
     }
 
-    private void RemoveDepartures(
+    // True only for equal mobility and the same ordered world voxel identities.
+    private bool RemoveDepartures(
         LSCollider collider,
         SwiftList<WorldVoxelIndex> coordinates,
         PhysicsMobilityType kind,
@@ -258,11 +262,11 @@ public sealed class GravitasCollisionService
                 _nextCoveredCoordinates.Add(voxel.WorldIndex);
             _largestIndexedCoverage = Math.Max(_largestIndexedCoverage, covered.Length);
             RemovePartitionMemberships(collider, coordinates, previousKind, previousKind == kind);
-            return;
+            return false;
         }
 
         if (previous.Length <= covered.Length)
-            return;
+            return previous.Length == covered.Length;
 
         // The new list is a subsequence. Retire the gaps in the original activation order.
         int next = 0;
@@ -273,6 +277,7 @@ public sealed class GravitasCollisionService
             else
                 RemoveMembership(collider, coordinate, kind);
         }
+        return false;
     }
 
     // A growing or shrinking footprint can interleave whole rows. Match identities
@@ -437,8 +442,17 @@ public sealed class GravitasCollisionService
             PublishPlanarQueryBounds(collider);
     }
 
+    // Direct edits can leave the total role count unchanged. Both individual
+    // removals and payload teardown flow through RemovePlanarMembership.
+    internal void InvalidatePartitionPublication(int id)
+    {
+        if (_context.Physics.TryGetColliderById(id, out LSCollider? collider))
+            collider!.PublishedPartitionAwake = null;
+    }
+
     internal void RemovePlanarMembership(int id)
     {
+        InvalidatePartitionPublication(id);
         if (!_planarMembershipCounts.RemoveRole(id))
             return;
 

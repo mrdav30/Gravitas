@@ -1284,10 +1284,26 @@ shifted origin from 9.30 to 8.52 ms in six paired runs. Their 95th percentiles
 fell to 9.27 and 9.49 ms. Steps over 10 ms fell from 66 and 17 to eight each out
 of 288. Neither layout exceeded 31.25 ms.
 
-**Next check.** Keep 055 open. Measure the cost of republishing surviving
-memberships versus arrivals, including the remaining over-budget steps. Preserve
-missing ID, payload and awake-bit repairs. Keep rotational candidate admission
-in 053.
+**2026-12-27 ·
+[Spatial membership publication](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#membership-publication).**
+On `3b11cd75`, all 1,024 bodies kept exactly the same 27 memberships on 47
+of 48 measured rectangular steps. The spatial service can preserve the list
+when full voxel identities, order, mobility and awake state match. Removing
+a role, detaching a payload or setting the awake bit forces repair.
+Across four unflagged pairs, median physics fell from 11.08 to 8.93 ms
+for offset mass and 11.09 to 8.86 ms for shifted origin. The synchronized
+crossing still had 9,216 arrivals and 9,216 departures.
+
+**2026-12-28 · Repeat.** Four further unflagged pairs gave 10.31 → 8.75 ms
+and 10.32 → 8.54 ms. All four improved in elapsed time and cycles for both
+orbits. The crossing still took about 15 ms. In a separate HEAD probe,
+publishing 9,216 arrivals took 3.01–3.53 ms versus 1.34–1.48 ms for 18,432
+surviving memberships.
+
+**Next check.** Keep 055 open. Separate activation, role insertion and
+projected membership accounting on arrivals, then departure lookup. Preserve
+activation order and retain melee frame 17 as a control. Keep rotational
+candidate admission in 053.
 
 ## Experimental Signals
 
