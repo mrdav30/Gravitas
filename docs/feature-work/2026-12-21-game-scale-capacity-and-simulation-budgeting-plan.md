@@ -8395,6 +8395,132 @@ Start by separating partition activation, role insertion and projected
 membership accounting for arrivals. Preserve existing activation order
 and rerun melee frame 17 alongside the orbit.
 
+<a id="ordered-crossings"></a>
+
+#### Synchronized spatial crossings (2026-12-28)
+
+**Question.** On [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
+how much do activation, dynamic insertion and projected membership accounting
+cost when all 1,024 bodies cross together?
+
+**Setup.** Start from `140fffc9` with the [same isolated dependencies,
+driver, affinity and warmup](#membership-publication). Use Windows x64,
+SDK 10.0.405, Release and tiering off. On rectangular grids the initial
+two process orders gave 12.82–14.37 ms on measured step 17. No timed step
+allocated. Alternate process order within each comparison and reverse
+layout order every two pairs. Compare loaded runtime hashes and use the
+same dependency binaries. Keep instrumented probes separate.
+
+**Attribution.** Instrument HEAD separately in four processes. Sum elapsed
+ticks within each of the eight crossings and take the median per operation.
+Every crossing called `PartitionVoxel` 27,648 times. All 9,216 new dynamic
+memberships rented and attached a payload. The other 18,432 revisited
+survivors. Median times were 1.55 ms in rental including retirement,
+0.40 ms attaching, 0.40 ms tracking and 0.30 ms updating empty eligibility.
+Active slot assignment took 0.21 ms. Sorted role insertion, projected
+membership increment and awake update each measured 0.15–0.16 ms, close to
+the cost of the timestamp reads. These probes include timer overhead.
+Use them to locate work, not to predict the savings. Keep first/last role
+accounting intact and avoid the hash build and survivor visits instead.
+
+**Alternatives.** Consuming matched identities from the scratch set left
+only arrivals but still required another hash probe per new coordinate.
+Three pairs of repeated translations gave 9.88 → 9.75 and 11.26 → 11.12 ms.
+Keeping a single awake ID inline saved 5.31 MB during separated setup.
+It added 19,008 scenario bytes in melee and 20,736 in the spatial volley,
+and could delay set allocation until a second body first wakes in a voxel.
+Drop both experiments.
+
+**Change.** After the existing nested check fails, merge two strictly
+increasing streams of full voxel identities when mobility is unchanged
+and the new footprint fits in a 64-bit mask. A set bit identifies a
+survivor in the new list. Retire departures in prior order, then visit
+new coordinates in tracer order. Skip survivor writes only if the original
+publication and awake state were valid before departures. Retain the set
+for unordered or larger crossings, mobility changes and capacity warming.
+The mask is local to the call. Activation, pooling, projected membership
+counts and bounds updates keep their owners. Pure 2D and mixed pair
+partitions are unchanged.
+
+**Original orbit.** Compare the median time and cycles for measured step
+17 across processes. The eight initial pairs and six repeat pairs are separate. A win
+counts a lower result for the candidate.
+
+| Run | Crossing ms | Wins | Million thread cycles | Wins |
+| --- | ---: | ---: | ---: | ---: |
+| Offset mass | 13.61 → 12.87 | 5/8 | 48.57 → 44.53 | 7/8 |
+| Shifted origin | 13.02 → 12.21 | 7/8 | 46.79 → 42.86 | 7/8 |
+| Offset mass repeat | 13.20 → 11.61 | 6/6 | 47.28 → 41.62 | 6/6 |
+| Shifted origin repeat | 14.23 → 11.79 | 6/6 | 48.36 → 42.11 | 6/6 |
+
+The 47 other steps showed no consistent benefit. Their median times
+went 7.49 → 7.61 and 7.44 → 7.46 ms, then 7.46 → 7.40 and 7.40 → 7.36 ms.
+Across all steps the initial 10 ms misses rose from 21 to 60 and 22 to
+33 out of 384 per layout. On repeat they fell from 30 to 17 and 20 to 13
+out of 288. The first set had two steps over 31.25 ms per build, both in
+shifted origin. The repeat had one on HEAD. Keep the original timings,
+including those outliers.
+
+**Repeat the crossing at 32 Hz.** Run the same orbit for 33 steps.
+Advance one step and then reverse angular velocity before every subsequent
+step, outside timing. After 16 warm steps, measure 48. The instrumented
+control confirmed 9,216 arrivals on every measured step. In six fresh
+pairs the median of the 25th sorted steps fell from 13.40 to 12.04 ms
+for offset mass and 13.40 to 11.66 ms for shifted origin. Thread cycles
+fell from 48.02 to 43.25 million and 47.83 to 41.83 million. All pairs
+improved on both measures. Pooled 95th percentiles were 16.22 → 15.57
+and 16.04 → 13.94 ms. All steps exceeded 10 ms, none exceeded 31.25 ms,
+and none allocated on the calling thread. Final centers and replay hashes
+agreed. This deliberately repeats a burst to measure it more precisely.
+
+**Translation control.** In the same two layouts switch off rotation and
+reverse the 4 units/s Z velocity before each 4 Hz step, outside timing.
+This moves each body one cell per step. Across six pairs the median of
+the 25th sorted steps fell from 9.76 to 8.20 and 11.39 to 9.63 ms. All
+six improved in time and cycles in both layouts. Steps above 10 ms fell
+from 93 to 28 and 288 to 85 out of 288. Each build had one above 31.25 ms.
+Use this to isolate repeated transfers, not to estimate a 32 Hz game budget.
+
+**Controls.** Three pairs per case. At 256 on rectangular grids the
+two orbit medians were 1.52 → 1.57 and 1.60 → 1.58 ms. At 1,024 the
+pointy hex medians were 7.41 → 7.12 and 7.18 → 6.96 ms and flat hex
+6.75 → 7.01 and 6.85 → 6.75 ms. Centered still and spinning bodies took
+1.27 → 1.27 and 2.76 → 2.66 ms. No broad speedup is established here.
+
+**Gameplay.** Four unpinned pairs of the [three controls](#rectangular-coverage)
+matched on traces, per-frame work and physics and scenario allocations.
+Summed physics times in ms went 186.93 → 190.07 for shared melee,
+198.29 → 201.45 for the spatial volley and 44.13 → 44.76 for the planar
+volley. Each improved in two pairs. Melee frame 17 took 12.06 → 11.67 ms.
+One candidate run peaked at 15.98 ms on frame 29. In six separate pairs
+pinned to logical CPU 4, frame 17 took 43.44 → 41.97 million cycles with
+three wins. The unpinned spatial volley maximum rose in every pair
+(median 7.19 → 8.27 ms), with no step over 10 ms. In six pinned pairs
+the summed physics cost went 709.20 → 709.07 million cycles. Median peak
+cycles fell from 30.60 to 28.74 million with four wins. One baseline
+frame took 31.90 ms. Peak time went 10.10 → 8.10 ms in the pinned
+control, so the higher maximum did not reproduce there.
+
+**Verification.** Compare activation IDs, roles, awake membership, collider
+IDs, broad-phase versions, centers, ordered full coordinates and active
+counts using the [65-step check](#membership-publication). All 8,520,144
+visits and the final replay hashes matched. Added coverage for direct ID
+and awake edits during a crossing, projected queries, sparse block order
+in both directions and 64/65-entry footprints.
+
+Windows and Linux x64 each passed 10,247 Release tests and 10,108
+ReleaseLean tests with full line, branch and executable-method coverage.
+All 14 replay fixtures matched across the four lanes. ARM64 was outside
+this run. Formatting, DocFX and rendered link checks passed. Timings and
+validation logs are in `artifacts/arrivals-140fffc9/`. Drivers and
+instrumentation were disposable.
+
+**Decision.** Keep the merge. The synchronized 32 Hz crossing still
+exceeds 10 ms. Next separate lookup of departing voxels from the second
+lookup when their empty payloads are rented again. Compare isolated moves
+against shared voxels that stay occupied. Preserve dense reuse order,
+activation IDs and the melee frame 17 control.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -8426,9 +8552,9 @@ control. Take these investigations in order of measured host impact.
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial
   control and sustained 128-shot timing with thread cycles.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
-  follow [spatial membership publication](#membership-publication)
-  with the synchronized crossing. Separate departed voxel lookup,
-  activation changes and new membership writes. Keep rotational
+  follow [synchronized crossings](#ordered-crossings) by separating
+  departure lookup from empty payload retirement and reattachment.
+  Compare isolated and shared cells. Keep rotational
   candidate admission in
   [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053).
 - For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),

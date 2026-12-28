@@ -233,15 +233,24 @@ public sealed class GravitasCollisionService
 
         coverage = coverage.Slice(0, coveredCount);
         bool awake = kind == PhysicsMobilityType.Dynamic && collider.Body!.IsAwakeForCollision;
-        bool unchanged = RemoveDepartures(collider, partitionedCoordinates, kind, coverage);
-        if (unchanged && collider.PublishedPartitionAwake == awake)
+        // Our own departures invalidate the publication too. Capture its validity
+        // before removing anything, so direct edits still force a full repair.
+        bool published = collider.PublishedPartitionAwake == awake;
+        bool unchanged = RemoveDepartures(collider, partitionedCoordinates, kind, coverage, out ulong survivors);
+        if (unchanged && published)
             return;
 
         // An interrupted update must force a full publication on the next refresh.
         collider.PublishedPartitionAwake = null;
         partitionedCoordinates.FastClear();
         foreach (Voxel voxel in coverage)
-            PartitionVoxel(collider, partitionedCoordinates, voxel, kind, awake);
+        {
+            if (published && (survivors & 1) != 0)
+                partitionedCoordinates.Add(voxel.WorldIndex);
+            else
+                PartitionVoxel(collider, partitionedCoordinates, voxel, kind, awake);
+            survivors >>= 1;
+        }
         collider.PublishedPartitionAwake = awake;
     }
 
@@ -250,13 +259,24 @@ public sealed class GravitasCollisionService
         LSCollider collider,
         SwiftList<WorldVoxelIndex> coordinates,
         PhysicsMobilityType kind,
-        ReadOnlySpan<Voxel> covered)
+        ReadOnlySpan<Voxel> covered,
+        out ulong survivors)
     {
+        survivors = 0;
         PhysicsMobilityType previousKind = GetStoredMobilityKind(collider.PartitionKind);
         // Warm the fallback set when coverage grows, before a later sideways move needs it.
         ReadOnlySpan<WorldVoxelIndex> previous = coordinates.AsReadOnlySpan();
-        if (covered.Length > _largestIndexedCoverage || previousKind != kind || !IsNestedCoverage(previous, covered))
+        bool canMatch = previousKind == kind && covered.Length <= _largestIndexedCoverage;
+        if (!canMatch || !IsNestedCoverage(previous, covered))
         {
+            // A bit per new voxel lets us retire departures first and activate
+            // arrivals in trace order without allocating another scratch buffer.
+            if (canMatch && covered.Length <= sizeof(ulong) * 8 && IsOrdered(previous, covered))
+            {
+                survivors = RemoveOrderedDepartures(collider, kind, previous, covered);
+                return false;
+            }
+
             _nextCoveredCoordinates.Clear();
             foreach (Voxel voxel in covered)
                 _nextCoveredCoordinates.Add(voxel.WorldIndex);
@@ -303,6 +323,42 @@ public sealed class GravitasCollisionService
         }
 
         return true;
+    }
+
+    // Sparse blocks can interleave rows. Validate both streams before the
+    // first removal, leaving arbitrary trace orders to the hashed path.
+    private static bool IsOrdered(ReadOnlySpan<WorldVoxelIndex> previous, ReadOnlySpan<Voxel> covered)
+    {
+        for (int i = 1; i < previous.Length; i++)
+            if (WorldVoxelIndexOrdering.Compare3D(previous[i - 1], previous[i]) >= 0)
+                return false;
+        for (int i = 1; i < covered.Length; i++)
+            if (WorldVoxelIndexOrdering.Compare3D(covered[i - 1].WorldIndex, covered[i].WorldIndex) >= 0)
+                return false;
+        return true;
+    }
+
+    private ulong RemoveOrderedDepartures(
+        LSCollider collider,
+        PhysicsMobilityType kind,
+        ReadOnlySpan<WorldVoxelIndex> previous,
+        ReadOnlySpan<Voxel> covered)
+    {
+        int next = 0;
+        ulong survivors = 0;
+        foreach (ref readonly WorldVoxelIndex coordinate in previous)
+        {
+            while (next < covered.Length && WorldVoxelIndexOrdering.Compare3D(covered[next].WorldIndex, coordinate) < 0)
+                next++;
+
+            // Compare3D orders slots within a world. Only full equality also
+            // proves the world generation before we skip a membership write.
+            if (next < covered.Length && coordinate.Equals(covered[next].WorldIndex))
+                survivors |= 1UL << next++;
+            else
+                RemoveMembership(collider, coordinate, kind);
+        }
+        return survivors;
     }
 
     private void PartitionVoxel(

@@ -95,19 +95,28 @@ only for partition coverage; narrow phase always consumes the canonical shape.
    voxel-position padding.
 4. keeps voxels whose centers pass the padded bounds check, in tracer order.
 5. removes departed memberships and handles changes of mobility.
-6. rents or reuses each voxel's `PhysicsPartition`, records its full
-   `WorldVoxelIndex` and adds the ID to the appropriate mobility bucket.
+6. records each full `WorldVoxelIndex` in tracer order and publishes the ID
+   to the appropriate mobility bucket wherever needed.
 
 For unchanged mobility, the service compares full voxel identities in tracer
 order. If the old list is a subsequence of the new one, no voxel departed.
 If the new list is a subsequence of the old one, only the gaps leave, in
-their original order. Other moves and mobility changes use a membership set.
-The service also fills the set on a new maximum coverage to warm its storage
-before a later sideways move.
+their original order.
+
+For a crossing with up to 64 new coverage entries, the service can merge
+the two lists. It first verifies that both are strictly increasing in 3D
+partition order. A bit per entry in the new list marks a surviving membership
+only after full identity comparison, including the world generation.
+Departures still happen in the old order before arrivals in the new order.
+A larger or unordered crossing, a mobility change or a new maximum coverage
+uses a membership set. Filling the set on growth reserves its storage for
+later moves. The 64-entry limit only determines which algorithm runs.
 
 The spatial service keeps the coordinate list and skips the per-voxel writes
 when mobility, ordered identities and the published awake state all match.
-It records that state only after a complete publication. Removing a tracked
+The merge can also skip writes to marked survivors if that state was valid
+before the service removed departures. The service records the awake state
+only after a complete publication. Removing a tracked
 role, detaching its payload or directly setting a member's awake bit invalidates
 the record for that collider. The next bounds refresh then visits every
 current voxel to repair missing payloads or IDs and synchronize awake state.

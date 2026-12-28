@@ -4,9 +4,11 @@ using System.Linq;
 using FixedMathSharp;
 using FluentAssertions;
 using Gravitas.Colliders;
+using Gravitas.Support;
 using Gravitas.Tests.Support;
 using GridForge.Configuration;
 using GridForge.Grids;
+using GridForge.Grids.Storage;
 using GridForge.Grids.Topology;
 using GridForge.Spatial;
 using SwiftCollections;
@@ -159,6 +161,99 @@ public sealed class PartitionDeltaRefreshTests
         partition.ActivationId.Should().Be(activation);
         members.MoveNext().Should().BeTrue();
         members.Current.Should().Be(id);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CrossingRows_ShouldRepairEditedSurvivorsAndMoveProjectedBounds(bool sparse)
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        var grid = new GridConfiguration(Vector3d.Zero, new Vector3d(6, 6, 6), scanCellSize: 4,
+            storageKind: sparse ? GridStorageKind.Sparse : GridStorageKind.Dense);
+        context.World.TryAddGrid(grid, out var slot).Should().BeTrue();
+        if (sparse)
+        {
+            // Crossing z=4 starts another block after the first block's last X row.
+            for (int x = 1; x <= 3; x++)
+                for (int z = 1; z <= 4; z++)
+                    context.World.ActiveGrids[slot].TryAddVoxel(new VoxelIndex(x, 2, z), out _).Should().BeTrue();
+        }
+
+        var start = new Vector3d(2, 2, 2);
+        var end = new Vector3d(2, 2, 3);
+        var (body, _) = CreateBody(context, start, planar: false, mixed: false);
+        var coordinates = body!.Collider.PartitionCoordinates!;
+        var original = coordinates.ToArray();
+        int id = body.Collider.Id;
+        var shared = original.Where(cell => cell.VoxelIndex.z == 2).ToArray();
+        PhysicsPartition missing = PartitionAt(shared[0]);
+        PhysicsPartition sleeping = PartitionAt(shared[1]);
+        PhysicsPartition untouched = PartitionAt(shared[2]);
+        int activation = untouched.ActivationId;
+        missing.RemoveDynamicObject(id);
+        sleeping.SetDynamicObjectAwake(id, false);
+
+        Move(body, null, end, mixed: false);
+        missing.ContainsAwakeDynamicObject(id).Should().BeTrue();
+        sleeping.ContainsAwakeDynamicObject(id).Should().BeTrue();
+        var outbound = coordinates.ToArray();
+        outbound.Select(cell => cell.VoxelIndex).Should().BeEquivalentTo(original.Select(cell =>
+            new VoxelIndex(cell.VoxelIndex.x, cell.VoxelIndex.y, cell.VoxelIndex.z + 1)));
+        CheckCrossing(start, end, original);
+
+        Move(body, null, start, mixed: false);
+        coordinates.Should().Equal(original);
+        CheckCrossing(end, start, outbound);
+
+        PhysicsPartition PartitionAt(WorldVoxelIndex index)
+        {
+            context.World.TryGetVoxel(index, out var voxel).Should().BeTrue();
+            voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+            return partition!;
+        }
+
+        void CheckCrossing(Vector3d from, Vector3d to, WorldVoxelIndex[] previous)
+        {
+            untouched.ActivationId.Should().Be(activation);
+            body.Collider.PartitionCoordinates.Should().BeSameAs(coordinates);
+            foreach (var cell in coordinates)
+                PartitionAt(cell).ContainsAwakeDynamicObject(id).Should().BeTrue();
+            foreach (var cell in previous.Except(coordinates))
+                FindDynamicMembership(context, cell, false, false)?.Should().NotContain(id);
+
+            var mask = PhysicsLayerMask.FromLayer(0);
+            context.Query3D.OverlapCircle(from, Fixed64.Quarter, out _, mask).Should().BeFalse();
+            context.Query3D.OverlapCircle(to, Fixed64.Quarter, out var hit, mask).Should().BeTrue();
+            hit.Collider.Should().BeSameAs(body.Collider);
+        }
+    }
+
+    [Theory]
+    [InlineData(64)]
+    [InlineData(65)]
+    public void CrossingLongRow_ShouldRetainLastSurvivorAndPublishFirstArrival(int count)
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, new Vector3d(0, 0, 100)), out _)
+            .Should().BeTrue();
+        // Inclusive unit cells, extended by one cell of broad-phase padding.
+        Fixed64 center = Fixed64.FromFraction(count - 1, 2) + (Fixed64)4;
+        var start = Vector3d.Forward * center;
+        var (body, _) = CreateBody(context, start, planar: false, mixed: false);
+        body!.Collider.Radius = Fixed64.FromFraction(count - 3, 2);
+        body.Collider.Simulate();
+        var coordinates = body.Collider.PartitionCoordinates!;
+        coordinates.Count.Should().Be(count);
+        var original = coordinates.ToArray();
+
+        Move(body, null, start - Vector3d.Forward, mixed: false);
+
+        coordinates.Skip(1).Should().Equal(original.Take(count - 1));
+        coordinates[0].VoxelIndex.z.Should().Be(original[0].VoxelIndex.z - 1);
+        foreach (var cell in coordinates)
+            ContainsAwake(context, cell, body, null).Should().BeTrue();
+        FindDynamicMembership(context, original[^1], false, false)?.Should().NotContain(body.Collider.Id);
     }
 
     [Fact]

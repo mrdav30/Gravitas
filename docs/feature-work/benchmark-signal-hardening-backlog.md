@@ -1300,10 +1300,20 @@ orbits. The crossing still took about 15 ms. In a separate HEAD probe,
 publishing 9,216 arrivals took 3.01–3.53 ms versus 1.34–1.48 ms for 18,432
 surviving memberships.
 
-**Next check.** Keep 055 open. Separate activation, role insertion and
-projected membership accounting on arrivals, then departure lookup. Preserve
-activation order and retain melee frame 17 as a control. Keep rotational
-candidate admission in 053.
+**2026-12-28 ·
+[Ordered crossings](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#ordered-crossings).**
+On `140fffc9`, renting 9,216 payloads took more time than activation,
+role insertion or projected counting. Comparing ordered footprints let
+the service skip 18,432 unchanged memberships without changing activation
+order. At 32 Hz, crossing time fell from 13.61 to 12.87 ms for offset mass
+and 13.02 to 12.21 ms for shifted origin across eight pairs. Six repeat
+pairs gave 13.20 → 11.61 and 14.23 → 11.79 ms. Ordinary steps varied.
+The crossing still exceeds the 10 ms physics budget.
+
+**Next check.** Keep 055 open. Separate lookup on departure from resolving
+the same voxel again during empty payload reuse. Compare against shared
+cells that remain occupied. Preserve activation IDs and dense reuse order,
+retain melee frame 17 and keep rotational candidate admission in 053.
 
 ## Experimental Signals
 
