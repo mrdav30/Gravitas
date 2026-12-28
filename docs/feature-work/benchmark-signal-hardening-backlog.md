@@ -1275,9 +1275,19 @@ origin from 14.87 to 9.40 ms. Both improved across all six pairs. Over 288
 measured steps per layout, the 10 ms miss counts fell from 288 each to 53 and 24
 respectively. The voxel loop accounted for about 0.1 ms of the median saving.
 
-**Next check.** Each step traced 49,152 voxels and kept 27,648. Test earlier
-range trimming in GridForge against exact ordered coverage and the distribution
-of full-step times. Keep rotational candidate admission in 053.
+**2026-12-27 ·
+[Rectangular coverage](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#rectangular-coverage).**
+Against `aa9d8c4c` with only GridForge changed, direct index projection and
+dense row copies preserved all 49,152 candidates and 27,648 retained voxels per
+step. At 1,024 spatial bodies, offset mass improved from 9.51 to 8.70 ms and
+shifted origin from 9.30 to 8.52 ms in six paired runs. Their 95th percentiles
+fell to 9.27 and 9.49 ms. Steps over 10 ms fell from 66 and 17 to eight each out
+of 288. Neither layout exceeded 31.25 ms.
+
+**Next check.** Keep 055 open. Measure the cost of republishing surviving
+memberships versus arrivals, including the remaining over-budget steps. Preserve
+missing ID, payload and awake-bit repairs. Keep rotational candidate admission
+in 053.
 
 ## Experimental Signals
 

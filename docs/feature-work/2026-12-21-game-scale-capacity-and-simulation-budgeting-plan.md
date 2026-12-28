@@ -68,6 +68,8 @@ center from sorting occupied voxels that cannot produce a contact.
 when the body still follows the same path.
 The [pose and voxel comparison](#orbit-publication) separates local
 mass and center calculations from spatial membership updates.
+[Rectangular tracing](#rectangular-coverage) measures what GridForge
+can save without changing the voxels Gravitas receives.
 Record results and decisions here as work lands. Keep the
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
 on hold. Gravitas measurement can proceed independently of Trailblazer.
@@ -8098,6 +8100,157 @@ candidates. Require identical ordered coverage, edge inclusion and survivor
 repair across grid boundaries. Retain the alternate layout and melee controls.
 Check host prevalence before using these orbits to estimate game capacity.
 
+<a id="rectangular-coverage"></a>
+
+#### 2026-12-27 · Rectangular voxel tracing
+
+**Question.** After [orbit publication](#orbit-publication), a spatial step
+traced 49,152 voxels and retained 27,648. Can
+[055](benchmark-signal-hardening-backlog.md#grv-benchmark-055) spend less time
+finding and reading those rows while preserving every caller’s coverage?
+
+**Baseline.** On Gravitas `aa9d8c4c` with all four CI pins, the two initial runs
+at 1,024 spatial bodies measured 9.41 and 9.40 ms for offset mass, 9.92 and
+10.01 ms for the shifted origin. Repeat the [discrete layouts](#discrete-orbits)
+on Windows x64 (i7-9700K, .NET 10 Release, `UseLocalLsfStack=true`,
+`DOTNET_TieredCompilation=0`). For the paired comparison keep Gravitas and the
+driver binaries fixed. Swap only GridForge `83f0a24` → local edits (DLL SHA-256
+prefixes `9A5245C1D146` → `859AD5D0CEDC`).
+
+**Isolation.** GridForge snapped rectangular bounds outward in world
+coordinates, clipped them and converted them back to indices. Count whole cell
+intervals inward from each aligned grid end instead. Preserve the snap, order
+and clip sequence, even outside the grid. For dense grids keep the same X, Y, Z
+order in a flat array and append contiguous Z rows to ordinary result lists.
+Overlapping ranges still check duplicates and derived lists still receive
+per-item calls. Sparse storage keeps its own enumeration order. No public API,
+Gravitas filtering or partition policy changed.
+
+A disposable driver placed 1,024 spheres of radius ½ on the same grid, offset
+half a unit in X and Z from their starting positions. Each
+`GridTracer.Resident.GetCoveredVoxelsInto` call used half-unit padding and
+returned 48 voxels. Four alternating trials per build measured 1.038 ms per
+batch on HEAD, 0.692 ms with direct dense indexing, 0.611 ms with direct range
+projection too and 0.284 ms with row copies. These trials compare
+implementations. They exclude physics and filtering.
+
+Six alternating pairs on the final code measured 986 → 269 µs per batch, 3.55 →
+0.97 million thread cycles and zero warm bytes. Take the median of the 81st
+sorted time in 160 samples per process after 16 warmups. The slowest baseline
+process reached 1,918 µs. The other five took 940–1,055 µs and all six candidate
+processes took 263–282 µs. See GridForge `GF-Benchmark-019` for the small, tiled
+and large-domain controls.
+
+**Full steps.** Alternate fresh processes on logical CPU 4, reversing case
+order. Time `Simulate` plus `LateSimulate` at 32 Hz after 17 warmups. Each cell
+is the median across six pairs in ms (25th sorted step of 48 per run).
+
+| Discrete       |    256 planar |   256 spatial |  1,024 planar | 1,024 spatial |
+| -------------- | ------------: | ------------: | ------------: | ------------: |
+| Still          | 0.156 → 0.156 | 0.191 → 0.190 | 0.725 → 0.717 |   1.10 → 1.13 |
+| Centered spin  | 0.170 → 0.169 | 0.519 → 0.520 | 0.769 → 0.767 |   2.49 → 2.48 |
+| Offset mass    | 0.586 → 0.544 |   1.84 → 1.63 |   2.74 → 2.57 |   9.51 → 8.70 |
+| Shifted origin |   1.09 → 1.05 |   1.82 → 1.72 |   4.98 → 4.77 |   9.30 → 8.52 |
+
+At 1,024 spatial bodies both orbits improved in all six pairs on elapsed time
+and thread cycles. Offset mass took 34.17 → 31.14 million cycles, shifted origin
+33.37 → 30.63 million. New process medians ranged from 8.65 to 8.78 ms and 8.40
+to 8.65 ms respectively. Neither orbit reported warm calling-thread allocations
+at this size.
+
+| 1,024 spatial  |     p95 (ms) | Over 10 ms out of 288 | Over 31.25 ms |
+| -------------- | -----------: | --------------------: | ------------: |
+| Offset mass    | 10.46 → 9.27 |                66 → 8 |         0 → 0 |
+| Shifted origin | 10.10 → 9.49 |                17 → 8 |         0 → 0 |
+
+The 95th percentile is the 274th sorted step. The 10 ms target is the physics
+share of a 31.25 ms step. These are separated bodies on one host.
+
+**Control repeat.** Stationary spatial bodies at 1,024 slowed in five of six
+pairs (1.104 → 1.126 ms). Eight more pairs starting with the candidate gave
+1.114 → 1.100 ms, six faster. Treat that difference as inconclusive. Stationary
+and centered-spin cases had five isolated nonzero allocation readings per build
+in the main comparison. One 256-body spatial shifted step also reported 6,136 B
+on the candidate. The repeat covered stationary and shifted layouts at both
+sizes with zero measured bytes. The shifted layout improved at both sizes in all
+eight pairs. The isolated readings remain unexplained.
+
+**Other workloads.** Four alternating pairs per case at 1,024 bodies, in ms. One
+in 16 means one continuous source per 4 × 4 patch.
+
+| 1,024 bodies                               |        Planar |       Spatial |
+| ------------------------------------------ | ------------: | ------------: |
+| Discrete offset mass with a static trigger |   4.16 → 3.77 |   9.60 → 8.72 |
+| Offset mass, 1 in 16 continuous            |   3.87 → 3.74 | 11.49 → 10.63 |
+| Offset mass, all continuous                | 12.75 → 12.60 | 23.93 → 23.42 |
+| Shifted origin, all continuous             |   6.87 → 6.61 |  10.09 → 9.36 |
+
+All four spatial pairs improved in each case. The shifted continuous layout
+missed 10 ms on 131 → 21 of 192 steps. Even partial continuous participation
+still missed on every spatial offset-mass step. Keep rotational candidate
+admission in [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053).
+With a trigger, both builds allocated 608 B once per planar run and 2,736 B once
+per spatial run. The continuous comparisons allocated 0 B on the calling thread.
+
+**Earlier trimming trial.** Only for the single rectangular grid with unit
+edges, replace half-unit padding in the spatial partition call with
+`Fixed64.MinIncrement`. An exact grid-center boundary then still reaches the
+adjacent center. On this lattice the outward snap gives the same 27,648 cells as
+the original inclusive full-edge filter. Keep the filter in the trial. Both
+layouts matched retained order for all 65 recorded steps and matched the final
+replay hashes.
+
+Against the optimized build, four additional pairs gave 8.72 → 8.43 ms for
+offset mass (four improved) and 8.68 → 8.21 ms for the shifted origin (three
+improved). The shortcut would drop valid cells on other grids. For example, with
+half-unit spacing in X and unit spacing in Y and Z, a face at X = ¼ must still
+reach X = 1 under the original padding and full-edge filter. One raw increment
+reaches only X = ½. Keep the trial out of production.
+
+**Gameplay controls.** In four unpinned pairs, traces, per-frame work and
+allocation counts matched. Median summed physics time fell in all three
+scenarios. No scenario step exceeded 31.25 ms.
+
+| Command                         | Sum of physics steps (ms) | Faster pairs |
+| ------------------------------- | ------------------------: | -----------: |
+| `melee-3d 256 shared sync`      |           183.41 → 177.98 |          4/4 |
+| `volley-3d 512 sync continuous` |           216.17 → 206.43 |          4/4 |
+| `volley-2d 512 sync continuous` |             44.21 → 42.21 |          3/4 |
+
+The first spatial impact (step 30) split two pairs each way, with a median of
+7.27 → 7.41 ms. Across both launches and the four flight steps, summed physics
+time fell from 30.24 to 27.98 ms, improving in all four pairs. Melee still had
+one physics step per run above 10 ms on each build.
+
+**Verification.** Recorded 65 steps across 1,024 bodies in both dimensions and
+both orbit layouts. All 266,240 center samples matched HEAD byte for byte.
+Replaying each spatial sphere’s bounds produced identical ordered
+`WorldVoxelIndex` values and filter decisions across 6,389,760 visits. Full
+replay hashes agreed per workload.
+
+Review found two failures in trial builds. Removing a dense grid from a
+diagnostic visitor or replacing it inside a custom list’s first `Add` allowed
+three callbacks instead of one. Dense traversal now stops when the backing array
+changes, including across a suspended iterator.
+
+Both libraries passed Release and ReleaseLean with full reported line, branch
+and method coverage on Windows and Linux x64. Each OS passed 10,242 and 10,103
+Gravitas tests respectively and 1,705 GridForge tests in each profile. All 14
+Gravitas replay fixtures agreed across the four lanes. GridForge NativeAOT
+replay passed in both profiles. The standard publishes emitted MemoryPack
+warnings only. ARM64 was not run. Local captures are under
+`artifacts/rect-aa9d8c4c/`, with final validation under `accepted/`. Drivers are
+disposable.
+
+**Decision.** Keep the GridForge change. Before adding a filtered tracing API,
+split the [previously measured](#orbit-publication) 1.72–1.74 ms spent
+publishing memberships between survivors and new arrivals. Include the remaining
+10 ms misses, both orbits and melee. Preserve repairs for missing payloads, IDs
+and awake bits. Revisit earlier trimming only with per-grid coverage rules that
+also preserve anisotropic cells, sparse holes, mixed metrics and grid
+boundaries. Keep 055 open. Update the Gravitas CI pin after the upstream commit
+lands.
+
 #### Remaining Phase 8 work
 
 Profile the earliest repeatable budget miss before changing runtime code.
@@ -8129,10 +8282,10 @@ control. Take these investigations in order of measured host impact.
   controls. Repeat the [512-shot profile](#planar-burst-impact), spatial
   control and sustained 128-shot timing with thread cycles.
 - For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
-  follow [orbit publication](#orbit-publication) by measuring early
-  rectangular range trimming in GridForge. Preserve exact ordered
-  coverage and compare both orbits and melee. Keep rotational candidate
-  admission in [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053).
+  follow [rectangular tracing](#rectangular-coverage) by separating
+  surviving memberships from arrivals and measuring the remaining
+  10 ms misses. Keep rotational candidate admission in
+  [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053).
 - For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),
   compare host reuse and fresh construction under identical retirement,
   registration and query schedules. Check the higher 20 Hz march allocation.
