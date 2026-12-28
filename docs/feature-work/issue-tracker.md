@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-213`. Check Git history before correcting the counter and leave
+  `GRV-Issue-214`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -21,11 +21,44 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
+<a id="grv-issue-213"></a>
+
+### GRV-Issue-213 — Spatial raycasts lose a tangent hit at maximum distance
+
+**P2 · Open 2026-12-28** · Windows x64 Release on `f64701b1` with
+workflow pins. This is separate from [sphere sweeps](#grv-issue-209).
+
+1. In a fresh `PhysicsScenarioBuilder.Create()` world, register a
+   bodyless unit-radius sphere at `Vector3d.Up`. Set `length` to
+   `Fixed64.MaxValue` and `start` to `Vector3d.Left * length`.
+2. Prepare `RaycastSegmentWorker` from `start` to zero. For the equivalent
+   `FixedBoundSphere`, `CheckSphereOverlaps` reports one point at zero.
+3. With `PhysicsLayerMask.All`, `Query3D.RaycastAll` on the same segment
+   returns no hits. `Query3D.Raycast` from `start` along `Vector3d.Right`
+   for `length` returns false. Both should report the endpoint. Reducing
+   `length` by one raw unit and recomputing `start` restores both hits.
+
+Recheck the intersection buffer and distance reduction in
+[`TryBuildHit`](../../src/Gravitas/Queries/3D/GravitasQuery3DService.Raycast.cs).
+It uses the maximum distance as the empty marker. Verify a real endpoint,
+an empty buffer, nearer hits and equal-distance ordering independently.
+
+## Resolved Issues
+
+Dates retain the recorded resolution/closure, which may precede the commit date.
+Outcomes include documented later superseding corrections; in particular, 021
+and 044 retain their original closure dates. Verification and remaining limits
+are historical, not a claim of a fresh rerun or package release.
+
+**Closeout** links point to maintained completion records or pin pre-compaction
+entries in committed Git history, preserving reproducers, root causes,
+validation, tradeoffs and links to focused records.
+
 <a id="grv-issue-209"></a>
 
 ### GRV-Issue-209 — Sphere sweep discards first contact at maximum distance
 
-**P2 · Open 2026-12-25** · Windows x64 Release on `3ac79877` with
+**P2 · Fixed locally 2026-12-28** · Reported 2026-12-25 · Windows x64 Release on `3ac79877` with
 workflow pins. Both endpoints fit. This affects exact endpoint contact
 in the public sphere worker independently of [208](#grv-issue-208).
 
@@ -40,29 +73,51 @@ in the public sphere worker independently of [208](#grv-issue-208).
    mesh sweep rejects both starts during local coordinate conversion
    before comparing hits. Only the compound isolates the equality error.
 
-**Next in the [work queue](feature-work-overview.md#active-coordination).**
-Reproduce on the current committed build before the
-[capacity investigation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9).
-Keep the compound and mesh outcomes separate. Verify first contact at the
-bound, an equal-distance tie with an existing witness and a shorter cast.
+**Closeout.** On `f64701b1` with its workflow pins, the primitive hit
+and the compound missed. With both local endpoints representable, a
+point cast ending inside a triangle face and tangent sphere casts to
+its edge and vertex all missed at maximum distance. Both shared-edge
+admission cases failed. Relative CCD also missed the translated cube.
+A separate face at X = 1 with radius 1 returned a hit almost one unit
+early because the initial offset to the plane saturated. A slanted face
+on 3x + 4y = 25 with radius 5 had a similar error even with representable
+components. The projection of the offset was too large.
 
-Audit `TryKeepEarlierSweep` and distinguish the first hit from a tie
-with an earlier witness. A valid maximum distance can equal the initial
-upper bound. Check `TrySweepMesh` with a zero-radius cast ending on a
-triangle at the origin so the local segment fits. Verify face, edge and
-vertex controls against FixedMathSharp's wide triangle reducers before
-changing any shared math.
+Gravitas now checks whether a hit has been accepted before comparing
+distances. Equal distances retain the first accepted witness. Rejecting
+a triangle leaves the next one eligible. Triangle features contribute
+distances directly and the worker reconstructs the winning center on
+the original chord. The worker uses the wide triangle solver if the
+initial offset to the first vertex does not fit or if travel plus radius
+reaches or exceeds `Fixed64.MaxValue`. At equality this prevents a rounded
+projection from admitting a slanted face one raw unit beyond the endpoint.
+Public sweeps still require both local endpoints to fit. Relative CCD can
+use the wide solver for a synthetic endpoint outside the local frame.
 
-## Resolved Issues
+FixedMathSharp `520905f9` independently failed all three maximum-distance
+feature tests. Its wide solver now records root and feature presence
+independently of the minimum distance. Land that change first and update
+the Gravitas workflow pin. Recheck the
+[endpoint regressions](../../tests/Gravitas.Tests/Queries/SphereSweepEndpointTests.cs)
+when changing local frame conversion, triangle admission or root selection.
 
-Dates retain the recorded resolution/closure, which may precede the commit date.
-Outcomes include documented later superseding corrections; in particular, 021
-and 044 retain their original closure dates. Verification and remaining limits
-are historical, not a claim of a fresh rerun or package release.
+Nine of twelve Gravitas cases failed on the committed baseline. All twelve
+and all three FixedMathSharp regressions now pass. Windows x64 and Linux
+x64 (Ubuntu under WSL) each passed 10,262 Release and 10,123 ReleaseLean
+Gravitas tests with full reported line, branch and executable method
+coverage. All 14 replay fixtures agreed across those four runs. ARM64
+awaits CI. FixedMathSharp passed 7,747 Release and 7,725 ReleaseLean tests
+on Windows with full reported coverage, plus 49 Chronicler tests per build.
+Both Linux builds passed the 87 focused geometry tests.
 
-**Closeout** links point to maintained completion records or pin pre-compaction
-entries in committed Git history, preserving reproducers, root causes,
-validation, tradeoffs and links to focused records.
+Six alternating Windows Release process pairs with tiering disabled
+checked paths that already hit on HEAD. Median warm time per sweep went
+from 115.4 to 113.8 ns for the compound and 46.80 to 46.78 µs for the
+cube mesh over four units. The relative mesh sweep one raw unit below
+maximum took 239.65 and 239.45 µs respectively. Each process used the
+median of six batches after one warmup. All measured batches allocated
+zero managed bytes on the calling thread. These controls do not measure
+the cost of switching from local to wide arithmetic at the boundary.
 
 <a id="grv-issue-212"></a>
 

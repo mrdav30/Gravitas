@@ -33,8 +33,9 @@ is in Phase 8. The target is a large horde converging on fighting agents.
 Measure movement, close combat, volleys and replacement together before
 claiming a supported population. Follow this order for the next decisions.
 
-1. **Correctness first.** Reproduce [209](issue-tracker.md#grv-issue-209)
-   and resolve the maximum-distance sphere sweep before further tuning.
+1. **Correctness first.** The [sphere sweep](issue-tracker.md#grv-issue-209)
+   is fixed locally. Resolve the separate [raycast miss](issue-tracker.md#grv-issue-213)
+   at maximum distance before further tuning.
 2. **Bring [Phase 9](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9) forward.**
    Compare early crossings in [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055)
    with first actions in [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).

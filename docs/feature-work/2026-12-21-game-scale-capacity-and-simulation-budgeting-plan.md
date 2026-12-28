@@ -8,7 +8,8 @@ the first observed limit and its cause. Name the scene, machine, tick rate
 and quality level for each result.
 
 Follow [Active Coordination](feature-work-overview.md#active-coordination).
-After [issue 209](issue-tracker.md#grv-issue-209), bring the first
+The [sphere sweep](issue-tracker.md#grv-issue-209) is fixed locally.
+After the [raycast fix](issue-tracker.md#grv-issue-213), bring the first
 [Phase 9](#phase-9) comparisons forward to interpret the early crossing
 results. Then [resume Phase 8](#remaining-phase-8-work) with those controls.
 [Phase 10](#phase-10) owns integrated verification. The
@@ -5482,7 +5483,7 @@ A sphere at `(2, 3, 0)` moving `Fixed64.MaxValue - 2` units right toward
 a quad on `x = y` moving two units left reaches the face almost immediately.
 Shifting both one unit left also missed on HEAD. Both placements now
 use the existing wide triangle solver when necessary. The independent
-[maximum-distance miss](issue-tracker.md#grv-issue-209) remains open.
+[maximum-distance miss](issue-tracker.md#grv-issue-209) was fixed separately.
 
 On Windows x64 and Linux x64 (Ubuntu under WSL), each OS passed
 10,115 Release and 9,976 ReleaseLean tests with full reported line,

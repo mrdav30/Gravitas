@@ -253,9 +253,16 @@ convex decomposition, and ambiguous concave-source ordering behind a simple
 query call. Hosts should author concave-looking movers as offline decomposed
 `LSCompoundCollider` assets with stable convex part order.
 
-`SweptSphereQueryWorker.TrySweep(LSCollider collider, ...)` is not a mesh-source
-query. That worker is prepared with a swept sphere source, then tests one target
-collider against that swept sphere.
+`SweptSphereQueryWorker.TrySweep` tests a prepared sphere against one
+target collider. The segment includes its endpoint. A first contact at
+`Fixed64.MaxValue` is valid, including on a compound part or a mesh
+triangle. Check the returned boolean to distinguish a hit from a miss.
+An equally distant candidate keeps the first accepted hit.
+
+For a mesh target, the public worker requires both endpoints to fit the
+mesh's local coordinate frame. If either falls outside that range, the
+worker reports a miss even when the world segment fits. Relative CCD can
+evaluate a synthetic endpoint outside that frame using wide arithmetic.
 
 ## 3D Raycasts
 
