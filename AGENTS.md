@@ -567,6 +567,16 @@ Optimization rules:
 - Add or update benchmarks for meaningful changes to collision dispatch,
   partitioning, raycasting, pooling, or broad-phase behavior.
 
+For capacity work, name the gameplay workload, its tick budget, the smaller
+case to protect and the larger target before tuning. Vary active population,
+local density and simultaneous events separately. Measure complete steps at
+both sizes, including first use, sustained tails, recovery, allocations and
+replay. Report results at each size and compare cumulative gains against
+the starting revision. Stop tuning a cost when the agreed budgets hold
+across repeats. If attribution stalls, record the remaining gap and what
+evidence would justify another pass in the owning plan. Follow the [benchmark intake rules](docs/feature-work/benchmark-signal-hardening-backlog.md#intake-rules)
+for independently actionable findings.
+
 ## Serialization
 
 Serialization is explicit deterministic state-transfer infrastructure. Read

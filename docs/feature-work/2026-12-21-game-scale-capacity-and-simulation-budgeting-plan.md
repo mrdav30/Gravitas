@@ -1,80 +1,46 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-27 · Phase 8 in progress · Discrete off-center motion**
+**2026-12-28 · Phase 8 in progress · Phase 9 investigation scheduled next**
 
-How many units can one strategy match move, bring into contact and wake
-together? How many players can an action server support while projectiles,
-movement and attacks compete for the same tick? Give hosts a measured
-answer for a named scene, machine, tick rate and quality level. Report
-the largest passing population tested, the first observed limit and the
-work responsible for it. Leave room for the rest of the game.
+How many agents can move, fight and fire together while the host still has
+time for the rest of the game? Report the largest passing population tested,
+the first observed limit and its cause. Name the scene, machine, tick rate
+and quality level for each result.
 
-The [spatial cost investigation](#spatial-formation-cost),
-[scratch optimization](#bounded-scratch), [dense melee investigation](#melee-solve),
-[spatial contact work](#spatial-contact-construction) and
-[spatial distribution](#spatial-distribution) brought part of Phase 8
-forward. [Projectile volleys](#phase-5) led to focused checks of
-[planar circle sweeps](#planar-circle-sweeps) and
-[static collection](#planar-static-collection). The
-[action arena](#phase-6) led to a shorter path for
-[planar support](#planar-support-cost). [Sustained play](#phase-7)
-confirmed the spatial burst limit at 128 players. The
-[Phase 8 arena comparison](#spatial-arena-cost) separates the cost
-of sensing opponents from the physics of simultaneous hits. The
-[CCD follow-up](#spatial-projectile-ccd) keeps all shots synchronized
-and separates projectile work from receiver motion. The
-[discrete collision comparison](#arena-discrete-collisions)
-follows those same players through pair selection and response.
-The [voxel comparison](#arena-repeated-visits) measures how often
-the same dynamic pair returns at another height. The
-[preparation profile](#arena-partition-preparation) separates
-shape, inertia and membership updates before pair distribution.
-The [receiver controls](#arena-receiver-continuation) isolate
-the handoff limit. The [static sweep profile](#arena-static-searches)
-follows the receiver through floor contact and the rest of its step.
-The [dynamic search profile](#arena-dynamic-searches) measures
-the next projectile search after each pair changes trajectory.
-The [sphere interval profile](#arena-wide-sphere) follows
-those trajectories into FixedMathSharp and compares the cost
-of finding the shared root and rounding each crossing.
-The [impact timing comparison](#arena-impact-variability) checks
-where elapsed time and simulation-thread cycles diverge.
-The [cuboid–sphere profile](#arena-box-sphere) separates
-floor contacts from trigger checks. The
-[first-action comparison](#first-gameplay-action) separates compilation,
-world initialization and reuse across two games in one process.
-The [volley trace](#volley-tiers) follows the code that runs during the
-first two impacts as the runtime optimizes it. The
-[moving-target comparison](#planar-relative-sweeps) measures
-the cost of repeated hits after warmup. The
-[512-shot profile](#planar-burst-impact) separates continuous searches
-from contact construction and response on the impact tick. The
-[candidate comparison](#planar-candidate-reuse) measures repeated
-searches during flight and impact. The
-[tree profile](#planar-tree-scaling) measures nodes visited per search as
-the volley doubles. The [island profile](#island-wake) measures
-how many bodies the solver visits before each independent contact.
-The [single-contact profile](#single-contact-response) checks how much
-response work remains after continuous collision detection (CCD).
-The [capture profile](#contact-capture) measures how much of that
-work goes into expressing contact points relative to each body.
-The [impact profile](#impact-tick) compares the first volley with a repeat
-and isolates the cost of rebuilding planar shapes as bodies move.
-The [density comparison](#volley-density) separates shot spacing from
-the cost of testing and updating spatial targets.
-The [discrete orbit comparison](#discrete-orbits) separates moving a mass
-center from sorting occupied voxels that cannot produce a contact.
-[Prepared motion](#prepared-orbits) removes a second origin calculation
-when the body still follows the same path.
-The [pose and voxel comparison](#orbit-publication) separates local
-mass and center calculations from spatial membership updates.
-[Rectangular tracing](#rectangular-coverage) measures what GridForge
-can save without changing the voxels Gravitas receives.
-[Spatial membership publication](#membership-publication) checks which
-of those voxels need another write.
-Record results and decisions here as work lands. Keep the
-[parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
-on hold. Gravitas measurement can proceed independently of Trailblazer.
+Follow [Active Coordination](feature-work-overview.md#active-coordination).
+After [issue 209](issue-tracker.md#grv-issue-209), bring the first
+[Phase 9](#phase-9) comparisons forward to interpret the early crossing
+results. Then [resume Phase 8](#remaining-phase-8-work) with those controls.
+[Phase 10](#phase-10) owns integrated verification. The
+[parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12) remains on hold for Trailblazer.
+
+## Horde combat and scale targets
+
+The intended strategy workload is a large zombie horde converging on agents
+who can fight the horde or each other. Use the existing movement, melee,
+volley and replacement cases to isolate costs. In the integrated trial,
+put those actions on the same front. Compare dispersed pursuit with a
+crowded choke point, sustained contact under fire and recovery as casualties
+are replaced. Count moving and fighting agents separately from registered
+bodies, projectiles fired and hits resolved.
+
+Start with 512 and 1,024 active combatants at 32 Hz. These are proposed
+comparison points. If both pass, increase the population to find the next
+limit. If both miss, add a smaller control to find a passing tier.
+Vary shot count independently of population and density. For
+[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059), protect 512 synchronized shots and
+pursue 1,024 as a stretch target. The existing 1,024-shot test expects
+768 hits and 256 misses on a separate range. It cannot establish the
+capacity of a fight with 1,024 active agents.
+
+Keep a smaller case and a larger target for each investigation. Compare
+each against its own committed baseline. Quantify any improvement at both
+sizes, including changes in tail latency and memory. A faster large case
+does not excuse a regression in ordinary play. Compare the combined effect
+of small improvements against the starting revision. Stop tuning a cost when
+the agreed budgets hold across repeats. If attribution stalls, record the
+gap, uncertainty and evidence needed to resume.
+Keep the larger goal visible even if only the smaller case passes.
 
 ## Starting evidence
 
@@ -189,7 +155,8 @@ tiers pass after a miss, investigate the reversal before reporting a limit.
 | [6](#phase-6) | Multiplayer action arena |
 | [7](#phase-7) | Sustained capacity and memory evidence |
 | [8](#phase-8) | Cost attribution and verified improvements |
-| [9](#phase-9) | Host integration and capacity guidance |
+| [9](#phase-9) | Runtime execution, warmup and scheduling |
+| [10](#phase-10) | Integrated host verification and capacity guidance |
 
 <a id="phase-1"></a>
 
@@ -1240,6 +1207,19 @@ capacity decision.
 <a id="phase-8"></a>
 
 ### Phase 8 — Attribute misses and verify improvements
+
+Jump to [remaining work](#remaining-phase-8-work) for the current order.
+Dated decisions below reflect the evidence at the time. Use the
+[tracker](benchmark-signal-hardening-backlog.md#active-signals) for current classifications.
+
+| Workload | Investigation records |
+| --- | --- |
+| Movement and melee | [Scratch clearing](#bounded-scratch), [solver](#melee-solve), [contact construction](#spatial-contact-construction), [distribution](#spatial-distribution), [island wake](#island-wake) |
+| Arena | [Planar support](#planar-support-cost), [sensing](#spatial-arena-cost), [receiver continuation](#arena-receiver-continuation), [impact variability](#arena-impact-variability), [box contacts](#arena-box-sphere) |
+| First use | [Loading](#first-gameplay-action), [compilation and scheduling](#volley-tiers) |
+| Planar volleys | [Circle sweeps](#planar-circle-sweeps), [moving targets](#planar-relative-sweeps), [impact](#impact-tick), [pairs](#planar-pair-construction), [proxy admission](#moving-box-admission) |
+| Spatial volleys | [Launch](#spatial-launch-preparation), [motion](#spatial-motion-refresh), [CCD](#spatial-ccd-lookup), [impact](#spatial-impact-profile), [density](#volley-density) |
+| Off-center motion | [Orbits](#discrete-orbits), [pose](#orbit-publication), [tracing](#rectangular-coverage), [membership](#membership-publication), [crossings](#ordered-crossings), [reuse](#partition-reuse), [detachment](#partition-detachment) |
 
 <a id="spatial-formation-cost"></a>
 
@@ -3889,7 +3869,7 @@ representative rehearsal with Quick JIT off in a dedicated .NET host that
 controls its runtime policy. Where the process is shared or defaults must stay,
 compare repeated representative actions during loading. Charge preparation and
 check the first unrehearsed action too. Keep clocks, scheduling and compiler
-policy outside Gravitas. Verify the actual host reserve in [Phase 9](#phase-9).
+policy outside Gravitas. Verify the actual host reserve in [Phase 10](#phase-10).
 For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059), profile
 moving targets after promotion so startup cannot masquerade as recurring CCD
 cost.
@@ -7662,6 +7642,12 @@ discrete control for
 [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055). Revisit the
 larger volley if a host needs this burst size.
 
+**2026-12-28 update.** The [horde combat goal](#horde-combat-and-scale-targets)
+supersedes this pause. Keep 059 active. The [previous solver comparison](#spatial-impact-profile)
+reduced solver cycles at both sizes but complete steps gave mixed results.
+The box changes above improved both repeat impact medians. Verify the
+transfer to 512 shots for each new change.
+
 **Verification.** All 2,780 focused tests passed against HEAD and the candidate.
 In a disposable build, the tests caught three deliberate errors — truncating
 halves, reusing stale area after resizing and narrowing multi-axis offsets at
@@ -8812,57 +8798,48 @@ controls. Keep runtime policy with the host.
 
 #### Remaining Phase 8 work
 
-Profile the earliest repeatable budget miss before changing runtime code.
-Use the same commands with one factor changed at a time. Separate command
-processing, queries, motion, partition refresh, narrow phase, response,
-CCD and host work. Check the profiler's run against the uninstrumented
-control. Take these investigations in order of measured host impact.
+Use [Phase 9](#phase-9) to distinguish runtime effects from repeatable
+physics work. Profile one factor at a time, checking instrumented runs
+against uninstrumented controls. Separate commands, queries, motion,
+partition refresh, narrow phase, response, CCD and host work.
 
-- For [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060),
-  retain the [pinned comparison](#first-gameplay-action) of the
-  [box contact change](#arena-box-sphere) in both layouts with
-  synchronized fire.
-  Resume tuning on a repeatable warm miss with matching work and
-  an identified phase. Keep [transient hit ownership](#arena-follow-ups)
-  and the queue versus per-body limits separate.
-- For [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061),
-  carry the [volley comparison](#volley-tiers) into the host
-  alongside the spatial objective. Check loading cost, later bursts
-  and host reserve before choosing a deployment policy.
-- For [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059),
-  retain the [density comparison](#volley-density) as a reference.
-  If 1,024 synchronized shots are a host requirement, measure the cost
-  of visiting 18,432 voxels separately from testing their occupants.
-  Preserve candidate order and replay hit counts.
-  Capture scheduling alongside phase cycles for the 512-shot stalls.
-  Keep first-use and sustained comparisons at 512, the 1,024 control and the
-  [circle](#planar-circle-sweeps),
-  [static](#planar-static-collection) and [moving-target](#planar-relative-sweeps)
-  controls. Repeat the [512-shot profile](#planar-burst-impact), spatial
-  control and sustained 128-shot timing with thread cycles.
-- For [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055),
-  follow [detachment and reattachment](#partition-detachment) by
-  comparing first and sustained crossings under host scheduling and
-  tier promotion. Retain shared cells and the gameplay controls. Keep
-  rotational candidate admission in
-  [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053).
-- For [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057),
-  compare host reuse and fresh construction under identical retirement,
-  registration and query schedules. Check the higher 20 Hz march allocation.
-- For [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058),
-  [spatial distribution](#spatial-distribution) now costs less than a
-  millisecond in the profiled holds at 256. If melee remains the host
-  limit, separate the cost of refreshing velocities and applying impulses
-  across the six solver passes. Keep the cold and pooled encounters separate.
-  Keep the independent movement comparison for [056](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
-  when testing distribution or wake traversal.
-- For [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033),
-  keep both cell sizes in the distributed 60 Hz control. Check first-use
-  allocation separately from [repeated sessions](#phase-7).
-- Reopen [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053)
-  tuning only on attributed misses. Preserve both origin layouts, strict
-  separation thresholds, unresolved stops, clipped motion, full turns,
-  query stamps and [solid containment](issue-tracker.md#grv-issue-204).
+1. **Synchronized crossings ([055](benchmark-signal-hardening-backlog.md#grv-benchmark-055)).**
+   Recheck [detachment and reattachment](#partition-detachment) under
+   normal scheduling in both layouts. Keep shared cells, planar orbits,
+   melee and volleys as controls. Compare early and sustained steps before
+   changing another partition operation.
+2. **Supported movement ([056](benchmark-signal-hardening-backlog.md#grv-benchmark-056) and
+   [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033)).** Reprofile pair distribution
+   after the [wake changes](#island-wake). Keep all floor contacts during
+   the 32 Hz passage. Run the distributed 60 Hz control with both cell
+   sizes. Separate frame 65 allocation from [repeated play](#phase-7).
+3. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
+   Recheck spatial impact and sustained hold after the [distribution
+   changes](#spatial-distribution). Isolate first-contact allocation and
+   island construction from six passes of velocity refresh and impulses.
+   Keep independent movement, split fronts and pooled encounters as controls.
+4. **Synchronized volleys ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).**
+   Separate 18,432 voxel visits from occupant checks in the
+   [1,024-shot reference](#volley-density). Keep candidate order, hit
+   counts and recoil. Compare launch through retirement at 512 and 1,024,
+   including [512-shot scheduling](#volley-impact-variation). Retain
+   sustained 128-shot timing, [planar impacts](#planar-burst-impact),
+   [circle](#planar-circle-sweeps), [static](#planar-static-collection)
+   and [moving-target](#planar-relative-sweeps) controls.
+5. **Replacement ([057](benchmark-signal-hardening-backlog.md#grv-benchmark-057)).**
+   Compare host reuse and fresh construction under identical retirement,
+   registration and query schedules. Check quiet frames after respawn,
+   allocation at 20 Hz and recovery from whole and batched replacement.
+
+Keep [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060) as an experimental control.
+Repeat [both arena layouts](#first-gameplay-action) with synchronized
+fire. Resume tuning only on a repeatable warm miss with matching work
+and an identified phase. Retain the [hit ownership and CCD limit
+questions](#arena-follow-ups). Reopen [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053)
+only on misses attributed to rotational candidate admission. Preserve
+both origin layouts, strict separation thresholds, unresolved stops,
+clipped motion, full turns, query stamps and
+[solid containment](issue-tracker.md#grv-issue-204).
 
 **Exit.** For each finding, record the owner and either a verified change
 or a reason to defer with a reopening condition. Rerun the affected
@@ -8871,21 +8848,51 @@ Require comparable work, quality, replay and warm allocations. For runtime
 changes run the repository's focused and full validation, including
 Release and ReleaseLean and applicable native replay checks. Keep
 unverified platforms explicit. Record confirmed defects in the
-[issue tracker](issue-tracker.md) and measurements in the
+[issue tracker](issue-tracker.md) and independent performance signals in the
 [benchmark backlog](benchmark-signal-hardening-backlog.md).
 
 <a id="phase-9"></a>
 
-### Phase 9 — Integrated host verification and guidance
+### Phase 9 — Runtime execution, warmup and scheduling
 
-Repeat one RTS and one action boundary case in a downstream host when
-available. Keep the host responsible for the ordered loop. Include
-GridForge world updates, Trailblazer movement where used, AI, combat,
-command handling, scheduled hashing and checkpoints at real cadences.
-Account for work already inside the physics window once. Compare scripted
-and integrated inputs and explain changes in actual work. Verify the
-resolved provider and consumer revisions together. If upstream changes
-land, update downstream CI build and test pins after landing.
+**Planned 2026-12-28.** Start with the order-sensitive [055 crossings](#partition-detachment).
+[061](benchmark-signal-hardening-backlog.md#grv-benchmark-061) owns the cost of first gameplay
+actions. Use this phase to test explanations shared across workloads.
+The [first-action measurements](#first-gameplay-action) identified
+compilation on the simulation thread. The [volley trace](#volley-tiers)
+also found slow early impacts with no compilation on that thread.
+The cause of the early crossing difference is still open.
+
+**First comparison before resuming Phase 8.** Establish a baseline on
+current HEAD. To reproduce the earlier difference, compare `3d321e84`
+with its parent `3a27ed0a` using their matching pinned dependencies. Run
+fresh processes at runtime defaults with normal scheduling. Balance build
+and layout order independently. Compare the first 48 measured crossings
+with later windows, retaining individual ticks, total time, budget misses,
+thread cycles and work counts. Run identical binaries in both positions
+to estimate order effects. Repeat with fixed affinity as a separate
+diagnostic. Check the original workload against a public host loop with
+normal tick pacing. Record any unavailable host evidence.
+
+**Attribution.** In separate matched captures, align tick timestamps with
+method compilation, transitions to optimized code, garbage collections,
+thread switches and time waiting to run. Compare elapsed time with simulation
+thread CPU time and cycles. Record profiler overhead and missing events.
+Test one change per comparison, starting with Quick JIT, dynamic
+profile-guided optimization and tiered compilation individually disabled
+against defaults. Record effective settings and any features disabled
+together. Treat those comparisons as combined effects.
+A timing difference alone cannot identify a cause. Return to Phase 8 with
+a reproducible comparison protocol and a conclusion or a specific unresolved
+question for 055.
+
+**Check other workloads.** Carry that protocol into a supported formation,
+the [planar volley](#volley-tiers), both [spatial volley sizes](#volley-density)
+and the 128-player [arena](#arena-follow-ups). Include cold entry, first
+and later bursts, quiet movement and recovery. Check Windows and Linux
+separately. Compare NativeAOT where the same host and workload can be built.
+Verify equivalent inputs, loaded dependencies, work and replay for each
+comparison. Keep deployment settings under host control.
 
 **Optional warmup during loading.** Compare a direct start with a short
 rehearsal, using the [volley results](#volley-tiers) as a starting point. Launch
@@ -8902,6 +8909,34 @@ and memory alongside first and later bursts on each shipping runtime, including
 AOT where applicable. Leave runtime policy with the host. Consider a shared LSF
 helper only if an integrated trial shows a worthwhile benefit over a host
 running the same loop directly.
+
+**Exit.** Record the conditions that reproduce each stall, the attributed
+cost or remaining uncertainty, and loading time, memory and gameplay
+tradeoffs. Require uninstrumented repeats before recommending a host choice.
+Carry open deployment questions into Phase 10.
+
+<a id="phase-9--integrated-host-verification-and-guidance"></a>
+<a id="phase-10"></a>
+
+### Phase 10 — Integrated host verification and guidance
+
+Repeat one RTS and one action boundary case in a downstream host when
+available. Use the [horde combat workload](#horde-combat-and-scale-targets)
+for the RTS trial. Compare the combined front with matched movement,
+melee and no-fire controls. Verify progress, physical support, attacks,
+hits, retirement and recovery under repeated waves. Retain both layouts
+of the 128-player arena and the 64-player control for the action trial.
+
+Keep the host responsible for the ordered loop. Include GridForge world
+updates, Trailblazer movement where used, AI, combat, commands, hashing
+and checkpoints at real cadences. Account for work inside physics once.
+If scheduled hashing exhausts the reserve, bring forward the
+[050](benchmark-signal-hardening-backlog.md#grv-benchmark-050) comparison from
+[parity Phase 14](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14). Compare scripted and integrated inputs
+and explain differences in actual work. Recheck [Phase 9](#phase-9)
+loading options on the shipping runtime. Verify provider and consumer
+revisions together and update downstream CI build and test pins after
+upstream changes land.
 
 **Exit.** Report tested limits by scene, rate, dimension, hardware and
 quality settings. Give the last passing and first failing tiers, worst

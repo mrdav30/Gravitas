@@ -28,48 +28,36 @@ instead of burying it in notes.
 
 ## Active Coordination
 
-- [Game-Scale Capacity and Simulation Budgeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md)
-  — **Phase 8 in progress.** The short planar movement screen fit the
-  physics cap through 2,048 units. Over 500 seconds at 32 Hz the
-  2,048-unit march p99 fell on opposite sides of the 10 ms cap. [Whole-formation replacement](benchmark-signal-hardening-backlog.md#grv-benchmark-057)
-  can exceed the tick interval. [Supported 3D movement](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
-  missed the physics cap even at 256 on the original runtime.
-  [SwiftCollections now bounds scratch clearing locally](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#bounded-scratch).
-  Keep the measured source build separate from released packages.
-  [Sustained melee](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-4)
-  exceeded the full 32 Hz tick at 512 spatial or 1,024 planar units.
-  [Reusing planar levers and skipping zero-torque inertia work](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-solve)
-  reduced hold medians. [Spatial contact reuse](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-contact-construction)
-  lowered 3D hold medians further. [Skipping repeated dynamic pairs](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-distribution)
-  brought the 256 spatial hold close to 10 ms. Impact and the extended
-  hold still exceeded the cap.
-  [Projectile volleys](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-5)
-  showed how simultaneous impacts can exhaust the tick budget even
-  after reusing the projectiles. [Planar circle hit reuse](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-circle-sweeps)
-  brought four groups of 32 under the cap in two short runs.
-  [Perpendicular box hits](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-static-collection)
-  brought the planar 128-shot synchronized median below 10 ms.
-  [Larger bursts](benchmark-signal-hardening-backlog.md#grv-benchmark-059)
-  still exceeded the budget.
-  In [sustained sessions](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-7),
-  four batches reduced 32 Hz replacement spikes but kept the same
-  construction cost. Every reused spatial impact at 128 players
-  exceeded 5 ms.
-  [Direct sphere surface queries](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-arena-cost)
-  reduced sensing time by about 69% at the crowded objective.
-  [Simultaneous impact physics](benchmark-signal-hardening-backlog.md#grv-benchmark-060)
-  still exceeds 5 ms at the 128-player objective after improvements to
-  [continuous collision detection](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-projectile-ccd)
-  and [repeated dynamic visits](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#arena-repeated-visits).
-  Track [first use](benchmark-signal-hardening-backlog.md#grv-benchmark-061)
-  separately from reuse.
-  Keep registered population, simultaneous activity and local density separate.
-- [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md)
-  — **On hold.** The [first eleven phases passed native CI](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification).
-  Resume with [Phase 12](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12)
-  when Trailblazer is ready to adopt spatial support queries.
-  The plan links each defect reproduction and measured performance signal
-  to its verification phase.
+[Game-Scale Capacity and Simulation Budgeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#implementation-sequence)
+is in Phase 8. The target is a large horde converging on fighting agents.
+Measure movement, close combat, volleys and replacement together before
+claiming a supported population. Follow this order for the next decisions.
+
+1. **Correctness first.** Reproduce [209](issue-tracker.md#grv-issue-209)
+   and resolve the maximum-distance sphere sweep before further tuning.
+2. **Bring [Phase 9](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9) forward.**
+   Compare early crossings in [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055)
+   with first actions in [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
+   Separate compilation and scheduling from sustained physics costs.
+3. **Resume [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).** Recheck
+   [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055) across early and repeated crossings.
+4. **Move the horde.** Profile supported movement in one formation
+   ([056](benchmark-signal-hardening-backlog.md#grv-benchmark-056)) alongside distributed wake and partition
+   costs ([033](benchmark-signal-hardening-backlog.md#grv-benchmark-033)).
+5. **Sustain melee.** Measure the first clash and the cost of holding a
+   dense front ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).
+6. **Scale volleys.** Pursue 1,024 synchronized shots while protecting the
+   512-shot workload ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).
+7. **Replace casualties.** Compare fresh construction and reuse under
+   matched retirement and replacement schedules ([057](benchmark-signal-hardening-backlog.md#grv-benchmark-057)).
+8. **Verify the integrated host.** [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10)
+   checks strategy and action budgets, recovery and room for gameplay.
+   Keep the [128-player arena](benchmark-signal-hardening-backlog.md#grv-benchmark-060) as a control.
+9. **Resume [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12)**
+   when Trailblazer can adopt spatial support queries. The plan is on hold
+   after [native verification](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification) of Phases 1–11.
+   [Phase 14](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14) owns signals 049–051. Bring replay profiling
+   forward if scheduled hashing exhausts the host reserve.
 
 ## Deferred Design
 

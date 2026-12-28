@@ -4,6 +4,11 @@
 
 Phases 1–11 passed [native CI](#native-verification). Resume at
 [Phase 12](#phase-12) when Trailblazer integration work can proceed.
+The [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) can proceed independently.
+[Phase 14](#phase-14) retains 049–051. If scheduled replay hashing
+exhausts the integrated host reserve, bring the [050](benchmark-signal-hardening-backlog.md#grv-benchmark-050)
+measurement forward and link the result here. Keep the parity acceptance
+checks in this plan.
 [GRV-Issue-202](issue-tracker.md#grv-issue-202) is tracked separately.
 
 The audit established that a world can lose collisions after reattachment,

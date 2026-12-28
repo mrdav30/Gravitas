@@ -40,6 +40,12 @@ in the public sphere worker independently of [208](#grv-issue-208).
    mesh sweep rejects both starts during local coordinate conversion
    before comparing hits. Only the compound isolates the equality error.
 
+**Next in the [work queue](feature-work-overview.md#active-coordination).**
+Reproduce on the current committed build before the
+[capacity investigation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9).
+Keep the compound and mesh outcomes separate. Verify first contact at the
+bound, an equal-distance tie with an existing witness and a shorter cast.
+
 Audit `TryKeepEarlierSweep` and distinguish the first hit from a tie
 with an earlier witness. A valid maximum distance can equal the initial
 upper bound. Check `TrySweepMesh` with a zero-radius cast ending on a
