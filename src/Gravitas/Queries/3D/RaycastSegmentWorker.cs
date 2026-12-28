@@ -21,13 +21,17 @@ public sealed class RaycastSegmentWorker
     private Vector3d _cachedOrigin;
     private Vector3d _cachedEnd;
     private Vector3d _cachedSegment;
-    private Vector3d _segmentDirection;
+    private Vector3d? _segmentDirection;
     private Fixed64 _segmentLength;
     private bool _segmentIsValid;
     private bool _calculateIntersections;
     private readonly SwiftList<int> _meshTriangleBuffer = new();
 
-    internal Vector3d SegmentDirection => _segmentDirection;
+    // Sphere and finite-axis checks only need the chord. Normalize once if
+    // a caller needs a hit direction or an axis-aligned box needs clipping.
+    internal Vector3d SegmentDirection => _segmentDirection ??= _cachedSegment.Normalized;
+
+    internal Fixed64 SegmentLength => _segmentLength;
 
     /// <summary>
     /// Prepares this worker for overlap checks against the line segment between two points.
@@ -39,22 +43,20 @@ public sealed class RaycastSegmentWorker
     {
         _cachedOrigin = p1;
         _cachedEnd = p2;
+        _segmentDirection = null;
+        _calculateIntersections = calculateIntersectionPoints;
 
         if (!Vector3d.TrySubtract(p2, p1, out Vector3d segment)
             || !Vector3d.TryGetMagnitude(segment, out _segmentLength))
         {
             _segmentLength = Fixed64.Zero;
             _cachedSegment = Vector3d.Zero;
-            _segmentDirection = Vector3d.Zero;
             _segmentIsValid = false;
-            _calculateIntersections = calculateIntersectionPoints;
             return;
         }
 
         _cachedSegment = segment;
-        _segmentDirection = _segmentLength == Fixed64.Zero ? Vector3d.Zero : segment.Normalized;
         _segmentIsValid = true;
-        _calculateIntersections = calculateIntersectionPoints;
     }
 
     /// <summary>
@@ -328,9 +330,10 @@ public sealed class RaycastSegmentWorker
         if (_cachedSegment.IsZero)
             return CheckPointInsideBox(min, max, ref outputIntersectionPoints);
 
+        Vector3d direction = SegmentDirection;
         if (!SweepBoundsUtility.TryClipSegment(
             _cachedOrigin,
-            _segmentDirection,
+            direction,
             _segmentLength,
             min,
             max,
@@ -342,9 +345,9 @@ public sealed class RaycastSegmentWorker
 
         if (_calculateIntersections)
         {
-            outputIntersectionPoints.Add(_cachedOrigin + _segmentDirection * entry);
+            outputIntersectionPoints.Add(_cachedOrigin + direction * entry);
             if (exit != entry)
-                outputIntersectionPoints.Add(_cachedOrigin + _segmentDirection * exit);
+                outputIntersectionPoints.Add(_cachedOrigin + direction * exit);
         }
 
         return true;

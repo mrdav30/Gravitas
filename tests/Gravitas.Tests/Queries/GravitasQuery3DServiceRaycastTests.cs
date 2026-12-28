@@ -161,6 +161,93 @@ public sealed class GravitasQuery3DServiceRaycastTests
         return sphere;
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Raycast_ShouldKeepTangentAtLastRepresentableDistance(int rawReduction)
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        var sphere = new LSSphereCollider { Radius = Fixed64.One };
+        scene.InitializeStaticCollider(sphere, Vector3d.Up);
+        Fixed64 length = Fixed64.MaxValue - Fixed64.FromRaw(rawReduction);
+        Vector3d start = Vector3d.Left * length;
+        var query = scene.Context.Query3D;
+        var hits = new SwiftList<Physics3DHit>();
+
+        bool found = query.Raycast(start, Vector3d.Right, length, out var closest, PhysicsLayerMask.All);
+        int count = query.RaycastAll(start, Vector3d.Zero, PhysicsLayerMask.All, hits);
+
+        Assert.Equal((true, 1), (found, count));
+        Assert.Same(sphere, closest.Collider);
+        Assert.Equal(length, closest.Distance);
+        Assert.Equal(Vector3d.Zero, closest.Point);
+        Assert.Equal(Vector3d.Down, closest.Normal);
+        Assert.Equal(closest, hits[0]);
+    }
+
+    [Fact]
+    public void Raycast_ShouldOrderMaximumDistanceTiesByColliderId()
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        var first = new LSSphereCollider { Radius = Fixed64.One };
+        var second = new LSSphereCollider { Radius = Fixed64.One };
+        scene.InitializeStaticCollider(first, Vector3d.Up);
+        scene.InitializeStaticCollider(second, Vector3d.Down);
+        var query = scene.Context.Query3D;
+        Vector3d start = Vector3d.Left * Fixed64.MaxValue;
+        var hits = new SwiftList<Physics3DHit>();
+
+        Assert.Equal(2, query.RaycastAll(start, Vector3d.Zero, PhysicsLayerMask.All, hits));
+        Assert.Same(first, hits[0].Collider);
+        Assert.Same(second, hits[1].Collider);
+        Assert.Equal(Fixed64.MaxValue, hits[0].Distance);
+        Assert.Equal(Fixed64.MaxValue, hits[1].Distance);
+        Assert.True(query.Raycast(start, Vector3d.Right, Fixed64.MaxValue, out var closest, PhysicsLayerMask.All));
+        Assert.Equal(hits[0], closest);
+    }
+
+    [Fact]
+    public void RaycastBatch_ShouldDistinguishDiagonalTangentsOneRawUnitApartNearMaximum()
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        var far = new LSSphereCollider { Radius = Fixed64.One };
+        var near = new LSSphereCollider { Radius = Fixed64.One };
+        scene.InitializeStaticCollider(far, Vector3d.Up);
+        var nearPoint = new Vector3d(-Fixed64.MinIncrement, Fixed64.Zero, -Fixed64.MinIncrement);
+        scene.InitializeStaticCollider(near, nearPoint + Vector3d.Up);
+
+        // Rounding sqrt(2 * c²) for c and c - 1 gives MaxValue - 1 and MaxValue - 2 raw.
+        var c = Fixed64.FromRaw(6_521_908_912_666_391_105L);
+        var start = new Vector3d(-c, Fixed64.Zero, -c);
+        var requests = new[] { new PhysicsRaycast3DRequest(start, Vector3d.Zero, PhysicsLayerMask.All) };
+        var closest = new Physics3DHit[1];
+        var hits = new SwiftList<Physics3DHit>();
+        var ranges = new PhysicsQueryHitRange[1];
+        var query = scene.Context.Query3D;
+
+        Assert.Equal(2, query.RaycastAllBatch(requests, hits, ranges));
+        Assert.Equal(2, ranges[0].Count);
+        Assert.Same(near, hits[0].Collider);
+        Assert.Equal(nearPoint, hits[0].Point);
+        Assert.Equal(Fixed64.FromRaw(long.MaxValue - 2), hits[0].Distance);
+        Assert.Same(far, hits[1].Collider);
+        Assert.Equal(Fixed64.FromRaw(long.MaxValue - 1), hits[1].Distance);
+        Assert.Equal(1, query.RaycastBatch(requests, closest));
+        Assert.Equal(hits[0], closest[0]);
+    }
+
+    [Fact]
+    public void Raycast_ShouldRejectUnrepresentableIntersectionDistance()
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        var collider = new UnsupportedTestCollider3D { RayIntersectionOverride = Vector3d.Right };
+        scene.InitializeStaticCollider(collider, Vector3d.Zero);
+
+        Assert.False(scene.Context.Query3D.Raycast(Vector3d.Left * Fixed64.MaxValue,
+            Vector3d.Right, Fixed64.MaxValue, out var hit, PhysicsLayerMask.All));
+        Assert.Equal(default, hit);
+    }
+
     [Fact]
     public void RaycastAll_ShouldReturnHitsOrderedByDistanceWithinContext()
     {

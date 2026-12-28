@@ -49,7 +49,8 @@ public sealed partial class GravitasQuery3DService
             return false;
         }
 
-        BeginRaycastTrace(origin, end);
+        _worker.PrepareSegmentCheck(origin, end);
+        BeginRaycastTrace();
         bool hit = TryFindClosestHit(origin, end, rayDirection, out raycastHit);
         _context.Diagnostics.EmitRayQuery(
             origin,
@@ -82,17 +83,10 @@ public sealed partial class GravitasQuery3DService
         _currentLayerMask = layerMask;
         results.Clear();
 
-        if (!Vector3d.TrySubtract(end3d, start3d, out Vector3d segment)
-            || !Vector3d.TryGetMagnitude(segment, out Fixed64 segmentLength)
-            || segmentLength == Fixed64.Zero)
-        {
-            ResetLastQueryCounters();
+        if (!TryBeginRaycastSegment(start3d, end3d))
             return 0;
-        }
 
-        BeginRaycastTrace(start3d, end3d);
-        AddAllHits(start3d, end3d, segment.Normalized, results);
-        Physics3DHitSorter.SortByDistance(results);
+        AddAllHits(start3d, end3d, results);
         _context.Diagnostics.EmitRayQuery(
             start3d,
             end3d,
@@ -104,7 +98,20 @@ public sealed partial class GravitasQuery3DService
         return results.Count;
     }
 
-    private void BeginRaycastTrace(Vector3d start, Vector3d end)
+    private bool TryBeginRaycastSegment(Vector3d start, Vector3d end)
+    {
+        _worker.PrepareSegmentCheck(start, end);
+        if (_worker.SegmentLength == Fixed64.Zero)
+        {
+            ResetLastQueryCounters();
+            return false;
+        }
+
+        BeginRaycastTrace();
+        return true;
+    }
+
+    private void BeginRaycastTrace()
     {
         _redundantColliderCheck.Clear();
         _bufferIntersectionPoints.FastClear();
@@ -114,7 +121,6 @@ public sealed partial class GravitasQuery3DService
         _currentIncludeTriggers = true;
         ResetLastQueryCounters();
         NextRaycastVersion();
-        _worker.PrepareSegmentCheck(start, end);
     }
 
     private bool TryFindClosestHit(Vector3d start, Vector3d end, Vector3d direction, out Physics3DHit raycastHit)
@@ -128,9 +134,10 @@ public sealed partial class GravitasQuery3DService
         return found;
     }
 
-    private void AddAllHits(Vector3d start, Vector3d end, Vector3d direction, SwiftList<Physics3DHit> results)
+    private void AddAllHits(Vector3d start, Vector3d end, SwiftList<Physics3DHit> results)
     {
-        TraceLineForAllHits(start, end, direction, results);
+        TraceLineForAllHits(start, end, _worker.SegmentDirection, results);
+        Physics3DHitSorter.SortByDistance(results);
     }
 
     private bool TryBuildHitForCollider(
@@ -151,20 +158,31 @@ public sealed partial class GravitasQuery3DService
         Vector3d direction,
         out Physics3DHit raycastHit)
     {
-        Fixed64 closestDistance = Fixed64.MaxValue;
+        bool found = false;
+        Fixed64 closestDistance = Fixed64.Zero;
         Vector3d closestIntersection = Vector3d.Zero;
 
         for (int i = _bufferIntersectionPoints.Count - 1; i >= 0; i--)
         {
-            Fixed64 dist = Vector3d.Distance(_bufferIntersectionPoints[i], origin);
-            if (dist < closestDistance)
-            {
-                closestDistance = dist;
-                closestIntersection = _bufferIntersectionPoints[i];
-            }
+            Vector3d point = _bufferIntersectionPoints[i];
+            // A saturated square can hide distinct long distances, including
+            // a valid endpoint at MaxValue. Round those from the original points.
+            Fixed64 square = Vector3d.DistanceSquared(point, origin);
+            Fixed64 distance;
+            if (square != Fixed64.MaxValue)
+                distance = FixedMath.Sqrt(square);
+            else if (!Vector3d.TryGetDistance(point, origin, out distance))
+                continue;
+
+            if (!PhysicsHitSelectionPolicy.ShouldReplaceDistance(distance, found, closestDistance))
+                continue;
+
+            found = true;
+            closestDistance = distance;
+            closestIntersection = point;
         }
 
-        if (closestDistance == Fixed64.MaxValue)
+        if (!found)
         {
             raycastHit = default;
             return false;

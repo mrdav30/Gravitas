@@ -8,8 +8,8 @@ the first observed limit and its cause. Name the scene, machine, tick rate
 and quality level for each result.
 
 Follow [Active Coordination](feature-work-overview.md#active-coordination).
-The [sphere sweep](issue-tracker.md#grv-issue-209) is fixed locally.
-After the [raycast fix](issue-tracker.md#grv-issue-213), bring the first
+With the maximum-distance [sphere sweep](issue-tracker.md#grv-issue-209)
+and [raycast](issue-tracker.md#grv-issue-213) fixes in place, bring the first
 [Phase 9](#phase-9) comparisons forward to interpret the early crossing
 results. Then [resume Phase 8](#remaining-phase-8-work) with those controls.
 [Phase 10](#phase-10) owns integrated verification. The

@@ -24,6 +24,8 @@ internal sealed class UnsupportedTestCollider3D : LSCollider
 
     internal bool ReportRayOverlapWithoutIntersection { get; set; }
 
+    internal Vector3d? RayIntersectionOverride { get; set; }
+
     internal bool DeactivateOnInitialize { get; set; }
 
     internal Vector3d? ClosestPointOverride { get; set; }
@@ -94,6 +96,12 @@ internal sealed class UnsupportedTestCollider3D : LSCollider
             Vector3d.Zero);
     }
 
-    public override bool ColliderOverlapsRay(RaycastSegmentWorker worker, ref SwiftList<Vector3d> outputIntersectionPoints) =>
-        ReportRayOverlapWithoutIntersection;
+    public override bool ColliderOverlapsRay(RaycastSegmentWorker worker, ref SwiftList<Vector3d> outputIntersectionPoints)
+    {
+        if (RayIntersectionOverride is not Vector3d point)
+            return ReportRayOverlapWithoutIntersection;
+
+        outputIntersectionPoints.Add(point);
+        return true;
+    }
 }

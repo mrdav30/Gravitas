@@ -270,6 +270,12 @@ evaluate a synthetic endpoint outside that frame using wide arithmetic.
 returns the hit count, and sorts by distance then collider ID. Closest-hit
 raycasts use the same ordering rule.
 
+The segment includes its endpoint. A hit at `Fixed64.MaxValue` is valid
+for both individual and batched raycasts. For long rays whose squared
+hit distance exceeds the scalar range, the service rounds the distance
+directly from the origin and intersection point. It skips points whose
+distance cannot be represented.
+
 Candidate path:
 
 1. prepare the segment worker.

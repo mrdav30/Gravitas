@@ -21,11 +21,24 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
+No open issues.
+
+## Resolved Issues
+
+Dates retain the recorded resolution/closure, which may precede the commit date.
+Outcomes include documented later superseding corrections; in particular, 021
+and 044 retain their original closure dates. Verification and remaining limits
+are historical, not a claim of a fresh rerun or package release.
+
+**Closeout** links point to maintained completion records or pin pre-compaction
+entries in committed Git history, preserving reproducers, root causes,
+validation, tradeoffs and links to focused records.
+
 <a id="grv-issue-213"></a>
 
 ### GRV-Issue-213 — Spatial raycasts lose a tangent hit at maximum distance
 
-**P2 · Open 2026-12-28** · Windows x64 Release on `f64701b1` with
+**P2 · Fixed locally 2026-12-28** · Windows x64 Release on `f64701b1` with
 workflow pins. This is separate from [sphere sweeps](#grv-issue-209).
 
 1. In a fresh `PhysicsScenarioBuilder.Create()` world, register a
@@ -38,21 +51,42 @@ workflow pins. This is separate from [sphere sweeps](#grv-issue-209).
    for `length` returns false. Both should report the endpoint. Reducing
    `length` by one raw unit and recomputing `start` restores both hits.
 
-Recheck the intersection buffer and distance reduction in
-[`TryBuildHit`](../../src/Gravitas/Queries/3D/GravitasQuery3DService.Raycast.cs).
-It uses the maximum distance as the empty marker. Verify a real endpoint,
-an empty buffer, nearer hits and equal-distance ordering independently.
+**Closeout.** On `9d0098dd` the worker still returned the point and both
+queries discarded it. This reproduced with the committed FixedMathSharp
+pin `b0bc6db5` and with `f038d792`. Two colliders tangent at the same
+endpoint also returned no hits. A diagonal batch exposed a second cause.
+Two distinct distances one and two raw units below the maximum both
+rounded to the maximum when the squared distances saturated.
 
-## Resolved Issues
+[`TryBuildHit`](../../src/Gravitas/Queries/3D/GravitasQuery3DService.Raycast.cs)
+now tracks hit presence separately. When the squared distance saturates,
+it uses `Vector3d.TryGetDistance` on the original points. This keeps
+distinct long hits in order and rejects an unrepresentable distance.
+An empty buffer still produces a miss. Equal distances retain the first
+point in reverse buffer order and use collider ID across colliders.
+Recheck the [raycast regressions](../../tests/Gravitas.Tests/Queries/GravitasQuery3DServiceRaycastTests.cs)
+when changing distance rounding or selection in single and batch queries.
 
-Dates retain the recorded resolution/closure, which may precede the commit date.
-Outcomes include documented later superseding corrections; in particular, 021
-and 044 retain their original closure dates. Verification and remaining limits
-are historical, not a claim of a fresh rerun or package release.
+The first fix added time on long rays. The segment worker now validates
+each chord once for endpoint and batch queries and computes its direction
+on first use. Each preparation resets that direction. Directional queries
+still report the normalized input direction. A forward and reverse
+[batch test](../../tests/Gravitas.Tests/Queries/GravitasQuery3DBatchTests.cs)
+checks that consecutive requests use their own directions.
 
-**Closeout** links point to maintained completion records or pin pre-compaction
-entries in committed Git history, preserving reproducers, root causes,
-validation, tradeoffs and links to focused records.
+Six alternating Windows Release process pairs compared `9d0098dd` and
+the final fix with `f038d792` on both sides and tiering disabled.
+Each process used six timed batches after one warmup. Median time per
+sphere query went from 2.005 to 1.949 µs for a short tangent, 2.502 to
+2.486 µs for a crossing and 2.681 to 2.593 µs for all hits. A 65,536-unit
+tangent took 1.991 then 1.964 µs. The diagonal from (−65,536, 0, −65,536)
+to zero took 4.569 then 4.428 µs. All measured batches allocated zero
+managed bytes on the calling thread. These controls already hit on HEAD.
+
+Windows x64 and Linux x64 (Ubuntu under WSL) each passed 10,267 Release
+and 10,128 ReleaseLean tests with full reported line, branch and executable
+method coverage. All 14 replay fixtures agreed across the four runs.
+ARM64 awaits CI.
 
 <a id="grv-issue-209"></a>
 

@@ -110,6 +110,8 @@ public sealed class GravitasQuery3DBatchTests
         hits[3].Collider.Should().BeSameAs(near);
         hits[0].Distance.Should().BeLessThan(hits[1].Distance);
         hits[2].Distance.Should().BeLessThan(hits[3].Distance);
+        hits[0].Direction.Should().Be(Vector3d.Right);
+        hits[2].Direction.Should().Be(Vector3d.Left);
     }
 
     [Fact]

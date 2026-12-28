@@ -268,35 +268,23 @@ public sealed partial class GravitasQuery3DService
     private bool TryRaycastBatchRequest(PhysicsRaycast3DRequest request, out Physics3DHit hit)
     {
         _currentLayerMask = request.LayerMask;
-        if (!Vector3d.TrySubtract(request.End, request.Start, out Vector3d segment)
-            || !Vector3d.TryGetMagnitude(segment, out Fixed64 segmentLength)
-            || segmentLength == Fixed64.Zero)
+        if (!TryBeginRaycastSegment(request.Start, request.End))
         {
-            ResetLastQueryCounters();
             hit = default;
             return false;
         }
 
-        Vector3d direction = segment.Normalized;
-        BeginRaycastTrace(request.Start, request.End);
-        return TryFindClosestHit(request.Start, request.End, direction, out hit);
+        return TryFindClosestHit(request.Start, request.End, _worker.SegmentDirection, out hit);
     }
 
     private int RaycastAllBatchRequest(PhysicsRaycast3DRequest request, SwiftList<Physics3DHit> results)
     {
         _currentLayerMask = request.LayerMask;
         results.Clear();
-        if (!Vector3d.TrySubtract(request.End, request.Start, out Vector3d segment)
-            || !Vector3d.TryGetMagnitude(segment, out Fixed64 segmentLength)
-            || segmentLength == Fixed64.Zero)
-        {
-            ResetLastQueryCounters();
+        if (!TryBeginRaycastSegment(request.Start, request.End))
             return 0;
-        }
 
-        BeginRaycastTrace(request.Start, request.End);
-        AddAllHits(request.Start, request.End, segment.Normalized, results);
-        Physics3DHitSorter.SortByDistance(results);
+        AddAllHits(request.Start, request.End, results);
         return results.Count;
     }
 
