@@ -16,6 +16,94 @@ namespace Gravitas.Tests.Partitions;
 /// <summary>Checks physical continuity across differently grouped grids and sparse world lifetimes.</summary>
 public sealed class ScanCellSeamTests
 {
+    [Fact]
+    public void FirstCornerCrossing_ReusesStorageAndDropsDepartedCells()
+    {
+        using var world = new GridWorld();
+        var configuration = new GridConfiguration(Vector3d.Zero, new Vector3d(2, 0, 1),
+            new GridLayout(new GridDimensions(1)));
+        Assert.True(world.TryAddGrid(configuration, out var slot));
+        Voxel a = At(0, 0), b = At(0, 1), c = At(1, 0), d = At(1, 1), e = At(2, 0);
+        Voxel[] corner = { a, b, c, d };
+        var cells = new SwiftList<ScanCell>();
+        var coverage = new PartitionCoverage();
+        coverage.Update(world, new[] { a }, cells);
+
+        long before = System.GC.GetAllocatedBytesForCurrentThread();
+        coverage.Update(world, corner, cells);
+        long allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, allocated);
+        Assert.Equal(4, cells.Count);
+        for (int i = 0; i < corner.Length; i++)
+        {
+            Assert.Equal(corner[i].ScanCellKey, cells[i].WorldIndex.CellKey);
+            Assert.True(coverage.ContainsCell(cells[i].WorldIndex));
+        }
+
+        coverage.Update(world, new[] { a, b, c, d, e }, cells);
+        Assert.Equal(5, cells.Count);
+        WorldScanCellIndex first = cells[0].WorldIndex, last = cells[4].WorldIndex;
+        Assert.True(coverage.ContainsCell(last));
+        coverage.Update(world, new[] { b }, cells);
+        Assert.False(coverage.ContainsCell(first));
+        Assert.False(coverage.ContainsCell(last));
+        Assert.True(coverage.ContainsCell(cells[0].WorldIndex));
+        coverage.Clear();
+        Assert.False(coverage.ContainsCell(cells[0].WorldIndex));
+
+        Voxel At(int x, int z)
+        {
+            Assert.True(world.ActiveGrids[slot].TryGetVoxel(new VoxelIndex(x, 0, z), out var voxel));
+            return voxel!;
+        }
+    }
+
+    [Fact]
+    public void Coverage_RejectsReusedCellKeysAcrossSparseEditsGridsAndWorlds()
+    {
+        using var world = new GridWorld();
+        using var other = new GridWorld();
+        var layout = new GridLayout(new GridDimensions(1), GridStorageKind.Sparse);
+        var configuration = new GridConfiguration(Vector3d.Zero, Vector3d.Right, layout);
+        VoxelIndex left = new(0, 0, 0), right = new(1, 0, 0);
+        var residents = new[] { left, right };
+        Assert.True(world.TryAddGrid(configuration, residents, out var slot));
+        Assert.True(other.TryAddGrid(configuration, residents, out var foreign));
+        var grid = world.ActiveGrids[slot];
+        Assert.True(other.ActiveGrids[foreign].TryGetScanCell(left, out var foreignCell));
+        Assert.True(grid.TryGetVoxel(left, out var a));
+        Assert.True(grid.TryGetScanCell(right, out var original));
+        var retired = original!.WorldIndex;
+        Assert.True(grid.TryRemoveVoxel(right));
+        Assert.True(grid.TryAddVoxel(right, out _));
+        Assert.True(grid.TryGetVoxel(right, out var b));
+
+        var coverage = new PartitionCoverage();
+        var cells = new SwiftList<ScanCell>();
+        coverage.Update(world, new[] { a!, b! }, cells);
+        Assert.Equal(2, cells.Count);
+        var first = cells[0].WorldIndex;
+        var replacement = cells[1].WorldIndex;
+        Assert.False(coverage.ContainsCell(foreignCell!.WorldIndex));
+        CheckIdentities();
+        coverage.Update(world, new[] { b!, a! }, cells);
+        CheckIdentities();
+
+        coverage.Update(world, new[] { a! }, cells);
+        Assert.True(world.TryRemoveGrid(slot));
+        Assert.True(world.TryAddGrid(configuration, residents, out var reused));
+        Assert.Equal(slot, reused);
+        Assert.True(world.ActiveGrids[reused].TryGetScanCell(left, out var current));
+        Assert.False(coverage.ContainsCell(current!.WorldIndex));
+
+        void CheckIdentities()
+        {
+            Assert.True(coverage.ContainsCell(first));
+            Assert.True(coverage.ContainsCell(replacement));
+            Assert.False(coverage.ContainsCell(retired));
+        }
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]

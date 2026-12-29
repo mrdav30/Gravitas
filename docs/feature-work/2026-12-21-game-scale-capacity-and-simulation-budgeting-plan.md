@@ -9065,10 +9065,11 @@ binary hashes, `baseline-*`, `stacks-*`, `cost-meter-*`,
 #### Remaining Phase 8 work
 
 **2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
-owns the standalone checks after the migration in `8948e50b`. Start with
-the [extra allocation after respawn](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-4-measurements).
-Keep wake-up, march and passage separate. Verify the original 512 and
-1,024 workloads before revisiting candidate costs. The 500-actor
+owns the standalone checks after the migration in `8948e50b`. The
+[respawn investigation](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#formation-respawn)
+separated recurring coverage allocations from first replacement growth.
+Compare formation and distributed wake across layouts before revisiting
+candidate costs. Protect the 512 and 1,024 workloads. The 500-actor
 [combined host](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#combined-host-follow-up)
 is deferred until the owner requests it. Resume 056 and 033 on the
 standalone handoff without waiting for that rerun.

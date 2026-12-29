@@ -23,14 +23,26 @@ internal sealed class PartitionCoverage
     private WorldVoxelIndex _min;
     private VoxelIndex _max;
     private int _count;
-    private WorldScanCellIndex _firstCell;
 
-    internal bool ContainsCell(WorldScanCellIndex index) =>
-        _count != 0 && (index == _firstCell || (_seen != null && _seen.Contains(index)));
+    // A crossing on two axes can touch four cells. Share the grid identity
+    // already in _min and the first materialization sequence across their
+    // keys. Keep complete identities for overlays, later edits and overflow.
+    private ulong _sequence;
+    private int _first, _second, _third, _fourth;
     private SwiftHashSet<WorldVoxelIndex>? _irregular;
     private SwiftHashSet<WorldScanCellIndex>? _seen;
     private SwiftList<EditGuard>? _guards;
     private SwiftStack<EditGuard>? _spare;
+
+    internal bool ContainsCell(WorldScanCellIndex index) =>
+        _count != 0 && ((HasKey(index.CellKey) && SharesIdentity(index))
+            || (_seen != null && _seen.Contains(index)));
+
+    private bool HasKey(int key) => key == _first || key == _second || key == _third || key == _fourth;
+
+    private bool SharesIdentity(WorldScanCellIndex index) =>
+        index.MaterializationSequence == _sequence && index.GridIndex == _min.GridIndex
+        && index.GridSpawnToken == _min.GridSpawnToken && index.WorldSpawnToken == _min.WorldSpawnToken;
 
     internal static bool TryGetCell(GridWorld world, Voxel voxel, out ScanCell cell)
     {
@@ -87,17 +99,8 @@ internal sealed class PartitionCoverage
 
             previousKey = voxel.ScanCellKey;
             grid.TryGetScanCell(previousKey, out var cell);
-            if (cells.Count == 0)
-            {
-                _firstCell = cell!.WorldIndex;
+            if (AddCell(cell!.WorldIndex, cells.Count))
                 cells.Add(cell);
-            }
-            else
-            {
-                _seen ??= new();
-                if (_firstCell != cell!.WorldIndex && _seen.Add(cell.WorldIndex))
-                    cells.Add(cell);
-            }
         }
 
         // Resident tracing visits each address once. Equality proves that
@@ -110,6 +113,30 @@ internal sealed class PartitionCoverage
         _irregular ??= new();
         foreach (Voxel voxel in voxels)
             _irregular.Add(voxel.WorldIndex);
+    }
+
+    private bool AddCell(WorldScanCellIndex index, int count)
+    {
+        if (count == 0)
+        {
+            _sequence = index.MaterializationSequence;
+            // Fill unused slots with a real key so every key value is valid.
+            _first = _second = _third = _fourth = index.CellKey;
+            return true;
+        }
+
+        if (SharesIdentity(index))
+        {
+            if (HasKey(index.CellKey))
+                return false;
+            switch (count)
+            {
+                case 1: _second = index.CellKey; return true;
+                case 2: _third = index.CellKey; return true;
+                case 3: _fourth = index.CellKey; return true;
+            }
+        }
+        return (_seen ??= new()).Add(index);
     }
 
     private void Expand(VoxelIndex index)

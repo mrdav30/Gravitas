@@ -30,9 +30,11 @@ instead of burying it in notes.
 
 **Current priority — GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back).**
 Gravitas now keeps [physics roles on scan cells](../site/guides/COLLISION_BROAD_PHASE.md#inspect-a-region).
-First isolate the [respawn allocations](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-4-measurements)
-in the standalone 1,024-actor formation. Protect the 512-actor case, first
-passage and the faster respawn passage. Recheck [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055)
+Start with [033 distributed wake](benchmark-signal-hardening-backlog.md#grv-benchmark-033)
+on unit voxels, then compare it and formation movement across scan dimensions. Keep
+[first replacement growth](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#formation-respawn)
+separate from recurring wake and movement at 512 and 1,024 actors.
+Protect first and repeat passage. Recheck [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055)
 with and without departures alongside the other standalone controls.
 
 [Game-Scale Capacity and Simulation Budgeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#implementation-sequence)

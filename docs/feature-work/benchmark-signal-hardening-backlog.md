@@ -144,6 +144,14 @@ Keep the distributed workload under [033](#grv-benchmark-033).
 
 [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Original cell-size comparison](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#matched-1024-actor-3d-xz-cell-sizes)
 
+**2026-12-29 · Unit voxels, 8³ scan cells.** In the
+[Phase 5 control](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#formation-respawn),
+`unit-world-3d distributed` allocated 14,553,952 physics bytes on frame
+33 with 32 awake. All 64 active ticks exceeded 5 ms on both `33cc6be6`
+and the compact coverage candidate. Both matched `7d5989865c6955f27327b885ee026509`.
+Separate first-wake allocation from sustained cost. Compare the committed
+voxel reference at fixed physical resolution before changing scan dimensions.
+
 Alternate `verify-strategy-3d 1024 8` and `verify-strategy-3d 1024 16`
 in fresh processes. At 60 Hz the four regions peak at 128 awake.
 The original first wake at size 16 allocated about 5.48 MB. On `ce0ed519`
