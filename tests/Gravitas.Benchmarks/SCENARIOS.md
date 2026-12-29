@@ -508,7 +508,7 @@ of the physical time of impact. Compare traces within each configuration.
 Read [both timing windows](#single-formation-at-32-hz) for each stage,
 including first registration and repeated reuse. Scenario time includes
 commands, spawning and retirement. CSV `live` includes the impact tick,
-`peak_dynamic` is the maximum dynamic membership of any voxel touched
+`peak_dynamic` is the maximum dynamic membership of any scan cell touched
 by a live projectile, and `pairs` counts all planar broad-phase candidates
 or spatial formation-floor touches. Hits count projectile entries only.
 The untimed heap samples at 8, 72 and 136 cover the whole managed process
@@ -615,7 +615,7 @@ sweep victims and `enters` counts projectile contact entries.
 `handoffs` counts consumed queued continuations. Receivers that have yet to step
 can finish inline. `pairs` records planar broad-phase candidates or
 spatial player-floor contacts. `peak_dynamic` measures the busiest
-voxel touched by a player. State and occupancy snapshots come from
+scan cell touched by a player. State and occupancy snapshots come from
 the untimed reference. See the [arena results](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-6).
 
 ### Opt-in evolving 2D strategy workload
@@ -1105,9 +1105,10 @@ narrow phase and response. Use `circle-contact-simulation` for full-step costs.
 dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll cold-circle-registration circle-partition-maintenance --filter '*' --exporters json
 ```
 
-These are manual scaling selections. Fine-cell cold registration has high
-voxel-membership fanout; start with filtered small counts and retain cell size,
-collider count, per-stage allocation and timing beside results.
+These are manual scaling selections. Small physical voxels increase coverage
+work at registration. Small scan cells increase the number of memberships.
+Start with a few colliders. Record both dimensions, collider count,
+allocations and timings for each stage.
 
 `circle-automatic-grounding` isolates automatic probes at corrected poses after
 one full simulation step. `PairCount` is 64 or 1024 dynamic/static pairs, twice
