@@ -839,7 +839,7 @@ public sealed class SolidBody2DSerializationTests
         targetContext.MixedCollisions.Refresh2DColliderPartition(target);
         target.IsPartitioned.Should().BeTrue();
         target.IsMixedPartitioned.Should().BeTrue();
-        WorldVoxelIndex mixedCoordinate = target.MixedPartitionCoordinates![0];
+        WorldScanCellIndex mixedCoordinate = target.MixedPartitionCoordinates![0];
         SerializationPartitionAssertions.Mixed2DPartitionContains(
             targetContext,
             mixedCoordinate,
@@ -919,7 +919,7 @@ public sealed class SolidBody2DSerializationTests
         LSCircleCollider2D target = CreateStaticCircle(targetContext, Vector2d.Zero);
         target.IsPartitioned.Should().BeTrue();
         target.IsMixedPartitioned.Should().BeFalse();
-        WorldVoxelIndex coordinate = target.PartitionCoordinates![0];
+        WorldScanCellIndex coordinate = target.PartitionCoordinates![0];
         SerializationPartitionAssertions.Primary2DPartitionContains(
             targetContext,
             coordinate,
@@ -961,9 +961,9 @@ public sealed class SolidBody2DSerializationTests
         targetContext.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
         LSCircleCollider2D target = CreateStaticCircle(targetContext, Vector2d.Zero);
         targetContext.MixedCollisions.Refresh2DColliderPartition(target);
-        WorldVoxelIndex[] primaryCoordinatesBeforeLoad =
+        WorldScanCellIndex[] primaryCoordinatesBeforeLoad =
             SerializationPartitionAssertions.CopyCoordinates(target.PartitionCoordinates!);
-        WorldVoxelIndex[] mixedCoordinatesBeforeLoad =
+        WorldScanCellIndex[] mixedCoordinatesBeforeLoad =
             SerializationPartitionAssertions.CopyCoordinates(target.MixedPartitionCoordinates!);
 
         GravitasSerializationHarness.Populate(target, payload, transport);
@@ -1007,7 +1007,7 @@ public sealed class SolidBody2DSerializationTests
 
         using GravitasWorldContext targetContext = Physics2DTestWorld.CreateContext(frameRate: 8);
         LSCircleCollider2D target = CreateStaticCircle(targetContext, Vector2d.Zero);
-        WorldVoxelIndex[] primaryCoordinatesBeforeLoad =
+        WorldScanCellIndex[] primaryCoordinatesBeforeLoad =
             SerializationPartitionAssertions.CopyCoordinates(target.PartitionCoordinates!);
 
         GravitasSerializationHarness.Populate(target, payload, transport);

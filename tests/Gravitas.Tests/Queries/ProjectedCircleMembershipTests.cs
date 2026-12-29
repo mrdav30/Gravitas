@@ -25,13 +25,13 @@ public sealed class ProjectedCircleMembershipTests
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out _));
         LSSphereCollider sphere = AddSphere(context, Vector3d.Zero);
-        Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out Voxel? voxel));
-        Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
+        Assert.True(context.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out ScanCell? cell));
+        Assert.True(cell!.TryGetPartition(cell.WorldIndex, out PhysicsPartition? partition));
         var hits = new SwiftList<Physics3DHit>();
         AssertCircleHits(context, hits, sphere);
 
         if (detach)
-            Assert.True(voxel.TryRemovePartition<PhysicsPartition>());
+            Assert.True(cell.TryRemovePartition<PhysicsPartition>(cell.WorldIndex));
         else
             partition!.RemoveStaticObject(sphere.Id);
         Assert.False(context.Query3D.Raycast(-Vector3d.Right, Vector3d.Right, Fixed64.Two, out _, LayerZero));
@@ -39,9 +39,9 @@ public sealed class ProjectedCircleMembershipTests
 
         if (detach)
         {
-            // A new registration attaches a service-owned partition to the same live voxel.
+            // A new registration attaches a service-owned partition to the same live cell.
             AddSphere(context, Vector3d.Zero, layer: 1);
-            Assert.True(voxel.TryGetPartition(out partition));
+            Assert.True(cell.TryGetPartition(cell.WorldIndex, out partition));
             AssertCircleHits(context, hits, null);
         }
         partition!.AddStaticObject(sphere.Id);
@@ -54,15 +54,16 @@ public sealed class ProjectedCircleMembershipTests
     public void ProjectedCircles_KeepOneHitUntilLastVerticalMembershipIsGone()
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
-        Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Up), out _));
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Up,
+            new GridLayout(new GridDimensions(8, 1, 8))), out _));
         LSSphereCollider sphere = AddSphere(context, Vector3d.Up * Fixed64.Half);
-        Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out Voxel? lower));
-        Assert.True(context.World.TryGetVoxel(Vector3d.Up, out Voxel? upper));
-        Assert.True(upper!.TryGetPartition(out PhysicsPartition? partition));
+        Assert.True(context.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out ScanCell? lower));
+        Assert.True(context.World.ActiveGrids[0].TryGetScanCell(Vector3d.Up, out ScanCell? upper));
+        Assert.True(upper!.TryGetPartition(upper.WorldIndex, out PhysicsPartition? partition));
         var hits = new SwiftList<Physics3DHit>();
         AssertCircleHits(context, hits, sphere);
 
-        Assert.True(lower!.TryRemovePartition<PhysicsPartition>());
+        Assert.True(lower!.TryRemovePartition<PhysicsPartition>(lower.WorldIndex));
         AssertCircleHits(context, hits, sphere);
         partition!.RemoveStaticObject(sphere.Id);
         AssertCircleHits(context, hits, null);
@@ -77,8 +78,8 @@ public sealed class ProjectedCircleMembershipTests
         var body = new SolidBody(new TestMatterAgent(context), other);
         body.Initialize(Vector3d.Zero, FixedQuaternion.Identity);
         LSSphereCollider sphere = AddSphere(context, Vector3d.Up * (Fixed64)8);
-        Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out Voxel? voxel));
-        Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
+        Assert.True(context.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out ScanCell? cell));
+        Assert.True(cell!.TryGetPartition(cell.WorldIndex, out PhysicsPartition? partition));
         var hits = new SwiftList<Physics3DHit>();
         AssertCircleHits(context, hits, null);
 
@@ -110,8 +111,8 @@ public sealed class ProjectedCircleMembershipTests
         LSSphereCollider original = AddSphere(context, new Vector3d(0, 8, 0));
         int id = original.Id;
         AddSphere(context, Vector3d.Zero, layer: 1);
-        Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out Voxel? voxel));
-        Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
+        Assert.True(context.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out ScanCell? cell));
+        Assert.True(cell!.TryGetPartition(cell.WorldIndex, out PhysicsPartition? partition));
         var hits = new SwiftList<Physics3DHit>();
 
         original.IsActive = false;
@@ -142,8 +143,8 @@ public sealed class ProjectedCircleMembershipTests
         Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out _));
         var target = AddSphere(context, Vector3d.Up * (Fixed64)8);
         AddSphere(context, Vector3d.Zero, layer: 1);
-        Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out var voxel));
-        Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
+        Assert.True(context.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out var cell));
+        Assert.True(cell!.TryGetPartition(cell.WorldIndex, out PhysicsPartition? partition));
         var hits = new SwiftList<Physics3DHit>();
 
         // The raw ID and the target share low hash bits. The raw membership
@@ -167,8 +168,8 @@ public sealed class ProjectedCircleMembershipTests
         Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out _));
         AddSphere(context, Vector3d.Zero, layer: 1);
         LSSphereCollider sphere = AddSphere(context, new Vector3d(0, 8, 0));
-        Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out Voxel? voxel));
-        Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
+        Assert.True(context.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out ScanCell? cell));
+        Assert.True(cell!.TryGetPartition(cell.WorldIndex, out PhysicsPartition? partition));
         partition!.AddStaticObject(sphere.Id);
         var hits = new SwiftList<Physics3DHit>();
         AssertCircleHits(context, hits, sphere);
@@ -205,8 +206,8 @@ public sealed class ProjectedCircleMembershipTests
         Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out _));
         AddSphere(context, Vector3d.Zero, layer: 1);
         LSSphereCollider target = AddSphere(context, new Vector3d(0, 8, 0));
-        Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out Voxel? voxel));
-        Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
+        Assert.True(context.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out ScanCell? cell));
+        Assert.True(cell!.TryGetPartition(cell.WorldIndex, out PhysicsPartition? partition));
         partition!.AddKinematicObject(target.Id);
         var hits = new SwiftList<Physics3DHit>();
         AssertCircleHits(context, hits, target);

@@ -235,8 +235,8 @@ public sealed class SolidBody2DAngularDynamicsTests
         using GravitasWorldContext context = Physics2DTestWorld.CreateContext(frameRate: 4);
         SolidBody2D body = CreateBody(context, new LSCircleCollider2D(Fixed64.One), mass: (Fixed64)2);
         Vector2d resetPosition = Vector2d.Zero;
-        context.World.TryGetVoxel(body.Collider.PartitionCoordinates![0], out Voxel? voxel).Should().BeTrue();
-        voxel!.TryGetPartition(out PhysicsPartition2D? partition).Should().BeTrue();
+        context.World.TryGetScanCell(body.Collider.PartitionCoordinates![0], out ScanCell? voxel).Should().BeTrue();
+        voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition2D? partition).Should().BeTrue();
         body.Sleep();
         partition!.ContainsAwakeDynamicObject(body.Collider.Id).Should().BeFalse();
 

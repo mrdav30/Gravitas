@@ -803,8 +803,8 @@ public sealed class GravitasQuery3DServiceCircleTests
         context.RefreshQueryPartitions().Should().BeTrue();
         for (int i = 0; i < collider.PartitionCoordinates!.Count; i++)
         {
-            context.World.TryGetVoxel(collider.PartitionCoordinates[i], out Voxel? voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+            context.World.TryGetScanCell(collider.PartitionCoordinates[i], out ScanCell? cell).Should().BeTrue();
+            cell!.TryGetPartition(cell.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
             partition!.ContainedStaticObjects!.TryAddUnique(collider.Id + 1).Should().BeTrue();
         }
 

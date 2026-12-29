@@ -48,7 +48,7 @@ Hosts must explicitly dispose every context to release its registry entry. This
 registry is process-wide metadata, not simulation state.
 
 Reset and disposal share the session cleanup path. The native and Mixed
-collision services detach their retained voxel payloads, including empty
+collision services detach their retained scan-cell payloads, including empty
 ones, by owner, grid identity and attached instance. The physics services
 invalidate collider IDs and partition coordinates. A stale handle cannot
 remove a new registration that reuses its slot. Registration and simulation

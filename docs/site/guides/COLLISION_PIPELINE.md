@@ -39,7 +39,7 @@ in one step, see [Continuous Collision Detection](CONTINUOUS_COLLISION_DETECTION
 
 | Path        | Body/collider types           | Broad phase                                            | Pair/response owner             |
 | ----------- | ----------------------------- | ------------------------------------------------------ | ------------------------------- |
-| 3D          | `SolidBody`, `LSCollider`     | `PhysicsPartition` on GridForge voxels                 | `GravitasPhysicsService`        |
+| 3D          | `SolidBody`, `LSCollider`     | `PhysicsPartition` on GridForge scan cells             | `GravitasPhysicsService`        |
 | 2D          | `SolidBody2D`, `LSCollider2D` | `PhysicsPartition2D` on the internal Y=0 storage plane | `GravitasPhysics2DService`      |
 | Mixed 2D/3D | existing 3D and 2D types      | `PhysicsMixedPartition` using embedded 2D slabs        | `GravitasMixedCollisionService` |
 

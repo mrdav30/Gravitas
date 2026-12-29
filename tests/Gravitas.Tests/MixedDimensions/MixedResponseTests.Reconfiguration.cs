@@ -11,6 +11,7 @@ using Xunit;
 
 namespace Gravitas.Tests.MixedDimensions;
 
+/// <content>Exercises cross-dimensional shape changes, reconfiguration and replay.</content>
 public sealed partial class MixedResponseTests
 {
     [Fact]
@@ -333,14 +334,16 @@ public sealed partial class MixedResponseTests
         var sweepEnd = new Vector3d(3, 0, 0);
         context.QueryMixed.SweepSphereAgainst2D(sweepStart, sweepEnd, Fixed64.Half, mask, out _)
             .Should().BeFalse();
-        var oldMembership = body.Collider.MixedPartitionCoordinates![0];
+        Assert.True(context.World.TryGetGridAndVoxel(oldPosition, out _, out var oldVoxel));
+        var oldAddress = oldVoxel!.WorldIndex;
+        Assert.True(body.Collider.MixedCoverage.CoversVoxel(oldAddress));
 
         body.TryReconfigureColliderMixed(ColliderShapeDefinition2D.Circle(Fixed64.One), Vector2d.Zero, Vector2d.Zero,
             new PhysicsQueryBudget(2, 64, 128), new PhysicsQueryScratch(0, 0),
             out var result, out _, out var failure, out _, () =>
             {
-                body.Collider.MixedPartitionCoordinates.Should().NotBeNullOrEmpty()
-                    .And.NotContain(oldMembership);
+                body.Collider.MixedPartitionCoordinates.Should().NotBeNullOrEmpty();
+                Assert.False(body.Collider.MixedCoverage.CoversVoxel(oldAddress));
                 context.QueryMixed.SweepSphereAgainst2D(sweepStart, sweepEnd, Fixed64.Half, mask, out var hit)
                     .Should().BeTrue();
                 hit.Collider2D.Should().BeSameAs(body.Collider);

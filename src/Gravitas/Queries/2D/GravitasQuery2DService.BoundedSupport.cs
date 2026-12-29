@@ -7,6 +7,7 @@
 
 using FixedMathSharp;
 using Gravitas.Colliders;
+using GridForge.Spatial;
 using SwiftCollections;
 
 namespace Gravitas.Queries;
@@ -56,14 +57,16 @@ public sealed partial class GravitasQuery2DService
             Physics2DHit? closest = null;
             for (int i = 0; i < voxelCount; i++)
             {
+                var voxel = scratch.Voxels[i]!;
                 status = PhysicsQueryScratch.GetNativePartition<PhysicsPartition2D, PhysicsPartition>(
-                    scratch.Voxels[i]!, ref meter, out var partition);
+                    _context.World, voxel, ref meter, out var partition);
                 if (status != PhysicsQueryExecutionStatus.Completed)
                     return status;
                 if (partition == null)
                     continue;
 
-                status = VisitBoundedSupportPartition(partition, request, end, min, max, scratch, ref meter, ref closest);
+                status = VisitBoundedSupportPartition(voxel.WorldIndex, partition, request, end,
+                    min, max, scratch, ref meter, ref closest);
                 if (status != PhysicsQueryExecutionStatus.Completed)
                     return status;
             }
@@ -81,23 +84,23 @@ public sealed partial class GravitasQuery2DService
     }
 
     private PhysicsQueryExecutionStatus VisitBoundedSupportPartition(
-        PhysicsPartition2D partition, in Physics2DSupportQuery request, Vector2d end, Vector2d min, Vector2d max,
-        PhysicsQueryScratch scratch, ref PhysicsQueryMeter meter, ref Physics2DHit? closest)
+        WorldVoxelIndex voxel, PhysicsPartition2D partition, in Physics2DSupportQuery request,
+        Vector2d end, Vector2d min, Vector2d max, PhysicsQueryScratch scratch, ref PhysicsQueryMeter meter, ref Physics2DHit? closest)
     {
-        var status = VisitBoundedSupportMembership(partition.ContainedDynamicObjects, request, end, min, max,
+        var status = VisitBoundedSupportMembership(voxel, partition.ContainedDynamicObjects, request, end, min, max,
             scratch, ref meter, ref closest);
         if (status == PhysicsQueryExecutionStatus.Completed)
-            status = VisitBoundedSupportMembership(partition.ContainedKinematicObjects, request, end, min, max,
+            status = VisitBoundedSupportMembership(voxel, partition.ContainedKinematicObjects, request, end, min, max,
                 scratch, ref meter, ref closest);
         if (status == PhysicsQueryExecutionStatus.Completed)
-            status = VisitBoundedSupportMembership(partition.ContainedStaticObjects, request, end, min, max,
+            status = VisitBoundedSupportMembership(voxel, partition.ContainedStaticObjects, request, end, min, max,
                 scratch, ref meter, ref closest);
         return status;
     }
 
     private PhysicsQueryExecutionStatus VisitBoundedSupportMembership(
-        SwiftSortedList<int>? membership, in Physics2DSupportQuery request, Vector2d end, Vector2d min, Vector2d max,
-        PhysicsQueryScratch scratch, ref PhysicsQueryMeter meter, ref Physics2DHit? closest)
+        WorldVoxelIndex voxel, SwiftSortedList<int>? membership, in Physics2DSupportQuery request,
+        Vector2d end, Vector2d min, Vector2d max, PhysicsQueryScratch scratch, ref PhysicsQueryMeter meter, ref Physics2DHit? closest)
     {
         if (membership == null || membership.Count == 0)
             return PhysicsQueryExecutionStatus.Completed;
@@ -106,7 +109,8 @@ public sealed partial class GravitasQuery2DService
 
         foreach (int id in membership.AsReadOnlySpan())
         {
-            if (!_context.Physics2D.TryGetColliderById(id, out var collider) || !collider!.IsActive
+            if (!_context.Physics2D.TryGetColliderById(id, out var collider)
+                || !collider!.IsActive || !collider.CoversVoxel(voxel)
                 || !request.Layers.Includes(collider.Layer) || !IsSupportCandidate(request, collider)
                 || collider.MaxX < min.X || collider.MinX > max.X
                 || collider.MaxY < min.Y || collider.MinY > max.Y)

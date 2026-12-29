@@ -17,12 +17,91 @@ public sealed class BoundedSweepSphereTests
 {
     public static TheoryData<GravitasSerializationTransport> Transports => GravitasSerializationTransportCases.All();
 
+    [Fact]
+    public void SharedCellDoesNotBridgeASparseHoleOrHideAChangedAddress()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.ThreeD;
+        var layout = new GridLayout(new GridDimensions(8, 3, 8), GridStorageKind.Sparse, sparseBlockSize: 2);
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, new Vector3d(7, 0, 0), layout),
+            out ushort gridIndex));
+        var grid = context.World.ActiveGrids[gridIndex];
+        Assert.True(grid.TryAddVoxel(new VoxelIndex(0, 0, 0), out var start));
+        Assert.True(grid.TryAddVoxel(new VoxelIndex(6, 0, 0), out var resident));
+        Assert.Equal(start!.ScanCellKey, resident!.ScanCellKey);
+        var target = new LSSphereCollider { Radius = (Fixed64)3 };
+        target.InitializeWithNoBody(new TestMatterAgent(context,
+            new FixedTransform(resident.WorldPosition, FixedQuaternion.Identity, Vector3d.One)));
+        context.Simulate();
+        context.LateSimulate();
+
+        // The sphere extends into the path, but the only resident voxel in the
+        // path belongs to the same scan cell without being covered by the sphere.
+        var scratch = new PhysicsQueryScratch(2, 1);
+        var ample = new PhysicsQueryBudget(8192, 8192, 8192);
+        Assert.False(context.Query3D.Raycast(Vector3d.Zero, Vector3d.Right, (Fixed64)4, out _, PhysicsLayerMask.All));
+        Assert.False(context.Query3D.SweepSphere(Vector3d.Zero, Fixed64.Quarter,
+            Vector3d.Right, (Fixed64)4, out _, PhysicsLayerMask.All));
+        Assert.Equal(PhysicsQueryExecutionStatus.Completed, Probe(ample, scratch, out var hit, out var miss));
+        Assert.Null(hit);
+        Assert.Equal(0UL, miss.Geometry);
+
+        Assert.True(grid.TryAddVoxel(new VoxelIndex(4, 0, 0), out _));
+        Assert.Equal(PhysicsQueryExecutionStatus.WorldNotReady, Probe(ample, scratch, out hit, out _));
+        Assert.Null(hit);
+        context.Simulate();
+        context.LateSimulate();
+        Assert.True(context.Query3D.Raycast(Vector3d.Zero, Vector3d.Right, (Fixed64)4, out var ray, PhysicsLayerMask.All));
+        Assert.Same(target, ray.Collider);
+        Assert.True(context.Query3D.SweepSphere(Vector3d.Zero, Fixed64.Quarter,
+            Vector3d.Right, (Fixed64)4, out var synchronous, PhysicsLayerMask.All));
+        Assert.Equal(PhysicsQueryExecutionStatus.Completed, Probe(ample, scratch, out hit, out var used));
+        Assert.Equal(synchronous, hit!.Value);
+
+        var exact = new PhysicsQueryBudget(used.Discovery, used.Candidates, used.Geometry);
+        Assert.Equal(PhysicsQueryExecutionStatus.ScratchCapacityExceeded,
+            Probe(exact, new PhysicsQueryScratch(1, 1), out hit, out _));
+        Assert.Null(hit);
+        Assert.Equal(PhysicsQueryExecutionStatus.Completed, Probe(exact, scratch, out hit, out var replay));
+        Assert.Equal(used, replay);
+        Assert.Equal(synchronous, hit!.Value);
+
+        PhysicsQueryExecutionStatus Probe(PhysicsQueryBudget budget, PhysicsQueryScratch buffer,
+            out Physics3DHit? result, out PhysicsQueryWork work) =>
+            context.Query3D.SweepSphere(Vector3d.Zero, Fixed64.Quarter, Vector3d.Right, (Fixed64)4,
+                PhysicsLayerMask.All, null, budget, buffer, out result, out work);
+    }
+
+    [Fact]
+    public void BoundedLookupRejectsAResidentVoxelFromAnotherWorld()
+    {
+        using var first = CreateContext();
+        using var other = CreateContext();
+        Assert.True(first.World.TryGetVoxel(Vector3d.Zero, out var voxel));
+        // Exercise matching slots across worlds, removal, and slot reuse.
+        AssertStale();
+        Assert.True(other.World.TryRemoveGrid(0));
+        AssertStale();
+        Assert.True(other.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.One), out var slot));
+        Assert.Equal(voxel!.GridIndex, slot);
+        AssertStale();
+
+        void AssertStale()
+        {
+            var meter = new PhysicsQueryMeter(new PhysicsQueryBudget(8, 8, 8));
+            Assert.Equal(PhysicsQueryExecutionStatus.Stale,
+                PhysicsQueryScratch.GetNativePartition<PhysicsPartition, PhysicsPartition2D>(
+                    other.World, voxel!, ref meter, out var partition));
+            Assert.Null(partition);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Transports))]
     public void BoundedSweep_ReplaysAfterRemovedMembershipsAndCheckpointRestore(GravitasSerializationTransport transport)
     {
-        using var live = CreateContext();
-        using var restored = CreateContext();
+        using var live = CreateContext(cellHeight: 2);
+        using var restored = CreateContext(cellHeight: 2);
         var liveFloor = AddBoxFloor(live);
         var restoredFloor = AddBoxFloor(restored);
         var liveSecond = AddBoxFloor(live);
@@ -38,14 +117,14 @@ public sealed class BoundedSweepSphereTests
         var transient = new LSCuboidCollider { Size = Vector3d.One };
         transient.InitializeWithNoBody(new TestMatterAgent(live,
             new FixedTransform(Vector3d.Up * (Fixed64)2, FixedQuaternion.Identity, Vector3d.One)));
-        Assert.True(live.World.TryGetVoxel(Vector3d.Up * (Fixed64)2, out var occupiedHistory));
-        Assert.NotNull(occupiedHistory!.GetPartitionOrDefault<PhysicsPartition>());
+        Assert.True(live.World.ActiveGrids[0].TryGetScanCell(Vector3d.Up * (Fixed64)2, out var occupiedHistory));
+        Assert.True(occupiedHistory!.TryGetPartition<PhysicsPartition>(occupiedHistory.WorldIndex, out _));
         transient.Deactivate();
         var planarTransient = new LSCircleCollider2D(Fixed64.Half);
         planarTransient.InitializeWithNoBody(new TestMatterAgent(live,
             new FixedTransform(Vector3d.Zero, FixedQuaternion.Identity, Vector3d.One)));
-        Assert.True(live.World.TryGetVoxel(Vector3d.Zero, out var planarHistory));
-        Assert.NotNull(planarHistory!.GetPartitionOrDefault<PhysicsPartition2D>());
+        Assert.True(live.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out var planarHistory));
+        Assert.True(planarHistory!.TryGetPartition<PhysicsPartition2D>(planarHistory.WorldIndex, out _));
         planarTransient.Deactivate();
         live.Simulate();
         live.LateSimulate();
@@ -55,12 +134,14 @@ public sealed class BoundedSweepSphereTests
             GravitasSerializationHarness.Serialize(liveSecond, transport), transport);
         restored.Simulate();
         restored.LateSimulate();
-        Assert.True(restored.World.TryGetVoxel(Vector3d.Up * (Fixed64)2, out var untouched));
-        Assert.True(Assert.IsType<PhysicsPartition>(occupiedHistory.GetPartitionOrDefault<PhysicsPartition>()).IsEmpty);
-        Assert.Null(untouched!.GetPartitionOrDefault<PhysicsPartition>());
-        Assert.True(restored.World.TryGetVoxel(Vector3d.Zero, out var untouchedPlanar));
-        Assert.True(Assert.IsType<PhysicsPartition2D>(planarHistory.GetPartitionOrDefault<PhysicsPartition2D>()).IsEmpty);
-        Assert.Null(untouchedPlanar!.GetPartitionOrDefault<PhysicsPartition2D>());
+        Assert.True(restored.World.ActiveGrids[0].TryGetScanCell(Vector3d.Up * (Fixed64)2, out var untouched));
+        Assert.True(occupiedHistory.TryGetPartition(occupiedHistory.WorldIndex, out PhysicsPartition? empty));
+        Assert.True(empty!.IsEmpty);
+        Assert.False(untouched!.TryGetPartition<PhysicsPartition>(untouched.WorldIndex, out _));
+        Assert.True(restored.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out var untouchedPlanar));
+        Assert.True(planarHistory.TryGetPartition(planarHistory.WorldIndex, out PhysicsPartition2D? emptyPlanar));
+        Assert.True(emptyPlanar!.IsEmpty);
+        Assert.False(untouchedPlanar!.TryGetPartition<PhysicsPartition2D>(untouchedPlanar.WorldIndex, out _));
 
         var scratch = new PhysicsQueryScratch(512, 16);
         var ample = new PhysicsQueryBudget(8192, 8192, 8192);
@@ -102,8 +183,10 @@ public sealed class BoundedSweepSphereTests
     [MemberData(nameof(Transports))]
     public void BoundedSweep_ReplaysAfterRemovedLinksAndCheckpointRestore(GravitasSerializationTransport transport)
     {
-        using var live = CreateContext();
-        using var restored = CreateContext();
+        // Keep the remote source in a different cell so a single candidate unit
+        // pays for the linked floor membership but not the link probe.
+        using var live = CreateContext(cellHeight: 2);
+        using var restored = CreateContext(cellHeight: 2);
         var first = CreateLinkedFloorScene(live);
         var second = CreateLinkedFloorScene(restored);
         var discarded = new SolidBody[32];
@@ -247,9 +330,9 @@ public sealed class BoundedSweepSphereTests
         Assert.Equal(expected, afterRollover);
         Assert.Equal(1U, context.Query3D.RaycastVersion);
 
-        Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out var voxel));
-        var partition = Assert.IsType<PhysicsPartition>(voxel!.GetPartitionOrDefault<PhysicsPartition>());
-        partition.AddStaticObject(int.MaxValue);
+        Assert.True(context.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out var cell));
+        Assert.True(cell!.TryGetPartition(cell.WorldIndex, out PhysicsPartition? partition));
+        partition!.AddStaticObject(int.MaxValue);
         try
         {
             Assert.Equal(PhysicsQueryExecutionStatus.Completed, Sweep(context, ample, scratch, out hit, out _));
@@ -519,7 +602,7 @@ public sealed class BoundedSweepSphereTests
         context.Settings.RuntimeMode = PhysicsRuntimeMode.ThreeD;
         var metrics = GridTopologyMetrics.Hex(Fixed64.One, Fixed64.One, orientation);
         Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, new Vector3d(24, 4, 24),
-            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics, storageKind: storage), out ushort gridIndex));
+            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics, layout: new GridLayout(storage)), out ushort gridIndex));
         var grid = context.World.ActiveGrids[gridIndex];
         var index = new VoxelIndex(4, 1, 4);
         if (storage == GridStorageKind.Sparse)
@@ -542,8 +625,10 @@ public sealed class BoundedSweepSphereTests
 
         if (storage == GridStorageKind.Sparse)
         {
-            Assert.True(voxel.TryRemovePartition<PhysicsPartition>());
+            Assert.False(grid.TryRemoveVoxel(index));
+            target.IsActive = false;
             Assert.True(grid.TryRemoveVoxel(index));
+            target.IsActive = true;
             Assert.Equal(PhysicsQueryExecutionStatus.WorldNotReady, Sweep(out bounded));
             Assert.Null(bounded);
             context.Simulate();
@@ -563,12 +648,13 @@ public sealed class BoundedSweepSphereTests
         context.Query3D.SweepSphere(Vector3d.Up, Fixed64.Half, Vector3d.Down, Fixed64.One,
             PhysicsLayerMask.All, excluded, budget, scratch, out hit, out work);
 
-    private static GravitasWorldContext CreateContext()
+    private static GravitasWorldContext CreateContext(int cellHeight = 8)
     {
         GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         context.Settings.RuntimeMode = PhysicsRuntimeMode.ThreeD;
         Assert.True(context.World.TryAddGrid(
-            new GridConfiguration(new Vector3d(-4, -4, -4), new Vector3d(4, 4, 4)), out _));
+            new GridConfiguration(new Vector3d(-4, -4, -4), new Vector3d(4, 4, 4),
+                new GridLayout(new GridDimensions(8, cellHeight, 8))), out _));
         return context;
     }
 

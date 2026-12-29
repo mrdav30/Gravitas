@@ -95,8 +95,7 @@ if (!context.World.TryAddGrid(
 }
 ```
 
-Gravitas uses existing GridForge voxels for collision partitions and spatial
-queries. Create coverage for the simulation area before registering colliders. A
+Gravitas groups resident GridForge voxels into [scan-cell partitions](COLLISION_BROAD_PHASE.md#inspect-a-region) for collision and spatial queries. Create coverage for the simulation area before registering colliders. A
 collider outside every grid cannot participate in partition-backed collision or
 query work there.
 

@@ -112,7 +112,7 @@ internal sealed partial class GravitasMixedCollisionService
         if (!force && collider.MatchesMixedPartitionGridBounds(coverageMin, coverageMax, (int)currentKind))
             return false;
 
-        SwiftList<WorldVoxelIndex> coordinates = collider.MixedPartitionCoordinates!;
+        SwiftList<WorldScanCellIndex> coordinates = collider.MixedPartitionCoordinates!;
         PhysicsMobilityType partitionKind = GetStoredMobilityKind(collider.MixedPartitionKind);
         Remove3DPartitionMemberships(collider, coordinates, partitionKind, preserveCovered: false);
 
@@ -123,24 +123,16 @@ internal sealed partial class GravitasMixedCollisionService
 
     private void Remove3DPartitionMemberships(
         LSCollider collider,
-        SwiftList<WorldVoxelIndex> coordinates,
+        SwiftList<WorldScanCellIndex> coordinates,
         PhysicsMobilityType partitionKind,
         bool preserveCovered)
     {
-        GridWorld world = _context.World;
-        for (int i = 0; i < coordinates.Count; i++)
+        foreach (ref readonly WorldScanCellIndex coordinate in coordinates.AsReadOnlySpan())
         {
-            WorldVoxelIndex coordinate = coordinates[i];
-            if (preserveCovered && _nextCoveredCoordinates.Contains(coordinate))
+            if (preserveCovered && collider.MixedCoverage.ContainsCell(coordinate))
                 continue;
-
-            if (!RetainedPartitionLifecycle.TryGetVoxel(world, coordinate, out Voxel? voxel)
-                || !voxel!.TryGetPartition(out PhysicsMixedPartition? partition))
-            {
-                continue;
-            }
-
-            Remove3DObject(partition!, collider.Id, partitionKind);
+            if (FindPartition(coordinate) is PhysicsMixedPartition partition)
+                Remove3DObject(partition, collider.Id, partitionKind);
         }
     }
 
@@ -155,7 +147,7 @@ internal sealed partial class GravitasMixedCollisionService
         if (!force && collider.MatchesMixedPartitionGridBounds(coverageMin, coverageMax, (int)currentKind))
             return false;
 
-        SwiftList<WorldVoxelIndex> coordinates = collider.MixedPartitionCoordinates!;
+        SwiftList<WorldScanCellIndex> coordinates = collider.MixedPartitionCoordinates!;
         PhysicsMobilityType partitionKind = GetStoredMobilityKind(collider.MixedPartitionKind);
         Remove2DPartitionMemberships(collider, coordinates, partitionKind, preserveCovered: false);
 
@@ -166,24 +158,16 @@ internal sealed partial class GravitasMixedCollisionService
 
     private void Remove2DPartitionMemberships(
         LSCollider2D collider,
-        SwiftList<WorldVoxelIndex> coordinates,
+        SwiftList<WorldScanCellIndex> coordinates,
         PhysicsMobilityType partitionKind,
         bool preserveCovered)
     {
-        GridWorld world = _context.World;
-        for (int i = 0; i < coordinates.Count; i++)
+        foreach (ref readonly WorldScanCellIndex coordinate in coordinates.AsReadOnlySpan())
         {
-            WorldVoxelIndex coordinate = coordinates[i];
-            if (preserveCovered && _nextCoveredCoordinates.Contains(coordinate))
+            if (preserveCovered && collider.MixedCoverage.ContainsCell(coordinate))
                 continue;
-
-            if (!RetainedPartitionLifecycle.TryGetVoxel(world, coordinate, out Voxel? voxel)
-                || !voxel!.TryGetPartition(out PhysicsMixedPartition? partition))
-            {
-                continue;
-            }
-
-            Remove2DObject(partition!, collider.Id, partitionKind);
+            if (FindPartition(coordinate) is PhysicsMixedPartition partition)
+                Remove2DObject(partition, collider.Id, partitionKind);
         }
     }
 
@@ -193,24 +177,14 @@ internal sealed partial class GravitasMixedCollisionService
         if (!collider.IsMixedPartitioned)
             return;
 
-        SwiftList<WorldVoxelIndex> coordinates = collider.MixedPartitionCoordinates!;
+        SwiftList<WorldScanCellIndex> coordinates = collider.MixedPartitionCoordinates!;
         SolidBody? body = collider.Body;
         if (collider.IsStatic)
             return;
 
         bool awake = body!.IsAwakeForCollision;
-        GridWorld world = _context.World;
-        for (int i = 0; i < coordinates.Count; i++)
-        {
-            WorldVoxelIndex coordinate = coordinates[i];
-            if (!RetainedPartitionLifecycle.TryGetVoxel(world, coordinate, out Voxel? voxel)
-                || !voxel!.TryGetPartition(out PhysicsMixedPartition? partition))
-            {
-                continue;
-            }
-
-            partition!.SetDynamic3DObjectAwake(collider.Id, awake);
-        }
+        foreach (ref readonly WorldScanCellIndex coordinate in coordinates.AsReadOnlySpan())
+            FindPartition(coordinate)?.SetDynamic3DObjectAwake(collider.Id, awake);
     }
 
     internal void Refresh2DPartitionAwakeState(LSCollider2D collider)
@@ -219,32 +193,23 @@ internal sealed partial class GravitasMixedCollisionService
         if (!collider.IsMixedPartitioned)
             return;
 
-        SwiftList<WorldVoxelIndex> coordinates = collider.MixedPartitionCoordinates!;
+        SwiftList<WorldScanCellIndex> coordinates = collider.MixedPartitionCoordinates!;
         SolidBody2D? body = collider.Body;
         if (collider.IsStatic)
             return;
 
         bool awake = body!.IsAwakeForCollision;
-        GridWorld world = _context.World;
-        for (int i = 0; i < coordinates.Count; i++)
-        {
-            WorldVoxelIndex coordinate = coordinates[i];
-            if (!RetainedPartitionLifecycle.TryGetVoxel(world, coordinate, out Voxel? voxel)
-                || !voxel!.TryGetPartition(out PhysicsMixedPartition? partition))
-            {
-                continue;
-            }
-
-            partition!.SetDynamic2DObjectAwake(collider.Id, awake);
-        }
+        foreach (ref readonly WorldScanCellIndex coordinate in coordinates.AsReadOnlySpan())
+            FindPartition(coordinate)?.SetDynamic2DObjectAwake(collider.Id, awake);
     }
 
-    internal void ProcessPartitionCandidate(int collider3DId, int collider2DId)
+    internal void ProcessPartitionCandidate(int collider3DId, int collider2DId, PhysicsMixedPartition partition)
     {
         if (!_context.Physics.TryGetColliderById(collider3DId, out LSCollider? collider3D)
             || !_context.Physics2D.TryGetColliderById(collider2DId, out LSCollider2D? collider2D)
             || !RequireCollisionPair(collider3D!, collider2D!)
-            || !MixedBoundsOverlap(collider3D!, collider2D!))
+            || !MixedBoundsOverlap(collider3D!, collider2D!)
+            || !SharesAwakeVoxel(collider3D!, collider2D!, partition))
         {
             return;
         }
@@ -254,6 +219,28 @@ internal sealed partial class GravitasMixedCollisionService
             return;
 
         _candidatePairs.Add(new MixedColliderKey(collider3DId, collider2DId));
+    }
+
+    private bool SharesAwakeVoxel(LSCollider spatial, LSCollider2D planar, PhysicsMixedPartition partition)
+    {
+        var first = spatial.MixedCoverage;
+        var second = planar.MixedCoverage;
+        if (HasAwakeMovableParticipant(spatial, planar))
+            return first.IntersectsInCell(second, _context.World, partition.WorldIndex);
+
+        // A third body can admit a dormant pair (including a trigger) only
+        // where it shares a resident voxel with both of the candidates.
+        if (partition.ContainedAwakeDynamic3DObjects is { } awake3D)
+            foreach (int id in awake3D)
+                if (_context.Physics.TryGetColliderById(id, out var other)
+                    && first.IntersectsInCell(second, _context.World, partition.WorldIndex, other!.MixedCoverage))
+                    return true;
+        if (partition.ContainedAwakeDynamic2DObjects is { } awake2D)
+            foreach (int id in awake2D)
+                if (_context.Physics2D.TryGetColliderById(id, out var other)
+                    && first.IntersectsInCell(second, _context.World, partition.WorldIndex, other!.MixedCoverage))
+                    return true;
+        return false;
     }
 
     internal void Collect2DCandidatesInMixedBounds(
@@ -269,13 +256,13 @@ internal sealed partial class GravitasMixedCollisionService
         Refresh2DColliderPartitionsForQuery(cachePartitionRefresh);
         candidates.FastClear();
         FixedBoundBox queryBounds = FixedBoundBox.FromMinMax(min, max);
-        CollectCoveredMixedQueryPartitions(min, max, _queryPartitions);
-        _queryPartitions.SortInPlace(PartitionOrderComparer);
+        CollectCoverage(min, max, _queryCoverage, protectSparse: false);
         _queryColliderRedundancy.Clear();
 
-        for (int i = 0; i < _queryPartitions.Count; i++)
+        foreach (ScanCell cell in _coveredCells.AsReadOnlySpan())
         {
-            PhysicsMixedPartition partition = _queryPartitions[i];
+            if (!cell.TryGetPartition(cell.WorldIndex, out PhysicsMixedPartition? partition) || partition!.IsEmpty)
+                continue;
             if (staticStyleOnly)
                 partition.CopyStaticStyle2DColliderIds(_queryColliderIds);
             else
@@ -284,13 +271,15 @@ internal sealed partial class GravitasMixedCollisionService
             for (int j = 0; j < _queryColliderIds.Count; j++)
             {
                 int colliderId = _queryColliderIds[j];
-                if (!_queryColliderRedundancy.Add(colliderId)
+                if (_queryColliderRedundancy.Contains(colliderId)
                     || !_context.Physics2D.TryGetColliderById(colliderId, out LSCollider2D? collider)
-                    || !Is2DQueryCandidate(collider!, queryBounds, layerMask))
+                    || !Is2DQueryCandidate(collider!, queryBounds, layerMask)
+                    || !_queryCoverage.IntersectsInCell(collider!.MixedCoverage, _context.World, cell.WorldIndex))
                 {
                     continue;
                 }
 
+                _queryColliderRedundancy.Add(colliderId);
                 candidates.Add(collider!);
             }
         }
@@ -312,13 +301,13 @@ internal sealed partial class GravitasMixedCollisionService
         Refresh3DColliderPartitionsForQuery(cachePartitionRefresh);
         candidates.FastClear();
         FixedBoundBox queryBounds = FixedBoundBox.FromMinMax(min, max);
-        CollectCoveredMixedQueryPartitions(min, max, _queryPartitions);
-        _queryPartitions.SortInPlace(PartitionOrderComparer);
+        CollectCoverage(min, max, _queryCoverage, protectSparse: false);
         _queryColliderRedundancy.Clear();
 
-        for (int i = 0; i < _queryPartitions.Count; i++)
+        foreach (ScanCell cell in _coveredCells.AsReadOnlySpan())
         {
-            PhysicsMixedPartition partition = _queryPartitions[i];
+            if (!cell.TryGetPartition(cell.WorldIndex, out PhysicsMixedPartition? partition) || partition!.IsEmpty)
+                continue;
             if (staticStyleOnly)
                 partition.CopyStaticStyle3DColliderIds(_queryColliderIds);
             else
@@ -327,13 +316,15 @@ internal sealed partial class GravitasMixedCollisionService
             for (int j = 0; j < _queryColliderIds.Count; j++)
             {
                 int colliderId = _queryColliderIds[j];
-                if (!_queryColliderRedundancy.Add(colliderId)
+                if (_queryColliderRedundancy.Contains(colliderId)
                     || !_context.Physics.TryGetColliderById(colliderId, out LSCollider? collider)
-                    || !Is3DQueryCandidate(collider!, queryBounds, layerMask))
+                    || !Is3DQueryCandidate(collider!, queryBounds, layerMask)
+                    || !_queryCoverage.IntersectsInCell(collider!.MixedCoverage, _context.World, cell.WorldIndex))
                 {
                     continue;
                 }
 
+                _queryColliderRedundancy.Add(colliderId);
                 candidates.Add(collider!);
             }
         }
@@ -476,8 +467,19 @@ internal sealed partial class GravitasMixedCollisionService
     private bool Partition3DCollider(LSCollider collider, Vector3d coverageMin, Vector3d coverageMax)
     {
         PhysicsMobilityType kind = Get3DMobilityKind(collider);
-        SwiftList<WorldVoxelIndex> coordinates = collider.GetOrCreateMixedPartitionCoordinates();
-        ScanCovered3DVoxels(collider, coverageMin, coverageMax, coordinates, kind);
+        SwiftList<WorldScanCellIndex> coordinates = collider.GetOrCreateMixedPartitionCoordinates();
+        CollectCoverage(coverageMin, coverageMax, collider.MixedCoverage, protectSparse: true, spatial: collider);
+        PhysicsMobilityType previousKind = GetStoredMobilityKind(collider.MixedPartitionKind);
+        Remove3DPartitionMemberships(collider, coordinates, previousKind, previousKind == kind);
+        coordinates.FastClear();
+        foreach (ScanCell cell in _coveredCells.AsReadOnlySpan())
+        {
+            PhysicsMixedPartition partition = GetOrCreatePartition(cell);
+            coordinates.Add(cell.WorldIndex);
+            Add3DObject(partition, collider.Id, kind);
+            if (kind == PhysicsMobilityType.Dynamic)
+                partition.SetDynamic3DObjectAwake(collider.Id, collider.Body!.IsAwakeForCollision);
+        }
         if (coordinates.Count == 0)
         {
             collider.MarkMixedUnpartitioned();
@@ -491,8 +493,19 @@ internal sealed partial class GravitasMixedCollisionService
     private bool Partition2DCollider(LSCollider2D collider, Vector3d coverageMin, Vector3d coverageMax)
     {
         PhysicsMobilityType kind = Get2DMobilityKind(collider);
-        SwiftList<WorldVoxelIndex> coordinates = collider.GetOrCreateMixedPartitionCoordinates();
-        ScanCovered2DMixedVoxels(collider, coverageMin, coverageMax, coordinates, kind);
+        SwiftList<WorldScanCellIndex> coordinates = collider.GetOrCreateMixedPartitionCoordinates();
+        CollectCoverage(coverageMin, coverageMax, collider.MixedCoverage, protectSparse: true);
+        PhysicsMobilityType previousKind = GetStoredMobilityKind(collider.MixedPartitionKind);
+        Remove2DPartitionMemberships(collider, coordinates, previousKind, previousKind == kind);
+        coordinates.FastClear();
+        foreach (ScanCell cell in _coveredCells.AsReadOnlySpan())
+        {
+            PhysicsMixedPartition partition = GetOrCreatePartition(cell);
+            coordinates.Add(cell.WorldIndex);
+            Add2DObject(partition, collider.Id, kind);
+            if (kind == PhysicsMobilityType.Dynamic)
+                partition.SetDynamic2DObjectAwake(collider.Id, collider.Body!.IsAwakeForCollision);
+        }
         if (coordinates.Count == 0)
         {
             collider.MarkMixedUnpartitioned();
@@ -503,165 +516,49 @@ internal sealed partial class GravitasMixedCollisionService
         return true;
     }
 
-    private void ScanCovered3DVoxels(
-        LSCollider collider,
-        Vector3d coverageMin,
-        Vector3d coverageMax,
-        SwiftList<WorldVoxelIndex> coordinates,
-        PhysicsMobilityType kind)
-    {
-        GridWorld world = _context.World;
-        ResidentGridTracer.GetCoveredVoxelsInto(
-            world,
-            coverageMin,
-            coverageMax,
-            _coveredVoxels,
-            _traceScratch,
-            Fixed64.Half);
-
-        var traversal = new GridTraversalState(world, GridTraversalPaddingMode.MaxCellEdge);
-        _nextCoveredCoordinates.Clear();
-        int coveredCount = 0;
-        for (int i = 0; i < _coveredVoxels.Count; i++)
-        {
-            Voxel voxel = _coveredVoxels[i];
-            if (collider.IsPositionInBounds(traversal.GetCellEdge(voxel), voxel.WorldPosition))
-            {
-                _nextCoveredCoordinates.Add(voxel.WorldIndex);
-                _coveredVoxels[coveredCount++] = voxel;
-            }
-        }
-
-        // Remove departures in the previous coordinate order, then publish the
-        // new tracer order. Hash storage never determines simulation order.
-        PhysicsMobilityType previousKind = GetStoredMobilityKind(collider.MixedPartitionKind);
-        Remove3DPartitionMemberships(collider, coordinates, previousKind, previousKind == kind);
-        coordinates.FastClear();
-        for (int i = 0; i < coveredCount; i++)
-            Partition3DVoxel(collider, coordinates, _coveredVoxels[i], kind);
-    }
-
-    private void ScanCovered2DMixedVoxels(
-        LSCollider2D collider,
-        Vector3d coverageMin,
-        Vector3d coverageMax,
-        SwiftList<WorldVoxelIndex> coordinates,
-        PhysicsMobilityType kind)
-    {
-        GridWorld world = _context.World;
-        ResidentGridTracer.GetCoveredVoxelsInto(
-            world,
-            coverageMin,
-            coverageMax,
-            _coveredVoxels,
-            _traceScratch,
-            Fixed64.Half);
-
-        var traversal = new GridTraversalState(world, GridTraversalPaddingMode.MaxCellEdge);
-        _nextCoveredCoordinates.Clear();
-        for (int i = 0; i < _coveredVoxels.Count; i++)
-        {
-            Voxel voxel = _coveredVoxels[i];
-            if (collider.IsPositionInMixedBounds(traversal.GetCellEdge(voxel), voxel.WorldPosition))
-                _nextCoveredCoordinates.Add(voxel.WorldIndex);
-        }
-
-        PhysicsMobilityType previousKind = GetStoredMobilityKind(collider.MixedPartitionKind);
-        Remove2DPartitionMemberships(collider, coordinates, previousKind, previousKind == kind);
-        coordinates.FastClear();
-        for (int i = 0; i < _coveredVoxels.Count; i++)
-            TryPartition2DMixedVoxel(collider, coordinates, _coveredVoxels[i], kind);
-    }
-
-    private void CollectCoveredMixedQueryPartitions(
+    private void CollectCoverage(
         Vector3d min,
         Vector3d max,
-        SwiftList<PhysicsMixedPartition> partitions)
-    {
-        partitions.FastClear();
-        ScanCoveredMixedQueryPartitions(min, max, partitions);
-    }
-
-    private void ScanCoveredMixedQueryPartitions(
-        Vector3d queryMin,
-        Vector3d queryMax,
-        SwiftList<PhysicsMixedPartition> partitions)
-    {
-        ResidentGridTracer.GetCoveredVoxelsInto(
-            _context.World,
-            queryMin,
-            queryMax,
-            _coveredVoxels,
-            _traceScratch,
-            Fixed64.Half);
-
-        VisitCoveredVoxelsForMixedQuery(queryMin, queryMax, partitions);
-    }
-
-    private void VisitCoveredVoxelsForMixedQuery(
-        Vector3d queryMin,
-        Vector3d queryMax,
-        SwiftList<PhysicsMixedPartition> partitions)
+        PartitionCoverage coverage,
+        bool protectSparse,
+        LSCollider? spatial = null)
     {
         GridWorld world = _context.World;
+        ResidentGridTracer.GetCoveredVoxelsInto(world, min, max, _coveredVoxels, _traceScratch, Fixed64.Half);
         var traversal = new GridTraversalState(world, GridTraversalPaddingMode.MaxCellEdge);
-        for (int i = 0; i < _coveredVoxels.Count; i++)
+        int count = 0;
+        foreach (Voxel voxel in _coveredVoxels.AsReadOnlySpan())
         {
-            Voxel voxel = _coveredVoxels[i];
-            Fixed64 cellEdge = traversal.GetCellEdge(voxel);
-
-            if (!GridTraversal.IsWorldPositionInPaddedBounds(queryMin, queryMax, cellEdge, voxel.WorldPosition)
-                || !voxel.TryGetPartition(out PhysicsMixedPartition? partition)
-                || partition!.IsEmpty)
-            {
-                continue;
-            }
-
-            partitions.Add(partition);
+            // Spatial membership uses a full edge. Slabs and queries use the
+            // same half-edge test on their three-dimensional bounds.
+            Fixed64 edge = traversal.GetCellEdge(voxel);
+            if (spatial != null
+                ? spatial.IsPositionInBounds(edge, voxel.WorldPosition)
+                : GridTraversal.IsWorldPositionInPaddedBounds(min, max, edge, voxel.WorldPosition))
+                _coveredVoxels[count++] = voxel;
         }
+
+        coverage.Update(world, _coveredVoxels.AsReadOnlySpan().Slice(0, count), _coveredCells,
+            protectSparse ? _context.SpareEditGuards : null);
     }
 
-    private void Partition3DVoxel(
-        LSCollider collider,
-        SwiftList<WorldVoxelIndex> coordinates,
-        Voxel voxel,
-        PhysicsMobilityType kind)
-    {
-        PhysicsMixedPartition partition = GetOrCreatePartition(voxel);
-        coordinates.Add(voxel.WorldIndex);
-        Add3DObject(partition, collider.Id, kind);
-        // Duplicate additions leave membership unchanged, including its awake
-        // bit. Mixed refresh remains responsible for synchronizing that bit.
-        if (kind == PhysicsMobilityType.Dynamic)
-            partition.SetDynamic3DObjectAwake(collider.Id, collider.Body!.IsAwakeForCollision);
-    }
+    private PhysicsMixedPartition? FindPartition(in WorldScanCellIndex index) =>
+        RetainedPartitionLifecycle.TryGetCell(_context.World, index, out ScanCell? cell)
+        && cell!.TryGetPartition(index, out PhysicsMixedPartition? partition)
+            ? partition
+            : null;
 
-    private void TryPartition2DMixedVoxel(
-        LSCollider2D collider,
-        SwiftList<WorldVoxelIndex> coordinates,
-        Voxel voxel,
-        PhysicsMobilityType kind)
+    private PhysicsMixedPartition GetOrCreatePartition(ScanCell cell)
     {
-        if (!_nextCoveredCoordinates.Contains(voxel.WorldIndex))
-            return;
-
-        PhysicsMixedPartition partition = GetOrCreatePartition(voxel);
-        coordinates.Add(voxel.WorldIndex);
-        Add2DObject(partition, collider.Id, kind);
-        if (kind == PhysicsMobilityType.Dynamic)
-            partition.SetDynamic2DObjectAwake(collider.Id, collider.Body!.IsAwakeForCollision);
-    }
-
-    private PhysicsMixedPartition GetOrCreatePartition(Voxel voxel)
-    {
-        if (voxel.IsPartioned && voxel.TryGetPartition(out PhysicsMixedPartition? partition))
+        var index = cell.WorldIndex;
+        if (cell.TryGetPartition(index, out PhysicsMixedPartition? partition))
             return partition!;
 
         partition = RentPartition();
         ChronicleGuard.ThrowIfTrue(
-            !voxel.TryAddPartition(partition),
+            !cell.TryAddPartition(index, partition),
             nameof(GravitasMixedCollisionService),
-            "Unable to attach mixed physics partition to voxel.");
+            "Unable to attach mixed physics partition to scan cell.");
 
         TrackRetainedPartition(partition);
         return partition;
@@ -812,7 +709,7 @@ internal sealed partial class GravitasMixedCollisionService
             this,
             _releaseRetainedPartition,
             nameof(PhysicsMixedPartition),
-            "Unable to detach retained mixed physics partition from its voxel during reset.");
+            "Unable to detach retained mixed physics partition from its scan cell during reset.");
 
     private void TrackRetainedPartition(PhysicsMixedPartition partition) => RetainedPartitionLifecycle.Track(
             _retainedPartitions,

@@ -73,23 +73,29 @@ public sealed class QueryPartitionReadinessTests
         context.World.TryAddGrid(CreateConfiguration(sparse: true), out ushort gridIndex).Should().BeTrue();
         VoxelGrid grid = context.World.ActiveGrids[gridIndex];
         VoxelIndex index = new(0, 0, 0);
-        grid.TryAddVoxel(index, out Voxel? voxel).Should().BeTrue();
+        grid.TryAddVoxel(index, out _).Should().BeTrue();
         object collider = CreateCollider(context, twoDimensional);
         Query(context, twoDimensional).Should().BeSameAs(collider);
 
-        // GridForge requires hosts to detach the voxel's runtime payloads before
-        // removing sparse storage; the collider registration itself stays alive.
-        if (twoDimensional)
-            voxel!.TryRemovePartition<PhysicsPartition2D>().Should().BeTrue();
-        else
-            voxel!.TryRemovePartition<PhysicsPartition>().Should().BeTrue();
+        // A live membership protects the physical address, even with no occupants.
+        grid.TryRemoveVoxel(index).Should().BeFalse();
+        SetActive(false);
         grid.TryRemoveVoxel(index).Should().BeTrue();
+        SetActive(true);
         Query(context, twoDimensional).Should().BeNull();
         if (!twoDimensional)
             context.Query3D.OverlapCircle(Vector3d.Zero, Fixed64.One, out _, PhysicsLayerMask.All).Should().BeFalse();
 
         grid.TryAddVoxel(index, out _).Should().BeTrue();
         Query(context, twoDimensional).Should().BeSameAs(collider);
+
+        void SetActive(bool active)
+        {
+            if (collider is LSCollider2D planar)
+                planar.IsActive = active;
+            else
+                ((LSCollider)collider).IsActive = active;
+        }
     }
 
     [Theory]
@@ -232,7 +238,7 @@ public sealed class QueryPartitionReadinessTests
 
     private static GridConfiguration CreateConfiguration(bool sparse = false) =>
         new(Vector3d.Zero, new Vector3d(4, 4, 4),
-            storageKind: sparse ? GridStorageKind.Sparse : GridStorageKind.Dense);
+            layout: new GridLayout(sparse ? GridStorageKind.Sparse : GridStorageKind.Dense));
 
     private static object CreateCollider(GravitasWorldContext context, bool twoDimensional)
     {

@@ -71,7 +71,7 @@ public sealed class GravitasQuery3DServiceRaycastTests
         var gridIds = new ushort[2];
         for (int z = 0; z <= 1; z++)
             Assert.True(context.World.TryAddGrid(new GridConfiguration(new Vector3d(-1, 0, z), new Vector3d(1, 0, z),
-                storageKind: GridStorageKind.Sparse), out gridIds[z]));
+                layout: new GridLayout(GridStorageKind.Sparse)), out gridIds[z]));
 
         LSSphereCollider sphere = CreateSeamSphere(context, Vector3d.Forward * Fixed64.Half);
         Vector3d start = new(-Fixed64.One, Fixed64.Zero, Fixed64.Half);
@@ -97,7 +97,7 @@ public sealed class GravitasQuery3DServiceRaycastTests
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         context.Settings.RuntimeMode = PhysicsRuntimeMode.Both;
         Assert.True(context.World.TryAddGrid(new GridConfiguration(new Vector3d(-1, 0, 0), new Vector3d(1, 0, 1),
-            storageKind: GridStorageKind.Sparse), out ushort gridId));
+            layout: new GridLayout(new GridDimensions(2), GridStorageKind.Sparse)), out ushort gridId));
         VoxelGrid grid = context.World.ActiveGrids[gridId];
         Assert.True(grid.TryAddVoxel(new VoxelIndex(1, 0, 0), out var first));
         Assert.True(grid.TryAddVoxel(new VoxelIndex(2, 0, 0), out var second));
@@ -114,14 +114,16 @@ public sealed class GravitasQuery3DServiceRaycastTests
 
         Vector3d start = new(-Fixed64.One, Fixed64.Zero, Fixed64.Half);
         Vector3d end = new(Fixed64.One, Fixed64.Zero, Fixed64.Half);
-        Assert.True(first!.TryRemovePartition<PhysicsPartition>());
-        Assert.True(first.HasPartition<PhysicsPartition2D>());
+        Assert.True(grid.TryGetScanCell(first!.ScanCellKey, out var firstCell));
+        Assert.True(firstCell!.TryRemovePartition<PhysicsPartition>(firstCell.WorldIndex));
+        Assert.True(firstCell.TryGetPartition<PhysicsPartition2D>(firstCell.WorldIndex, out _));
         Assert.True(context.Query3D.Raycast(start, Vector3d.Right, Fixed64.Two, out var closest, PhysicsLayerMask.All));
         Assert.Same(sphere, closest.Collider);
         Assert.Equal(1, context.Query3D.RaycastAll(start, end, PhysicsLayerMask.All, hits));
         Assert.Equal(closest, hits[0]);
 
-        Assert.True(second!.TryRemovePartition<PhysicsPartition>());
+        Assert.True(grid.TryGetScanCell(second!.ScanCellKey, out var secondCell));
+        Assert.True(secondCell!.TryRemovePartition<PhysicsPartition>(secondCell.WorldIndex));
         Assert.False(context.Query3D.Raycast(start, Vector3d.Right, Fixed64.Two, out _, PhysicsLayerMask.All));
         Assert.Equal(0, context.Query3D.RaycastAll(start, end, PhysicsLayerMask.All, hits));
         Assert.Empty(hits);

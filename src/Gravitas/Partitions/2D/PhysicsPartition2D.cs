@@ -14,9 +14,9 @@ using SwiftCollections;
 namespace Gravitas;
 
 /// <summary>
-/// Stores the pure 2D collider IDs assigned to one GridForge voxel.
+/// Stores the pure 2D collider IDs assigned to one GridForge scan cell.
 /// </summary>
-public sealed class PhysicsPartition2D : VoxelPartition, IRetainedPhysicsPartition<GravitasCollision2DService>
+public sealed class PhysicsPartition2D : ScanCellPartition, IRetainedPhysicsPartition<GravitasCollision2DService>
 {
     private GravitasCollision2DService? _owner;
     private long _emptySinceFrame = -1;
@@ -73,32 +73,41 @@ public sealed class PhysicsPartition2D : VoxelPartition, IRetainedPhysicsPartiti
     public GravitasCollision2DService Owner => RequireOwner();
 
     /// <summary>Verifies that the collision service owns this partition before accepting the attachment.</summary>
-    /// <param name="voxel">Grid voxel associated with this partition.</param>
+    /// <param name="cell">Grid scan cell associated with this partition.</param>
     /// <exception cref="System.InvalidOperationException">PhysicsPartition2D is missing its owner collision service.</exception>
-    protected override void OnAddToVoxel(Voxel voxel) => RequireOwner();
+    protected override void OnAddToScanCell(ScanCell cell) => RequireOwner();
 
-    internal void Distribute(
-        SwiftList<int> dynamicIds,
-        SwiftList<int> staticIds)
+    internal void CollectCandidates(SwiftList<PartitionCandidate> candidates, SwiftList<int> staticIds)
     {
-        int dynamicCount = ContainedDynamicObjects?.Count ?? 0;
-        int awakeDynamicCount = ContainedAwakeDynamicObjects?.Count ?? 0;
-        if (ContainedDynamicObjects == null || dynamicCount == 0 || ContainedAwakeDynamicObjects == null || awakeDynamicCount == 0)
-            return;
-
-        dynamicIds.FastClear();
-        CopyIds(ContainedDynamicObjects, dynamicIds);
+        var dynamicIds = ContainedDynamicObjects!.AsReadOnlySpan();
         CopyStaticStyleColliderIds(staticIds);
-
-        for (int j = 0; j < dynamicIds.Count; j++)
+        for (int i = 0; i < dynamicIds.Length; i++)
         {
-            int id1 = dynamicIds[j];
-            for (int k = j + 1; k < dynamicIds.Count; k++)
-                Owner.Context.Physics2D.ProcessPartitionCandidate(id1, dynamicIds[k], WorldIndex);
-
-            for (int k = 0; k < staticIds.Count; k++)
-                Owner.Context.Physics2D.ProcessPartitionCandidate(id1, staticIds[k], WorldIndex);
+            if (!Owner.Context.Physics2D.TryGetColliderById(dynamicIds[i], out var first))
+                continue;
+            foreach (int id in dynamicIds.Slice(i + 1))
+                Nominate(first!, id, false, candidates);
+            foreach (int id in staticIds.AsReadOnlySpan())
+                Nominate(first!, id, true, candidates);
         }
+    }
+
+    private void Nominate(LSCollider2D first, int id, bool staticStyle, SwiftList<PartitionCandidate> candidates)
+    {
+        if (Owner.Context.Physics2D.TryGetColliderById(id, out var second)
+            && first.Coverage.TryFirstPlanar(second!.Coverage, WorldIndex.GridIndex, out var address)
+            && PartitionCandidate.Owns(Owner.Context.World, WorldIndex, address))
+            candidates.Add(new(address, first.Id, id, staticStyle));
+    }
+
+    internal bool HasAwakeMemberAt(WorldVoxelIndex address)
+    {
+        if (ContainedAwakeDynamicObjects == null)
+            return false;
+        foreach (int id in ContainedAwakeDynamicObjects)
+            if (Owner.Context.Physics2D.TryGetColliderById(id, out var collider) && collider!.CoversVoxel(address))
+                return true;
+        return false;
     }
 
     /// <summary>Clears and fills caller-owned storage with all collider IDs in ascending order.</summary>
@@ -265,9 +274,9 @@ public sealed class PhysicsPartition2D : VoxelPartition, IRetainedPhysicsPartiti
         return body == null || body.IsAwakeForCollision;
     }
 
-    /// <summary>Releases this partition when it is removed from a voxel.</summary>
-    /// <param name="voxel">Grid voxel associated with this partition.</param>
-    protected override void OnRemoveFromVoxel(Voxel voxel)
+    /// <summary>Releases this partition when it is removed from a scan cell.</summary>
+    /// <param name="cell">Grid scan cell associated with this partition.</param>
+    protected override void OnRemoveFromScanCell(ScanCell cell)
     {
         Owner.ReleasePartition(this);
     }

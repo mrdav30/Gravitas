@@ -1,8 +1,9 @@
 # Collision Broad Phase
 
 The broad phase decides which collider pairs are worth checking. Gravitas
-uses GridForge voxels as a spatial index. A pair can share a voxel even when
-its shapes are separated, so candidates still pass filters and a shape test.
+groups resident voxels into GridForge scan cells. Sharing a cell nominates
+a pair. The pair must share a physical voxel, and even then
+its shapes may be separated. Filters and a shape test decide the result.
 
 Physics uses resident voxel coverage for both partition membership and query
 discovery in 2D, 3D and mixed mode. A higher-priority grid can hide a floor
@@ -20,7 +21,7 @@ where gameplay reports a hole.
 ## Quick Read
 
 Imagine a sphere moving across a floor. Its bounds cover cells A and B at
-first, then B and C. The labels stand for full world voxel identities.
+first, then B and C. The labels stand for full world scan-cell identities.
 Gravitas updates only the changed memberships.
 
 | Cell | Before the move | After the move | Membership update |
@@ -30,7 +31,7 @@ Gravitas updates only the changed memberships.
 | C | Clear | Covered | Add the sphere ID |
 
 If the sphere and floor share both B and C, the pair is routed through
-its first shared partition in stable order. [Duplicate suppression](#duplicate-suppression)
+its first eligible physical address in stable order. [Duplicate suppression](#duplicate-suppression)
 keeps the extra shared cell from producing a second shape check. If the
 sphere sleeps, it remains available to queries. Only awake dynamic
 membership activates [solver pair distribution](#active-partitions-and-pair-distribution).
@@ -57,9 +58,49 @@ for the removed mutable fields and inspection replacements.
 Movement traces exact new voxel coverage. Shared memberships survive unchanged;
 departed memberships are removed in their prior coordinate order, and new
 memberships follow tracer order. Mobility changes replace the old role even in
-shared voxels. Geometry/bounds versions still advance when membership is
+shared cells. Geometry/bounds versions still advance when membership is
 unchanged, so queries and support caches see shape changes normally. Coverage
-comparison uses full world voxel identities, including grid spawn tokens.
+comparison uses full scan-cell identities, including the world and grid
+generations and the materialization sequence of a recreated sparse cell.
+
+### Inspect a region
+
+Given a live GridForge `voxel` and its owning `grid`, use the voxel's local key
+to find its region. Replace `voxel.TryGetPartition<PhysicsPartition>(out ...)`
+with the following lookup.
+
+```csharp
+if (grid.TryGetScanCell(voxel.ScanCellKey, out var cell)
+    && cell!.TryGetPartition<PhysicsPartition>(cell.WorldIndex, out var partition))
+{
+    int regionalDynamics = partition!.DynamicObjectCount;
+}
+```
+
+Use `PhysicsPartition2D` for planar roles. Counts include every member of the
+region, so use a physics query for a hit at a particular location. A cell
+can hold physics roles with zero navigation occupants. Keep the captured
+`WorldScanCellIndex` across calls and resolve it with `world.TryGetScanCell`.
+Release references to detached payloads immediately. Rebuild registrations
+on restore. Local keys alone cannot distinguish reuse.
+
+The default scan dimensions group eight addresses per axis. For unit
+voxels with shorter vertical groups, pass
+`new GridLayout(new GridDimensions(8, 3, 8), GridStorageKind.Sparse, 16)`
+as the third argument to `GridConfiguration`. The last number controls sparse
+storage blocks independently. Each attaching context asks GridForge to
+reserve the first two typed slots on resident and future cells. This also
+affects borrowed worlds and survives normal world reset. It reserves no
+collider memberships, so warm up the expected peak population and crossings.
+
+### Sparse edits
+
+An internal voxel guard blocks removal only at covered sparse addresses.
+Sleeping, static, kinematic and mixed roles share it. The last departure
+releases it immediately, even when the empty regional partition stays
+attached. Other unguarded voxels in the same cell remain editable subject
+to GridForge's own restrictions. After edits, refresh at a stable boundary
+before issuing bounded queries.
 
 ## 3D Partitioning
 
@@ -94,33 +135,14 @@ only for partition coverage; narrow phase always consumes the canonical shape.
 3. uses GridForge traversal state and topology metrics for conservative
    voxel-position padding.
 4. keeps voxels whose centers pass the padded bounds check, in tracer order.
-5. removes departed memberships and handles changes of mobility.
-6. records each full `WorldVoxelIndex` in tracer order and publishes the ID
-   to the appropriate mobility bucket wherever needed.
+5. compresses a full footprint to its corners and keeps exact resident
+   addresses for holes, partial rows and overlapping grids.
+6. publishes one role per distinct `WorldScanCellIndex` in trace order.
 
-For unchanged mobility, the service compares full voxel identities in tracer
-order. If the old list is a subsequence of the new one, no voxel departed.
-If the new list is a subsequence of the old one, only the gaps leave, in
-their original order.
-
-For a crossing with up to 64 new coverage entries, the service can merge
-the two lists. It first verifies that both are strictly increasing in 3D
-partition order. A bit per entry in the new list marks a surviving membership
-only after full identity comparison, including the world generation.
-Departures still happen in the old order before arrivals in the new order.
-A larger or unordered crossing, a mobility change or a new maximum coverage
-uses a membership set. Filling the set on growth reserves its storage for
-later moves. The 64-entry limit only determines which algorithm runs.
-
-The spatial service keeps the coordinate list and skips the per-voxel writes
-when mobility, ordered identities and the published awake state all match.
-The merge can also skip writes to marked survivors if that state was valid
-before the service removed departures. The service records the awake state
-only after a complete publication. Removing a tracked
-role, detaching its payload or directly setting a member's awake bit invalidates
-the record for that collider. The next bounds refresh then visits every
-current voxel to repair missing payloads or IDs and synchronize awake state.
-This also handles direct edits that preserve the total membership count.
+On a move, the service removes departures before adding arrivals. It can
+skip role writes when mobility, ordered cell identities and the published
+awake state match. Direct removal, detachment or an awake-bit edit
+invalidates that record. The next bounds refresh repairs the membership.
 
 Projected bounds still follow the current pose. Moving within a cell can
 change a circle query result even when membership stays fixed. The publication
@@ -133,8 +155,8 @@ calculation, the next mass-enabled shape rebuild still accounts for that edit.
 
 ### Reuse Empty Partitions
 
-When a collider leaves a voxel, Gravitas removes the collider ID from the
-partition but keeps the empty `PhysicsPartition` attached to that voxel. Empty
+When a collider leaves a scan cell, Gravitas removes the collider ID from the
+partition but keeps the empty `PhysicsPartition` attached to that cell. Empty
 partitions are inactive and query-invisible. `PhysicsSettings`
 `RetainedPartitionTimeToKillFrames` controls the deterministic retention window,
 and `RetainedPartitionRetirementSweepBudget` bounds how many retained partitions
@@ -146,16 +168,15 @@ release remove eligibility immediately. Expiry keeps its bounded sweep. A new 3D
 payload reserves list capacity before adding its first role. It only needs to
 join the empty list if that insertion fails or the last role later leaves.
 
-For 2D, 3D and mixed partitions, departure and retirement each resolve the voxel
-against the live world and grid generations. Retirement checks that the same
-payload is still attached before detaching it. An arrival skips the typed lookup
-only when the voxel has no partitions of any type. Pure 2D and 3D refreshes
+For 2D, 3D and mixed partitions, departure and retirement each resolve the cell
+against the full live identity. Retirement checks that the same
+payload is still attached before detaching it. Pure 2D and 3D refreshes
 supply the body's awake state when adding or revisiting a dynamic ID. A direct
 duplicate add preserves the existing awake state. Collision and query ordering
 still use sorted spatial identities and collider IDs.
 
 `GravitasWorldContext.Reset()` is a stronger session boundary: it detaches
-retained Gravitas partition payloads from GridForge voxels, clears retained
+retained Gravitas partition payloads from GridForge scan cells, clears retained
 tracking, and clears partition pools. The collider registry can reuse IDs
 within a session. A reset starts a fresh context-local allocation sequence.
 
@@ -174,7 +195,7 @@ TTK settings and return them to the 2D collision service's pool.
 
 ## Mixed Partitioning
 
-Mixed mode uses `PhysicsMixedPartition` payloads attached to GridForge voxels.
+Mixed mode uses `PhysicsMixedPartition` payloads attached to GridForge scan cells.
 The service refreshes mixed 3D and 2D membership after 3D and 2D body
 integration. Embedded 2D membership uses `LSCollider2D.MixedBounds3D`: 2D X/Z
 bounds plus a positive Y half-thickness centered on the host transform's Y
@@ -207,7 +228,7 @@ Sleeping bodies remain in normal dynamic membership so queries, wake
 propagation, pair cleanup, and contact lifecycle retain access to them.
 
 Each collision service counts static and kinematic memberships across its
-native partitions. A collider in three voxels contributes three entries.
+native partitions. A collider in three scan cells contributes three entries.
 When the count is zero, static-only 2D bounds queries and the 3D rotational
 CCD sphere overlap can skip voxel traversal. They still perform their usual
 query preparation, advance versions and clear results. A single occupied
@@ -221,32 +242,19 @@ collider, even if every member sleeps. Pair generation checks for an awake
 dynamic when the ordered traversal reaches the voxel. An earlier contact can
 wake a body during the same pass.
 
-Spatial distribution sorts only active voxels with a second dynamic or a
-static or kinematic partner. Spatial notifications run after distribution.
-Planar contact callbacks run during distribution and can activate a partner
-in a later voxel. The planar service therefore keeps the full active list
-in order whenever any voxel can start a pair. If every active voxel contains
-only one dynamic and nothing else, it skips the pass.
+Spatial distribution gathers touching bounds and retained pairs in active
+cells. It orders the results by grid and physical X/Y/Z address, then by
+source ID, dynamic before static-style partner, and target ID. When both
+partners are dormant, a later shared voxel can still become eligible.
+Check the awake set as each physical address is reached. Spatial contact
+notifications run after distribution.
 
-Both services retain the original partition memberships for queries and
-subsequent steps.
-
-Candidate generation must be deterministic:
-
-- voxel and partition traversal order is explicit.
-- collider ID ordering is explicit.
-- pair keys are stable.
-- duplicate-pair suppression is applied before narrow phase.
-- retained sleeping pairs can keep contact state without forcing fresh narrow
-  phase every frame.
-
-If every dynamic body in a partition is sleeping, pair generation is skipped
-until a deterministic wake reason changes a body or collider shape state.
-
-Pure 2D candidate routing rejects disjoint bounds before physical-pair admission
-and canonical shared-partition ownership. Bounds-accepted pairs still pass the
-full physical filters. Three-dimensional retained-pair culling has a different
-lifecycle boundary; do not assume the same rejection order applies there.
+Planar distribution selects the first real shared X/Z/Y address per grid.
+Taking the minimum of each axis independently could point into a sparse
+hole. Planar callbacks can change a partner's pose within an address or
+activate a member in a later address. Evaluate overlap at the visit and
+refresh pending nominations after a membership change. Mixed pairs use
+their own dimension-tagged ID order.
 
 ## Pair Filters
 
@@ -276,23 +284,10 @@ visits when collecting coverage or query candidates. Pair distribution
 preserves the first eligible visit so sharing more voxels does not repeat
 the shape check or the contact notification.
 
-In 3D, suppose cell B contained spheres 1 and 3 and the next cell C
-contains 1, 2 and 3. C checks 1 against 2 and 2 against 3. It can skip
-1 against 3 because B already considered that pair. C then supplies
-the reference list for the next cell. A cell that adds no new dynamic
-IDs leaves the reference list in place.
-
-Many bodies also span several heights. The service uses the local Z
-coordinate to look up a previously processed cell. If that cell alone
-contained every dynamic ID in the current cell, all dynamic pairs here
-have already been considered. Sharing a coordinate proves nothing by
-itself. A floor or kinematic platform in the current cell still gets
-checked against every dynamic member.
-
-Only a cell that passed its live awake check can establish coverage.
-Waking a sleeper changes the awake set while membership, bounds and
-filters stay fixed. Both checks start fresh each pass. Pair versions
-still suppress duplicate updates across other shared voxels.
+The 3D service stamps a pair only after it passes the live awake gate.
+Planar and mixed services record accepted pair keys. Sharing additional
+cells cannot cause a second response in that pass. A regional neighbor
+alone cannot wake a dormant pair across a sparse hole.
 
 ## Pair Culling
 
@@ -321,7 +316,7 @@ must keep stable observable order.
 Large object counts are handled through deterministic broad-phase and solver
 ownership:
 
-- GridForge-backed voxel partitioning.
+- GridForge scan-cell partitions and exact physical coverage.
 - retained `PhysicsPartition`, `PhysicsPartition2D`, and `PhysicsMixedPartition`
   payloads.
 - mobility buckets and awake-dynamic sets.

@@ -12,6 +12,7 @@ using Xunit;
 
 namespace Gravitas.Tests.MixedDimensions;
 
+/// <summary>Checks mixed broad-phase registration, candidate order and partition lifetimes.</summary>
 public sealed partial class MixedBroadPhaseTests
 {
     [Fact]
@@ -76,8 +77,8 @@ public sealed partial class MixedBroadPhaseTests
         PhysicsMixedPartition partition = GetFirstMixedPartition(context, body3D.Collider.MixedPartitionCoordinates!);
         partition.AddStatic3DObject(stale3DId);
         partition.AddStatic2DObject(stale2DId);
-        context.MixedCollisions.ProcessPartitionCandidate(stale3DId, body2D.Collider.Id);
-        context.MixedCollisions.ProcessPartitionCandidate(body3D.Collider.Id, stale2DId);
+        context.MixedCollisions.ProcessPartitionCandidate(stale3DId, body2D.Collider.Id, partition);
+        context.MixedCollisions.ProcessPartitionCandidate(body3D.Collider.Id, stale2DId, partition);
 
         Step(context);
         context.MixedCollisions.Collect3DCandidatesInMixedBounds(
@@ -385,17 +386,17 @@ public sealed partial class MixedBroadPhaseTests
     }
 
     [Fact]
-    public void Reset_WithRetainedMixedPartitionAlreadyDetached_ShouldReleaseWithoutVoxelDetach()
+    public void Reset_WithRetainedMixedPartitionAlreadyDetached_ShouldReleaseWithoutCellDetach()
     {
         using GravitasWorldContext context = CreateMixedContext();
         ScenarioBody<LSSphereCollider> body3D = CreateSphere3D(context, Vector3d.Zero, immovable: false);
         _ = CreateCircle2D(context, Vector2d.Zero, immovable: false);
 
         Step(context);
-        WorldVoxelIndex coordinate = body3D.Collider.MixedPartitionCoordinates![0];
-        context.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-        voxel!.TryGetPartition(out PhysicsMixedPartition? partition).Should().BeTrue();
-        voxel.TryRemovePartition<PhysicsMixedPartition>().Should().BeTrue();
+        WorldScanCellIndex coordinate = body3D.Collider.MixedPartitionCoordinates![0];
+        context.World.TryGetScanCell(coordinate, out ScanCell? cell).Should().BeTrue();
+        cell!.TryGetPartition(coordinate, out PhysicsMixedPartition? partition).Should().BeTrue();
+        cell.TryRemovePartition<PhysicsMixedPartition>(coordinate).Should().BeTrue();
 
         context.Reset();
 
@@ -475,22 +476,22 @@ public sealed partial class MixedBroadPhaseTests
     }
 
     [Fact]
-    public void ClearAndRefreshMixedPartitionState_WithDetachedAndStaleCoordinates_ShouldSkipMissingVoxels()
+    public void ClearAndRefreshMixedPartitionState_WithDetachedAndStaleCoordinates_ShouldSkipMissingCells()
     {
         using GravitasWorldContext context = CreateMixedContext();
         ScenarioBody<LSSphereCollider> body3D = CreateSphere3D(context, Vector3d.Zero, immovable: false);
         SolidBody2D body2D = CreateCircle2D(context, Vector2d.Zero, immovable: false);
 
         Step(context);
-        SwiftList<WorldVoxelIndex> coordinates3D = body3D.Collider.MixedPartitionCoordinates!;
-        SwiftList<WorldVoxelIndex> coordinates2D = body2D.Collider.MixedPartitionCoordinates!;
-        context.World.TryGetVoxel(coordinates3D[0], out Voxel? voxel).Should().BeTrue();
-        voxel!.TryRemovePartition<PhysicsMixedPartition>().Should().BeTrue();
-        // Response can move the two owners into different first voxels.
+        SwiftList<WorldScanCellIndex> coordinates3D = body3D.Collider.MixedPartitionCoordinates!;
+        SwiftList<WorldScanCellIndex> coordinates2D = body2D.Collider.MixedPartitionCoordinates!;
+        context.World.TryGetScanCell(coordinates3D[0], out ScanCell? cell).Should().BeTrue();
+        cell!.TryRemovePartition<PhysicsMixedPartition>(coordinates3D[0]).Should().BeTrue();
+        // Response can move the two owners into different first cells.
         if (coordinates2D[0] != coordinates3D[0])
         {
-            context.World.TryGetVoxel(coordinates2D[0], out Voxel? planarVoxel).Should().BeTrue();
-            planarVoxel!.TryRemovePartition<PhysicsMixedPartition>().Should().BeTrue();
+            context.World.TryGetScanCell(coordinates2D[0], out ScanCell? planarCell).Should().BeTrue();
+            planarCell!.TryRemovePartition<PhysicsMixedPartition>(coordinates2D[0]).Should().BeTrue();
         }
         coordinates3D.Add(default);
         coordinates2D.Add(default);
@@ -513,40 +514,40 @@ public sealed partial class MixedBroadPhaseTests
         ScenarioBody<LSSphereCollider> stale3D = CreateSphere3D(context, Vector3d.Zero, immovable: false);
         SolidBody2D stale2D = CreateCircle2D(context, Vector2d.Zero, immovable: false);
         Step(context);
-        WorldVoxelIndex staleCoordinate = stale3D.Collider.MixedPartitionCoordinates![0];
+        WorldScanCellIndex staleCoordinate = stale3D.Collider.MixedPartitionCoordinates![0];
         GridConfiguration configuration = context.World.ActiveGrids[0].Configuration;
 
         context.World.TryRemoveGrid(0).Should().BeTrue();
         context.World.TryAddGrid(configuration, out ushort replacementIndex).Should().BeTrue();
 
         replacementIndex.Should().Be(staleCoordinate.GridIndex);
-        context.World.TryGetVoxel(staleCoordinate, out _).Should().BeFalse();
+        context.World.TryGetScanCell(staleCoordinate, out _).Should().BeFalse();
         context.MixedCollisions.ClearPartitioned3DCollider(stale3D.Collider, force: true).Should().BeTrue();
         context.MixedCollisions.ClearPartitioned2DCollider(stale2D.Collider, force: true).Should().BeTrue();
 
         ScenarioBody<LSSphereCollider> replacement3D = CreateSphere3D(context, Vector3d.Zero, immovable: false);
         SolidBody2D replacement2D = CreateCircle2D(context, Vector2d.Zero, immovable: false);
         Step(context);
-        WorldVoxelIndex replacementCoordinate = replacement3D.Collider.MixedPartitionCoordinates![0];
+        WorldScanCellIndex replacementCoordinate = replacement3D.Collider.MixedPartitionCoordinates![0];
         replacementCoordinate.GridSpawnToken.Should().NotBe(staleCoordinate.GridSpawnToken);
-        context.World.TryGetVoxel(replacementCoordinate, out Voxel? replacementVoxel).Should().BeTrue();
-        replacementVoxel!.TryGetPartition(out PhysicsMixedPartition? replacementPartition).Should().BeTrue();
+        context.World.TryGetScanCell(replacementCoordinate, out ScanCell? replacementCell).Should().BeTrue();
+        replacementCell!.TryGetPartition(replacementCoordinate, out PhysicsMixedPartition? replacementPartition).Should().BeTrue();
         replacementPartition!.ContainedDynamic3DObjects!.Contains(replacement3D.Collider.Id).Should().BeTrue();
         bool hasSharedPartition = false;
-        foreach (WorldVoxelIndex coordinate in replacement2D.Collider.MixedPartitionCoordinates!)
+        foreach (WorldScanCellIndex coordinate in replacement2D.Collider.MixedPartitionCoordinates!)
         {
             coordinate.GridSpawnToken.Should().Be(replacementCoordinate.GridSpawnToken);
             coordinate.GridSpawnToken.Should().NotBe(staleCoordinate.GridSpawnToken);
-            context.World.TryGetVoxel(coordinate, out Voxel? voxel2D).Should().BeTrue();
-            voxel2D!.TryGetPartition(out PhysicsMixedPartition? partition2D).Should().BeTrue();
+            context.World.TryGetScanCell(coordinate, out ScanCell? cell2D).Should().BeTrue();
+            cell2D!.TryGetPartition(coordinate, out PhysicsMixedPartition? partition2D).Should().BeTrue();
             partition2D!.ContainedDynamic2DObjects!.Contains(replacement2D.Collider.Id).Should().BeTrue();
             hasSharedPartition |= partition2D.ContainedDynamic3DObjects?.Contains(replacement3D.Collider.Id) == true;
         }
-        foreach (WorldVoxelIndex coordinate in replacement3D.Collider.MixedPartitionCoordinates!)
+        foreach (WorldScanCellIndex coordinate in replacement3D.Collider.MixedPartitionCoordinates!)
         {
             coordinate.GridSpawnToken.Should().Be(replacementCoordinate.GridSpawnToken);
-            context.World.TryGetVoxel(coordinate, out Voxel? voxel3D).Should().BeTrue();
-            voxel3D!.TryGetPartition(out PhysicsMixedPartition? partition3D).Should().BeTrue();
+            context.World.TryGetScanCell(coordinate, out ScanCell? cell3D).Should().BeTrue();
+            cell3D!.TryGetPartition(coordinate, out PhysicsMixedPartition? partition3D).Should().BeTrue();
             partition3D!.ContainedDynamic3DObjects!.Contains(replacement3D.Collider.Id).Should().BeTrue();
         }
         // Restored same-dimension membership can move the two bodies differently;
@@ -562,7 +563,7 @@ public sealed partial class MixedBroadPhaseTests
 
         Step(context);
         body3D.Collider.IsMixedPartitioned.Should().BeTrue();
-        WorldVoxelIndex originalCoordinate = body3D.Collider.MixedPartitionCoordinates![0];
+        WorldScanCellIndex originalCoordinate = body3D.Collider.MixedPartitionCoordinates![0];
 
         context.MixedCollisions.Refresh3DColliderPartition(body3D.Collider).Should().BeFalse();
 
@@ -605,7 +606,7 @@ public sealed partial class MixedBroadPhaseTests
 
         Step(context);
         body2D.Collider.IsMixedPartitioned.Should().BeTrue();
-        WorldVoxelIndex originalCoordinate = body2D.Collider.MixedPartitionCoordinates![0];
+        WorldScanCellIndex originalCoordinate = body2D.Collider.MixedPartitionCoordinates![0];
 
         context.MixedCollisions.Refresh2DColliderPartition(body2D.Collider).Should().BeFalse();
 
@@ -738,7 +739,7 @@ public sealed partial class MixedBroadPhaseTests
     }
 
     [Fact]
-    public void Reset_WithRetainedMixedPartitions_ShouldDetachOwnedVoxelPartitions()
+    public void Reset_WithRetainedMixedPartitions_ShouldDetachOwnedScanCellPartitions()
     {
         using GravitasWorldContext context = CreateMixedContext();
         ScenarioBody<LSSphereCollider> body3D = CreateSphere3D(context, Vector3d.Zero, immovable: false);
@@ -746,9 +747,9 @@ public sealed partial class MixedBroadPhaseTests
 
         Step(context);
 
-        WorldVoxelIndex coordinate = body3D.Collider.MixedPartitionCoordinates![0];
-        context.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-        voxel!.TryGetPartition(out PhysicsMixedPartition? partition).Should().BeTrue();
+        WorldScanCellIndex coordinate = body3D.Collider.MixedPartitionCoordinates![0];
+        context.World.TryGetScanCell(coordinate, out ScanCell? cell).Should().BeTrue();
+        cell!.TryGetPartition(coordinate, out PhysicsMixedPartition? partition).Should().BeTrue();
         context.MixedCollisions.RetainedPartitionCount.Should().BeGreaterThan(0);
 
         context.Reset();
@@ -756,7 +757,7 @@ public sealed partial class MixedBroadPhaseTests
         context.MixedCollisions.RetainedPartitionCount.Should().Be(0);
         context.MixedCollisions.ActivePartitionCount.Should().Be(0);
         context.MixedCollisions.InactivePartitionCount.Should().Be(0);
-        voxel.TryGetPartition<PhysicsMixedPartition>(out _).Should().BeFalse();
+        cell.TryGetPartition<PhysicsMixedPartition>(coordinate, out _).Should().BeFalse();
         (partition!.ContainedDynamic3DObjects?.Count ?? 0).Should().Be(0);
         (partition.ContainedAwakeDynamic3DObjects?.Count ?? 0).Should().Be(0);
         (partition.ContainedKinematic3DObjects?.Count ?? 0).Should().Be(0);
@@ -771,9 +772,9 @@ public sealed partial class MixedBroadPhaseTests
         _ = CreateCircle2D(context, Vector2d.Zero, immovable: false);
         Step(context);
 
-        WorldVoxelIndex replacementCoordinate = replacement3D.Collider.MixedPartitionCoordinates![0];
-        context.World.TryGetVoxel(replacementCoordinate, out Voxel? replacementVoxel).Should().BeTrue();
-        replacementVoxel!.TryGetPartition(out PhysicsMixedPartition? replacementPartition).Should().BeTrue();
+        WorldScanCellIndex replacementCoordinate = replacement3D.Collider.MixedPartitionCoordinates![0];
+        context.World.TryGetScanCell(replacementCoordinate, out ScanCell? replacementCell).Should().BeTrue();
+        replacementCell!.TryGetPartition(replacementCoordinate, out PhysicsMixedPartition? replacementPartition).Should().BeTrue();
         replacementPartition!.ContainedDynamic3DObjects!.Contains(replacement3D.Collider.Id).Should().BeTrue();
         context.MixedCollisions.RetainedPartitionCount.Should().BeGreaterThan(0);
     }
@@ -1128,10 +1129,11 @@ public sealed partial class MixedBroadPhaseTests
 
     private static PhysicsMixedPartition GetFirstMixedPartition(
         GravitasWorldContext context,
-        SwiftList<WorldVoxelIndex> coordinates)
+        SwiftList<WorldScanCellIndex> coordinates)
     {
-        context.World.TryGetVoxel(coordinates[0], out Voxel? voxel).Should().BeTrue();
-        voxel!.TryGetPartition(out PhysicsMixedPartition? partition).Should().BeTrue();
+        WorldScanCellIndex coordinate = coordinates[0];
+        context.World.TryGetScanCell(coordinate, out ScanCell? cell).Should().BeTrue();
+        cell!.TryGetPartition(coordinate, out PhysicsMixedPartition? partition).Should().BeTrue();
         return partition!;
     }
 

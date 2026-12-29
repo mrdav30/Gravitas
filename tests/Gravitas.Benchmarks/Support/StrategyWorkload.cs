@@ -141,21 +141,21 @@ internal static class StrategyWorkload
         return query.ToHash();
     }
 
-    internal static int PeakDynamic(GravitasWorldContext world, SwiftList<WorldVoxelIndex> cells, bool spatial, int frame)
+    internal static int PeakDynamic(GravitasWorldContext world, SwiftList<WorldScanCellIndex> cells, bool spatial, int frame)
     {
         int peak = 0;
         Require(cells is { Count: > 0 }, frame, "body missing from grid");
         foreach (var cell in cells)
         {
-            Require(world.World.TryGetVoxel(cell, out var voxel), frame, "missing voxel");
+            Require(world.World.TryGetScanCell(cell, out var region), frame, "missing scan cell");
             if (spatial)
             {
-                Require(voxel.TryGetPartition(out PhysicsPartition partition), frame, "missing spatial partition");
+                Require(region.TryGetPartition(cell, out PhysicsPartition partition), frame, "missing spatial partition");
                 peak = Math.Max(peak, partition.DynamicObjectCount);
             }
             else
             {
-                Require(voxel.TryGetPartition(out PhysicsPartition2D partition), frame, "missing planar partition");
+                Require(region.TryGetPartition(cell, out PhysicsPartition2D partition), frame, "missing planar partition");
                 peak = Math.Max(peak, partition.DynamicObjectCount);
             }
         }

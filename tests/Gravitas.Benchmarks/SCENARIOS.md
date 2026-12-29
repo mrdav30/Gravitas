@@ -345,9 +345,9 @@ distinguish this controlled flow from contested movement.
 ### Unit-world 3D reference
 
 Use the [coordinated Release build](#coordinated-source-stack-builds) and
-a fresh process for each run. These v1 workloads keep the existing voxel
-partitions and use **1 × 1 × 1 world units** per rectangular voxel.
-The scan-cell edge stays at eight voxel addresses. Allow memory for the
+a fresh process for each run. These v1 workloads use shared scan-cell partitions with **1 × 1 × 1 world units** per rectangular voxel.
+The scan-cell edge stays at eight voxel addresses. Compare physical traces
+against the voxel reference at `e009af32`. Partition counts describe regions. Allow memory for the
 dense grid and large static floors. Start with 32 movers.
 
 ```powershell

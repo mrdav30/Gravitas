@@ -84,7 +84,7 @@ public sealed partial class MixedQueryCcdTests
             new Vector3d(-extent, -extent, -extent),
             new Vector3d(extent, extent, extent),
             topologyMetrics: GridTopologyMetrics.Rectangular(extent),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         context.World.TryAddGrid(
                 configuration,
                 new[] { new VoxelIndex(1, 1, 1) },

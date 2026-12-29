@@ -18,15 +18,13 @@ namespace Gravitas;
 /// </summary>
 internal static class RetainedPartitionLifecycle
 {
-    // A grid can retire between refreshes. Probe the slot once without
-    // logging a missing grid and reject reuse of either the world or grid.
-    internal static bool TryGetVoxel(GridWorld world, in WorldVoxelIndex coordinate, out Voxel? voxel)
+    internal static bool TryGetCell(GridWorld world, in WorldScanCellIndex coordinate, out ScanCell? cell)
     {
-        voxel = null;
-        return world.IsActive && world.SpawnToken == coordinate.WorldSpawnToken
-            && world.ActiveGrids.TryGetValue(coordinate.GridIndex, out VoxelGrid grid)
-            && grid.SpawnToken == coordinate.GridSpawnToken
-            && grid.TryGetVoxel(coordinate.VoxelIndex, out voxel);
+        // Retirement is expected during teardown. Probe quietly instead of logging a missing grid.
+        cell = null;
+        return world.ActiveGrids.TryGetValue(coordinate.GridIndex, out VoxelGrid grid)
+            && grid.TryGetScanCell(coordinate.CellKey, out cell)
+            && cell!.WorldIndex == coordinate;
     }
 
     internal static void DetachAll<TPartition, TOwner>(
@@ -37,7 +35,7 @@ internal static class RetainedPartitionLifecycle
         Action<TPartition> releasePartition,
         string partitionName,
         string detachError)
-        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
+        where TPartition : ScanCellPartition, IRetainedPhysicsPartition<TOwner>
     {
         // Reset is a context boundary; retained GridForge payloads are a runtime cache, not replay state.
         while (retainedPartitions.Count > 0)
@@ -50,11 +48,11 @@ internal static class RetainedPartitionLifecycle
                 continue;
             }
 
-            if (TryGetVoxel(world, partition.WorldIndex, out Voxel? voxel)
-                && voxel!.TryGetPartition(out TPartition? attachedPartition)
+            if (TryGetCell(world, partition.WorldIndex, out ScanCell? cell)
+                && cell!.TryGetPartition(partition.WorldIndex, out TPartition? attachedPartition)
                 && ReferenceEquals(attachedPartition, partition))
             {
-                bool removed = voxel.TryRemovePartition<TPartition>();
+                bool removed = cell.TryRemovePartition<TPartition>(partition.WorldIndex);
                 ChronicleGuard.ThrowIfTrue(!removed, partitionName, detachError);
 
                 if (partition.IsOwnedBy(owner))
@@ -74,10 +72,10 @@ internal static class RetainedPartitionLifecycle
         TPartition partition,
         string partitionName,
         bool inserting = false)
-        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
+        where TPartition : ScanCellPartition, IRetainedPhysicsPartition<TOwner>
     {
         ChronicleGuard.ThrowIfNull(partition, nameof(partition));
-        // Tracking runs once per newly occupied voxel. Format validation details
+        // Tracking runs once per newly occupied scan cell. Format validation details
         // only on failure, rather than allocating a message for every payload.
         if (partition.RetainedIndex >= 0)
             throw new ArgumentException($"{partitionName} is already tracked as retained.", nameof(partition));
@@ -100,7 +98,7 @@ internal static class RetainedPartitionLifecycle
         TOwner owner,
         TPartition partition,
         ref int retirementCursor)
-        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
+        where TPartition : ScanCellPartition, IRetainedPhysicsPartition<TOwner>
     {
         if (partition.EmptyIndex >= 0)
             UntrackEmpty<TPartition, TOwner>(emptyPartitions, partition);
@@ -140,7 +138,7 @@ internal static class RetainedPartitionLifecycle
         int timeToKillFrames,
         Action<TPartition> releasePartition,
         ref int retirementCursor)
-        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
+        where TPartition : ScanCellPartition, IRetainedPhysicsPartition<TOwner>
     {
         if (budget <= 0 || retainedPartitions.Count == 0)
             return;
@@ -171,7 +169,7 @@ internal static class RetainedPartitionLifecycle
         GridWorld world,
         TOwner owner,
         Action<TPartition> releasePartition)
-        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
+        where TPartition : ScanCellPartition, IRetainedPhysicsPartition<TOwner>
     {
         // Membership transitions maintain this dense list. Occupied cold rentals
         // never scan retained payloads; reuse takes the last dense eligible entry.
@@ -201,7 +199,7 @@ internal static class RetainedPartitionLifecycle
         SwiftList<TPartition> emptyPartitions,
         TOwner owner,
         TPartition partition)
-        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
+        where TPartition : ScanCellPartition, IRetainedPhysicsPartition<TOwner>
     {
         bool eligible = partition.RetainedIndex >= 0 && partition.IsOwnedBy(owner)
             && partition.IsEmpty && !partition.IsAllocated;
@@ -222,7 +220,7 @@ internal static class RetainedPartitionLifecycle
     private static void UntrackEmpty<TPartition, TOwner>(
         SwiftList<TPartition> emptyPartitions,
         TPartition partition)
-        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
+        where TPartition : ScanCellPartition, IRetainedPhysicsPartition<TOwner>
     {
         int index = partition.EmptyIndex;
         if ((uint)index < (uint)emptyPartitions.Count && ReferenceEquals(emptyPartitions[index], partition))
@@ -232,7 +230,7 @@ internal static class RetainedPartitionLifecycle
     }
 
     private static void RemoveEmptyAt<TPartition, TOwner>(SwiftList<TPartition> emptyPartitions, int index)
-        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
+        where TPartition : ScanCellPartition, IRetainedPhysicsPartition<TOwner>
     {
         // Swap-back keeps transitions constant-time; update the moved payload's
         // slot so a later reoccupation removes it without searching the list.
@@ -254,7 +252,7 @@ internal static class RetainedPartitionLifecycle
         TOwner owner,
         long currentFrame,
         int timeToKillFrames)
-        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
+        where TPartition : ScanCellPartition, IRetainedPhysicsPartition<TOwner>
     {
         if (!partition.IsOwnedBy(owner) || !partition.IsEmpty || partition.IsAllocated || partition.EmptySinceFrame < 0)
             return false;
@@ -268,17 +266,17 @@ internal static class RetainedPartitionLifecycle
         TOwner owner,
         TPartition partition,
         Action<TPartition> releasePartition)
-        where TPartition : VoxelPartition, IRetainedPhysicsPartition<TOwner>
+        where TPartition : ScanCellPartition, IRetainedPhysicsPartition<TOwner>
     {
         _ = owner;
-        if (!TryGetVoxel(world, partition.WorldIndex, out Voxel? voxel)
-            || !voxel!.TryGetPartition(out TPartition? attachedPartition)
+        if (!TryGetCell(world, partition.WorldIndex, out ScanCell? cell)
+            || !cell!.TryGetPartition(partition.WorldIndex, out TPartition? attachedPartition)
             || !ReferenceEquals(attachedPartition, partition))
         {
             releasePartition(partition);
             return;
         }
 
-        _ = voxel.TryRemovePartition<TPartition>();
+        _ = cell.TryRemovePartition<TPartition>(partition.WorldIndex);
     }
 }

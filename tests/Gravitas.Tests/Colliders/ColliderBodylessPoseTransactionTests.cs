@@ -134,9 +134,9 @@ public sealed class ColliderBodylessPoseTransactionTests
         Fixed64 area = collider.Area;
         Vector3d centerOfMass = collider.CalculateLocalCenterOfMassOffset();
         Fixed3x3 inertia = collider.CalculateInertiaTensor(Fixed64.One, centerOfMass);
-        WorldVoxelIndex[] primaryCoordinates =
+        WorldScanCellIndex[] primaryCoordinates =
             SerializationPartitionAssertions.CopyCoordinates(collider.PartitionCoordinates!);
-        WorldVoxelIndex[] mixedCoordinates =
+        WorldScanCellIndex[] mixedCoordinates =
             SerializationPartitionAssertions.CopyCoordinates(collider.MixedPartitionCoordinates!);
         transform.LocalScale = new Vector3d(-Fixed64.One, Fixed64.One, Fixed64.One);
 
@@ -183,7 +183,7 @@ public sealed class ColliderBodylessPoseTransactionTests
         Fixed64 area = collider.Area;
         Vector3d centerOfMass = collider.CalculateLocalCenterOfMassOffset();
         Fixed3x3 inertia = collider.CalculateInertiaTensor(Fixed64.One, centerOfMass);
-        WorldVoxelIndex[] primaryCoordinates =
+        WorldScanCellIndex[] primaryCoordinates =
             SerializationPartitionAssertions.CopyCoordinates(collider.PartitionCoordinates!);
         transform.LocalScale = new Vector3d(Fixed64.One, -Fixed64.One, Fixed64.One);
 
@@ -208,7 +208,7 @@ public sealed class ColliderBodylessPoseTransactionTests
     [Fact]
     public void BodylessPose_WhenValid_ShouldRebuildAndRepartitionPureAndMixedStateImmediately()
     {
-        using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
+        using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create(scanEdge: 1);
         scenario.Context.Settings.RuntimeMode = PhysicsRuntimeMode.Mixed;
         FixedTransform transform = CreateParentedTransform();
         var collider = new LSCuboidCollider
@@ -220,9 +220,9 @@ public sealed class ColliderBodylessPoseTransactionTests
 
         uint runtimeVersion = collider.RuntimeShapeVersion;
         uint broadPhaseVersion = collider.BroadPhaseVersion;
-        WorldVoxelIndex[] oldPrimaryCoordinates =
+        WorldScanCellIndex[] oldPrimaryCoordinates =
             SerializationPartitionAssertions.CopyCoordinates(collider.PartitionCoordinates!);
-        WorldVoxelIndex[] oldMixedCoordinates =
+        WorldScanCellIndex[] oldMixedCoordinates =
             SerializationPartitionAssertions.CopyCoordinates(collider.MixedPartitionCoordinates!);
         Vector3d newPosition = new((Fixed64)6, Fixed64.Zero, Fixed64.Zero);
 

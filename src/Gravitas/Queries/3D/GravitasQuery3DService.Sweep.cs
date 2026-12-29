@@ -702,23 +702,15 @@ public sealed partial class GravitasQuery3DService
         TraceConvexSweepForAllHits(source, displacement, results);
     }
 
-    private bool TryGetSweepCandidate(int colliderId, out LSCollider? current)
-    {
-        if (!_context.Physics.TryGetColliderById(colliderId, out current))
-            return false;
-
-        return IsSweepCandidate(current!);
-    }
-
-    private bool TryBuildConvexSweepHitForCollider(int colliderId, out Physics3DHit hit)
+    private bool TryBuildConvexSweepHitForCollider(LSCollider current, out Physics3DHit hit)
     {
         hit = default;
-        if (!TryGetSweepCandidate(colliderId, out LSCollider? current))
+        if (!IsSweepCandidate(current))
         {
             return false;
         }
 
-        bool found = _convexSweepWorker.TrySweepPreparedSource(current!, out hit,
+        bool found = _convexSweepWorker.TrySweepPreparedSource(current, out hit,
             requireClosingInitialContact: _currentStaticSweepTargetsOnly,
             admitTriangle: current is LSMeshCollider { StaticSurface: not null } ? _currentSurfaceAdmission : null);
         LastMeshTriangleCandidateCount += _convexSweepWorker.LastMeshTriangleCandidateCount;

@@ -42,8 +42,8 @@ public sealed class PartitionDeltaRefreshTests
         using GravitasWorldContext context = CreateContext(mixed);
         var position = new Vector3d(4, 4, 4);
         var (body3D, body2D) = CreateBody(context, position, planar, mixed);
-        SwiftList<WorldVoxelIndex> coordinates = Coordinates(body3D, body2D, mixed);
-        var previousCoordinates = new WorldVoxelIndex[coordinates.Count];
+        SwiftList<WorldScanCellIndex> coordinates = Coordinates(body3D, body2D, mixed);
+        var previousCoordinates = new WorldScanCellIndex[coordinates.Count];
         for (int i = 0; i < coordinates.Count; i++)
             previousCoordinates[i] = coordinates[i];
         coordinates.Count.Should().BeGreaterThan(0);
@@ -74,10 +74,10 @@ public sealed class PartitionDeltaRefreshTests
         using GravitasWorldContext context = CreateContext(mixed: false);
         var (body, _) = CreateBody(context, new Vector3d(4, 4, 4), planar: false, mixed: false);
         int id = body!.Collider.Id;
-        WorldVoxelIndex[] previous = body.Collider.PartitionCoordinates!.ToArray();
-        WorldVoxelIndex cell = previous[0];
-        context.World.TryGetVoxel(cell, out Voxel? voxel).Should().BeTrue();
-        voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+        WorldScanCellIndex[] previous = body.Collider.PartitionCoordinates!.ToArray();
+        WorldScanCellIndex cell = previous[0];
+        context.World.TryGetScanCell(cell, out ScanCell? voxel).Should().BeTrue();
+        voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
 
         partition!.RemoveDynamicObject(id);
         Move(body, null, new Vector3d(5, 4, 4), mixed: false);
@@ -101,11 +101,11 @@ public sealed class PartitionDeltaRefreshTests
         var (second, _) = CreateBody(context, new Vector3d(-20, 4, 4), planar: false, mixed: false);
         int a = first!.Collider.Id;
         int b = second!.Collider.Id;
-        WorldVoxelIndex[] original = first.Collider.PartitionCoordinates!.ToArray();
-        context.World.TryGetVoxel(original[0], out Voxel? left).Should().BeTrue();
-        context.World.TryGetVoxel(second.Collider.PartitionCoordinates![0], out Voxel? right).Should().BeTrue();
-        left!.TryGetPartition(out PhysicsPartition? home).Should().BeTrue();
-        right!.TryGetPartition(out PhysicsPartition? away).Should().BeTrue();
+        WorldScanCellIndex[] original = first.Collider.PartitionCoordinates!.ToArray();
+        context.World.TryGetScanCell(original[0], out ScanCell? left).Should().BeTrue();
+        context.World.TryGetScanCell(second.Collider.PartitionCoordinates![0], out ScanCell? right).Should().BeTrue();
+        left!.TryGetPartition(left.WorldIndex, out PhysicsPartition? home).Should().BeTrue();
+        right!.TryGetPartition(right.WorldIndex, out PhysicsPartition? away).Should().BeTrue();
 
         // Both IDs and both partitions keep the same total number of memberships.
         home!.RemoveDynamicObject(a);
@@ -137,17 +137,17 @@ public sealed class PartitionDeltaRefreshTests
 
         using var reference = CreateContext(mixed: false);
         var (other, _) = CreateBody(reference, narrow, planar: false, mixed: false);
-        var expected = other!.Collider.PartitionCoordinates!.Select(cell => cell.VoxelIndex).ToArray();
+        var expected = other!.Collider.PartitionCoordinates!.Select(cell => cell.CellKey).ToArray();
         expected.Length.Should().BeLessThan(original.Length);
-        WorldVoxelIndex survivor = original.Last(cell => expected.Contains(cell.VoxelIndex));
-        context.World.TryGetVoxel(survivor, out var voxel).Should().BeTrue();
-        voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+        WorldScanCellIndex survivor = original.Last(cell => expected.Contains(cell.CellKey));
+        context.World.TryGetScanCell(survivor, out var voxel).Should().BeTrue();
+        voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
         int activation = partition!.ActivationId;
         var members = partition.ContainedDynamicObjects!.GetEnumerator();
         partition.SetDynamicObjectAwake(id, false);
 
         Move(body, null, narrow, mixed: false);
-        coordinates.Select(cell => cell.VoxelIndex).Should().Equal(expected);
+        coordinates.Select(cell => cell.CellKey).Should().Equal(expected);
         partition.ContainsAwakeDynamicObject(id).Should().BeTrue();
         var departed = original.Except(coordinates).ToArray();
         Array.IndexOf(original, departed[0]).Should().BeLessThan(Array.IndexOf(original, survivor));
@@ -169,8 +169,8 @@ public sealed class PartitionDeltaRefreshTests
     public void CrossingRows_ShouldRepairEditedSurvivorsAndMoveProjectedBounds(bool sparse)
     {
         using var context = GravitasWorldContext.CreateOwned();
-        var grid = new GridConfiguration(Vector3d.Zero, new Vector3d(6, 6, 6), scanCellSize: 4,
-            storageKind: sparse ? GridStorageKind.Sparse : GridStorageKind.Dense);
+        var grid = new GridConfiguration(Vector3d.Zero, new Vector3d(6, 6, 6),
+            new GridLayout(new GridDimensions(1), sparse ? GridStorageKind.Sparse : GridStorageKind.Dense, sparse ? 4 : null));
         context.World.TryAddGrid(grid, out var slot).Should().BeTrue();
         if (sparse)
         {
@@ -186,7 +186,7 @@ public sealed class PartitionDeltaRefreshTests
         var coordinates = body!.Collider.PartitionCoordinates!;
         var original = coordinates.ToArray();
         int id = body.Collider.Id;
-        var shared = original.Where(cell => cell.VoxelIndex.z == 2).ToArray();
+        var shared = original.Where(cell => cell.CellKey / 49 == 2).ToArray();
         PhysicsPartition missing = PartitionAt(shared[0]);
         PhysicsPartition sleeping = PartitionAt(shared[1]);
         PhysicsPartition untouched = PartitionAt(shared[2]);
@@ -198,22 +198,22 @@ public sealed class PartitionDeltaRefreshTests
         missing.ContainsAwakeDynamicObject(id).Should().BeTrue();
         sleeping.ContainsAwakeDynamicObject(id).Should().BeTrue();
         var outbound = coordinates.ToArray();
-        outbound.Select(cell => cell.VoxelIndex).Should().BeEquivalentTo(original.Select(cell =>
-            new VoxelIndex(cell.VoxelIndex.x, cell.VoxelIndex.y, cell.VoxelIndex.z + 1)));
+        outbound.Select(cell => cell.CellKey).Should().BeEquivalentTo(original.Select(cell =>
+            cell.CellKey + 49));
         CheckCrossing(start, end, original);
 
         Move(body, null, start, mixed: false);
         coordinates.Should().Equal(original);
         CheckCrossing(end, start, outbound);
 
-        PhysicsPartition PartitionAt(WorldVoxelIndex index)
+        PhysicsPartition PartitionAt(WorldScanCellIndex index)
         {
-            context.World.TryGetVoxel(index, out var voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+            context.World.TryGetScanCell(index, out var voxel).Should().BeTrue();
+            voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
             return partition!;
         }
 
-        void CheckCrossing(Vector3d from, Vector3d to, WorldVoxelIndex[] previous)
+        void CheckCrossing(Vector3d from, Vector3d to, WorldScanCellIndex[] previous)
         {
             untouched.ActivationId.Should().Be(activation);
             body.Collider.PartitionCoordinates.Should().BeSameAs(coordinates);
@@ -235,7 +235,7 @@ public sealed class PartitionDeltaRefreshTests
     public void CrossingLongRow_ShouldRetainLastSurvivorAndPublishFirstArrival(int count)
     {
         using var context = GravitasWorldContext.CreateOwned();
-        context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, new Vector3d(0, 0, 100)), out _)
+        context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, new Vector3d(0, 0, 100), new GridLayout(new GridDimensions(1))), out _)
             .Should().BeTrue();
         // Inclusive unit cells, extended by one cell of broad-phase padding.
         Fixed64 center = Fixed64.FromFraction(count - 1, 2) + (Fixed64)4;
@@ -250,7 +250,7 @@ public sealed class PartitionDeltaRefreshTests
         Move(body, null, start - Vector3d.Forward, mixed: false);
 
         coordinates.Skip(1).Should().Equal(original.Take(count - 1));
-        coordinates[0].VoxelIndex.z.Should().Be(original[0].VoxelIndex.z - 1);
+        coordinates[0].CellKey.Should().Be(original[0].CellKey - 1);
         foreach (var cell in coordinates)
             ContainsAwake(context, cell, body, null).Should().BeTrue();
         FindDynamicMembership(context, original[^1], false, false)?.Should().NotContain(body.Collider.Id);
@@ -260,7 +260,7 @@ public sealed class PartitionDeltaRefreshTests
     public void CrossingIntoVacantVoxels_ShouldRespectPoolAndEmptyOrderAndKeepSharedPayloads()
     {
         using var context = GravitasWorldContext.CreateOwned();
-        context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, new Vector3d(0, 0, 50)), out _)
+        context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, new Vector3d(0, 0, 50), new GridLayout(new GridDimensions(1))), out _)
             .Should().BeTrue();
         var (body, _) = CreateBody(context, new Vector3d(0, 0, 12), planar: false, mixed: false);
         body!.Collider.Radius = (Fixed64)9;
@@ -304,10 +304,10 @@ public sealed class PartitionDeltaRefreshTests
         current[^1].RemoveDynamicObject(body.Collider.Id);
         context.Query3D.OverlapCircle(body.Position3d, Fixed64.Quarter, out _, mask).Should().BeFalse();
 
-        PhysicsPartition PartitionAt(WorldVoxelIndex index)
+        PhysicsPartition PartitionAt(WorldScanCellIndex index)
         {
-            context.World.TryGetVoxel(index, out var voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+            context.World.TryGetScanCell(index, out var voxel).Should().BeTrue();
+            voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
             return partition!;
         }
     }
@@ -317,10 +317,10 @@ public sealed class PartitionDeltaRefreshTests
     {
         using var context = GravitasWorldContext.CreateOwned();
         context.World.TryAddGrid(new GridConfiguration(new Vector3d(-16, -16, -16),
-            new Vector3d(0, 16, 16), topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)4)), out _)
+            new Vector3d(0, 16, 16), new GridLayout(new GridDimensions(1)), topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)4)), out _)
             .Should().BeTrue();
         context.World.TryAddGrid(new GridConfiguration(new Vector3d(0, -16, -16),
-            new Vector3d(16, 16, 16), topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)16)), out _)
+            new Vector3d(16, 16, 16), new GridLayout(new GridDimensions(1)), topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)16)), out _)
             .Should().BeTrue();
 
         var (body, _) = CreateBody(context, new Vector3d(-2, 6, 6), planar: false, mixed: false);
@@ -339,22 +339,22 @@ public sealed class PartitionDeltaRefreshTests
     {
         using GravitasWorldContext context = CreateContext(mixed: false);
         context.World.TryAddGrid(new GridConfiguration(new Vector3d(64, -32, -32),
-            new Vector3d(128, 32, 32), topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)16)), out _)
+            new Vector3d(128, 32, 32), new GridLayout(new GridDimensions(1)), topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)16)), out _)
             .Should().BeTrue();
         var (body, _) = CreateBody(context, new Vector3d(4, 4, 4), planar: false, mixed: false);
-        SwiftList<WorldVoxelIndex> coordinates = body!.Collider.PartitionCoordinates!;
-        WorldVoxelIndex[] old = coordinates.ToArray();
-        foreach (WorldVoxelIndex cell in old)
+        SwiftList<WorldScanCellIndex> coordinates = body!.Collider.PartitionCoordinates!;
+        WorldScanCellIndex[] old = coordinates.ToArray();
+        foreach (WorldScanCellIndex cell in old)
             GetDynamicMembership(context, cell, planar: false, mixed: false).Should().Contain(body.Collider.Id);
 
         Move(body, null, new Vector3d(100, 4, 4), mixed: false);
 
-        coordinates.Select(c => c.VoxelIndex).Should().Equal(old.Select(c => c.VoxelIndex));
+        coordinates.Select(c => c.CellKey).Should().Equal(old.Select(c => c.CellKey));
         coordinates[0].GridIndex.Should().NotBe(old[0].GridIndex);
-        foreach (WorldVoxelIndex cell in old)
+        foreach (WorldScanCellIndex cell in old)
             (FindDynamicMembership(context, cell, planar: false, mixed: false)?.Contains(body.Collider.Id) ?? false)
                 .Should().BeFalse();
-        foreach (WorldVoxelIndex cell in coordinates)
+        foreach (WorldScanCellIndex cell in coordinates)
             GetDynamicMembership(context, cell, planar: false, mixed: false).Should().Contain(body.Collider.Id);
     }
 
@@ -363,7 +363,7 @@ public sealed class PartitionDeltaRefreshTests
         GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         context.Settings.RuntimeMode = mixed ? PhysicsRuntimeMode.Mixed : PhysicsRuntimeMode.Both;
         context.World.TryAddGrid(new GridConfiguration(new Vector3d(-32, -32, -32),
-            new Vector3d(32, 32, 32), topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)16)), out _)
+            new Vector3d(32, 32, 32), new GridLayout(new GridDimensions(1)), topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)16)), out _)
             .Should().BeTrue();
         return context;
     }
@@ -377,8 +377,8 @@ public sealed class PartitionDeltaRefreshTests
     {
         using GravitasWorldContext context = CreateContext(mixed);
         var (body3D, body2D) = CreateBody(context, new Vector3d(4, 4, 4), planar, mixed);
-        SwiftList<WorldVoxelIndex> coordinates = Coordinates(body3D, body2D, mixed);
-        var oldCoordinates = new WorldVoxelIndex[coordinates.Count];
+        SwiftList<WorldScanCellIndex> coordinates = Coordinates(body3D, body2D, mixed);
+        var oldCoordinates = new WorldScanCellIndex[coordinates.Count];
         for (int i = 0; i < coordinates.Count; i++)
             oldCoordinates[i] = coordinates[i];
         int id = planar ? body2D!.Collider.Id : body3D!.Collider.Id;
@@ -389,7 +389,7 @@ public sealed class PartitionDeltaRefreshTests
         coordinates.Should().Equal(Coordinates(fresh3D, fresh2D, mixed));
         Coordinates(body3D, body2D, mixed).Should().BeSameAs(coordinates);
         int departed = 0;
-        foreach (WorldVoxelIndex coordinate in oldCoordinates)
+        foreach (WorldScanCellIndex coordinate in oldCoordinates)
         {
             if (coordinates.Contains(coordinate))
                 continue;
@@ -399,7 +399,7 @@ public sealed class PartitionDeltaRefreshTests
                 .Should().BeFalse();
         }
         departed.Should().BeGreaterThan(0);
-        foreach (WorldVoxelIndex coordinate in coordinates)
+        foreach (WorldScanCellIndex coordinate in coordinates)
             GetDynamicMembership(context, coordinate, planar, mixed).Contains(id).Should().BeTrue();
 
         Move(body3D, body2D, new Vector3d(256, 4, 4), mixed);
@@ -419,12 +419,12 @@ public sealed class PartitionDeltaRefreshTests
     {
         using GravitasWorldContext context = CreateContext(mixed);
         var (body3D, body2D) = CreateBody(context, new Vector3d(4, 4, 4), planar, mixed);
-        SwiftList<WorldVoxelIndex> coordinates = Coordinates(body3D, body2D, mixed);
-        WorldVoxelIndex removedCoordinate = coordinates[0];
-        context.World.TryGetVoxel(removedCoordinate, out Voxel? voxel).Should().BeTrue();
-        bool removed = mixed ? voxel!.TryRemovePartition<PhysicsMixedPartition>()
-            : planar ? voxel!.TryRemovePartition<PhysicsPartition2D>()
-            : voxel!.TryRemovePartition<PhysicsPartition>();
+        SwiftList<WorldScanCellIndex> coordinates = Coordinates(body3D, body2D, mixed);
+        WorldScanCellIndex removedCoordinate = coordinates[0];
+        context.World.TryGetScanCell(removedCoordinate, out ScanCell? voxel).Should().BeTrue();
+        bool removed = mixed ? voxel!.TryRemovePartition<PhysicsMixedPartition>(voxel.WorldIndex)
+            : planar ? voxel!.TryRemovePartition<PhysicsPartition2D>(voxel.WorldIndex)
+            : voxel!.TryRemovePartition<PhysicsPartition>(voxel.WorldIndex);
         removed.Should().BeTrue();
 
         Move(body3D, body2D, new Vector3d(Fixed64.FromFraction(17, 4), (Fixed64)4, (Fixed64)4), mixed);
@@ -441,8 +441,8 @@ public sealed class PartitionDeltaRefreshTests
     {
         using GravitasWorldContext context = CreateContext(mixed: false);
         var (body3D, body2D) = CreateBody(context, new Vector3d(4, 4, 4), planar, mixed: false, frozen: true);
-        SwiftList<WorldVoxelIndex> coordinates = Coordinates(body3D, body2D, mixed: false);
-        WorldVoxelIndex surviving = coordinates[0];
+        SwiftList<WorldScanCellIndex> coordinates = Coordinates(body3D, body2D, mixed: false);
+        WorldScanCellIndex surviving = coordinates[0];
         ContainsAwake(context, surviving, body3D, body2D).Should().BeFalse();
 
         if (planar)
@@ -473,8 +473,8 @@ public sealed class PartitionDeltaRefreshTests
             CreateBody(context, position, planar: true, mixed: false);
 
         var coordinate = Coordinates(null, body, mixed: false)[0];
-        context.World.TryGetVoxel(coordinate, out var voxel).Should().BeTrue();
-        voxel!.TryGetPartition(out PhysicsPartition2D? partition).Should().BeTrue();
+        context.World.TryGetScanCell(coordinate, out var voxel).Should().BeTrue();
+        voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition2D? partition).Should().BeTrue();
         partition!.AwakeDynamicObjectCount.Should().Be(6);
         int id = body!.Collider.Id;
 
@@ -493,7 +493,7 @@ public sealed class PartitionDeltaRefreshTests
     {
         using GravitasWorldContext context = CreateContext(mixed: false);
         var (body3D, body2D) = CreateBody(context, new Vector3d(4, 4, 4), planar, mixed: false, frozen: true);
-        WorldVoxelIndex surviving = Coordinates(body3D, body2D, mixed: false)[0];
+        WorldScanCellIndex surviving = Coordinates(body3D, body2D, mixed: false)[0];
         int id = planar ? body2D!.Collider.Id : body3D!.Collider.Id;
         // A direct duplicate add preserves a disabled awake bit. Shape
         // refresh must reconcile it against the body without removing the ID.
@@ -501,16 +501,16 @@ public sealed class PartitionDeltaRefreshTests
             body2D!.FreezeAxes = BodyFreezeAxes2D.None;
         else
             body3D!.FreezeAxes = BodyFreezeAxes3D.None;
-        context.World.TryGetVoxel(surviving, out Voxel? voxel).Should().BeTrue();
+        context.World.TryGetScanCell(surviving, out ScanCell? voxel).Should().BeTrue();
         if (planar)
         {
-            voxel!.TryGetPartition(out PhysicsPartition2D? partition).Should().BeTrue();
+            voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition2D? partition).Should().BeTrue();
             partition!.SetDynamicObjectAwake(id, awake: false);
             partition.AddDynamicObject(id);
         }
         else
         {
-            voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+            voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
             partition!.SetDynamicObjectAwake(id, awake: false);
             partition.AddDynamicObject(id);
         }
@@ -541,15 +541,15 @@ public sealed class PartitionDeltaRefreshTests
     }
 
     private static bool ContainsAwake(
-        GravitasWorldContext context, WorldVoxelIndex coordinate, SolidBody? spatial, SolidBody2D? planar)
+        GravitasWorldContext context, WorldScanCellIndex coordinate, SolidBody? spatial, SolidBody2D? planar)
     {
-        context.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
+        context.World.TryGetScanCell(coordinate, out ScanCell? voxel).Should().BeTrue();
         if (planar != null)
         {
-            voxel!.TryGetPartition(out PhysicsPartition2D? partition).Should().BeTrue();
+            voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition2D? partition).Should().BeTrue();
             return partition!.ContainsAwakeDynamicObject(planar.Collider.Id);
         }
-        voxel!.TryGetPartition(out PhysicsPartition? partition3D).Should().BeTrue();
+        voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition3D).Should().BeTrue();
         return partition3D!.ContainsAwakeDynamicObject(spatial!.Collider.Id);
     }
 
@@ -560,7 +560,7 @@ public sealed class PartitionDeltaRefreshTests
     {
         using GravitasWorldContext context = CreateContext(mixed: true);
         var (body3D, body2D) = CreateBody(context, new Vector3d(4, 4, 4), planar, mixed: true);
-        WorldVoxelIndex surviving = Coordinates(body3D, body2D, mixed: true)[0];
+        WorldScanCellIndex surviving = Coordinates(body3D, body2D, mixed: true)[0];
         if (planar)
         {
             body2D!.Sleep();
@@ -576,8 +576,8 @@ public sealed class PartitionDeltaRefreshTests
         }
 
         Coordinates(body3D, body2D, mixed: true).Should().Contain(surviving);
-        context.World.TryGetVoxel(surviving, out Voxel? voxel).Should().BeTrue();
-        voxel!.TryGetPartition(out PhysicsMixedPartition? partition).Should().BeTrue();
+        context.World.TryGetScanCell(surviving, out ScanCell? voxel).Should().BeTrue();
+        voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsMixedPartition? partition).Should().BeTrue();
         ((planar ? partition!.ContainedAwakeDynamic2DObjects : partition!.ContainedAwakeDynamic3DObjects)?
             .Contains(planar ? body2D!.Collider.Id : body3D!.Collider.Id) ?? false)
             .Should().Be(planar ? body2D!.IsAwakeForCollision : body3D!.IsAwakeForCollision);
@@ -615,7 +615,7 @@ public sealed class PartitionDeltaRefreshTests
         return (body3D, body2D);
     }
 
-    private static SwiftList<WorldVoxelIndex> Coordinates(SolidBody? spatial, SolidBody2D? planar, bool mixed) =>
+    private static SwiftList<WorldScanCellIndex> Coordinates(SolidBody? spatial, SolidBody2D? planar, bool mixed) =>
         (planar != null ? (mixed ? planar.Collider.MixedPartitionCoordinates : planar.Collider.PartitionCoordinates)
             : (mixed ? spatial!.Collider.MixedPartitionCoordinates : spatial!.Collider.PartitionCoordinates))!;
 
@@ -637,7 +637,7 @@ public sealed class PartitionDeltaRefreshTests
     }
 
     private static IReadOnlyCollection<int> GetDynamicMembership(
-        GravitasWorldContext context, WorldVoxelIndex coordinate, bool planar, bool mixed)
+        GravitasWorldContext context, WorldScanCellIndex coordinate, bool planar, bool mixed)
     {
         IReadOnlyCollection<int>? membership = FindDynamicMembership(context, coordinate, planar, mixed);
         membership.Should().NotBeNull();
@@ -645,19 +645,19 @@ public sealed class PartitionDeltaRefreshTests
     }
 
     private static IReadOnlyCollection<int>? FindDynamicMembership(
-        GravitasWorldContext context, WorldVoxelIndex coordinate, bool planar, bool mixed)
+        GravitasWorldContext context, WorldScanCellIndex coordinate, bool planar, bool mixed)
     {
-        if (!context.World.TryGetVoxel(coordinate, out Voxel? voxel))
+        if (!context.World.TryGetScanCell(coordinate, out ScanCell? voxel))
             return null;
         if (mixed)
         {
-            return voxel!.TryGetPartition(out PhysicsMixedPartition? partition)
+            return voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsMixedPartition? partition)
                 ? (planar ? partition!.ContainedDynamic2DObjects : partition!.ContainedDynamic3DObjects) : null;
         }
         if (planar)
         {
-            return voxel!.TryGetPartition(out PhysicsPartition2D? partition) ? partition!.ContainedDynamicObjects : null;
+            return voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition2D? partition) ? partition!.ContainedDynamicObjects : null;
         }
-        return voxel!.TryGetPartition(out PhysicsPartition? spatialPartition) ? spatialPartition!.ContainedDynamicObjects : null;
+        return voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? spatialPartition) ? spatialPartition!.ContainedDynamicObjects : null;
     }
 }

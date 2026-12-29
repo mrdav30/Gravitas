@@ -15,9 +15,9 @@ namespace Gravitas;
 
 
 /// <summary>
-/// GridForge voxel partition that stores cross-dimensional broad-phase memberships.
+/// GridForge scan cell partition that stores cross-dimensional broad-phase memberships.
 /// </summary>
-internal sealed class PhysicsMixedPartition : VoxelPartition, IRetainedPhysicsPartition<GravitasMixedCollisionService>
+internal sealed class PhysicsMixedPartition : ScanCellPartition, IRetainedPhysicsPartition<GravitasMixedCollisionService>
 {
     private GravitasMixedCollisionService? _owner;
     private long _emptySinceFrame = -1;
@@ -89,7 +89,7 @@ internal sealed class PhysicsMixedPartition : VoxelPartition, IRetainedPhysicsPa
 
     public GravitasMixedCollisionService Owner => RequireOwner();
 
-    protected override void OnAddToVoxel(Voxel voxel) => RequireOwner();
+    protected override void OnAddToScanCell(ScanCell cell) => RequireOwner();
 
     internal void Distribute(
         SwiftList<int> dynamic3DIds,
@@ -120,23 +120,23 @@ internal sealed class PhysicsMixedPartition : VoxelPartition, IRetainedPhysicsPa
         {
             int id3D = dynamic3DIds[i];
             for (int j = 0; j < dynamic2DIds.Count; j++)
-                owner.ProcessPartitionCandidate(id3D, dynamic2DIds[j]);
+                owner.ProcessPartitionCandidate(id3D, dynamic2DIds[j], this);
 
             for (int j = 0; j < kinematic2DIds.Count; j++)
-                owner.ProcessPartitionCandidate(id3D, kinematic2DIds[j]);
+                owner.ProcessPartitionCandidate(id3D, kinematic2DIds[j], this);
 
             for (int j = 0; j < static2DIds.Count; j++)
-                owner.ProcessPartitionCandidate(id3D, static2DIds[j]);
+                owner.ProcessPartitionCandidate(id3D, static2DIds[j], this);
         }
 
         for (int i = 0; i < dynamic2DIds.Count; i++)
         {
             int id2D = dynamic2DIds[i];
             for (int j = 0; j < kinematic3DIds.Count; j++)
-                owner.ProcessPartitionCandidate(kinematic3DIds[j], id2D);
+                owner.ProcessPartitionCandidate(kinematic3DIds[j], id2D, this);
 
             for (int j = 0; j < static3DIds.Count; j++)
-                owner.ProcessPartitionCandidate(static3DIds[j], id2D);
+                owner.ProcessPartitionCandidate(static3DIds[j], id2D, this);
         }
     }
 
@@ -288,7 +288,7 @@ internal sealed class PhysicsMixedPartition : VoxelPartition, IRetainedPhysicsPa
         RemoveAndReleaseIfEmpty(ref ContainedAwakeDynamic2DObjects, id);
     }
 
-    protected override void OnRemoveFromVoxel(Voxel voxel)
+    protected override void OnRemoveFromScanCell(ScanCell cell)
     {
         Owner.ReleasePartition(this);
     }

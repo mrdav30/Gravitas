@@ -133,7 +133,7 @@ other libraries' documentation.
 | [`src/Gravitas/Determinism`](src/Gravitas/Determinism)             | Canonical replay ordering and hashing                                                                              | Look in the owning type's `Serialization` partial for checkpoint recording and restore.                                                                         |
 | [`src/Gravitas/Materials`](src/Gravitas/Materials)                 | Physics materials and combine rules                                                                                | Collision response consumes the combined material.                                                                                                              |
 | [`src/Gravitas/Diagnostics`](src/Gravitas/Diagnostics)             | Context-owned diagnostic events and engine-agnostic debug draw commands                                            | Keep disabled paths allocation-free and renderer-neutral.                                                                                                      |
-| [`src/Gravitas/Partitions`](src/Gravitas/Partitions)               | GridForge-backed physics partitions                                                                                | Tied to voxel ownership and pooling.                                                                                                                           |
+| [`src/Gravitas/Partitions`](src/Gravitas/Partitions)               | GridForge-backed physics partitions                                                                                | Scan-cell ownership and pooling.                                                                                                                              |
 | [`src/Gravitas/Settings`](src/Gravitas/Settings)                   | Physics settings and save helpers                                                                                  | Includes frame rate and layer collision matrix behavior.                                                                                                       |
 | [Collision filtering](src/Gravitas/CollisionHandling/Filtering)    | Layer identifiers, masks, and collision and trigger filtering policies                                             | Layer matrix settings live in `Settings`.                                                                                                                      |
 | [`tests/Gravitas.Tests`](tests/Gravitas.Tests)                     | xUnit v3 test project                                                                                              | Covers runtime, settings, collision, partitions, queries, serialization, CCD, and authored shape behavior.                                                     |
@@ -172,13 +172,13 @@ The runtime uses explicit world-context ownership:
   `PhysicsMixedPartition` cleanup. `PhysicsRuntimeMode.Mixed` reaches it;
   `PhysicsRuntimeMode.Both` deliberately runs pure 2D and pure 3D side by side
   without cross-dimensional contacts.
-- `GravitasCollisionService` maps colliders into GridForge voxels through
-  `GridTracer` coverage, active-grid access, `WorldVoxelIndex`, and
+- `GravitasCollisionService` maps exact resident voxel coverage into
+  GridForge scan cells using `WorldScanCellIndex` and
   `PhysicsPartition`, using `SwiftCollections` pools and duplicate-check sets.
   Partition membership is role aware: bodyless and explicit static colliders are
   static, kinematic colliders are kinematic, and dynamic colliders remain
   dynamic regardless of their frozen solver axes.
-- `GravitasCollision2DService` maps pure 2D X/Z bounds into GridForge voxels
+- `GravitasCollision2DService` maps pure 2D X/Z bounds into scan cells
   through `PhysicsPartition2D`, using the internal Y=0 storage plane as
   deterministic broad-phase identity rather than physical thickness. It follows
   the same static/kinematic/dynamic partition policy as the 3D service.
@@ -236,10 +236,13 @@ are high-risk areas.
 Partition membership collections are internal and scale with local membership,
 not the highest context-wide collider ID. Use public role counts and sorted
 caller-owned copy APIs for inspection. Preserve service-owned delta refresh,
-full `WorldVoxelIndex` identity, awake synchronization and dense empty-payload
+full `WorldScanCellIndex` identity, awake synchronization and dense empty-payload
 eligibility. Reserve eligibility capacity during registration; simulation-time
 emptying must remain allocation-free. Payload reuse order is deterministic
 dense-list order, not chronological emptying order.
+Keep exact physical voxel eligibility, live wake and contact order independent
+of region size. Hold sparse edit guards through the last covered role. See
+[collision broad phase](docs/site/guides/COLLISION_BROAD_PHASE.md).
 
 Keep runtime mass mutation in the dimensional body owner: derive inertia before
 publishing changed mass, invalidate contact/joint/CCD caches, and synchronize

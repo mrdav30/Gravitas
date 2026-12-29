@@ -91,7 +91,7 @@ not multiply query cost.
 
 All three projected-circle queries see a registered, active collider while its
 ID belongs to any dynamic, kinematic or static role in an attached 3D partition.
-Removing one role or detaching one voxel leaves the collider visible if another
+Removing one role or detaching one scan cell leaves the collider visible if another
 membership survives. Removing its last membership hides it on the next query.
 Adding the ID back makes the collider discoverable at its current X/Z bounds.
 Hosts that add IDs directly should remove those entries before retiring the
@@ -603,13 +603,15 @@ step before retrying. A change to an acquired view returns `Stale`. Keep the
 query on the simulation thread and serialize it with world and collider
 mutation.
 
-Within each partition and mobility class, bounded queries visit live collider
-IDs in ascending order. The candidate counter includes memberships, comparisons
+For each resident voxel, bounded queries resolve the owning scan cell and
+visit live collider IDs in ascending order within each mobility class.
+Checking a regional ID costs candidate work even if its physical coverage
+excludes that voxel. Deduplication follows proof of shared coverage. The candidate counter includes memberships, comparisons
 against retained IDs, and any shifts needed to insert a new ID. Removed
 memberships add no charge. Partition lookup reserves the same work whether
 the requested type is absent or retained empty. Native caches for the other
 dimension and for mixed physics are excluded from pure-mode discovery work.
-Host-defined partitions contribute to the lookup allowance. Linked-collider
+Host-defined scan-cell partitions contribute to the lookup allowance. Linked-collider
 filtering reserves the binary-search comparison bound from the live suppressed
 pair count. Multiple joints or ragdoll rules suppressing one pair share that
 entry. Identical work and results assume matching collider order, equivalent

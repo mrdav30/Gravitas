@@ -213,9 +213,9 @@ public sealed class ColliderRuntimeStateTests
 
         state.MatchesGridBounds(min, max, partitionKind: 2).Should().BeTrue();
         state.MatchesGridBounds(min, max, partitionKind: 3).Should().BeFalse();
-        state.Coordinates = new SwiftList<WorldVoxelIndex>
+        state.Coordinates = new SwiftList<WorldScanCellIndex>
         {
-            new(1, 0, 2, new VoxelIndex(1, 0, 1))
+            default
         };
         state.ClearCoordinates();
 

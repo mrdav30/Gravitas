@@ -5,13 +5,59 @@ using Gravitas.CollisionHandling;
 using Gravitas.Support;
 using Gravitas.Tests.Support;
 using GridForge.Configuration;
+using GridForge.Grids.Storage;
 using GridForge.Grids.Topology;
+using GridForge.Spatial;
 using Xunit;
 
 namespace Gravitas.Tests.Physics2D;
 
+/// <summary>Checks planar candidate admission across changes in coverage, pose and contact state.</summary>
 public sealed class Physics2DPartitionCandidateTransitionTests
 {
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    public void SparseDiagonal_AdmitsExactlyOneContactWhenTheMinimumCornerIsMissing(int edge)
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.TwoD;
+        context.Environment.Gravity = Fixed64.Zero;
+        var layout = new GridLayout(new GridDimensions(edge), GridStorageKind.Sparse);
+        var grid = new GridConfiguration(Vector3d.Zero, new Vector3d(2, 0, 2), layout);
+        // Each axis has minimum zero, but (0, 0, 0) is absent. Both
+        // circles share two real voxels on opposite sides of the hole.
+        var residents = new[] { new VoxelIndex(0, 0, 1), new VoxelIndex(1, 0, 0) };
+        Assert.True(context.World.TryAddGrid(grid, residents, out _));
+        var center = new Vector2d(Fixed64.Half, Fixed64.Half);
+        var mover = CreateCircle(context, center, PhysicsMobilityType.Dynamic);
+        var target = CreateCircle(context, center, PhysicsMobilityType.Static);
+        int enters = 0;
+        mover.Collider.OnContactEnter += other =>
+        {
+            Assert.Same(target, other);
+            enters++;
+        };
+
+        Step(context);
+
+        Assert.Equal(1, context.Physics2D.LastBroadPhaseCandidateCount);
+        Assert.Equal(1, enters);
+    }
+
+    [Fact]
+    public void CandidateWhoseCoverageChangedBeforeDispatchIsRejectedInEitherOrder()
+    {
+        using var context = Physics2DTestWorld.CreateContext();
+        var a = CreateCircle(context, Vector2d.Zero, PhysicsMobilityType.Dynamic).Collider;
+        var b = CreateCircle(context, Vector2d.Zero, PhysicsMobilityType.Static).Collider;
+        Assert.True(a.Coverage.TryFirstPlanar(b.Coverage, 0, out var address));
+        b.Coverage.Clear();
+        context.Physics2D.ProcessPartitionCandidate(a.Id, b.Id, address);
+        context.Physics2D.ProcessPartitionCandidate(b.Id, a.Id, address);
+        Assert.Equal(0, context.Physics2D.LastBroadPhaseCandidateCount);
+    }
+
     [Fact]
     public void PartitionCandidate_RejectedThenTouchingInSamePass_ShouldAcceptOnlyOnce()
     {
@@ -22,7 +68,7 @@ public sealed class Physics2DPartitionCandidateTransitionTests
             .Should().BeTrue();
         SolidBody2D moving = CreateCircle(context, new Vector2d(113, 116), PhysicsMobilityType.Dynamic);
         SolidBody2D target = CreateCircle(context, new Vector2d(119, 116), PhysicsMobilityType.Static);
-        var coordinate = moving.Collider.PartitionCoordinates![0];
+        Assert.True(moving.Collider.Coverage.TryFirstPlanar(target.Collider.Coverage, moving.Collider.PartitionCoordinates![0].GridIndex, out var coordinate));
         int enters = 0;
         moving.Collider.OnContactEnter += _ => enters++;
 
@@ -54,8 +100,13 @@ public sealed class Physics2DPartitionCandidateTransitionTests
         context.Physics2D.LastBroadPhaseCandidateCount.Should().Be(0);
 
         CreateCircle(context, new Vector2d(100, 100), PhysicsMobilityType.Static);
+        // Keep an existing nomination beyond the newly enabled pair.
+        // The callback must rebuild the remaining order before visiting it.
+        var last = CreateCircle(context, new Vector2d(116, 116), PhysicsMobilityType.Dynamic);
+        CreateCircle(context, new Vector2d(116, 116), PhysicsMobilityType.Static);
         left.Collider.OnContactEnter += _ => target.Collider.IsActive = true;
         int enters = 0;
+        last.Collider.OnContactEnter += _ => Assert.Equal(1, enters);
         right.Collider.OnContactEnter += other =>
         {
             other.Should().BeSameAs(target);
@@ -64,8 +115,74 @@ public sealed class Physics2DPartitionCandidateTransitionTests
 
         Step(context);
 
-        context.Physics2D.LastBroadPhaseCandidateCount.Should().Be(2);
+        context.Physics2D.LastBroadPhaseCandidateCount.Should().Be(3);
         enters.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    public void CallbackPublishingNewCoverageInsideOneRegion_AdmitsTheLaterContact(int edge)
+    {
+        using var context = Physics2DTestWorld.CreateContext();
+        var layout = new GridLayout(new GridDimensions(edge));
+        var metrics = GridTopologyMetrics.Rectangular((Fixed64)16, Fixed64.One, (Fixed64)16);
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(
+            new Vector3d(96, 0, 96), new Vector3d(128, 0, 128), layout, topologyMetrics: metrics), out _));
+        var left = CreateCircle(context, new Vector2d(100, 100), PhysicsMobilityType.Dynamic);
+        CreateCircle(context, new Vector2d(100, 100), PhysicsMobilityType.Static);
+        var mover = CreateCircle(context, new Vector2d(100, 116), PhysicsMobilityType.Dynamic);
+        var destination = new Vector2d(116, 116);
+        var target = CreateCircle(context, destination, PhysicsMobilityType.Static);
+        left.Collider.OnContactEnter += _ =>
+        {
+            mover.ResetPosition(destination);
+            // The query publishes the move before the next physical address.
+            Assert.True(context.Query2D.OverlapCircle(destination, Fixed64.One, out var hit));
+        };
+        int enters = 0;
+        mover.Collider.OnContactEnter += other =>
+        {
+            Assert.Same(target, other);
+            enters++;
+        };
+
+        Step(context);
+
+        Assert.Equal(1, enters);
+        Assert.Equal(2, context.Physics2D.LastBroadPhaseCandidateCount);
+    }
+
+    [Theory]
+    [InlineData(1, 100, 100)]
+    [InlineData(8, 100, 100)]
+    [InlineData(1, 107, 116)]
+    [InlineData(8, 107, 116)]
+    public void EarlierCallback_CanMoveSeparatedPartnersIntoContactBeforeTheirTurn(int edge, int x, int z)
+    {
+        using var context = Physics2DTestWorld.CreateContext();
+        var layout = new GridLayout(new GridDimensions(edge));
+        var metrics = GridTopologyMetrics.Rectangular((Fixed64)16, Fixed64.One, (Fixed64)16);
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(
+            new Vector3d(96, 0, 96), new Vector3d(128, 0, 128), layout, topologyMetrics: metrics), out _));
+        // The first callback can occur in an earlier voxel or at a lower
+        // source ID in the same voxel. Both must see the later contact.
+        var left = CreateCircle(context, new Vector2d(x, z), PhysicsMobilityType.Dynamic);
+        CreateCircle(context, new Vector2d(x, z), PhysicsMobilityType.Static);
+        var right = CreateCircle(context, new Vector2d(113, 116), PhysicsMobilityType.Dynamic);
+        var target = CreateCircle(context, new Vector2d(119, 116), PhysicsMobilityType.Static);
+        left.Collider.OnContactEnter += _ => right.ResetPosition(new Vector2d(118, 116));
+        int enters = 0;
+        right.Collider.OnContactEnter += other =>
+        {
+            Assert.Same(target, other);
+            enters++;
+        };
+
+        Step(context);
+
+        Assert.Equal(2, context.Physics2D.LastBroadPhaseCandidateCount);
+        Assert.Equal(1, enters);
     }
 
     [Fact]

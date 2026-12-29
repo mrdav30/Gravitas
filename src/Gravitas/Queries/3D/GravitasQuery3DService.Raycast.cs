@@ -141,15 +141,13 @@ public sealed partial class GravitasQuery3DService
     }
 
     private bool TryBuildHitForCollider(
-        int colliderId,
+        LSCollider collider,
         Vector3d origin,
         Vector3d direction,
         out Physics3DHit hit)
     {
         hit = default;
-        return _context.Physics.TryGetColliderById(colliderId, out LSCollider? current)
-            && DoesCurrentColliderIntersectRay(current!)
-            && TryBuildHit(current!, origin, direction, out hit);
+        return DoesCurrentColliderIntersectRay(collider) && TryBuildHit(collider, origin, direction, out hit);
     }
 
     private bool TryBuildHit(

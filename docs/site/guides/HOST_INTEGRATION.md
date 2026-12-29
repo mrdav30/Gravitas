@@ -163,7 +163,7 @@ Pass `takeOwnership: true` to `Attach(...)` only when disposing the context
 should also dispose the supplied world. One active `GridWorld` can be attached
 to only one active `GravitasWorldContext`.
 
-Colliders partition into existing GridForge voxels. Add grids that cover the
+Colliders use scan cells over resident GridForge voxels. Add grids that cover the
 simulation area before initializing bodies and colliders:
 
 ```csharp
@@ -181,12 +181,13 @@ If no voxel exists for a collider's bounds, the collider cannot be distributed
 into partitions and will not participate in partition-backed collision/query
 work for that area.
 
-A voxel can retain an empty physics partition for reuse after the last collider
-leaves. GridForge's `TryAddPartition` returns `false` if the instance already
-belongs to another voxel. The original voxel keeps the partition and its memberships.
-To detach it explicitly, call `TryRemovePartition<T>()` on the owning voxel.
-The collision service can then reuse the same object immediately. Reacquire
-the partition from the voxel before inspecting or editing memberships again.
+The context prewarms scan-cell attachment storage on the world, including
+borrowed worlds. The service can retain an empty regional payload for reuse
+after the last collider leaves. To inspect one, [resolve the owning scan
+cell](COLLISION_BROAD_PHASE.md#inspect-a-region). Leave membership and
+retirement to the collision service. If explicitly withdrawing a payload,
+call `cell.TryRemovePartition<T>(index)` with its captured identity. Discard
+the reference immediately and reacquire it before reading the region again.
 
 ### Collider Authoring And Adapter Boundary
 

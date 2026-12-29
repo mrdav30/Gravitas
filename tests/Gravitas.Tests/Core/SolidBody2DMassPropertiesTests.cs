@@ -143,8 +143,8 @@ public sealed class SolidBody2DMassPropertiesTests
         body.InverseMomentOfInertia.Should().Be(initiallyNonpositive ? Fixed64.One : Fixed64.Zero);
         foreach (var coordinate in coordinates)
         {
-            context.World.TryGetVoxel(coordinate, out var voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsPartition2D? partition).Should().BeTrue();
+            context.World.TryGetScanCell(coordinate, out var voxel).Should().BeTrue();
+            voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition2D? partition).Should().BeTrue();
             partition!.ContainedDynamicObjects!.Contains(body.Collider.Id).Should().BeTrue();
             partition.DynamicObjectCount.Should().Be(1);
             partition.KinematicObjectCount.Should().Be(0);
@@ -173,8 +173,8 @@ public sealed class SolidBody2DMassPropertiesTests
         body.MomentOfInertia.Should().Be(Fixed64.One);
         foreach (var coordinate in body.Collider.PartitionCoordinates!)
         {
-            context.World.TryGetVoxel(coordinate, out var voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsPartition2D? partition).Should().BeTrue();
+            context.World.TryGetScanCell(coordinate, out var voxel).Should().BeTrue();
+            voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition2D? partition).Should().BeTrue();
             partition!.AwakeDynamicObjectCount.Should().Be(0);
         }
 
@@ -185,8 +185,8 @@ public sealed class SolidBody2DMassPropertiesTests
         body.IsAwakeForCollision.Should().Be(changedMass > 0);
         foreach (var coordinate in body.Collider.PartitionCoordinates!)
         {
-            context.World.TryGetVoxel(coordinate, out var voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsPartition2D? partition).Should().BeTrue();
+            context.World.TryGetScanCell(coordinate, out var voxel).Should().BeTrue();
+            voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition2D? partition).Should().BeTrue();
             partition!.AwakeDynamicObjectCount.Should().Be(changedMass > 0 ? 1 : 0);
         }
     }
@@ -242,8 +242,8 @@ public sealed class SolidBody2DMassPropertiesTests
         body.IsSleeping.Should().BeTrue();
         foreach (var coordinate in body.Collider.PartitionCoordinates!)
         {
-            context.World.TryGetVoxel(coordinate, out var voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsPartition2D? partition).Should().BeTrue();
+            context.World.TryGetScanCell(coordinate, out var voxel).Should().BeTrue();
+            voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition2D? partition).Should().BeTrue();
             partition!.AwakeDynamicObjectCount.Should().Be(0);
         }
     }
@@ -303,8 +303,8 @@ public sealed class SolidBody2DMassPropertiesTests
         coordinates.Count.Should().BeGreaterThan(0);
         foreach (var coordinate in coordinates)
         {
-            context.World.TryGetVoxel(coordinate, out var voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsPartition2D? partition).Should().BeTrue();
+            context.World.TryGetScanCell(coordinate, out var voxel).Should().BeTrue();
+            voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition2D? partition).Should().BeTrue();
             partition!.DynamicObjectCount.Should().Be(0);
             partition.AwakeDynamicObjectCount.Should().Be(0);
             partition.StaticObjectCount.Should().Be(motionType == PhysicsMobilityType.Static ? 1 : 0);

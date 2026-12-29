@@ -29,7 +29,7 @@ public sealed partial class GravitasPhysics2DService
         // reject them before hierarchy, layer and constraint policy is needed.
         if (!CollisionDetection2D.BoundsOverlap(first!, second!)
             || !RequireCollisionPair(first!, second!)
-            || !IsCanonicalSharedPartition(first!, second!, partitionIndex))
+            || !first!.CoversVoxel(partitionIndex) || !second!.CoversVoxel(partitionIndex))
         {
             return;
         }
@@ -39,57 +39,6 @@ public sealed partial class GravitasPhysics2DService
             return;
         LastBroadPhaseCandidateCount++;
         ProcessCandidate(first!, second!, _context.FrameCount);
-    }
-
-    internal static bool IsCanonicalSharedPartition(LSCollider2D first, LSCollider2D second, WorldVoxelIndex currentIndex)
-    {
-        SwiftList<WorldVoxelIndex>? firstCoordinates = first.PartitionCoordinates;
-        SwiftList<WorldVoxelIndex>? secondCoordinates = second.PartitionCoordinates;
-        if (firstCoordinates == null || secondCoordinates == null)
-            return true;
-
-        if (!TryGetMinimumVoxelIndexForGrid(firstCoordinates, currentIndex, out VoxelIndex firstMin)
-            || !TryGetMinimumVoxelIndexForGrid(secondCoordinates, currentIndex, out VoxelIndex secondMin))
-        {
-            return true;
-        }
-
-        VoxelIndex current = currentIndex.VoxelIndex;
-        return current.x == Max(firstMin.x, secondMin.x)
-            && current.z == Max(firstMin.z, secondMin.z);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int Max(int first, int second) => first >= second ? first : second;
-
-    internal static bool TryGetMinimumVoxelIndexForGrid(
-        SwiftList<WorldVoxelIndex> coordinates,
-        WorldVoxelIndex gridIdentity,
-        out VoxelIndex minimum)
-    {
-        minimum = default;
-        bool found = false;
-        for (int i = 0; i < coordinates.Count; i++)
-        {
-            WorldVoxelIndex candidate = coordinates[i];
-            if (candidate.GridIndex != gridIdentity.GridIndex || candidate.GridSpawnToken != gridIdentity.GridSpawnToken)
-                continue;
-
-            VoxelIndex voxel = candidate.VoxelIndex;
-            if (!found)
-            {
-                minimum = voxel;
-                found = true;
-                continue;
-            }
-
-            if (voxel.x < minimum.x)
-                minimum.x = voxel.x;
-            if (voxel.z < minimum.z)
-                minimum.z = voxel.z;
-        }
-
-        return found;
     }
 
     private void ProcessCandidate(LSCollider2D first, LSCollider2D second, long frame)

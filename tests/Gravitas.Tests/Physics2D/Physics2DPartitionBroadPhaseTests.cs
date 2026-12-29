@@ -19,57 +19,6 @@ namespace Gravitas.Tests.Physics2D;
 public sealed class Physics2DPartitionBroadPhaseTests
 {
     [Fact]
-    public void CanonicalSharedPartitionPolicy_ShouldUseMinimumVoxelPerGridIdentity()
-    {
-        WorldVoxelIndex current = CreateWorldVoxel(1, 10, 1, 0, 0);
-        var first = new LSCircleCollider2D(Fixed64.Half);
-        var second = new LSCircleCollider2D(Fixed64.Half);
-
-        GravitasPhysics2DService.IsCanonicalSharedPartition(first, second, current).Should().BeTrue();
-
-        SwiftList<WorldVoxelIndex> firstCoordinates = first.GetOrCreatePartitionCoordinates();
-        firstCoordinates.Add(CreateWorldVoxel(1, 11, -8, 0, -8));
-        firstCoordinates.Add(CreateWorldVoxel(1, 10, 0, 0, 1));
-        firstCoordinates.Add(CreateWorldVoxel(1, 10, 2, 0, 0));
-        SwiftList<WorldVoxelIndex> secondCoordinates = second.GetOrCreatePartitionCoordinates();
-        secondCoordinates.Add(CreateWorldVoxel(1, 10, 1, 0, 0));
-        secondCoordinates.Add(CreateWorldVoxel(1, 10, 3, 0, 4));
-
-        GravitasPhysics2DService.IsCanonicalSharedPartition(first, second, current).Should().BeTrue();
-        GravitasPhysics2DService
-            .IsCanonicalSharedPartition(first, second, CreateWorldVoxel(1, 10, 0, 0, 1))
-            .Should()
-            .BeFalse();
-        GravitasPhysics2DService
-            .IsCanonicalSharedPartition(first, second, CreateWorldVoxel(1, 12, 0, 0, 1))
-            .Should()
-            .BeTrue();
-    }
-
-    [Fact]
-    public void TryGetMinimumVoxelIndexForGrid_ShouldIgnoreOtherGridIdentities()
-    {
-        var coordinates = new SwiftList<WorldVoxelIndex>();
-        WorldVoxelIndex identity = CreateWorldVoxel(2, 20, 0, 0, 0);
-        coordinates.Add(new WorldVoxelIndex(2, 1, 20, new VoxelIndex(-11, 0, -11)));
-        coordinates.Add(CreateWorldVoxel(2, 21, -9, 0, -9));
-        coordinates.Add(CreateWorldVoxel(2, 20, 3, 0, 5));
-        coordinates.Add(CreateWorldVoxel(2, 20, 1, 0, 7));
-        coordinates.Add(CreateWorldVoxel(2, 20, 2, 0, -1));
-
-        GravitasPhysics2DService.TryGetMinimumVoxelIndexForGrid(coordinates, identity, out VoxelIndex minimum)
-            .Should()
-            .BeTrue();
-        minimum.x.Should().Be(1);
-        minimum.z.Should().Be(-1);
-
-        GravitasPhysics2DService
-            .TryGetMinimumVoxelIndexForGrid(coordinates, CreateWorldVoxel(2, 22, 0, 0, 0), out _)
-            .Should()
-            .BeFalse();
-    }
-
-    [Fact]
     public void Simulate_WithSparseScene_ShouldProcessOnlyPartitionCandidates()
     {
         using GravitasWorldContext context = CreateContext(extent: 512);
@@ -141,7 +90,7 @@ public sealed class Physics2DPartitionBroadPhaseTests
         context.Settings.PoolingEnabled = false;
         SolidBody2D dynamicBody = CreateCircle(context, Vector2d.Zero, immovable: false);
         SolidBody2D staticBody = CreateCircle(context, new Vector2d(Fixed64.Half, Fixed64.Zero), immovable: true);
-        WorldVoxelIndex partitionIndex = ResolveCanonicalSharedPartition(dynamicBody.Collider, staticBody.Collider);
+        Assert.True(dynamicBody.Collider.Coverage.TryFirstPlanar(staticBody.Collider.Coverage, dynamicBody.Collider.PartitionCoordinates![0].GridIndex, out var partitionIndex));
 
         context.Physics2D.ProcessPartitionCandidate(-1, staticBody.Collider.Id, partitionIndex);
         context.Physics2D.ProcessPartitionCandidate(dynamicBody.Collider.Id, -1, partitionIndex);
@@ -193,8 +142,8 @@ public sealed class Physics2DPartitionBroadPhaseTests
         staticStyle.SetMotionType(PhysicsMobilityType.Kinematic);
         for (int i = 0; i < included.Collider.PartitionCoordinates!.Count; i++)
         {
-            context.World.TryGetVoxel(included.Collider.PartitionCoordinates[i], out Voxel? voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsPartition2D? partition).Should().BeTrue();
+            context.World.TryGetScanCell(included.Collider.PartitionCoordinates[i], out ScanCell? voxel).Should().BeTrue();
+            voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition2D? partition).Should().BeTrue();
             partition!.AddDynamicObject(999);
             partition.AddDynamicObject(inactive.Collider.Id);
         }
@@ -248,7 +197,7 @@ public sealed class Physics2DPartitionBroadPhaseTests
     {
         using GravitasWorldContext context = CreateContext(extent: 32);
         SolidBody2D body = CreateCircle(context, Vector2d.Zero, immovable: false);
-        WorldVoxelIndex originalCoordinate = body.Collider.PartitionCoordinates![0];
+        WorldScanCellIndex originalCoordinate = body.Collider.PartitionCoordinates![0];
 
         context.Collisions2D.RefreshColliderPartition(body.Collider).Should().BeFalse();
         context.Collisions2D.PartitionCollider(body.Collider).Should().BeFalse();
@@ -388,13 +337,13 @@ public sealed class Physics2DPartitionBroadPhaseTests
     }
 
     [Fact]
-    public void Reset_WithRetained2DPartitions_ShouldDetachOwnedVoxelPartitions()
+    public void Reset_WithRetained2DPartitions_ShouldDetachOwnedScanCellPartitions()
     {
         using GravitasWorldContext context = CreateContext(extent: 16);
         SolidBody2D body = CreateCircle(context, Vector2d.Zero, immovable: false);
-        WorldVoxelIndex coordinate = body.Collider.PartitionCoordinates![0];
-        context.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-        voxel!.TryGetPartition(out PhysicsPartition2D? partition).Should().BeTrue();
+        WorldScanCellIndex coordinate = body.Collider.PartitionCoordinates![0];
+        context.World.TryGetScanCell(coordinate, out ScanCell? voxel).Should().BeTrue();
+        voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition2D? partition).Should().BeTrue();
         context.Collisions2D.RetainedPartitionCount.Should().BeGreaterThan(0);
 
         context.Reset();
@@ -402,7 +351,7 @@ public sealed class Physics2DPartitionBroadPhaseTests
         context.Collisions2D.RetainedPartitionCount.Should().Be(0);
         context.Collisions2D.ActivePartitionCount.Should().Be(0);
         context.Collisions2D.InactivePartitionCount.Should().Be(0);
-        voxel.TryGetPartition<PhysicsPartition2D>(out _).Should().BeFalse();
+        voxel.TryGetPartition<PhysicsPartition2D>(voxel.WorldIndex, out _).Should().BeFalse();
         (partition!.ContainedDynamicObjects?.Count ?? 0).Should().Be(0);
         partition.AwakeDynamicObjectCount.Should().Be(0);
         (partition.ContainedKinematicObjects?.Count ?? 0).Should().Be(0);
@@ -410,9 +359,9 @@ public sealed class Physics2DPartitionBroadPhaseTests
         partition.IsAllocated.Should().BeFalse();
 
         SolidBody2D replacement = CreateCircle(context, Vector2d.Zero, immovable: false);
-        WorldVoxelIndex replacementCoordinate = replacement.Collider.PartitionCoordinates![0];
-        context.World.TryGetVoxel(replacementCoordinate, out Voxel? replacementVoxel).Should().BeTrue();
-        replacementVoxel!.TryGetPartition(out PhysicsPartition2D? replacementPartition).Should().BeTrue();
+        WorldScanCellIndex replacementCoordinate = replacement.Collider.PartitionCoordinates![0];
+        context.World.TryGetScanCell(replacementCoordinate, out ScanCell? replacementVoxel).Should().BeTrue();
+        replacementVoxel!.TryGetPartition(replacementVoxel.WorldIndex, out PhysicsPartition2D? replacementPartition).Should().BeTrue();
         replacementPartition!.ContainedDynamicObjects!.Contains(replacement.Collider.Id).Should().BeTrue();
         context.Collisions2D.RetainedPartitionCount.Should().BeGreaterThan(0);
     }
@@ -422,10 +371,10 @@ public sealed class Physics2DPartitionBroadPhaseTests
     {
         using GravitasWorldContext context = CreateContext(extent: 16);
         SolidBody2D body = CreateCircle(context, Vector2d.Zero, immovable: false);
-        WorldVoxelIndex coordinate = body.Collider.PartitionCoordinates![0];
-        context.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-        voxel!.TryGetPartition(out PhysicsPartition2D? partition).Should().BeTrue();
-        voxel.TryRemovePartition<PhysicsPartition2D>().Should().BeTrue();
+        WorldScanCellIndex coordinate = body.Collider.PartitionCoordinates![0];
+        context.World.TryGetScanCell(coordinate, out ScanCell? voxel).Should().BeTrue();
+        voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition2D? partition).Should().BeTrue();
+        voxel.TryRemovePartition<PhysicsPartition2D>(voxel.WorldIndex).Should().BeTrue();
 
         context.Reset();
 
@@ -479,9 +428,9 @@ public sealed class Physics2DPartitionBroadPhaseTests
     {
         using GravitasWorldContext detachedContext = CreateContext(extent: 16);
         SolidBody2D detached = CreateCircle(detachedContext, Vector2d.Zero, immovable: false);
-        WorldVoxelIndex coordinate = detached.Collider.PartitionCoordinates![0];
-        detachedContext.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-        voxel!.TryRemovePartition<PhysicsPartition2D>().Should().BeTrue();
+        WorldScanCellIndex coordinate = detached.Collider.PartitionCoordinates![0];
+        detachedContext.World.TryGetScanCell(coordinate, out ScanCell? voxel).Should().BeTrue();
+        voxel!.TryRemovePartition<PhysicsPartition2D>(voxel.WorldIndex).Should().BeTrue();
         detachedContext.Collisions2D.ClearPartitionedCollider(detached.Collider, force: true).Should().BeTrue();
         detached.Collider.IsPartitioned.Should().BeFalse();
 
@@ -510,21 +459,21 @@ public sealed class Physics2DPartitionBroadPhaseTests
     {
         using GravitasWorldContext context = CreateContext(extent: 16);
         SolidBody2D staleBody = CreateCircle(context, Vector2d.Zero, immovable: false);
-        WorldVoxelIndex staleCoordinate = staleBody.Collider.PartitionCoordinates![0];
+        WorldScanCellIndex staleCoordinate = staleBody.Collider.PartitionCoordinates![0];
         GridConfiguration configuration = context.World.ActiveGrids[0].Configuration;
 
         context.World.TryRemoveGrid(0).Should().BeTrue();
         context.World.TryAddGrid(configuration, out ushort replacementIndex).Should().BeTrue();
 
         replacementIndex.Should().Be(staleCoordinate.GridIndex);
-        context.World.TryGetVoxel(staleCoordinate, out _).Should().BeFalse();
+        context.World.TryGetScanCell(staleCoordinate, out _).Should().BeFalse();
         context.Collisions2D.ClearPartitionedCollider(staleBody.Collider, force: true).Should().BeTrue();
 
         SolidBody2D replacement = CreateCircle(context, Vector2d.Zero, immovable: false);
-        WorldVoxelIndex replacementCoordinate = replacement.Collider.PartitionCoordinates![0];
+        WorldScanCellIndex replacementCoordinate = replacement.Collider.PartitionCoordinates![0];
         replacementCoordinate.GridSpawnToken.Should().NotBe(staleCoordinate.GridSpawnToken);
-        context.World.TryGetVoxel(replacementCoordinate, out Voxel? replacementVoxel).Should().BeTrue();
-        replacementVoxel!.TryGetPartition(out PhysicsPartition2D? replacementPartition).Should().BeTrue();
+        context.World.TryGetScanCell(replacementCoordinate, out ScanCell? replacementVoxel).Should().BeTrue();
+        replacementVoxel!.TryGetPartition(replacementVoxel.WorldIndex, out PhysicsPartition2D? replacementPartition).Should().BeTrue();
         replacementPartition!.ContainedDynamicObjects!.Contains(replacement.Collider.Id).Should().BeTrue();
     }
 
@@ -533,9 +482,9 @@ public sealed class Physics2DPartitionBroadPhaseTests
     {
         using GravitasWorldContext detachedContext = CreateContext(extent: 16);
         SolidBody2D detached = CreateCircle(detachedContext, Vector2d.Zero, immovable: false);
-        WorldVoxelIndex coordinate = detached.Collider.PartitionCoordinates![0];
-        detachedContext.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-        voxel!.TryRemovePartition<PhysicsPartition2D>().Should().BeTrue();
+        WorldScanCellIndex coordinate = detached.Collider.PartitionCoordinates![0];
+        detachedContext.World.TryGetScanCell(coordinate, out ScanCell? voxel).Should().BeTrue();
+        voxel!.TryRemovePartition<PhysicsPartition2D>(voxel.WorldIndex).Should().BeTrue();
         detachedContext.Collisions2D.RefreshPartitionAwakeState(detached.Collider);
 
         using GravitasWorldContext removedContext = CreateContext(extent: 16);
@@ -659,28 +608,11 @@ public sealed class Physics2DPartitionBroadPhaseTests
     [Fact]
     public void Distribute_WithEmptyOrSleepingDynamicMembership_ShouldReturnWithoutOwnerAccess()
     {
-        var dynamicIds = new SwiftList<int>();
-        var staticIds = new SwiftList<int>();
         var partition = new PhysicsPartition2D();
-
-        partition.Distribute(dynamicIds, staticIds);
-        dynamicIds.Count.Should().Be(0);
-        staticIds.Count.Should().Be(0);
-
-        partition.ContainedDynamicObjects = new SwiftSortedList<int>();
-        partition.Distribute(dynamicIds, staticIds);
-        dynamicIds.Count.Should().Be(0);
-        staticIds.Count.Should().Be(0);
-
-        partition.ContainedDynamicObjects.Add(7);
-        partition.Distribute(dynamicIds, staticIds);
-        dynamicIds.Count.Should().Be(0);
-        staticIds.Count.Should().Be(0);
-
+        Assert.False(partition.HasAwakeMemberAt(default));
+        partition.ContainedDynamicObjects = new SwiftSortedList<int> { 7 };
         partition.ContainedAwakeDynamicObjects = new SwiftHashSet<int>();
-        partition.Distribute(dynamicIds, staticIds);
-        dynamicIds.Count.Should().Be(0);
-        staticIds.Count.Should().Be(0);
+        Assert.False(partition.HasAwakeMemberAt(default));
     }
 
     [Fact]
@@ -1155,37 +1087,9 @@ public sealed class Physics2DPartitionBroadPhaseTests
 
     private static PhysicsPartition2D GetFirstPartition(GravitasWorldContext context, LSCollider2D collider)
     {
-        context.World.TryGetVoxel(collider.PartitionCoordinates![0], out Voxel? voxel).Should().BeTrue();
-        voxel!.TryGetPartition(out PhysicsPartition2D? partition).Should().BeTrue();
+        context.World.TryGetScanCell(collider.PartitionCoordinates![0], out ScanCell? voxel).Should().BeTrue();
+        voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition2D? partition).Should().BeTrue();
         return partition!;
-    }
-
-    private static WorldVoxelIndex ResolveCanonicalSharedPartition(LSCollider2D first, LSCollider2D second)
-    {
-        SwiftList<WorldVoxelIndex> firstCoordinates = first.PartitionCoordinates!;
-        SwiftList<WorldVoxelIndex> secondCoordinates = second.PartitionCoordinates!;
-        for (int i = 0; i < firstCoordinates.Count; i++)
-        {
-            WorldVoxelIndex candidate = firstCoordinates[i];
-            if (!ContainsCoordinate(secondCoordinates, candidate))
-                continue;
-
-            if (GravitasPhysics2DService.IsCanonicalSharedPartition(first, second, candidate))
-                return candidate;
-        }
-
-        throw new InvalidOperationException("Expected a canonical shared 2D partition coordinate.");
-    }
-
-    private static bool ContainsCoordinate(SwiftList<WorldVoxelIndex> coordinates, WorldVoxelIndex candidate)
-    {
-        for (int i = 0; i < coordinates.Count; i++)
-        {
-            if (coordinates[i].Equals(candidate))
-                return true;
-        }
-
-        return false;
     }
 
     private static void AssertPartitionMembership(
@@ -1213,14 +1117,6 @@ public sealed class Physics2DPartitionBroadPhaseTests
         for (int i = 0; i < bodies.Count; i++)
             bodies[i].SetPosition(PositionForIndex(i, spacing: (Fixed64)2));
     }
-
-    private static WorldVoxelIndex CreateWorldVoxel(
-        long worldSpawnToken,
-        long gridSpawnToken,
-        int x,
-        int y,
-        int z) =>
-        new(worldSpawnToken, 0, gridSpawnToken, new VoxelIndex(x, y, z));
 
     private static long MeasureAllocatedBytes(Action action)
         => AllocationTestHelper.MeasureSinglePass(action);

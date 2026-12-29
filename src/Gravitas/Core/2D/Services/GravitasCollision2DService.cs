@@ -24,26 +24,26 @@ namespace Gravitas;
 public sealed class GravitasCollision2DService
 {
     private const int DefaultPartitionPoolCapacity = 1024;
-    private static readonly PhysicsPartition2DOrderComparer PartitionOrderComparer = new();
     private static readonly Collider2DIdComparer ColliderIdComparer = new();
 
     private readonly GravitasWorldContext _context;
     private readonly SwiftSlotMap<PhysicsPartition2D> _activePartitions = new(DefaultPartitionPoolCapacity);
     private readonly SwiftStack<PhysicsPartition2D> _inactivePartitionPool = new(DefaultPartitionPoolCapacity);
+    private readonly SwiftList<ScanCell> _coveredCells = new();
     private readonly SwiftList<Voxel> _coveredVoxels = new();
-    private readonly SwiftHashSet<WorldVoxelIndex> _nextCoveredCoordinates = new();
     private readonly GridTraceScratch _traceScratch = new();
     private readonly SwiftList<PhysicsPartition2D> _retainedPartitions = new();
     private readonly SwiftList<PhysicsPartition2D> _emptyRetainedPartitions = new();
-    private readonly SwiftList<PhysicsPartition2D> _distributionPartitions = new();
-    private readonly SwiftList<int> _distributionDynamicIds = new();
+    private readonly SwiftList<PartitionCandidate> _candidates = new();
     private readonly SwiftList<int> _distributionStaticIds = new();
+    private readonly PartitionCoverage _queryCoverage = new();
     private readonly SwiftList<PhysicsPartition2D> _queryPartitions = new();
     private readonly Action<PhysicsPartition2D> _releaseRetainedPartition;
     private readonly SwiftSparseSet _deferredPartitionRefreshIds = new();
 
     private int _retainedPartitionRetirementCursor;
     private bool _isDistributing;
+    private bool _coveragePublished;
 
     /// <summary>Creates the pure 2D collision partition service for a world context.</summary>
     /// <param name="context">World context that owns the runtime state used by this instance.</param>
@@ -70,7 +70,7 @@ public sealed class GravitasCollision2DService
 
     internal int RetainedPartitionCount => _retainedPartitions.Count;
 
-    // Count voxel memberships, not unique colliders. Only zero proves that
+    // Count scan-cell memberships, not unique colliders. Only zero proves that
     // no static or kinematic bucket can contribute to a static-only query.
     internal long StaticStyleMembershipCount { get; private set; }
 
@@ -82,13 +82,13 @@ public sealed class GravitasCollision2DService
         _context.ThrowIfLifecycleChangeBlocked();
         DetachRetainedPartitions();
         _activePartitions.Clear();
-        _coveredVoxels.FastClear();
-        _nextCoveredCoordinates.Clear();
+        _coveredCells.Clear(clearRetainedReferences: true);
+        _coveredVoxels.Clear(clearRetainedReferences: true);
         _traceScratch.Clear();
-        _distributionPartitions.FastClear();
-        _distributionDynamicIds.FastClear();
+        _candidates.FastClear();
         _distributionStaticIds.FastClear();
-        _queryPartitions.FastClear();
+        _queryPartitions.Clear(clearRetainedReferences: true);
+        _queryCoverage.Clear();
         _deferredPartitionRefreshIds.Clear();
         _inactivePartitionPool.Clear();
         Version = 1;
@@ -165,8 +165,8 @@ public sealed class GravitasCollision2DService
         if (!collider.IsActive)
             return false;
 
-        SwiftList<WorldVoxelIndex> partitionedCoordinates = collider.GetOrCreatePartitionCoordinates();
-        PartitionCoveredVoxels(collider, coverageMin, coverageMax, partitionedCoordinates, kind);
+        SwiftList<WorldScanCellIndex> partitionedCoordinates = collider.GetOrCreatePartitionCoordinates();
+        ScanCoveredColliderVoxels(collider, coverageMin, coverageMax, partitionedCoordinates, kind);
         if (partitionedCoordinates.Count == 0)
         {
             collider.MarkUnpartitioned();
@@ -193,7 +193,7 @@ public sealed class GravitasCollision2DService
         if (!force && collider.MatchesPartitionGridBounds(coverageMin, coverageMax, (int)currentKind))
             return false;
 
-        SwiftList<WorldVoxelIndex> coordinates = collider.PartitionCoordinates!;
+        SwiftList<WorldScanCellIndex> coordinates = collider.PartitionCoordinates!;
         PhysicsMobilityType partitionKind = GetStoredMobilityKind(collider.PartitionKind);
         RemovePartitionMemberships(collider, coordinates, partitionKind, preserveCovered: false);
 
@@ -204,19 +204,19 @@ public sealed class GravitasCollision2DService
 
     private void RemovePartitionMemberships(
         LSCollider2D collider,
-        SwiftList<WorldVoxelIndex> coordinates,
+        SwiftList<WorldScanCellIndex> coordinates,
         PhysicsMobilityType partitionKind,
         bool preserveCovered)
     {
         GridWorld world = _context.World;
         for (int i = 0; i < coordinates.Count; i++)
         {
-            WorldVoxelIndex coordinate = coordinates[i];
-            if (preserveCovered && _nextCoveredCoordinates.Contains(coordinate))
+            WorldScanCellIndex coordinate = coordinates[i];
+            if (preserveCovered && collider.Coverage.ContainsCell(coordinate))
                 continue;
 
-            if (!RetainedPartitionLifecycle.TryGetVoxel(world, coordinate, out Voxel? voxel)
-                || !voxel!.TryGetPartition(out PhysicsPartition2D? partition))
+            if (!RetainedPartitionLifecycle.TryGetCell(world, coordinate, out ScanCell? cell)
+                || !cell!.TryGetPartition(coordinate, out PhysicsPartition2D? partition))
             {
                 continue;
             }
@@ -236,7 +236,7 @@ public sealed class GravitasCollision2DService
         if (!collider.IsPartitioned)
             return;
 
-        SwiftList<WorldVoxelIndex> coordinates = collider.PartitionCoordinates!;
+        SwiftList<WorldScanCellIndex> coordinates = collider.PartitionCoordinates!;
         SolidBody2D? body = collider.Body;
         if (collider.IsStatic || body!.IsKinematic)
             return;
@@ -246,9 +246,9 @@ public sealed class GravitasCollision2DService
 
         for (int i = 0; i < coordinates.Count; i++)
         {
-            WorldVoxelIndex coordinate = coordinates[i];
-            if (!RetainedPartitionLifecycle.TryGetVoxel(world, coordinate, out Voxel? voxel)
-                || !voxel!.TryGetPartition(out PhysicsPartition2D? partition))
+            WorldScanCellIndex coordinate = coordinates[i];
+            if (!RetainedPartitionLifecycle.TryGetCell(world, coordinate, out ScanCell? cell)
+                || !cell!.TryGetPartition(coordinate, out PhysicsPartition2D? partition))
             {
                 continue;
             }
@@ -263,40 +263,56 @@ public sealed class GravitasCollision2DService
         RefreshDeferredColliderPartitions();
         Version++;
 
-        _distributionPartitions.FastClear();
-        // Planar callbacks can add a partner to a later singleton during
-        // distribution. Skip the pass only if no pair can start it.
-        bool hasPartner = false;
-        foreach (PhysicsPartition2D partition in _activePartitions)
-        {
-            _distributionPartitions.Add(partition);
-            hasPartner = hasPartner || partition.DynamicObjectCount > 1
-                || partition.StaticObjectCount != 0 || partition.KinematicObjectCount != 0;
-        }
-
-        if (!hasPartner)
-        {
-            // Warm the ID buffer before isolated bodies first meet.
-            if (_distributionPartitions.Count != 0)
-                _distributionDynamicIds.EnsureCapacity(1);
+        bool hasAwake = false;
+        foreach (var partition in _activePartitions)
+            if (partition.AwakeDynamicObjectCount > 0)
+            {
+                hasAwake = true;
+                break;
+            }
+        if (!hasAwake)
             return;
-        }
-
-        _distributionPartitions.SortInPlace(PartitionOrderComparer);
 
         _isDistributing = true;
         try
         {
-            for (int i = 0; i < _distributionPartitions.Count; i++)
+            WorldVoxelIndex previous = default;
+            do
             {
-                _distributionPartitions[i].Distribute(
-                    _distributionDynamicIds,
-                    _distributionStaticIds);
+                // Contact callbacks can introduce a partner into a later cell.
+                // Finish the current address snapshot before gathering again.
+                _coveragePublished = false;
+                _candidates.FastClear();
+                foreach (var partition in _activePartitions)
+                    partition.CollectCandidates(_candidates, _distributionStaticIds);
+                _candidates.SortInPlace(new PartitionCandidate.Order(planar: true));
+                DispatchCandidates(ref previous);
             }
+            while (_coveragePublished);
         }
         finally
         {
             _isDistributing = false;
+        }
+    }
+
+    private void DispatchCandidates(ref WorldVoxelIndex previous)
+    {
+        bool awake = false;
+        var completed = previous;
+        foreach (ref readonly var candidate in _candidates.AsReadOnlySpan())
+        {
+            if (completed.WorldSpawnToken != 0 && WorldVoxelIndexOrdering.ComparePlanar(candidate.Address, completed) <= 0)
+                continue;
+            if (previous != candidate.Address)
+            {
+                if (_coveragePublished)
+                    return;
+                previous = candidate.Address;
+                awake = candidate.IsPlanarAwake(_context.World);
+            }
+            if (awake)
+                _context.Physics2D.ProcessPartitionCandidate(candidate.Source, candidate.Target, candidate.Address);
         }
     }
 
@@ -325,11 +341,11 @@ public sealed class GravitasCollision2DService
         {
             PhysicsPartition2D partition = _queryPartitions[i];
             if (!staticStyleOnly)
-                CollectMembershipCandidates(partition.ContainedDynamicObjects,
+                CollectMembershipCandidates(partition.WorldIndex, partition.ContainedDynamicObjects,
                     min, max, layerMask, queryVersion, raycastQuery, candidates);
-            CollectMembershipCandidates(partition.ContainedKinematicObjects,
+            CollectMembershipCandidates(partition.WorldIndex, partition.ContainedKinematicObjects,
                 min, max, layerMask, queryVersion, raycastQuery, candidates);
-            CollectMembershipCandidates(partition.ContainedStaticObjects,
+            CollectMembershipCandidates(partition.WorldIndex, partition.ContainedStaticObjects,
                 min, max, layerMask, queryVersion, raycastQuery, candidates);
         }
 
@@ -337,6 +353,7 @@ public sealed class GravitasCollision2DService
     }
 
     private void CollectMembershipCandidates(
+        WorldScanCellIndex cell,
         SwiftSortedList<int>? membership,
         Vector2d min,
         Vector2d max,
@@ -352,37 +369,23 @@ public sealed class GravitasCollision2DService
         {
             if (!_context.Physics2D.TryGetColliderById(colliderId, out LSCollider2D? collider)
                 || !collider!.IsActive
-                || IsDuplicateQueryCandidate(collider, queryVersion, raycastQuery)
                 || !layerMask.Includes(collider.Layer)
                 || collider.MaxX < min.X
                 || collider.MinX > max.X
                 || collider.MaxY < min.Y
-                || collider.MinY > max.Y)
+                || collider.MinY > max.Y
+                || (raycastQuery ? collider.RaycastVersion : collider.CircleQueryVersion) == queryVersion
+                || !collider.Coverage.IntersectsInCell(_queryCoverage, _context.World, cell))
             {
                 continue;
             }
 
+            if (raycastQuery)
+                collider.RaycastVersion = queryVersion;
+            else
+                collider.CircleQueryVersion = queryVersion;
             candidates.Add(collider);
         }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsDuplicateQueryCandidate(LSCollider2D collider, uint queryVersion, bool raycastQuery)
-    {
-        if (raycastQuery)
-        {
-            if (collider.RaycastVersion == queryVersion)
-                return true;
-
-            collider.RaycastVersion = queryVersion;
-            return false;
-        }
-
-        if (collider.CircleQueryVersion == queryVersion)
-            return true;
-
-        collider.CircleQueryVersion = queryVersion;
-        return false;
     }
 
     internal void RefreshDeferredColliderPartitions()
@@ -420,43 +423,23 @@ public sealed class GravitasCollision2DService
         SwiftList<PhysicsPartition2D> partitions)
     {
         partitions.FastClear();
-        ScanCoveredQueryPartitions(min, max, min, max, partitions);
-    }
-
-    private void PartitionCoveredVoxels(
-        LSCollider2D collider,
-        Vector2d coverageMin,
-        Vector2d coverageMax,
-        SwiftList<WorldVoxelIndex> partitionedCoordinates,
-        PhysicsMobilityType kind)
-    {
-        ScanCoveredColliderVoxels(collider, coverageMin, coverageMax, partitionedCoordinates, kind);
-    }
-
-    private void ScanCoveredQueryPartitions(
-        Vector2d coverageMin,
-        Vector2d coverageMax,
-        Vector2d queryMin,
-        Vector2d queryMax,
-        SwiftList<PhysicsPartition2D> partitions)
-    {
         GridWorld world = _context.World;
         ResidentGridTracer.GetCoveredVoxelsInto(
             world,
-            coverageMin,
-            coverageMax,
+            min,
+            max,
             _coveredVoxels,
             _traceScratch,
             layerY: Fixed64.Zero);
 
-        VisitPlanarVoxelsForQuery(world, queryMin, queryMax, partitions);
+        VisitPlanarVoxelsForQuery(world, min, max, partitions);
     }
 
     private void ScanCoveredColliderVoxels(
         LSCollider2D collider,
         Vector2d coverageMin,
         Vector2d coverageMax,
-        SwiftList<WorldVoxelIndex> partitionedCoordinates,
+        SwiftList<WorldScanCellIndex> partitionedCoordinates,
         PhysicsMobilityType kind)
     {
         GridWorld world = _context.World;
@@ -478,67 +461,62 @@ public sealed class GravitasCollision2DService
         SwiftList<PhysicsPartition2D> partitions)
     {
         var traversal = new GridTraversalState(world, GridTraversalPaddingMode.PlanarMaxCellEdge);
-        for (int i = 0; i < _coveredVoxels.Count; i++)
+        int count = 0;
+        foreach (Voxel voxel in _coveredVoxels.AsReadOnlySpan())
         {
-            Voxel voxel = _coveredVoxels[i];
-
-            Fixed64 cellEdge = traversal.GetCellEdge(voxel);
-            if (!GridTraversal.IsPlanarPositionInPaddedBounds(queryMin, queryMax, cellEdge, voxel.WorldPosition)
-                || !voxel.TryGetPartition(out PhysicsPartition2D? partition)
-                || partition!.IsEmpty)
-            {
-                continue;
-            }
-
-            partitions.Add(partition);
+            if (GridTraversal.IsPlanarPositionInPaddedBounds(queryMin, queryMax, traversal.GetCellEdge(voxel), voxel.WorldPosition))
+                _coveredVoxels[count++] = voxel;
         }
+
+        _queryCoverage.Update(world, _coveredVoxels.AsReadOnlySpan().Slice(0, count), _coveredCells);
+        foreach (ScanCell cell in _coveredCells.AsReadOnlySpan())
+            if (cell.TryGetPartition(cell.WorldIndex, out PhysicsPartition2D? partition) && !partition!.IsEmpty)
+                partitions.Add(partition);
     }
 
     private void VisitPlanarVoxelsForCollider(
         GridWorld world,
         LSCollider2D collider,
-        SwiftList<WorldVoxelIndex> partitionedCoordinates,
+        SwiftList<WorldScanCellIndex> partitionedCoordinates,
         PhysicsMobilityType kind)
     {
         var traversal = new GridTraversalState(world, GridTraversalPaddingMode.PlanarMaxCellEdge);
-        _nextCoveredCoordinates.Clear();
-        for (int i = 0; i < _coveredVoxels.Count; i++)
+        int count = 0;
+        foreach (Voxel voxel in _coveredVoxels.AsReadOnlySpan())
         {
-            Voxel voxel = _coveredVoxels[i];
             if (collider.IsPositionInPlanarBounds(traversal.GetCellEdge(voxel), voxel.WorldPosition))
-                _nextCoveredCoordinates.Add(voxel.WorldIndex);
+                _coveredVoxels[count++] = voxel;
         }
 
-        // Bounds remain exact for versioning. Only memberships shared by both
-        // coverage sets survive; a mobility change must replace their old role.
+        // A callback can publish a new physical overlap without adding
+        // any regional role. Revisit the remaining addresses in either case.
+        _coveragePublished = _isDistributing;
+        collider.Coverage.Update(world, _coveredVoxels.AsReadOnlySpan().Slice(0, count), _coveredCells, _context.SpareEditGuards);
         PhysicsMobilityType previousKind = GetStoredMobilityKind(collider.PartitionKind);
         RemovePartitionMemberships(collider, partitionedCoordinates, previousKind, previousKind == kind);
         partitionedCoordinates.FastClear();
-        for (int i = 0; i < _coveredVoxels.Count; i++)
-            TryPartitionVoxel(collider, partitionedCoordinates, _coveredVoxels[i], kind);
+        foreach (ScanCell cell in _coveredCells.AsReadOnlySpan())
+            PartitionCell(collider, partitionedCoordinates, cell, kind);
     }
 
-    private void TryPartitionVoxel(
+    private void PartitionCell(
         LSCollider2D collider,
-        SwiftList<WorldVoxelIndex> partitionedCoordinates,
-        Voxel voxel,
+        SwiftList<WorldScanCellIndex> partitionedCoordinates,
+        ScanCell cell,
         PhysicsMobilityType kind)
     {
-        if (!_nextCoveredCoordinates.Contains(voxel.WorldIndex))
-            return;
-
-        if (!voxel.IsPartioned || !voxel.TryGetPartition(out PhysicsPartition2D? partition))
+        if (!cell.TryGetPartition(cell.WorldIndex, out PhysicsPartition2D? partition))
         {
             partition = RentPartition();
             ChronicleGuard.ThrowIfTrue(
-                !voxel.TryAddPartition(partition),
+                !cell.TryAddPartition(cell.WorldIndex, partition),
                 nameof(GravitasCollision2DService),
-                "Unable to attach 2D physics partition to voxel.");
+                "Unable to attach 2D physics partition to scan cell.");
 
             TrackRetainedPartition(partition);
         }
 
-        partitionedCoordinates.Add(voxel.WorldIndex);
+        partitionedCoordinates.Add(cell.WorldIndex);
         if (kind == PhysicsMobilityType.Dynamic)
             partition!.AddDynamicObject(collider.Id, collider.Body!.IsAwakeForCollision);
         else if (kind == PhysicsMobilityType.Kinematic)
@@ -598,7 +576,7 @@ public sealed class GravitasCollision2DService
         this,
         _releaseRetainedPartition,
         nameof(PhysicsPartition2D),
-        "Unable to detach retained 2D physics partition from its voxel during reset.");
+        "Unable to detach retained 2D physics partition from its scan cell during reset.");
 
     private void TrackRetainedPartition(PhysicsPartition2D partition) => RetainedPartitionLifecycle.Track(
         _retainedPartitions,
@@ -675,12 +653,6 @@ public sealed class GravitasCollision2DService
         partition.ResetForPool();
         if (!_context.IsClearingSession)
             _inactivePartitionPool.Push(partition);
-    }
-
-    private sealed class PhysicsPartition2DOrderComparer : IComparer<PhysicsPartition2D>
-    {
-        public int Compare(PhysicsPartition2D? left, PhysicsPartition2D? right) =>
-            WorldVoxelIndexOrdering.ComparePlanar(left!.WorldIndex, right!.WorldIndex);
     }
 
     private sealed class Collider2DIdComparer : IComparer<LSCollider2D>

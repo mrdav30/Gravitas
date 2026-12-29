@@ -698,11 +698,14 @@ public sealed class CollisionResponseInvariantTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void CalculateImpulse_WithPositionCorrectionCrossing3DPartitions_ShouldNotAllocateAfterWarmup(bool bodyless)
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    [InlineData(false, 8)]
+    [InlineData(true, 8)]
+    public void CalculateImpulse_WithPositionCorrectionCrossing3DPartitions_ShouldNotAllocateAfterWarmup(
+        bool bodyless, int scanEdge)
     {
-        using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
+        using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create(scanEdge);
         ScenarioBody<LSSphereCollider> moving = scenario.CreateSphere(
             Vector3d.Zero,
             preventAngularForces: true);
@@ -713,20 +716,40 @@ public sealed class CollisionResponseInvariantTests
         CollisionPair pair = scenario.CreatePair(moving.Collider, wall);
         Fixed64 depth = scenario.Context.VoxelSize + CollisionResponse.PenetrationSlop;
 
+        // At edge eight the wall retains four of the mover's original eight cells.
+        // Warm the twelve-cell peak before replaying the original correction path.
+        // Unit cells already reach their peak in the first four corrections.
+        if (scanEdge == 8)
+        {
+            moving.Body.ApplyCollisionPositionState(Vector3d.Left * (Fixed64)8);
+            scenario.Context.Physics.PublishCollisionPositionStates();
+            scenario.Context.Collisions.RetainedPartitionCount.Should().Be(12);
+            moving.Body.ApplyCollisionPositionState(Vector3d.Zero);
+            scenario.Context.Physics.PublishCollisionPositionStates();
+        }
+
+        const int warmup = 4, stabilization = 2;
+        int iteration = 0;
+        int firstMeasuredCell = -1;
         long allocatedBytes = AllocationTestHelper.MeasureSteadyState(
             () =>
             {
+                if (iteration++ == warmup + stabilization)
+                    firstMeasuredCell = moving.Collider.PartitionCoordinates![0].CellKey;
                 moving.Body.ApplyCollisionLinearVelocityDelta(-moving.Body.LinearVelocity);
                 moving.Body.ApplyCollisionAngularVelocityDelta(-moving.Body.AngularVelocity);
                 pair.Manifold.SetContact(moving.Collider.Center, moving.Collider.Center, depth, Vector3d.Right);
                 CollisionResponse.CalculateImpulse(pair);
                 moving.Collider.Simulate();
             },
-            warmupIterations: 4,
-            stabilizationIterations: 2,
+            warmupIterations: warmup,
+            stabilizationIterations: stabilization,
             measurementIterations: 4);
 
         allocatedBytes.Should().Be(0);
+        firstMeasuredCell.Should().BeGreaterThanOrEqualTo(0);
+        moving.Collider.PartitionCoordinates![0].CellKey.Should().NotBe(firstMeasuredCell);
+        scenario.Context.Collisions.RetainedPartitionCount.Should().Be(scanEdge == 8 ? 12 : 54);
     }
 
     private static CollisionPair CreateDetectedPair(

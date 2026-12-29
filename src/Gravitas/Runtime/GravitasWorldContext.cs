@@ -108,6 +108,7 @@ public sealed partial class GravitasWorldContext : IDisposable
     private GravitasWorldContext(GridWorld world, bool ownsWorld)
     {
         World = world;
+        world.PrewarmScanCellPartitions();
         _ownsWorld = ownsWorld;
         Settings = PhysicsSettings.DefaultSettings();
         Environment = PhysicsEnvironment.Default(Settings.FrameRate);
@@ -148,6 +149,9 @@ public sealed partial class GravitasWorldContext : IDisposable
     /// Gets this context's world-local collision partitioning service.
     /// </summary>
     public GravitasCollisionService Collisions { get; }
+
+    // A different member or dimension may release the last reference.
+    internal SwiftStack<PartitionCoverage.EditGuard> SpareEditGuards { get; } = new();
 
     /// <summary>
     /// Gets this context's world-local pure 2D collision partitioning service.
@@ -673,7 +677,7 @@ public sealed partial class GravitasWorldContext : IDisposable
     private void ClearSession()
     {
         _pendingGroundingSkips.Clear();
-        // Voxel removal calls back into each service. Do not grow pools we are about to discard.
+        // Partition removal calls back into each service. Do not grow pools we are about to discard.
         IsClearingSession = true;
         try
         {
@@ -682,6 +686,7 @@ public sealed partial class GravitasWorldContext : IDisposable
             Physics.Reset();
             Physics2D.Reset();
             MixedCollisions.Reset();
+            SpareEditGuards.Clear(clearRetainedReferences: true);
         }
         finally
         {
@@ -841,7 +846,7 @@ public sealed partial class GravitasWorldContext : IDisposable
             if (_disposed)
                 return;
 
-            // Detach voxel payloads and invalidate registrations before another context can reuse their IDs.
+            // Detach scan-cell payloads and invalidate registrations before another context can reuse their IDs.
             ClearSession();
             World.OnChangeCommitted -= OnQueryPartitionWorldChange;
             Settings.Owner = null;

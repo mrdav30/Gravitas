@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-214`. Check Git history before correcting the counter and leave
+  `GRV-Issue-215`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -33,6 +33,22 @@ are historical, not a claim of a fresh rerun or package release.
 **Closeout** links point to maintained completion records or pin pre-compaction
 entries in committed Git history, preserving reproducers, root causes,
 validation, tradeoffs and links to focused records.
+
+<a id="grv-issue-214"></a>
+
+### GRV-Issue-214 — Coincident planar circles miss a sparse diagonal contact
+
+**P1 · Fixed locally 2026-12-29** · The voxel implementation at `e009af32`
+reproduced this during GridForge Phase 4 with the layout-only migration.
+Populate just (0, 0, 1) and (1, 0, 0) on a unit grid. Put a dynamic and
+a static circle of radius 0.5 at X/Z (0.5, 0.5). The old planar traversal
+combined the independent minima into (0, 0, 0), which does not exist.
+It emitted zero contacts despite two shared addresses.
+
+**Closeout.** Use the first real shared address per grid in planar order.
+[Regression](../../tests/Gravitas.Tests/Physics2D/Physics2DPartitionCandidateTransitionTests.cs)
+requires one candidate and one enter with scan edges one and eight.
+Recheck when changing sparse coverage, planar order or deduplication.
 
 <a id="grv-issue-213"></a>
 

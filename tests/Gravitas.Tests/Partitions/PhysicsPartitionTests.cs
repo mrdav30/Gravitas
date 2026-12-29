@@ -117,9 +117,11 @@ public sealed class PhysicsPartitionTests
     {
         var partition = new PhysicsPartition();
 
-        var voxel = new Voxel();
-        voxel.TryAddPartition(partition).Should().BeFalse();
-        voxel.HasPartition<PhysicsPartition>().Should().BeFalse();
+        using var context = GravitasWorldContext.CreateOwned();
+        context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out var slot).Should().BeTrue();
+        context.World.ActiveGrids[slot].TryGetScanCell(0, out var voxel).Should().BeTrue();
+        voxel!.TryAddPartition(voxel.WorldIndex, partition).Should().BeFalse();
+        voxel.TryGetPartition<PhysicsPartition>(voxel.WorldIndex, out _).Should().BeFalse();
         partition.IsPartitioned.Should().BeFalse();
     }
 
@@ -132,19 +134,21 @@ public sealed class PhysicsPartitionTests
         int missing = retired.Id;
         retired.Deactivate();
 
-        PhysicsPartition partition = context.Collisions.RentPartition();
+        var index = first.PartitionCoordinates![0];
+        Assert.True(context.World.TryGetScanCell(index, out var cell));
+        Assert.True(cell!.TryGetPartition(index, out PhysicsPartition? live));
+        PhysicsPartition partition = live!;
         partition.AddDynamicObject(missing);
         partition.AddDynamicObject(first.Id);
         partition.AddDynamicObject(second.Id);
         partition.AddStaticObject(int.MaxValue);
 
-        PhysicsPartition? covered = null;
-        partition.TryDistribute(ref covered, null, new(), new()).Should().BeTrue();
+        context.Collisions.CheckAndDistributeCollisions();
 
         first.TryGetCollisionPair(second.Id, out CollisionPair? pair).Should().BeTrue();
         pair!.PartitionVersion.Should().Be(context.Collisions.Version);
         first.CollisionPairCount.Should().Be(1);
-        context.Collisions.ReleasePartition(partition);
+        partition.RemoveStaticObject(int.MaxValue);
     }
 
     [Fact]
@@ -809,7 +813,7 @@ public sealed class PhysicsPartitionTests
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         EnsureGrid(context);
-        context.World.TryGetVoxel(Vector3d.Zero, out Voxel? voxel).Should().BeTrue();
+        context.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out ScanCell? voxel).Should().BeTrue();
         var owner = new object();
         var retained = new SwiftList<RetainedPartitionProbe>();
         var empty = new SwiftList<RetainedPartitionProbe>();
@@ -818,9 +822,9 @@ public sealed class PhysicsPartitionTests
         RetainedPartitionProbe attachedOther = CreateProbe(owner);
         RetainedPartitionProbe stale = CreateProbe(owner);
 
-        voxel!.TryAddPartition(stale).Should().BeTrue();
-        voxel.TryRemovePartition<RetainedPartitionProbe>().Should().BeTrue();
-        voxel.TryAddPartition(attachedOther).Should().BeTrue();
+        voxel!.TryAddPartition(voxel.WorldIndex, stale).Should().BeTrue();
+        voxel.TryRemovePartition<RetainedPartitionProbe>(voxel.WorldIndex).Should().BeTrue();
+        voxel.TryAddPartition(voxel.WorldIndex, attachedOther).Should().BeTrue();
         RetainedPartitionLifecycle.Track(retained, empty, owner, stale, nameof(RetainedPartitionProbe));
 
         RetainedPartitionLifecycle.RetireExpired(
@@ -836,7 +840,7 @@ public sealed class PhysicsPartitionTests
         pool.Count.Should().Be(1);
         pool.Peek().Should().BeSameAs(stale);
         retained.Count.Should().Be(0);
-        voxel.HasPartition<RetainedPartitionProbe>().Should().BeTrue();
+        voxel.TryGetPartition<RetainedPartitionProbe>(voxel.WorldIndex, out _).Should().BeTrue();
     }
 
     [Fact]
@@ -844,7 +848,7 @@ public sealed class PhysicsPartitionTests
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         EnsureGrid(context);
-        context.World.TryGetVoxel(Vector3d.Zero, out Voxel? voxel).Should().BeTrue();
+        context.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out ScanCell? voxel).Should().BeTrue();
         var owner = new object();
         var foreignOwner = new object();
         var retained = new SwiftList<RetainedPartitionProbe>();
@@ -855,8 +859,8 @@ public sealed class PhysicsPartitionTests
         RetainedPartitionProbe occupied = CreateProbe(owner);
         RetainedPartitionProbe missing = CreateProbe(owner);
         occupied.IsEmpty = false;
-        voxel!.TryAddPartition(missing).Should().BeTrue();
-        voxel.TryRemovePartition<RetainedPartitionProbe>().Should().BeTrue();
+        voxel!.TryAddPartition(voxel.WorldIndex, missing).Should().BeTrue();
+        voxel.TryRemovePartition<RetainedPartitionProbe>(voxel.WorldIndex).Should().BeTrue();
         RetainedPartitionLifecycle.Track(retained, empty, foreignOwner, foreign, nameof(RetainedPartitionProbe));
         RetainedPartitionLifecycle.Track(retained, empty, owner, occupied, nameof(RetainedPartitionProbe));
         RetainedPartitionLifecycle.Track(retained, empty, owner, missing, nameof(RetainedPartitionProbe));
@@ -885,7 +889,7 @@ public sealed class PhysicsPartitionTests
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         EnsureGrid(context);
-        context.World.TryGetVoxel(Vector3d.Zero, out Voxel? voxel).Should().BeTrue();
+        context.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out ScanCell? voxel).Should().BeTrue();
         var owner = new object();
         var foreignOwner = new object();
         var retained = new SwiftList<RetainedPartitionProbe>();
@@ -900,7 +904,7 @@ public sealed class PhysicsPartitionTests
         RetainedPartitionLifecycle.Track(retained, empty, owner, detached, nameof(RetainedPartitionProbe));
         RetainedPartitionLifecycle.Track(retained, empty, owner, attached, nameof(RetainedPartitionProbe));
         RetainedPartitionLifecycle.Track(retained, empty, foreignOwner, foreign, nameof(RetainedPartitionProbe));
-        voxel!.TryAddPartition(attached).Should().BeTrue();
+        voxel!.TryAddPartition(voxel.WorldIndex, attached).Should().BeTrue();
 
         RetainedPartitionLifecycle.DetachAll(
             retained,
@@ -914,7 +918,7 @@ public sealed class PhysicsPartitionTests
         retained.Count.Should().Be(0);
         pool.Count.Should().Be(2);
         foreign.RetainedIndex.Should().Be(-1);
-        voxel.HasPartition<RetainedPartitionProbe>().Should().BeFalse();
+        voxel.TryGetPartition<RetainedPartitionProbe>(voxel.WorldIndex, out _).Should().BeFalse();
         attached.RemovedFromVoxelCount.Should().Be(1);
     }
 
@@ -923,7 +927,7 @@ public sealed class PhysicsPartitionTests
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         EnsureGrid(context);
-        context.World.TryGetVoxel(Vector3d.Zero, out Voxel? voxel).Should().BeTrue();
+        context.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out ScanCell? voxel).Should().BeTrue();
         var owner = new object();
         var retained = new SwiftList<RetainedPartitionProbe>();
         var empty = new SwiftList<RetainedPartitionProbe>();
@@ -937,7 +941,7 @@ public sealed class PhysicsPartitionTests
             throw new InvalidOperationException("simulated partial release failure");
         };
         RetainedPartitionLifecycle.Track(retained, empty, owner, attached, nameof(RetainedPartitionProbe));
-        voxel!.TryAddPartition(attached).Should().BeTrue();
+        voxel!.TryAddPartition(voxel.WorldIndex, attached).Should().BeTrue();
 
         RetainedPartitionLifecycle.DetachAll(
             retained,
@@ -1029,7 +1033,7 @@ public sealed class PhysicsPartitionTests
         bool isAllocated = false) =>
         new(owner, emptySinceFrame, isAllocated);
 
-    private sealed class RetainedPartitionProbe : VoxelPartition, IRetainedPhysicsPartition<object>
+    private sealed class RetainedPartitionProbe : ScanCellPartition, IRetainedPhysicsPartition<object>
     {
         private object? _owner;
 
@@ -1063,7 +1067,7 @@ public sealed class PhysicsPartitionTests
 
         public void ClearRetainedIndex() => RetainedIndex = -1;
 
-        protected override void OnRemoveFromVoxel(Voxel voxel)
+        protected override void OnRemoveFromScanCell(ScanCell voxel)
         {
             RemovedFromVoxelCount++;
             Removed?.Invoke(this);

@@ -132,13 +132,17 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
 
     internal bool IsPartitioned => _partitionState.IsPartitioned;
 
-    internal SwiftList<WorldVoxelIndex>? PartitionCoordinates => _partitionState.Coordinates;
+    internal PartitionCoverage Coverage => _partitionState.Coverage ??= new();
+    internal PartitionCoverage MixedCoverage => _mixedPartitionState.Coverage ??= new();
+    internal bool CoversVoxel(WorldVoxelIndex index) => _partitionState.Coverage?.CoversVoxel(index) == true;
+
+    internal SwiftList<WorldScanCellIndex>? PartitionCoordinates => _partitionState.Coordinates;
 
     internal int PartitionKind => _partitionState.LastPartitionKind;
 
     internal bool IsMixedPartitioned => _mixedPartitionState.IsPartitioned;
 
-    internal SwiftList<WorldVoxelIndex>? MixedPartitionCoordinates => _mixedPartitionState.Coordinates;
+    internal SwiftList<WorldScanCellIndex>? MixedPartitionCoordinates => _mixedPartitionState.Coordinates;
 
     internal int MixedPartitionKind => _mixedPartitionState.LastPartitionKind;
 
@@ -687,13 +691,13 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
     internal bool ExcludesMixedCollisionWith(LSCollider other) =>
         _hierarchyState.ExcludesCollisionWith(other.HierarchyState, HierarchyKey, other.HierarchyKey);
 
-    internal SwiftList<WorldVoxelIndex> GetOrCreatePartitionCoordinates()
+    internal SwiftList<WorldScanCellIndex> GetOrCreatePartitionCoordinates()
     {
         _partitionState.Coordinates ??= new();
         return _partitionState.Coordinates;
     }
 
-    internal SwiftList<WorldVoxelIndex> GetOrCreateMixedPartitionCoordinates()
+    internal SwiftList<WorldScanCellIndex> GetOrCreateMixedPartitionCoordinates()
     {
         _mixedPartitionState.Coordinates ??= new();
         return _mixedPartitionState.Coordinates;
@@ -744,18 +748,6 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
             && worldPosition.X <= MaxX + padding
             && worldPosition.Z >= MinY - padding
             && worldPosition.Z <= MaxY + padding;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal bool IsPositionInMixedBounds(Fixed64 cellEdge, Vector3d worldPosition)
-    {
-        Fixed64 padding = cellEdge * Fixed64.Half;
-        return worldPosition.X >= _mixedBounds3D.Min.X - padding
-            && worldPosition.X <= _mixedBounds3D.Max.X + padding
-            && worldPosition.Y >= _mixedBounds3D.Min.Y - padding
-            && worldPosition.Y <= _mixedBounds3D.Max.Y + padding
-            && worldPosition.Z >= _mixedBounds3D.Min.Z - padding
-            && worldPosition.Z <= _mixedBounds3D.Max.Z + padding;
     }
 
     internal bool TryGetCollisionPair(int otherId, out CollisionPair2D? collisionPair) =>

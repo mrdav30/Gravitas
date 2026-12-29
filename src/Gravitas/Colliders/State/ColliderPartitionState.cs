@@ -32,7 +32,8 @@ internal struct ColliderPartitionState
 
     public int LastPartitionKind { get; private set; }
 
-    public SwiftList<WorldVoxelIndex>? Coordinates;
+    public SwiftList<WorldScanCellIndex>? Coordinates;
+    public PartitionCoverage? Coverage;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void MarkBroadPhaseChanged() => BroadPhaseVersion++;
@@ -60,5 +61,9 @@ internal struct ColliderPartitionState
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void ClearCoordinates() => Coordinates?.Clear();
+    public void ClearCoordinates()
+    {
+        Coordinates?.Clear();
+        Coverage?.Clear();
+    }
 }

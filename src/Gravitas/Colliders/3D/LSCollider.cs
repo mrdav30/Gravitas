@@ -496,7 +496,11 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     /// <summary>Gets the maximum corner of <see cref="Bounds"/>.</summary>
     public Vector3d BoundsMax => _bounds.Max;
 
-    internal SwiftList<WorldVoxelIndex>? PartitionCoordinates => _partitionState.Coordinates;
+    internal PartitionCoverage Coverage => _partitionState.Coverage ??= new();
+    internal PartitionCoverage MixedCoverage => _mixedPartitionState.Coverage ??= new();
+    internal bool CoversVoxel(WorldVoxelIndex index) => _partitionState.Coverage?.CoversVoxel(index) == true;
+
+    internal SwiftList<WorldScanCellIndex>? PartitionCoordinates => _partitionState.Coordinates;
 
     internal bool? PublishedPartitionAwake
     {
@@ -508,7 +512,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
 
     internal bool IsMixedPartitioned => _mixedPartitionState.IsPartitioned;
 
-    internal SwiftList<WorldVoxelIndex>? MixedPartitionCoordinates => _mixedPartitionState.Coordinates;
+    internal SwiftList<WorldScanCellIndex>? MixedPartitionCoordinates => _mixedPartitionState.Coordinates;
 
     internal int MixedPartitionKind => _mixedPartitionState.LastPartitionKind;
 
@@ -660,7 +664,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
             return;
 
         _partitionState.Coordinates ??= new();
-        SwiftList<WorldVoxelIndex> partitionCoordinates = _partitionState.Coordinates!;
+        SwiftList<WorldScanCellIndex> partitionCoordinates = _partitionState.Coordinates!;
         Context.Collisions.PartitionObject(this, ref partitionCoordinates);
         _partitionState.Coordinates = partitionCoordinates;
         SetPreviousGridBounds();
@@ -703,7 +707,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
         if (!Context.Collisions.IsPartitionRefreshRequired(this))
             return;
 
-        SwiftList<WorldVoxelIndex> partitionCoordinates = _partitionState.Coordinates!;
+        SwiftList<WorldScanCellIndex> partitionCoordinates = _partitionState.Coordinates!;
         bool partitioned = Context.Collisions.PartitionObject(this, ref partitionCoordinates);
         _partitionState.Coordinates = partitionCoordinates;
         if (!partitioned)
@@ -1075,7 +1079,7 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
 
     void IPhysicsColliderRegistryItem.ClearRegistryState() => ClearPhysicsState();
 
-    internal SwiftList<WorldVoxelIndex> GetOrCreateMixedPartitionCoordinates()
+    internal SwiftList<WorldScanCellIndex> GetOrCreateMixedPartitionCoordinates()
     {
         _mixedPartitionState.Coordinates ??= new();
         return _mixedPartitionState.Coordinates;

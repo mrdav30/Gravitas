@@ -24,8 +24,9 @@ public sealed class Physics2DSupportQueryTests
     [MemberData(nameof(Transports))]
     public void BoundedSupport_ReplaysAfterRemovedMembershipsAndCheckpointRestore(GravitasSerializationTransport transport)
     {
-        using var live = Physics2DTestWorld.CreateContext();
-        using var restored = Physics2DTestWorld.CreateContext();
+        // With eight addresses per cell and origin -30, a new cell starts at Z=2.
+        using var live = Physics2DTestWorld.CreateContext(extent: 30);
+        using var restored = Physics2DTestWorld.CreateContext(extent: 30);
         SolidBody2D liveSource = Source(live);
         SolidBody2D restoredSource = Source(restored);
         var liveFloor = new LSAABBoxCollider2D(new Vector2d(3, 1));
@@ -51,14 +52,14 @@ public sealed class Physics2DSupportQueryTests
         liveFloor.Simulate();
         var transient = new LSAABBoxCollider2D(Vector2d.One);
         Initialize(live, transient, Vector2d.Forward * (Fixed64)2);
-        Assert.True(live.World.TryGetVoxel(Vector3d.Forward * (Fixed64)2, out var occupiedHistory));
-        Assert.NotNull(occupiedHistory!.GetPartitionOrDefault<PhysicsPartition2D>());
+        Assert.True(live.World.ActiveGrids[0].TryGetScanCell(Vector3d.Forward * (Fixed64)2, out var occupiedHistory));
+        Assert.True(occupiedHistory!.TryGetPartition<PhysicsPartition2D>(occupiedHistory.WorldIndex, out _));
         transient.Deactivate();
         var spatialTransient = new LSCuboidCollider { Size = Vector3d.One };
         spatialTransient.InitializeWithNoBody(new TestMatterAgent(live,
             new FixedTransform(Vector3d.Zero, FixedQuaternion.Identity, Vector3d.One)));
-        Assert.True(live.World.TryGetVoxel(Vector3d.Zero, out var spatialHistory));
-        Assert.NotNull(spatialHistory!.GetPartitionOrDefault<PhysicsPartition>());
+        Assert.True(live.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out var spatialHistory));
+        Assert.True(spatialHistory!.TryGetPartition<PhysicsPartition>(spatialHistory.WorldIndex, out _));
         spatialTransient.Deactivate();
         live.Simulate();
         live.LateSimulate();
@@ -70,12 +71,14 @@ public sealed class Physics2DSupportQueryTests
             GravitasSerializationHarness.Serialize(liveSecond, transport), transport);
         restored.Simulate();
         restored.LateSimulate();
-        Assert.True(restored.World.TryGetVoxel(Vector3d.Forward * (Fixed64)2, out var untouched));
-        Assert.True(Assert.IsType<PhysicsPartition2D>(occupiedHistory.GetPartitionOrDefault<PhysicsPartition2D>()).IsEmpty);
-        Assert.Null(untouched!.GetPartitionOrDefault<PhysicsPartition2D>());
-        Assert.True(restored.World.TryGetVoxel(Vector3d.Zero, out var untouchedSpatial));
-        Assert.True(Assert.IsType<PhysicsPartition>(spatialHistory.GetPartitionOrDefault<PhysicsPartition>()).IsEmpty);
-        Assert.Null(untouchedSpatial!.GetPartitionOrDefault<PhysicsPartition>());
+        Assert.True(restored.World.ActiveGrids[0].TryGetScanCell(Vector3d.Forward * (Fixed64)2, out var untouched));
+        Assert.True(occupiedHistory.TryGetPartition(occupiedHistory.WorldIndex, out PhysicsPartition2D? empty));
+        Assert.True(empty!.IsEmpty);
+        Assert.False(untouched!.TryGetPartition<PhysicsPartition2D>(untouched.WorldIndex, out _));
+        Assert.True(restored.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out var untouchedSpatial));
+        Assert.True(spatialHistory.TryGetPartition(spatialHistory.WorldIndex, out PhysicsPartition? emptySpatial));
+        Assert.True(emptySpatial!.IsEmpty);
+        Assert.False(untouchedSpatial!.TryGetPartition<PhysicsPartition>(untouchedSpatial.WorldIndex, out _));
 
         var liveRequest = Request(liveSource, Vector2d.Forward * (Fixed64)2, (Fixed64)2);
         var restoredRequest = Request(restoredSource, Vector2d.Forward * (Fixed64)2, (Fixed64)2);
@@ -110,6 +113,42 @@ public sealed class Physics2DSupportQueryTests
             Assert.Null(hit);
             Assert.Null(replay);
         }
+    }
+
+    [Fact]
+    public void SharedCellRequiresCommonPhysicalAddressForSupport()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.TwoD;
+        var layout = new GridLayout(new GridDimensions(8, 3, 8), GridStorageKind.Sparse, sparseBlockSize: 2);
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, new Vector3d(0, 0, 7), layout),
+            out ushort gridIndex));
+        var grid = context.World.ActiveGrids[gridIndex];
+        Assert.True(grid.TryAddVoxel(new VoxelIndex(0, 0, 0), out _));
+        Assert.True(grid.TryAddVoxel(new VoxelIndex(0, 0, 6), out _));
+        var floor = new LSAABBoxCollider2D(new Vector2d(2, 6));
+        Initialize(context, floor, Vector2d.Zero);
+        var request = Request(Source(context), new Vector2d(0, 6), (Fixed64)4);
+        context.Simulate();
+        context.LateSimulate();
+
+        // The floor extends into the probe but has no resident address in its trace.
+        var scratch = new PhysicsQueryScratch(2, 1);
+        var ample = new PhysicsQueryBudget(8192, 8192, 8192);
+        Assert.Equal(Physics2DSupportQueryStatus.NoSupport, context.Query2D.QuerySupport(request, out _));
+        Assert.Equal(PhysicsQueryExecutionStatus.Completed,
+            context.Query2D.QuerySupport(request, ample, scratch, out var support, out var miss));
+        Assert.Null(support);
+        Assert.Equal(0UL, miss.Geometry);
+
+        Assert.True(grid.TryAddVoxel(new VoxelIndex(0, 0, 2), out _));
+        context.Simulate();
+        context.LateSimulate();
+        Assert.Equal(Physics2DSupportQueryStatus.Found, context.Query2D.QuerySupport(request, out var expected));
+        Assert.Same(floor, expected.Hit.Collider);
+        Assert.Equal(PhysicsQueryExecutionStatus.Completed,
+            context.Query2D.QuerySupport(request, ample, scratch, out support, out _));
+        AssertSupportWitness(expected, support);
     }
 
     [Fact]
@@ -331,7 +370,7 @@ public sealed class Physics2DSupportQueryTests
             ? GridTopologyMetrics.Hex(Fixed64.One, Fixed64.One, orientation)
             : default;
         Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, new Vector3d(24, 0, 24),
-            topologyKind: topology, topologyMetrics: metrics, storageKind: storage), out ushort gridIndex));
+            topologyKind: topology, topologyMetrics: metrics, layout: new GridLayout(storage)), out ushort gridIndex));
         var grid = context.World.ActiveGrids[gridIndex];
         var floorIndex = new VoxelIndex(4, 0, 4);
         var neighborIndex = new VoxelIndex(5, 0, 4);

@@ -10,7 +10,6 @@ using FixedMathSharp.Geometry;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
 using Gravitas.Support;
-using GridForge.Grids;
 using SwiftCollections;
 using SwiftCollections.Query;
 
@@ -49,7 +48,6 @@ public sealed partial class GravitasQuery3DService
 
         bool found = false;
         Physics3DHit closestHit = default;
-        Fixed64 closestDistance = Fixed64.MaxValue;
         TraceConeForClosestHit(
             origin,
             end,
@@ -57,8 +55,7 @@ public sealed partial class GravitasQuery3DService
             length,
             endRadius,
             ref found,
-            ref closestHit,
-            ref closestDistance);
+            ref closestHit);
 
         hit = closestHit;
         _context.Diagnostics.EmitRayQuery(
@@ -122,29 +119,21 @@ public sealed partial class GravitasQuery3DService
         Fixed64 length,
         Fixed64 endRadius,
         ref bool found,
-        ref Physics3DHit closestHit,
-        ref Fixed64 closestDistance)
+        ref Physics3DHit closestHit)
     {
         GetConeQueryBounds(origin, baseCenter, direction, endRadius, out Vector3d min, out Vector3d max);
         try
         {
             ResidentGridTracer.GetCoveredVoxelsInto(_context.World, min, max, _coveredVoxels, _traceScratch);
-            for (int i = 0; i < _coveredVoxels.Count; i++)
+            var candidates = Candidates();
+            while (candidates.TryNext(out var collider))
             {
-                Voxel voxel = _coveredVoxels[i];
-                if (!voxel.TryGetPartition(out PhysicsPartition? partition))
-                    continue;
-
-                ProcessConePartitionForClosestHit(
-                    partition!,
-                    origin,
-                    baseCenter,
-                    direction,
-                    length,
-                    endRadius,
-                    ref found,
-                    ref closestHit,
-                    ref closestDistance);
+                if (TryBuildOverlapConeHit(collider, origin, baseCenter, direction, length, endRadius, out var hit)
+                    && PhysicsHitSelectionPolicy.ShouldReplace(hit, found, closestHit))
+                {
+                    found = true;
+                    closestHit = hit;
+                }
             }
         }
         finally
@@ -165,14 +154,10 @@ public sealed partial class GravitasQuery3DService
         try
         {
             ResidentGridTracer.GetCoveredVoxelsInto(_context.World, min, max, _coveredVoxels, _traceScratch);
-            for (int i = 0; i < _coveredVoxels.Count; i++)
-            {
-                Voxel voxel = _coveredVoxels[i];
-                if (!voxel.TryGetPartition(out PhysicsPartition? partition))
-                    continue;
-
-                ProcessConePartitionForAllHits(partition!, origin, baseCenter, direction, length, endRadius, results);
-            }
+            var candidates = Candidates();
+            while (candidates.TryNext(out var collider))
+                if (TryBuildOverlapConeHit(collider, origin, baseCenter, direction, length, endRadius, out var hit))
+                    results.Add(hit);
         }
         finally
         {
@@ -180,85 +165,8 @@ public sealed partial class GravitasQuery3DService
         }
     }
 
-    private void ProcessConePartitionForClosestHit(
-        PhysicsPartition partition,
-        Vector3d origin,
-        Vector3d baseCenter,
-        Vector3d direction,
-        Fixed64 length,
-        Fixed64 endRadius,
-        ref bool found,
-        ref Physics3DHit closestHit,
-        ref Fixed64 closestDistance)
-    {
-        ProcessConeColliderListForClosestHit(partition.ContainedDynamicObjects, origin, baseCenter, direction, length, endRadius, ref found, ref closestHit, ref closestDistance);
-        ProcessConeColliderListForClosestHit(partition.ContainedKinematicObjects, origin, baseCenter, direction, length, endRadius, ref found, ref closestHit, ref closestDistance);
-        ProcessConeColliderListForClosestHit(partition.ContainedStaticObjects, origin, baseCenter, direction, length, endRadius, ref found, ref closestHit, ref closestDistance);
-    }
-
-    private void ProcessConePartitionForAllHits(
-        PhysicsPartition partition,
-        Vector3d origin,
-        Vector3d baseCenter,
-        Vector3d direction,
-        Fixed64 length,
-        Fixed64 endRadius,
-        SwiftList<Physics3DHit> results)
-    {
-        ProcessConeColliderListForAllHits(partition.ContainedDynamicObjects, origin, baseCenter, direction, length, endRadius, results);
-        ProcessConeColliderListForAllHits(partition.ContainedKinematicObjects, origin, baseCenter, direction, length, endRadius, results);
-        ProcessConeColliderListForAllHits(partition.ContainedStaticObjects, origin, baseCenter, direction, length, endRadius, results);
-    }
-
-    private void ProcessConeColliderListForClosestHit(
-        SwiftSortedList<int>? colliderIds,
-        Vector3d origin,
-        Vector3d baseCenter,
-        Vector3d direction,
-        Fixed64 length,
-        Fixed64 endRadius,
-        ref bool found,
-        ref Physics3DHit closestHit,
-        ref Fixed64 closestDistance)
-    {
-        if (colliderIds == null)
-            return;
-
-        foreach (int colliderId in colliderIds)
-        {
-            if (!TryBuildOverlapConeHit(colliderId, origin, baseCenter, direction, length, endRadius, out Physics3DHit hit)
-                || !PhysicsHitSelectionPolicy.ShouldReplace(hit, found, closestHit))
-            {
-                continue;
-            }
-
-            found = true;
-            closestHit = hit;
-            closestDistance = hit.Distance;
-        }
-    }
-
-    private void ProcessConeColliderListForAllHits(
-        SwiftSortedList<int>? colliderIds,
-        Vector3d origin,
-        Vector3d baseCenter,
-        Vector3d direction,
-        Fixed64 length,
-        Fixed64 endRadius,
-        SwiftList<Physics3DHit> results)
-    {
-        if (colliderIds == null)
-            return;
-
-        foreach (int colliderId in colliderIds)
-        {
-            if (TryBuildOverlapConeHit(colliderId, origin, baseCenter, direction, length, endRadius, out Physics3DHit hit))
-                results.Add(hit);
-        }
-    }
-
     private bool TryBuildOverlapConeHit(
-        int colliderId,
+        LSCollider collider,
         Vector3d origin,
         Vector3d baseCenter,
         Vector3d direction,
@@ -267,10 +175,6 @@ public sealed partial class GravitasQuery3DService
         out Physics3DHit hit)
     {
         hit = default;
-        if (!_context.Physics.TryGetColliderById(colliderId, out LSCollider? current))
-            return false;
-
-        LSCollider collider = current!;
         if (!_currentLayerMask.Includes(collider.Layer)
             || collider.CircleQueryVersion == CircleVersion
             || !_redundantColliderCheck.Add(collider.Id))

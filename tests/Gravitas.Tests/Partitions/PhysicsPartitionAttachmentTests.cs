@@ -24,8 +24,8 @@ public sealed class PhysicsPartitionAttachmentTests
         Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out _));
         Assert.True(context.World.TryAddGrid(new GridConfiguration(end, end), out _));
         context.RefreshQueryPartitions();
-        Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out Voxel? first));
-        Assert.True(context.World.TryGetVoxel(end, out Voxel? second));
+        Assert.True(context.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out ScanCell? first));
+        Assert.True(context.World.ActiveGrids[1].TryGetScanCell(end, out ScanCell? second));
 
         if (mode == PhysicsRuntimeMode.TwoD)
         {
@@ -54,7 +54,7 @@ public sealed class PhysicsPartitionAttachmentTests
     }
 
     [Fact]
-    public void EmptyRetainedPartition_RejectsAnotherWorldsVoxelEvenWithAnIdenticalIndex()
+    public void EmptyRetainedPartition_RejectsAnotherWorldsVoxelEvenWithTheSameLocalKey()
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         using GravitasWorldContext otherContext = GravitasWorldContext.CreateOwned();
@@ -62,50 +62,41 @@ public sealed class PhysicsPartitionAttachmentTests
         Assert.True(context.World.TryAddGrid(unitGrid, out _));
         Assert.True(otherContext.World.TryAddGrid(unitGrid, out _));
         int id = AddSphere(context, 0, mixed: false);
-        Assert.True(context.World.TryGetVoxel(Vector3d.Zero, out Voxel? parent));
-        Assert.True(otherContext.World.TryGetVoxel(Vector3d.Zero, out Voxel? other));
-        Assert.True(parent!.TryGetPartition(out PhysicsPartition? partition));
+        Assert.True(context.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out ScanCell? parent));
+        Assert.True(otherContext.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out ScanCell? other));
+        Assert.True(parent!.TryGetPartition(parent.WorldIndex, out PhysicsPartition? partition));
         partition!.RemoveDynamicObject(id);
         Assert.Equal(0, partition.DynamicObjectCount);
 
-        // A matching address across worlds still denotes two physical voxels.
-        WorldVoxelIndex otherIndex = other!.WorldIndex;
-        try
-        {
-            other.WorldIndex = parent.WorldIndex;
-            Assert.False(other.TryAddPartition(partition));
-            Assert.False(other.TryRemovePartition<PhysicsPartition>());
-            Assert.False(other.HasPartition<PhysicsPartition>());
-            Assert.True(parent.TryGetPartition(out PhysicsPartition? actual));
-            Assert.Same(partition, actual);
-            Assert.Same(context.Collisions, partition.Owner);
-            Assert.Equal(parent.WorldIndex, partition.WorldIndex);
-            Assert.Equal(1, context.Collisions.RetainedPartitionCount);
-            Assert.Equal(0, context.Collisions.InactivePartitionCount);
-        }
-        finally
-        {
-            other.WorldIndex = otherIndex;
-        }
-        Assert.True(parent.TryRemovePartition<PhysicsPartition>());
+        Assert.False(other!.TryAddPartition(parent.WorldIndex, partition));
+        Assert.False(other.TryAddPartition(other.WorldIndex, partition));
+        Assert.False(other.TryRemovePartition<PhysicsPartition>(other.WorldIndex));
+        Assert.False(other.TryGetPartition<PhysicsPartition>(other.WorldIndex, out _));
+        Assert.True(parent.TryGetPartition(parent.WorldIndex, out PhysicsPartition? actual));
+        Assert.Same(partition, actual);
+        Assert.Same(context.Collisions, partition.Owner);
+        Assert.Equal(parent.WorldIndex, partition.WorldIndex);
+        Assert.Equal(1, context.Collisions.RetainedPartitionCount);
+        Assert.Equal(0, context.Collisions.InactivePartitionCount);
+        Assert.True(parent.TryRemovePartition<PhysicsPartition>(parent.WorldIndex));
         Assert.Equal(1, context.Collisions.InactivePartitionCount);
     }
 
-    private static void CheckAttachment<TPartition>(Voxel first, Voxel second, Func<int, int> addBody,
+    private static void CheckAttachment<TPartition>(ScanCell first, ScanCell second, Func<int, int> addBody,
         Func<(int Active, int Retained, int Pooled)> counts, Action<TPartition> assertAttached,
-        Action<TPartition, SwiftList<int>> copyMembers) where TPartition : VoxelPartition
+        Action<TPartition, SwiftList<int>> copyMembers) where TPartition : ScanCellPartition
     {
         var members = new SwiftList<int>();
         int originalId = addBody(0);
-        Assert.True(first.TryGetPartition(out TPartition? original));
-        Assert.False(second.HasPartition<TPartition>());
+        Assert.True(first.TryGetPartition(first.WorldIndex, out TPartition? original));
+        Assert.False(second.TryGetPartition<TPartition>(second.WorldIndex, out _));
         Assert.Equal((1, 1, 0), counts());
 
-        Assert.False(second.TryAddPartition(original!));
+        Assert.False(second.TryAddPartition(second.WorldIndex, original!));
 
-        Assert.False(second.TryGetPartition<TPartition>(out _));
-        Assert.False(second.TryRemovePartition<TPartition>());
-        Assert.True(first.TryGetPartition(out TPartition? remaining));
+        Assert.False(second.TryGetPartition<TPartition>(second.WorldIndex, out _));
+        Assert.False(second.TryRemovePartition<TPartition>(second.WorldIndex));
+        Assert.True(first.TryGetPartition(first.WorldIndex, out TPartition? remaining));
         Assert.Same(original, remaining);
         Assert.Equal(first.WorldIndex, original!.WorldIndex);
         Assert.True(original.IsPartitioned);
@@ -114,17 +105,17 @@ public sealed class PhysicsPartitionAttachmentTests
         Assert.Equal(originalId, Assert.Single(members));
         Assert.Equal((1, 1, 0), counts());
 
-        Assert.True(first.TryRemovePartition<TPartition>());
-        Assert.False(first.HasPartition<TPartition>());
+        Assert.True(first.TryRemovePartition<TPartition>(first.WorldIndex));
+        Assert.False(first.TryGetPartition<TPartition>(first.WorldIndex, out _));
         Assert.False(original.IsPartitioned);
         Assert.Equal(first.WorldIndex, original.WorldIndex);
         Assert.Equal((0, 0, 1), counts());
 
         int nextId = addBody(3);
         Assert.NotEqual(originalId, nextId);
-        Assert.True(second.TryGetPartition(out TPartition? reused));
+        Assert.True(second.TryGetPartition(second.WorldIndex, out TPartition? reused));
         Assert.Same(original, reused);
-        Assert.False(first.HasPartition<TPartition>());
+        Assert.False(first.TryGetPartition<TPartition>(first.WorldIndex, out _));
         Assert.Equal(second.WorldIndex, reused!.WorldIndex);
         assertAttached(reused);
         copyMembers(reused, members);

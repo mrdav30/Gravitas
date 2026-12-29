@@ -33,7 +33,7 @@ public class MixedSparseGridSpanBenchmarks
                     new Vector3d(-extent, -extent, -extent),
                     new Vector3d(extent, extent, extent),
                     topologyMetrics: GridTopologyMetrics.Rectangular(extent),
-                    storageKind: GridStorageKind.Sparse),
+                    layout: new GridLayout(GridStorageKind.Sparse)),
                 new[] { new VoxelIndex(1, 1, 1) },
                 out _),
             message: "Unable to add extreme sparse-span benchmark grid.");

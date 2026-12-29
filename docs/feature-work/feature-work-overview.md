@@ -31,6 +31,13 @@ instead of burying it in notes.
 [Game-Scale Capacity and Simulation Budgeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#implementation-sequence)
 is **on hold in Phase 8** for GridForge's
 [Spatial Cell Partitioning and Resolution Independence](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md).
+[Phase 4](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-4--verify-both-consumers)
+moves all physics roles to scan cells. Keep the voxel reference in its own
+build. [Regional counts](../site/guides/COLLISION_BROAD_PHASE.md#inspect-a-region)
+depend on scan dimensions, while physical contacts depend on resident addresses.
+GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-4-measurements)
+owns the 500-actor shared-host slowdown and added respawn allocations.
+Retain the faster 1,024-actor passage as a control.
 Resume after the [partition decision](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).
 The target is a large horde converging on fighting agents.
 Measure movement, close combat, volleys and replacement together before

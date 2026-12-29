@@ -508,7 +508,7 @@ nonpositive physical result.
 
 3D and 2D broad phase are both GridForge-backed. Colliders own their
 dimension-specific bounds and runtime services map those bounds into partition
-payloads attached to GridForge voxels.
+payloads attached to GridForge scan cells.
 
 | Domain | Bounds                                                           | Partition payload       | Coordinate rule                                         |
 | ------ | ---------------------------------------------------------------- | ----------------------- | ------------------------------------------------------- |

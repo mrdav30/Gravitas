@@ -14,12 +14,6 @@ namespace Gravitas;
 /// <content>Provides deterministic ordering and response-island records for mixed collision solving.</content>
 internal sealed partial class GravitasMixedCollisionService
 {
-    private sealed class PhysicsMixedPartitionOrderComparer : IComparer<PhysicsMixedPartition>
-    {
-        public int Compare(PhysicsMixedPartition? left, PhysicsMixedPartition? right) =>
-            WorldVoxelIndexOrdering.Compare3D(left!.WorldIndex, right!.WorldIndex);
-    }
-
     private sealed class MixedColliderKeyComparer : IComparer<MixedColliderKey>
     {
         public int Compare(MixedColliderKey left, MixedColliderKey right) =>

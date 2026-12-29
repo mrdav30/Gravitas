@@ -7,9 +7,9 @@ namespace Gravitas.Tests.Serialization;
 
 internal static class SerializationPartitionAssertions
 {
-    public static WorldVoxelIndex[] CopyCoordinates(SwiftList<WorldVoxelIndex> coordinates)
+    public static WorldScanCellIndex[] CopyCoordinates(SwiftList<WorldScanCellIndex> coordinates)
     {
-        var copy = new WorldVoxelIndex[coordinates.Count];
+        var copy = new WorldScanCellIndex[coordinates.Count];
         for (int i = 0; i < coordinates.Count; i++)
             copy[i] = coordinates[i];
 
@@ -18,7 +18,7 @@ internal static class SerializationPartitionAssertions
 
     public static void Primary3DPartitionsShouldContain(
         GravitasWorldContext context,
-        SwiftList<WorldVoxelIndex> coordinates,
+        SwiftList<WorldScanCellIndex> coordinates,
         int colliderId)
     {
         coordinates.Count.Should().BeGreaterThan(0);
@@ -28,7 +28,7 @@ internal static class SerializationPartitionAssertions
 
     public static void Primary2DPartitionsShouldContain(
         GravitasWorldContext context,
-        SwiftList<WorldVoxelIndex> coordinates,
+        SwiftList<WorldScanCellIndex> coordinates,
         int colliderId)
     {
         coordinates.Count.Should().BeGreaterThan(0);
@@ -38,7 +38,7 @@ internal static class SerializationPartitionAssertions
 
     public static void Mixed3DPartitionsShouldContain(
         GravitasWorldContext context,
-        SwiftList<WorldVoxelIndex> coordinates,
+        SwiftList<WorldScanCellIndex> coordinates,
         int colliderId)
     {
         coordinates.Count.Should().BeGreaterThan(0);
@@ -48,7 +48,7 @@ internal static class SerializationPartitionAssertions
 
     public static void Mixed2DPartitionsShouldContain(
         GravitasWorldContext context,
-        SwiftList<WorldVoxelIndex> coordinates,
+        SwiftList<WorldScanCellIndex> coordinates,
         int colliderId)
     {
         coordinates.Count.Should().BeGreaterThan(0);
@@ -58,14 +58,14 @@ internal static class SerializationPartitionAssertions
 
     public static bool StalePrimary3DPartitionsShouldBeCleared(
         GravitasWorldContext context,
-        WorldVoxelIndex[] oldCoordinates,
-        SwiftList<WorldVoxelIndex> currentCoordinates,
+        WorldScanCellIndex[] oldCoordinates,
+        SwiftList<WorldScanCellIndex> currentCoordinates,
         int colliderId)
     {
         bool foundStaleCoordinate = false;
         for (int i = 0; i < oldCoordinates.Length; i++)
         {
-            WorldVoxelIndex coordinate = oldCoordinates[i];
+            WorldScanCellIndex coordinate = oldCoordinates[i];
             if (ContainsCoordinate(currentCoordinates, coordinate))
                 continue;
 
@@ -78,14 +78,14 @@ internal static class SerializationPartitionAssertions
 
     public static bool StalePrimary2DPartitionsShouldBeCleared(
         GravitasWorldContext context,
-        WorldVoxelIndex[] oldCoordinates,
-        SwiftList<WorldVoxelIndex> currentCoordinates,
+        WorldScanCellIndex[] oldCoordinates,
+        SwiftList<WorldScanCellIndex> currentCoordinates,
         int colliderId)
     {
         bool foundStaleCoordinate = false;
         for (int i = 0; i < oldCoordinates.Length; i++)
         {
-            WorldVoxelIndex coordinate = oldCoordinates[i];
+            WorldScanCellIndex coordinate = oldCoordinates[i];
             if (ContainsCoordinate(currentCoordinates, coordinate))
                 continue;
 
@@ -98,14 +98,14 @@ internal static class SerializationPartitionAssertions
 
     public static bool StaleMixed3DPartitionsShouldBeCleared(
         GravitasWorldContext context,
-        WorldVoxelIndex[] oldCoordinates,
-        SwiftList<WorldVoxelIndex> currentCoordinates,
+        WorldScanCellIndex[] oldCoordinates,
+        SwiftList<WorldScanCellIndex> currentCoordinates,
         int colliderId)
     {
         bool foundStaleCoordinate = false;
         for (int i = 0; i < oldCoordinates.Length; i++)
         {
-            WorldVoxelIndex coordinate = oldCoordinates[i];
+            WorldScanCellIndex coordinate = oldCoordinates[i];
             if (ContainsCoordinate(currentCoordinates, coordinate))
                 continue;
 
@@ -118,14 +118,14 @@ internal static class SerializationPartitionAssertions
 
     public static bool StaleMixed2DPartitionsShouldBeCleared(
         GravitasWorldContext context,
-        WorldVoxelIndex[] oldCoordinates,
-        SwiftList<WorldVoxelIndex> currentCoordinates,
+        WorldScanCellIndex[] oldCoordinates,
+        SwiftList<WorldScanCellIndex> currentCoordinates,
         int colliderId)
     {
         bool foundStaleCoordinate = false;
         for (int i = 0; i < oldCoordinates.Length; i++)
         {
-            WorldVoxelIndex coordinate = oldCoordinates[i];
+            WorldScanCellIndex coordinate = oldCoordinates[i];
             if (ContainsCoordinate(currentCoordinates, coordinate))
                 continue;
 
@@ -136,7 +136,7 @@ internal static class SerializationPartitionAssertions
         return foundStaleCoordinate;
     }
 
-    private static bool ContainsCoordinate(SwiftList<WorldVoxelIndex> coordinates, WorldVoxelIndex coordinate)
+    private static bool ContainsCoordinate(SwiftList<WorldScanCellIndex> coordinates, WorldScanCellIndex coordinate)
     {
         for (int i = 0; i < coordinates.Count; i++)
         {
@@ -149,11 +149,11 @@ internal static class SerializationPartitionAssertions
 
     public static bool Primary3DPartitionContains(
         GravitasWorldContext context,
-        WorldVoxelIndex coordinate,
+        WorldScanCellIndex coordinate,
         int colliderId)
     {
-        context.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-        if (!voxel!.TryGetPartition(out PhysicsPartition? partition))
+        context.World.TryGetScanCell(coordinate, out ScanCell? voxel).Should().BeTrue();
+        if (!voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition))
             return false;
 
         return partition!.ContainedDynamicObjects?.Contains(colliderId) == true
@@ -163,11 +163,11 @@ internal static class SerializationPartitionAssertions
 
     public static bool Primary2DPartitionContains(
         GravitasWorldContext context,
-        WorldVoxelIndex coordinate,
+        WorldScanCellIndex coordinate,
         int colliderId)
     {
-        context.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-        if (!voxel!.TryGetPartition(out PhysicsPartition2D? partition))
+        context.World.TryGetScanCell(coordinate, out ScanCell? voxel).Should().BeTrue();
+        if (!voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition2D? partition))
             return false;
 
         return partition!.ContainedDynamicObjects?.Contains(colliderId) == true
@@ -177,11 +177,11 @@ internal static class SerializationPartitionAssertions
 
     public static bool Mixed3DPartitionContains(
         GravitasWorldContext context,
-        WorldVoxelIndex coordinate,
+        WorldScanCellIndex coordinate,
         int colliderId)
     {
-        context.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-        if (!voxel!.TryGetPartition(out PhysicsMixedPartition? partition))
+        context.World.TryGetScanCell(coordinate, out ScanCell? voxel).Should().BeTrue();
+        if (!voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsMixedPartition? partition))
             return false;
 
         return partition!.ContainedDynamic3DObjects?.Contains(colliderId) == true
@@ -191,11 +191,11 @@ internal static class SerializationPartitionAssertions
 
     public static bool Mixed2DPartitionContains(
         GravitasWorldContext context,
-        WorldVoxelIndex coordinate,
+        WorldScanCellIndex coordinate,
         int colliderId)
     {
-        context.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-        if (!voxel!.TryGetPartition(out PhysicsMixedPartition? partition))
+        context.World.TryGetScanCell(coordinate, out ScanCell? voxel).Should().BeTrue();
+        if (!voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsMixedPartition? partition))
             return false;
 
         return partition!.ContainedDynamic2DObjects?.Contains(colliderId) == true

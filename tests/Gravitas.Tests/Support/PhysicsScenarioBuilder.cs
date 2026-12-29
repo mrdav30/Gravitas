@@ -14,24 +14,24 @@ internal sealed class PhysicsScenarioBuilder : IDisposable
 
     private bool _disposed;
 
-    private PhysicsScenarioBuilder()
+    private PhysicsScenarioBuilder(int scanEdge)
     {
         Context = GravitasWorldContext.CreateOwned();
-        EnsureGrid();
+        EnsureGrid(scanEdge: scanEdge);
     }
 
     public GravitasWorldContext Context { get; }
 
-    public static PhysicsScenarioBuilder Create() => new();
+    public static PhysicsScenarioBuilder Create(int scanEdge = 8) => new(scanEdge);
 
-    public void EnsureGrid(int extent = DefaultGridExtent)
+    public void EnsureGrid(int extent = DefaultGridExtent, int scanEdge = 8)
     {
         if (Context.World.ActiveGrids.Count > 0)
             return;
 
         var configuration = new GridConfiguration(
             new Vector3d(-extent, -extent, -extent),
-            new Vector3d(extent, extent, extent));
+            new Vector3d(extent, extent, extent), new GridLayout(new GridDimensions(scanEdge)));
 
         Context.World.TryAddGrid(configuration, out _).Should().BeTrue();
     }

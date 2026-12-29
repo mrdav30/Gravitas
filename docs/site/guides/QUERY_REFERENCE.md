@@ -280,7 +280,7 @@ Candidate path:
 
 1. prepare the segment worker.
 2. ask GridForge for topology-aware voxel candidates.
-3. suppress duplicate voxels and inspect each voxel's `PhysicsPartition`.
+3. suppress duplicate voxels and check each region's `PhysicsPartition` against exact coverage.
 4. resolve collider IDs through the owning context.
 5. filter by layer mask.
 6. skip duplicate colliders.
@@ -393,7 +393,7 @@ mixed 2D/3D bridge.
 ## Mixed Queries
 
 Mixed query candidate gathering uses `PhysicsMixedPartition` payloads attached
-to GridForge voxels. The gatherer refreshes the relevant mixed partition side,
+to GridForge scan cells. The gatherer refreshes the relevant mixed partition side,
 scans deterministic voxel identities, suppresses duplicate collider IDs, filters
 by layer and bounds, and orders hits by distance with 3D ID and 2D ID
 tie-breakers.

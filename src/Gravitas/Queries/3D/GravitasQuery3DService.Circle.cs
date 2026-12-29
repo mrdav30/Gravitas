@@ -10,7 +10,6 @@ using FixedMathSharp.Geometry;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
 using Gravitas.Support;
-using GridForge.Grids;
 using SwiftCollections;
 using SwiftCollections.Query;
 
@@ -204,14 +203,10 @@ public sealed partial class GravitasQuery3DService
             Vector3d extent = new(radius, radius, radius);
             var bounds = new FixedBoundVolume(position - extent, position + extent);
             ResidentGridTracer.GetCoveredVoxelsInto(_context.World, bounds.Min, bounds.Max, _coveredVoxels, _traceScratch);
-            for (int i = 0; i < _coveredVoxels.Count; i++)
-            {
-                Voxel voxel = _coveredVoxels[i];
-                if (!voxel.TryGetPartition(out PhysicsPartition? partition))
-                    continue;
-
-                ProcessPartitionForAllSphereHits(partition!, sphere, bounds, results);
-            }
+            var candidates = Candidates(staticOnly: true);
+            while (candidates.TryNext(out var collider))
+                if (TryBuildOverlapSphereHit(collider, sphere, bounds, out var hit))
+                    results.Add(hit);
 
             Physics3DHitSorter.SortByDistance(results);
             return results.Count;
@@ -222,38 +217,10 @@ public sealed partial class GravitasQuery3DService
         }
     }
 
-    private void ProcessPartitionForAllSphereHits(
-        PhysicsPartition partition,
-        in FixedBoundSphere sphere,
-        in FixedBoundVolume bounds,
-        SwiftList<Physics3DHit> results)
-    {
-        ProcessColliderListForAllSphereHits(partition.ContainedKinematicObjects, sphere, bounds, results);
-        ProcessColliderListForAllSphereHits(partition.ContainedStaticObjects, sphere, bounds, results);
-    }
-
-    private void ProcessColliderListForAllSphereHits(
-        SwiftSortedList<int>? colliderIds,
-        in FixedBoundSphere sphere,
-        in FixedBoundVolume bounds,
-        SwiftList<Physics3DHit> results)
-    {
-        if (colliderIds == null)
-            return;
-
-        foreach (int colliderId in colliderIds)
-            if (TryBuildOverlapSphereHit(colliderId, sphere, bounds, out Physics3DHit hitInfo))
-                results.Add(hitInfo);
-    }
-
-    private bool TryBuildOverlapSphereHit(int colliderId, in FixedBoundSphere sphere,
+    private bool TryBuildOverlapSphereHit(LSCollider collider, in FixedBoundSphere sphere,
         in FixedBoundVolume bounds, out Physics3DHit hit)
     {
         hit = default;
-        if (!_context.Physics.TryGetColliderById(colliderId, out LSCollider? current))
-            return false;
-
-        LSCollider collider = current!;
         if (ReferenceEquals(collider, _currentExcludedCollider)
             || (_currentExcludedCollider != null
                 && _context.Constraints3D.ShouldExcludeLinkedCollision(_currentExcludedCollider, collider))

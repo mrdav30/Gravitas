@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Resolve physics partitions on the scan cell
+
+`PhysicsPartition` and `PhysicsPartition2D` now derive from
+`ScanCellPartition`. Their `WorldIndex` is a `WorldScanCellIndex`.
+Replace voxel lookups with the [regional inspection example](site/guides/COLLISION_BROAD_PHASE.md#inspect-a-region).
+GridForge still supports host-owned voxel attachments. Keep those separate
+from regional physics roles. An empty retained region no longer delays
+removing its last unprotected sparse address.
+
+Recreate grid settings using the new GridForge layout. For a former
+sparse edge of four, pass `new GridLayout(new GridDimensions(4),
+GridStorageKind.Sparse, 4)` to preserve both groupings. Use
+`new GridDimensions(1)` for one address per partition. Rebuild derived
+attachments after loading and compare authoritative replay across layouts.
+Mixed cache hashes include regional counts and pool state, so compare
+those only within the same layout and build.
+
+Planar colliders spanning gaps in sparse or hex coverage now use the
+first **existing** shared voxel. A pair previously missed at an absent
+corner can emit a contact and change subsequent motion. Upgrade peers
+together and review affected replays.
+
 ### Update direct MemoryPack pins
 
 Standard Gravitas now requires MemoryPack 1.22.0 or later. If your host

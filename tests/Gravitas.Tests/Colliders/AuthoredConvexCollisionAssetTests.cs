@@ -78,9 +78,9 @@ public sealed class AuthoredConvexCollisionAssetTests
         body.Collider.PartitionCoordinates.Should().NotBeNull();
         for (int i = 0; i < body.Collider.PartitionCoordinates!.Count; i++)
         {
-            scenario.Context.World.TryGetVoxel(body.Collider.PartitionCoordinates[i], out Voxel? voxel)
+            scenario.Context.World.TryGetScanCell(body.Collider.PartitionCoordinates[i], out ScanCell? voxel)
                 .Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+            voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
             partition!.ContainedDynamicObjects!.Contains(body.Collider.Id).Should().BeTrue();
             partition.ContainedDynamicObjects.Contains(leftPiece.Id).Should().BeFalse();
             partition.ContainedDynamicObjects.Contains(rightPiece.Id).Should().BeFalse();

@@ -19,7 +19,6 @@ namespace Gravitas;
 internal sealed partial class GravitasMixedCollisionService
 {
     private const int DefaultPartitionPoolCapacity = 1024;
-    private static readonly PhysicsMixedPartitionOrderComparer PartitionOrderComparer = new();
     private static readonly MixedColliderKeyComparer CandidatePairComparer = new();
     private static readonly MixedResponsePairComparer ResponsePairComparer = new();
     private static readonly IslandNodeKeyComparer<MixedIslandNode> IslandNodeComparer = new();
@@ -33,11 +32,11 @@ internal sealed partial class GravitasMixedCollisionService
     private readonly SwiftStack<SwiftHashSet<int>> _inactivePartitionMembershipPool = new(DefaultPartitionPoolCapacity);
     private readonly SwiftHashSet<ulong> _processedPairKeys = new();
     private readonly SwiftList<Voxel> _coveredVoxels = new();
-    private readonly SwiftHashSet<WorldVoxelIndex> _nextCoveredCoordinates = new();
+    private readonly SwiftList<ScanCell> _coveredCells = new();
+    private readonly PartitionCoverage _queryCoverage = new();
     private readonly GridTraceScratch _traceScratch = new();
     private readonly SwiftList<PhysicsMixedPartition> _retainedPartitions = new();
     private readonly SwiftList<PhysicsMixedPartition> _emptyRetainedPartitions = new();
-    private readonly SwiftList<PhysicsMixedPartition> _distributionPartitions = new();
     private readonly SwiftList<int> _distributionDynamic3DIds = new();
     private readonly SwiftList<int> _distributionKinematic3DIds = new();
     private readonly SwiftList<int> _distributionStatic3DIds = new();
@@ -45,7 +44,6 @@ internal sealed partial class GravitasMixedCollisionService
     private readonly SwiftList<int> _distributionKinematic2DIds = new();
     private readonly SwiftList<int> _distributionStatic2DIds = new();
     private readonly SwiftList<MixedColliderKey> _candidatePairs = new();
-    private readonly SwiftList<PhysicsMixedPartition> _queryPartitions = new();
     private readonly SwiftList<int> _queryColliderIds = new();
     private readonly SwiftHashSet<int> _queryColliderRedundancy = new();
     private readonly SwiftDictionary<ulong, CollisionPairMixed> _pairs = new();
@@ -135,18 +133,15 @@ internal sealed partial class GravitasMixedCollisionService
 
     private void DistributeMixedCandidates()
     {
-        _distributionPartitions.FastClear();
         // Only distribution is impossible; the caller still refreshes indexes and retires lifetimes.
         if (_context.Physics.ColliderCount == 0 || _context.Physics2D.ColliderCount == 0)
             return;
 
+        // Gathering cannot wake or solve. Sort the unique pair keys once, after
+        // gathering, so grouping never determines the order seen by the solver.
         foreach (PhysicsMixedPartition partition in _activePartitions)
-            _distributionPartitions.Add(partition);
-
-        _distributionPartitions.SortInPlace(PartitionOrderComparer);
-        for (int i = 0; i < _distributionPartitions.Count; i++)
         {
-            _distributionPartitions[i].Distribute(
+            partition.Distribute(
                 _distributionDynamic3DIds,
                 _distributionKinematic3DIds,
                 _distributionStatic3DIds,
@@ -168,10 +163,10 @@ internal sealed partial class GravitasMixedCollisionService
         _inactivePartitionPool.Clear();
         _inactivePartitionMembershipPool.Clear();
         _processedPairKeys.Clear();
-        _coveredVoxels.FastClear();
-        _nextCoveredCoordinates.Clear();
+        _coveredVoxels.Clear(clearRetainedReferences: true);
+        _coveredCells.Clear(clearRetainedReferences: true);
+        _queryCoverage.Clear();
         _traceScratch.Clear();
-        _distributionPartitions.FastClear();
         _distributionDynamic3DIds.FastClear();
         _distributionKinematic3DIds.FastClear();
         _distributionStatic3DIds.FastClear();
@@ -179,7 +174,6 @@ internal sealed partial class GravitasMixedCollisionService
         _distributionKinematic2DIds.FastClear();
         _distributionStatic2DIds.FastClear();
         _candidatePairs.FastClear();
-        _queryPartitions.FastClear();
         _queryColliderIds.FastClear();
         _queryColliderRedundancy.Clear();
         _pairs.Clear();

@@ -14,11 +14,11 @@ using Xunit;
 
 namespace Gravitas.Tests.Determinism;
 
-// Test-only execution of a finite command vocabulary, not a host replay API.
+/// <summary>Executes a fixed vocabulary of host commands against a physics scenario.</summary>
 internal sealed partial class ReplayFixtureRunner : IDisposable
 {
     private readonly ReplayFixture _fixture;
-    private readonly PhysicsScenarioBuilder _scenario = PhysicsScenarioBuilder.Create();
+    private readonly PhysicsScenarioBuilder _scenario;
     private readonly Dictionary<int, SolidBody> _bodies3D = new();
     private readonly Dictionary<int, SolidBody2D> _bodies2D = new();
     private readonly Dictionary<object, int> _hostIds = new(ReferenceEqualityComparer.Instance);
@@ -28,8 +28,9 @@ internal sealed partial class ReplayFixtureRunner : IDisposable
     private int? _retired3D;
     private int? _retired2D;
 
-    public ReplayFixtureRunner(ReplayFixture fixture, bool skipRestore = false)
+    public ReplayFixtureRunner(ReplayFixture fixture, bool skipRestore = false, int scanEdge = 8)
     {
+        _scenario = PhysicsScenarioBuilder.Create(scanEdge);
         _fixture = fixture;
         _skipRestore = skipRestore;
         // All fixture actors use layer zero. Supply its matrix explicitly:

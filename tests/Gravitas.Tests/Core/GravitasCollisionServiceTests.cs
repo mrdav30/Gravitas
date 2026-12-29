@@ -26,9 +26,9 @@ public sealed class GravitasCollisionServiceTests
         collider.PartitionCoordinates.Should().NotBeNull();
         collider.PartitionCoordinates!.Count.Should().BeGreaterThan(0);
 
-        WorldVoxelIndex coordinate = collider.PartitionCoordinates[0];
-        context.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-        voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+        WorldScanCellIndex coordinate = collider.PartitionCoordinates[0];
+        context.World.TryGetScanCell(coordinate, out ScanCell? voxel).Should().BeTrue();
+        voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
         partition!.Owner.Should().BeSameAs(context.Collisions);
         partition.ActivationId.Should().BeGreaterThanOrEqualTo(0);
     }
@@ -56,11 +56,11 @@ public sealed class GravitasCollisionServiceTests
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         LSSphereCollider collider = CreateDynamicSphere(context);
-        WorldVoxelIndex coordinate = collider.PartitionCoordinates![0];
+        WorldScanCellIndex coordinate = collider.PartitionCoordinates![0];
         int coordinateCount = collider.PartitionCoordinates.Count;
         int activeCount = context.Collisions.ActivePartitionCount;
-        context.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-        voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+        context.World.TryGetScanCell(coordinate, out ScanCell? voxel).Should().BeTrue();
+        voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
 
         context.Collisions.ClearPartitionedObject(collider).Should().BeFalse();
 
@@ -69,7 +69,7 @@ public sealed class GravitasCollisionServiceTests
         collider.PartitionCoordinates[0].Should().Be(coordinate);
         context.Collisions.ActivePartitionCount.Should().Be(activeCount);
         partition!.ContainedDynamicObjects!.Contains(collider.Id).Should().BeTrue();
-        voxel.TryGetPartition(out PhysicsPartition? remaining).Should().BeTrue();
+        voxel.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? remaining).Should().BeTrue();
         remaining.Should().BeSameAs(partition);
     }
 
@@ -79,7 +79,7 @@ public sealed class GravitasCollisionServiceTests
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         LSSphereCollider collider = CreateDynamicSphere(context);
         int inactiveBeforeClear = context.Collisions.InactivePartitionCount;
-        var coordinates = new List<WorldVoxelIndex>();
+        var coordinates = new List<WorldScanCellIndex>();
         for (int i = 0; i < collider.PartitionCoordinates!.Count; i++)
             coordinates.Add(collider.PartitionCoordinates[i]);
 
@@ -94,8 +94,8 @@ public sealed class GravitasCollisionServiceTests
         context.Collisions.InactivePartitionCount.Should().Be(inactiveAfterClear);
         for (int i = 0; i < coordinates.Count; i++)
         {
-            context.World.TryGetVoxel(coordinates[i], out Voxel? voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+            context.World.TryGetScanCell(coordinates[i], out ScanCell? voxel).Should().BeTrue();
+            voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
             partition!.ContainedDynamicObjects!.Count.Should().Be(0);
             partition.IsAllocated.Should().BeFalse();
         }
@@ -129,10 +129,10 @@ public sealed class GravitasCollisionServiceTests
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         LSSphereCollider collider = CreateDynamicSphere(context);
-        WorldVoxelIndex coordinate = collider.PartitionCoordinates![0];
-        context.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-        voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
-        voxel.TryRemovePartition<PhysicsPartition>().Should().BeTrue();
+        WorldScanCellIndex coordinate = collider.PartitionCoordinates![0];
+        context.World.TryGetScanCell(coordinate, out ScanCell? voxel).Should().BeTrue();
+        voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
+        voxel.TryRemovePartition<PhysicsPartition>(voxel.WorldIndex).Should().BeTrue();
 
         context.Reset();
 
@@ -179,19 +179,19 @@ public sealed class GravitasCollisionServiceTests
 
         contextA.Collisions.ActivePartitionCount.Should().Be(0);
         contextB.Collisions.ActivePartitionCount.Should().BeGreaterThan(0);
-        contextB.World.TryGetVoxel(colliderB.PartitionCoordinates![0], out Voxel? voxelB).Should().BeTrue();
-        voxelB!.TryGetPartition(out PhysicsPartition? partitionB).Should().BeTrue();
+        contextB.World.TryGetScanCell(colliderB.PartitionCoordinates![0], out ScanCell? voxelB).Should().BeTrue();
+        voxelB!.TryGetPartition(voxelB.WorldIndex, out PhysicsPartition? partitionB).Should().BeTrue();
         partitionB!.Owner.Should().BeSameAs(contextB.Collisions);
     }
 
     [Fact]
-    public void ClearPartitionedObject_AfterVoxelPartitionDetach_ShouldNormalizeStaleColliderState()
+    public void ClearPartitionedObject_AfterScanCellPartitionDetach_ShouldNormalizeStaleColliderState()
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         LSSphereCollider collider = CreateDynamicSphere(context);
-        WorldVoxelIndex coordinate = collider.PartitionCoordinates![0];
-        context.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-        voxel!.TryRemovePartition<PhysicsPartition>().Should().BeTrue();
+        WorldScanCellIndex coordinate = collider.PartitionCoordinates![0];
+        context.World.TryGetScanCell(coordinate, out ScanCell? voxel).Should().BeTrue();
+        voxel!.TryRemovePartition<PhysicsPartition>(voxel.WorldIndex).Should().BeTrue();
 
         context.Collisions.ClearPartitionedObject(collider, force: true).Should().BeTrue();
 
@@ -240,21 +240,21 @@ public sealed class GravitasCollisionServiceTests
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         LSSphereCollider staleCollider = CreateDynamicSphere(context);
-        WorldVoxelIndex staleCoordinate = staleCollider.PartitionCoordinates![0];
+        WorldScanCellIndex staleCoordinate = staleCollider.PartitionCoordinates![0];
         GridConfiguration configuration = context.World.ActiveGrids[0].Configuration;
 
         context.World.TryRemoveGrid(0).Should().BeTrue();
         context.World.TryAddGrid(configuration, out ushort replacementIndex).Should().BeTrue();
 
         replacementIndex.Should().Be(staleCoordinate.GridIndex);
-        context.World.TryGetVoxel(staleCoordinate, out _).Should().BeFalse();
+        context.World.TryGetScanCell(staleCoordinate, out _).Should().BeFalse();
         context.Collisions.ClearPartitionedObject(staleCollider, force: true).Should().BeTrue();
 
         LSSphereCollider replacement = CreateDynamicSphereInExistingGrid(context);
-        WorldVoxelIndex replacementCoordinate = replacement.PartitionCoordinates![0];
+        WorldScanCellIndex replacementCoordinate = replacement.PartitionCoordinates![0];
         replacementCoordinate.GridSpawnToken.Should().NotBe(staleCoordinate.GridSpawnToken);
-        context.World.TryGetVoxel(replacementCoordinate, out Voxel? replacementVoxel).Should().BeTrue();
-        replacementVoxel!.TryGetPartition(out PhysicsPartition? replacementPartition).Should().BeTrue();
+        context.World.TryGetScanCell(replacementCoordinate, out ScanCell? replacementVoxel).Should().BeTrue();
+        replacementVoxel!.TryGetPartition(replacementVoxel.WorldIndex, out PhysicsPartition? replacementPartition).Should().BeTrue();
         replacementPartition!.ContainedDynamicObjects!.Contains(replacement.Id).Should().BeTrue();
     }
 
@@ -263,7 +263,7 @@ public sealed class GravitasCollisionServiceTests
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         LSSphereCollider collider = CreateDynamicSphere(context);
-        WorldVoxelIndex old = collider.PartitionCoordinates![0];
+        WorldScanCellIndex old = collider.PartitionCoordinates![0];
         GridConfiguration configuration = context.World.ActiveGrids[old.GridIndex].Configuration;
         Assert.True(context.World.TryRemoveGrid(old.GridIndex));
         Assert.True(context.World.TryAddGrid(configuration, out ushort slot));
@@ -271,16 +271,16 @@ public sealed class GravitasCollisionServiceTests
 
         VoxelGrid grid = context.World.ActiveGrids[slot];
         Assert.NotEqual(old.GridSpawnToken, grid.SpawnToken);
-        Assert.True(grid.TryGetVoxel(old.VoxelIndex, out Voxel? voxel));
+        Assert.True(grid.TryGetScanCell(old.CellKey, out ScanCell? voxel));
         PhysicsPartition replacement = context.Collisions.RentPartition();
-        Assert.True(voxel!.TryAddPartition(replacement));
+        Assert.True(voxel!.TryAddPartition(voxel.WorldIndex, replacement));
         replacement.AddDynamicObject(collider.Id);
 
         collider.Body!.Sleep();
         Assert.True(replacement.ContainsAwakeDynamicObject(collider.Id));
         Assert.True(context.Collisions.ClearPartitionedObject(collider, force: true));
         Assert.True(replacement.ContainsAwakeDynamicObject(collider.Id));
-        Assert.True(voxel.TryRemovePartition<PhysicsPartition>());
+        Assert.True(voxel.TryRemovePartition<PhysicsPartition>(voxel.WorldIndex));
     }
 
     [Fact]
@@ -289,14 +289,11 @@ public sealed class GravitasCollisionServiceTests
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         using GravitasWorldContext other = GravitasWorldContext.CreateOwned();
         LSSphereCollider collider = CreateDynamicSphere(context);
-        WorldVoxelIndex address = collider.PartitionCoordinates![0];
-        Assert.True(context.World.TryGetVoxel(address, out Voxel? voxel));
-        Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
-        WorldVoxelIndex foreign = address;
-        foreign.WorldSpawnToken = other.World.SpawnToken;
-        collider.PartitionCoordinates[0] = foreign;
-        address.VoxelIndex = new VoxelIndex(-1, 0, 0);
-        collider.PartitionCoordinates.Add(address);
+        WorldScanCellIndex address = collider.PartitionCoordinates![0];
+        Assert.True(context.World.TryGetScanCell(address, out ScanCell? voxel));
+        Assert.True(voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition));
+        collider.PartitionCoordinates[0] = CreateDynamicSphere(other).PartitionCoordinates![0];
+        collider.PartitionCoordinates.Add(default);
 
         Assert.True(context.Collisions.ClearPartitionedObject(collider, force: true));
         Assert.True(partition!.ContainsAwakeDynamicObject(collider.Id));
@@ -316,13 +313,13 @@ public sealed class GravitasCollisionServiceTests
     }
 
     [Fact]
-    public void RefreshPartitionAwakeState_WithMissingGridOrVoxelPartition_ShouldIgnoreStaleCoordinates()
+    public void RefreshPartitionAwakeState_WithMissingGridOrScanCellPartition_ShouldIgnoreStaleCoordinates()
     {
         using GravitasWorldContext detachedPartitionContext = GravitasWorldContext.CreateOwned();
         LSSphereCollider detachedPartitionCollider = CreateDynamicSphere(detachedPartitionContext);
-        WorldVoxelIndex coordinate = detachedPartitionCollider.PartitionCoordinates![0];
-        detachedPartitionContext.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-        voxel!.TryRemovePartition<PhysicsPartition>().Should().BeTrue();
+        WorldScanCellIndex coordinate = detachedPartitionCollider.PartitionCoordinates![0];
+        detachedPartitionContext.World.TryGetScanCell(coordinate, out ScanCell? voxel).Should().BeTrue();
+        voxel!.TryRemovePartition<PhysicsPartition>(voxel.WorldIndex).Should().BeTrue();
 
         detachedPartitionContext.Collisions.RefreshPartitionAwakeState(detachedPartitionCollider);
 

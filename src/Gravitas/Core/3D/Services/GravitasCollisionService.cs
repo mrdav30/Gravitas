@@ -25,22 +25,20 @@ namespace Gravitas;
 public sealed class GravitasCollisionService
 {
     private const int DefaultPartitionPoolCapacity = 1024;
-    private static readonly PhysicsPartitionOrderComparer PartitionOrderComparer = new();
 
     private readonly GravitasWorldContext _context;
     private readonly SwiftSlotMap<PhysicsPartition> _activePartitions = new();
     private readonly SwiftStack<PhysicsPartition> _inactivePartitionPool = new(DefaultPartitionPoolCapacity);
+    private readonly SwiftList<ScanCell> _coveredCells = new();
     private readonly SwiftList<Voxel> _coveredVoxels = new();
-    private readonly SwiftHashSet<WorldVoxelIndex> _nextCoveredCoordinates = new();
-    private int _largestIndexedCoverage;
     private readonly GridTraceScratch _traceScratch = new();
     private readonly SwiftList<PhysicsPartition> _retainedPartitions = new();
     private readonly SwiftList<PhysicsPartition> _emptyRetainedPartitions = new();
     private readonly SwiftList<PhysicsPartition> _distributionPartitions = new();
     private bool _distributionOrderValid;
-    private readonly SwiftList<int> _distributionNewDynamicIds = new();
+    private readonly SwiftList<PartitionCandidate> _candidates = new();
     private readonly SwiftList<int> _distributionStaticIds = new();
-    // An ID can occupy several voxels and several mobility roles within one voxel.
+    // An ID can occupy several regions and several roles within each region.
     private readonly PlanarMembershipCounts _planarMembershipCounts = new();
     private readonly SwiftSparseSet _pendingPlanarRemovals = new();
     private readonly DynamicCcdCandidateIndex2D _planarQueryCandidates = new();
@@ -85,7 +83,7 @@ public sealed class GravitasCollisionService
 
     internal int RetainedPartitionCount => _retainedPartitions.Count;
 
-    // Count voxel memberships, not unique colliders. Only zero proves that
+    // Count scan-cell memberships, not unique colliders. Only zero proves that
     // no static or kinematic bucket can contribute to a static-only query.
     internal long StaticStyleMembershipCount { get; private set; }
 
@@ -113,12 +111,12 @@ public sealed class GravitasCollisionService
         _context.ThrowIfLifecycleChangeBlocked();
         DetachRetainedPartitions();
         _activePartitions.Clear();
-        _coveredVoxels.FastClear();
-        _nextCoveredCoordinates.Clear();
+        _coveredCells.Clear(clearRetainedReferences: true);
+        _coveredVoxels.Clear(clearRetainedReferences: true);
         _traceScratch.Clear();
         _distributionOrderValid = false;
         _distributionPartitions.FastClear();
-        _distributionNewDynamicIds.FastClear();
+        _candidates.FastClear();
         _distributionStaticIds.FastClear();
         _planarMembershipCounts.Clear();
         _pendingPlanarRemovals.Clear();
@@ -136,7 +134,7 @@ public sealed class GravitasCollisionService
         this,
         _releaseRetainedPartition,
         nameof(PhysicsPartition),
-        "Unable to detach retained physics partition from its voxel during reset.");
+        "Unable to detach retained physics partition from its scan cell during reset.");
 
     private void TrackRetainedPartition(PhysicsPartition partition) => RetainedPartitionLifecycle.Track(
         _retainedPartitions,
@@ -174,7 +172,7 @@ public sealed class GravitasCollisionService
 
     internal bool PartitionObject(
         LSCollider collider,
-        ref SwiftList<WorldVoxelIndex> partitionedCoordinates)
+        ref SwiftList<WorldScanCellIndex> partitionedCoordinates)
     {
         ChronicleGuard.ThrowIfNull(collider, nameof(collider));
         ChronicleGuard.ThrowIfArgument(
@@ -200,7 +198,7 @@ public sealed class GravitasCollisionService
 
     private void PartitionCoveredVoxels(
         LSCollider collider,
-        SwiftList<WorldVoxelIndex> partitionedCoordinates,
+        SwiftList<WorldScanCellIndex> partitionedCoordinates,
         PhysicsMobilityType kind)
     {
         GridWorld world = _context.World;
@@ -239,145 +237,44 @@ public sealed class GravitasCollisionService
         // Our own departures invalidate the publication too. Capture its validity
         // before removing anything, so direct edits still force a full repair.
         bool published = collider.PublishedPartitionAwake == awake;
-        bool unchanged = RemoveDepartures(collider, partitionedCoordinates, kind, coverage, out ulong survivors);
-        if (unchanged && published)
+        collider.Coverage.Update(world, coverage, _coveredCells, _context.SpareEditGuards);
+        var cells = _coveredCells.AsReadOnlySpan();
+        PhysicsMobilityType previousKind = GetStoredMobilityKind(collider.PartitionKind);
+        if (published && previousKind == kind && SameCells(partitionedCoordinates.AsReadOnlySpan(), cells))
             return;
 
-        // An interrupted update must force a full publication on the next refresh.
         collider.PublishedPartitionAwake = null;
+        RemovePartitionMemberships(collider, partitionedCoordinates, previousKind, previousKind == kind);
         partitionedCoordinates.FastClear();
-        foreach (Voxel voxel in coverage)
-        {
-            if (published && (survivors & 1) != 0)
-                partitionedCoordinates.Add(voxel.WorldIndex);
-            else
-                PartitionVoxel(collider, partitionedCoordinates, voxel, kind, awake);
-            survivors >>= 1;
-        }
+        foreach (ScanCell cell in cells)
+            PartitionCell(collider, partitionedCoordinates, cell, kind, awake);
         collider.PublishedPartitionAwake = awake;
     }
 
-    // True only for equal mobility and the same ordered world voxel identities.
-    private bool RemoveDepartures(
-        LSCollider collider,
-        SwiftList<WorldVoxelIndex> coordinates,
-        PhysicsMobilityType kind,
-        ReadOnlySpan<Voxel> covered,
-        out ulong survivors)
+    private static bool SameCells(ReadOnlySpan<WorldScanCellIndex> previous, ReadOnlySpan<ScanCell> current)
     {
-        survivors = 0;
-        PhysicsMobilityType previousKind = GetStoredMobilityKind(collider.PartitionKind);
-        // Warm the fallback set when coverage grows, before a later sideways move needs it.
-        ReadOnlySpan<WorldVoxelIndex> previous = coordinates.AsReadOnlySpan();
-        bool canMatch = previousKind == kind && covered.Length <= _largestIndexedCoverage;
-        if (!canMatch || !IsNestedCoverage(previous, covered))
-        {
-            // A bit per new voxel lets us retire departures first and activate
-            // arrivals in trace order without allocating another scratch buffer.
-            if (canMatch && covered.Length <= sizeof(ulong) * 8 && IsOrdered(previous, covered))
-            {
-                survivors = RemoveOrderedDepartures(collider, kind, previous, covered);
-                return false;
-            }
-
-            _nextCoveredCoordinates.Clear();
-            foreach (Voxel voxel in covered)
-                _nextCoveredCoordinates.Add(voxel.WorldIndex);
-            _largestIndexedCoverage = Math.Max(_largestIndexedCoverage, covered.Length);
-            RemovePartitionMemberships(collider, coordinates, previousKind, previousKind == kind);
+        if (previous.Length != current.Length)
             return false;
-        }
-
-        if (previous.Length <= covered.Length)
-            return previous.Length == covered.Length;
-
-        // The new list is a subsequence. Retire the gaps in the original activation order.
-        int next = 0;
-        foreach (ref readonly WorldVoxelIndex coordinate in previous)
-        {
-            if (next < covered.Length && coordinate.Equals(covered[next].WorldIndex))
-                next++;
-            else
-                RemoveMembership(collider, coordinate, kind);
-        }
-        return false;
-    }
-
-    // A growing or shrinking footprint can interleave whole rows. Match identities
-    // in tracer order without assuming a particular grid, topology or sort order.
-    private static bool IsNestedCoverage(ReadOnlySpan<WorldVoxelIndex> previous, ReadOnlySpan<Voxel> covered)
-    {
-        bool expanding = previous.Length <= covered.Length;
-        int gaps = Math.Abs(previous.Length - covered.Length);
-        int old = 0, next = 0;
-        while (old < previous.Length && next < covered.Length)
-        {
-            if (previous[old].Equals(covered[next].WorldIndex))
-            {
-                old++;
-                next++;
-            }
-            else if (gaps-- == 0)
-                return false;
-            else if (expanding)
-                next++;
-            else
-                old++;
-        }
-
-        return true;
-    }
-
-    // Sparse blocks can interleave rows. Validate both streams before the
-    // first removal, leaving arbitrary trace orders to the hashed path.
-    private static bool IsOrdered(ReadOnlySpan<WorldVoxelIndex> previous, ReadOnlySpan<Voxel> covered)
-    {
-        for (int i = 1; i < previous.Length; i++)
-            if (WorldVoxelIndexOrdering.Compare3D(previous[i - 1], previous[i]) >= 0)
-                return false;
-        for (int i = 1; i < covered.Length; i++)
-            if (WorldVoxelIndexOrdering.Compare3D(covered[i - 1].WorldIndex, covered[i].WorldIndex) >= 0)
+        for (int i = 0; i < previous.Length; i++)
+            if (previous[i] != current[i].WorldIndex)
                 return false;
         return true;
     }
 
-    private ulong RemoveOrderedDepartures(
+    private void PartitionCell(
         LSCollider collider,
-        PhysicsMobilityType kind,
-        ReadOnlySpan<WorldVoxelIndex> previous,
-        ReadOnlySpan<Voxel> covered)
-    {
-        int next = 0;
-        ulong survivors = 0;
-        foreach (ref readonly WorldVoxelIndex coordinate in previous)
-        {
-            while (next < covered.Length && WorldVoxelIndexOrdering.Compare3D(covered[next].WorldIndex, coordinate) < 0)
-                next++;
-
-            // Compare3D orders slots within a world. Only full equality also
-            // proves the world generation before we skip a membership write.
-            if (next < covered.Length && coordinate.Equals(covered[next].WorldIndex))
-                survivors |= 1UL << next++;
-            else
-                RemoveMembership(collider, coordinate, kind);
-        }
-        return survivors;
-    }
-
-    private void PartitionVoxel(
-        LSCollider collider,
-        SwiftList<WorldVoxelIndex> partitionedCoordinates,
-        Voxel voxel,
+        SwiftList<WorldScanCellIndex> partitionedCoordinates,
+        ScanCell cell,
         PhysicsMobilityType kind,
         bool awake)
     {
-        if (!voxel.IsPartioned || !voxel.TryGetPartition(out PhysicsPartition? partition))
+        if (!cell.TryGetPartition(cell.WorldIndex, out PhysicsPartition? partition))
         {
             partition = RentPartition();
             ChronicleGuard.ThrowIfTrue(
-                !voxel.TryAddPartition(partition),
+                !cell.TryAddPartition(cell.WorldIndex, partition),
                 nameof(GravitasCollisionService),
-                "Unable to attach 3D physics partition to voxel.");
+                "Unable to attach 3D physics partition to scan cell.");
 
             // Reserve retention before the first role publishes projected bounds.
             // The new payload never needs an empty slot unless insertion fails.
@@ -386,7 +283,7 @@ public sealed class GravitasCollisionService
 
         try
         {
-            partitionedCoordinates.Add(voxel.WorldIndex);
+            partitionedCoordinates.Add(cell.WorldIndex);
             if (kind == PhysicsMobilityType.Dynamic)
                 partition!.AddDynamicObject(collider.Id, awake);
             else if (kind == PhysicsMobilityType.Kinematic)
@@ -427,28 +324,28 @@ public sealed class GravitasCollisionService
 
     private void RemovePartitionMemberships(
         LSCollider collider,
-        SwiftList<WorldVoxelIndex> coordinates,
+        SwiftList<WorldScanCellIndex> coordinates,
         PhysicsMobilityType partitionKind,
         bool preserveCovered)
     {
-        foreach (ref readonly WorldVoxelIndex coordinate in coordinates.AsReadOnlySpan())
+        foreach (ref readonly WorldScanCellIndex coordinate in coordinates.AsReadOnlySpan())
         {
-            if (!preserveCovered || !_nextCoveredCoordinates.Contains(coordinate))
+            if (!preserveCovered || !collider.Coverage.ContainsCell(coordinate))
                 RemoveMembership(collider, coordinate, partitionKind);
         }
     }
 
-    private void RemoveMembership(LSCollider collider, in WorldVoxelIndex coordinate, PhysicsMobilityType kind)
+    private void RemoveMembership(LSCollider collider, in WorldScanCellIndex coordinate, PhysicsMobilityType kind)
     {
         // Leave empty partitions attached for reuse until the retirement sweep.
         if (FindPartition(_context.World, coordinate) is PhysicsPartition partition)
             RemoveObject(partition, collider.Id, kind);
     }
 
-    private static PhysicsPartition? FindPartition(GridWorld world, in WorldVoxelIndex coordinate)
+    private static PhysicsPartition? FindPartition(GridWorld world, in WorldScanCellIndex coordinate)
     {
-        if (RetainedPartitionLifecycle.TryGetVoxel(world, coordinate, out Voxel? voxel)
-            && voxel!.TryGetPartition(out PhysicsPartition? partition))
+        if (RetainedPartitionLifecycle.TryGetCell(world, coordinate, out ScanCell? cell)
+            && cell!.TryGetPartition(coordinate, out PhysicsPartition? partition))
             return partition;
 
         return null;
@@ -548,7 +445,7 @@ public sealed class GravitasCollisionService
             nameof(collider),
             "Collider must belong to this collision service context.");
 
-        SwiftList<WorldVoxelIndex> coordinates = collider.PartitionCoordinates!;
+        SwiftList<WorldScanCellIndex> coordinates = collider.PartitionCoordinates!;
         SolidBody? body = collider.Body;
         if (collider.IsStatic || body!.IsKinematic)
             return;
@@ -556,13 +453,13 @@ public sealed class GravitasCollisionService
         bool awake = body.IsAwakeForCollision;
         GridWorld world = _context.World;
 
-        foreach (ref readonly WorldVoxelIndex coordinate in coordinates.AsReadOnlySpan())
+        foreach (ref readonly WorldScanCellIndex coordinate in coordinates.AsReadOnlySpan())
             FindPartition(world, coordinate)?.SetDynamicObjectAwake(collider.Id, awake);
     }
 
     internal void InvalidateDistributionOrder() => _distributionOrderValid = false;
 
-    // Membership determines eligibility and attachment determines order.
+    // Membership determines eligibility. Physical witnesses determine order.
     // Awake state can change during distribution and is read at each visit.
     private void PrepareDistributionOrder()
     {
@@ -571,43 +468,60 @@ public sealed class GravitasCollisionService
         // Reserve for the whole active set so moving isolated bodies together
         // doesn't defer scratch growth to their first contact.
         _distributionPartitions.EnsureCapacity(_activePartitions.Count);
-        _distributionNewDynamicIds.EnsureCapacity(1);
         foreach (PhysicsPartition partition in _activePartitions)
         {
-            // Active voxels already contain a dynamic. Membership is stable
+            // Active cells already contain a dynamic. Membership is stable
             // until spatial notifications, but contacts can wake later bodies.
             if (partition.DynamicObjectCount > 1 || partition.StaticObjectCount != 0
                 || partition.KinematicObjectCount != 0)
                 _distributionPartitions.Add(partition);
         }
 
-        _distributionPartitions.SortInPlace(PartitionOrderComparer);
+        _candidates.EnsureCapacity(_distributionPartitions.Count);
         _distributionOrderValid = true;
     }
 
     internal void CheckAndDistributeCollisions()
     {
         Version++;
-        PhysicsPartition? covered = null;
-
         if (_activePartitions.Count == 0)
             return;
         if (!_distributionOrderValid)
             PrepareDistributionOrder();
 
-        // X/Y/Z traversal often repeats the same Z run at the next height. A slot
-        // identifies a processed partition. The actual IDs in each role prove coverage.
-        // Store one-based indices so zero means empty. Bound scratch to 128 bytes.
-        Span<int> previousByZ = stackalloc int[32];
-        previousByZ.Clear();
-        for (int i = 0; i < _distributionPartitions.Count; i++)
+        bool hasAwake = false;
+        foreach (var partition in _distributionPartitions.AsReadOnlySpan())
+            if (partition.AwakeDynamicObjectCount > 0)
+            {
+                hasAwake = true;
+                break;
+            }
+        if (!hasAwake)
+            return;
+
+        _candidates.FastClear();
+        foreach (var partition in _distributionPartitions.AsReadOnlySpan())
+            partition.CollectCandidates(_candidates, _distributionStaticIds);
+        _candidates.SortInPlace(new PartitionCandidate.Order(planar: false));
+
+        // Distribution can wake a body in a later voxel. Sample the gate once
+        // on entering each physical address, after all preceding contacts.
+        WorldVoxelIndex previous = default;
+        bool awake = false;
+        foreach (ref readonly var candidate in _candidates.AsReadOnlySpan())
         {
-            PhysicsPartition partition = _distributionPartitions[i];
-            ref int previous = ref previousByZ[partition.WorldIndex.VoxelIndex.z & (previousByZ.Length - 1)];
-            PhysicsPartition? row = previous == 0 ? null : _distributionPartitions[previous - 1];
-            if (partition.TryDistribute(
-                ref covered, row, _distributionNewDynamicIds, _distributionStaticIds))
-                previous = i + 1;
+            if (previous != candidate.Address)
+            {
+                previous = candidate.Address;
+                awake = candidate.IsSpatialAwake(_context.World);
+            }
+            if (!awake)
+                continue;
+            CollisionPair? pair = _context.Physics.GetCollisionPair(candidate.Source, candidate.Target);
+            if (pair == null || pair.PartitionVersion == Version)
+                continue;
+            pair.PartitionVersion = Version;
+            pair.UpdateCollisionDeferred();
         }
     }
 
@@ -657,12 +571,6 @@ public sealed class GravitasCollisionService
         }
 
         partition.RemoveDynamicObject(id);
-    }
-
-    private sealed class PhysicsPartitionOrderComparer : IComparer<PhysicsPartition>
-    {
-        public int Compare(PhysicsPartition? left, PhysicsPartition? right) =>
-            WorldVoxelIndexOrdering.Compare3D(left!.WorldIndex, right!.WorldIndex);
     }
 
     internal int ActivatePartition(PhysicsPartition partition)

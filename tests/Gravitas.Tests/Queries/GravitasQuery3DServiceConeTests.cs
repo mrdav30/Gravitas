@@ -246,8 +246,8 @@ public sealed class GravitasQuery3DServiceConeTests
         int staleId = target.Id + 1_000;
         for (int i = 0; i < target.PartitionCoordinates!.Count; i++)
         {
-            scenario.Context.World.TryGetVoxel(target.PartitionCoordinates[i], out Voxel? voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+            scenario.Context.World.TryGetScanCell(target.PartitionCoordinates[i], out ScanCell? cell).Should().BeTrue();
+            cell!.TryGetPartition(cell.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
             partition!.ContainedDynamicObjects!.TryAddUnique(staleId).Should().BeTrue();
         }
 

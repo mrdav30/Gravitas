@@ -237,7 +237,7 @@ public sealed class SolidBodyColliderReconfigurationTests
             actor.Body,
             GravitasSerializationTransport.Json);
         ChronicleHash replayHashBefore = scenario.Context.ComputeReplayHash();
-        WorldVoxelIndex[] partitionsBefore =
+        WorldScanCellIndex[] partitionsBefore =
             SerializationPartitionAssertions.CopyCoordinates(actor.Collider.PartitionCoordinates!);
         Vector3d positionBefore = actor.Body.Position3d;
         Vector3d hostPositionBefore = actor.Body.PositionTransform.WorldPosition;
@@ -290,9 +290,9 @@ public sealed class SolidBodyColliderReconfigurationTests
         scenario.Context.MixedCollisions.Refresh3DColliderPartition(actor.Collider).Should().BeTrue();
         CollisionHandling.CollisionPair oldPair =
             scenario.Context.Physics.GetCollisionPair(actor.Collider.Id, support.Id)!;
-        WorldVoxelIndex[] oldPrimary =
+        WorldScanCellIndex[] oldPrimary =
             SerializationPartitionAssertions.CopyCoordinates(actor.Collider.PartitionCoordinates!);
-        WorldVoxelIndex[] oldMixed =
+        WorldScanCellIndex[] oldMixed =
             SerializationPartitionAssertions.CopyCoordinates(actor.Collider.MixedPartitionCoordinates!);
         Vector3d newPosition = new((Fixed64)8, Fixed64.One, Fixed64.Zero);
 

@@ -35,7 +35,7 @@ public sealed partial class MixedQueryCcdTests
         StepFrame();
 
         var overlay = new GridConfiguration(new Vector3d(-4, -1, 0), new Vector3d(4, 1, 4),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         context.World.TryAddGrid(overlay, new[] { new VoxelIndex(4, 1, 3) }, out ushort upper).Should().BeTrue();
         StepFrame();
         context.World.TryGetGridAndVoxel(new Vector3d(0, 0, -2), out _, out _).Should().BeTrue();

@@ -21,9 +21,9 @@ public sealed partial class Physics3DSupportQueryTests
         Register(context, source, FloorCenter);
         var request = new Physics3DSupportQuery(source, Start, Fixed64.Half, Vector3d.Up,
             (Fixed64)3, Fixed64.Half, PhysicsLayerMask.All);
-        Assert.True(context.World.TryGetVoxel(FloorCenter, out var voxel));
-        var partition = Assert.IsType<PhysicsPartition>(voxel!.GetPartitionOrDefault<PhysicsPartition>());
-        partition.AddStaticObject(int.MaxValue);
+        Assert.True(context.World.ActiveGrids[0].TryGetScanCell(FloorCenter, out var cell));
+        Assert.True(cell!.TryGetPartition(cell.WorldIndex, out PhysicsPartition? partition));
+        partition!.AddStaticObject(int.MaxValue);
         try
         {
             Miss(context, request);

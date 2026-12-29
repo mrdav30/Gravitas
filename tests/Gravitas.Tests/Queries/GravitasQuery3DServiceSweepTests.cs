@@ -662,7 +662,7 @@ public sealed class GravitasQuery3DServiceSweepTests
     {
         using GravitasWorldContext context = GravitasWorldContext.CreateOwned();
         context.World.TryAddGrid(new GridConfiguration(
-            -Vector3d.One * 8, Vector3d.One * 8,
+            -Vector3d.One * 8, Vector3d.One * 8, new GridLayout(new GridDimensions(4)),
             topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)2)), out _)
             .Should().BeTrue();
         var wall = CreateDynamicCollider(context,
@@ -1371,8 +1371,8 @@ public sealed class GravitasQuery3DServiceSweepTests
         int staleId = target.Id + 1_000;
         for (int i = 0; i < target.PartitionCoordinates!.Count; i++)
         {
-            context.World.TryGetVoxel(target.PartitionCoordinates[i], out Voxel? voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+            context.World.TryGetScanCell(target.PartitionCoordinates[i], out ScanCell? cell).Should().BeTrue();
+            cell!.TryGetPartition(cell.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
             partition!.ContainedDynamicObjects!.TryAddUnique(staleId).Should().BeTrue();
         }
 
@@ -1397,8 +1397,8 @@ public sealed class GravitasQuery3DServiceSweepTests
         LSSphereCollider dynamicTarget = CreateDynamicCollider(context, new LSSphereCollider(), Vector3d.Zero);
         for (int i = 0; i < dynamicTarget.PartitionCoordinates!.Count; i++)
         {
-            context.World.TryGetVoxel(dynamicTarget.PartitionCoordinates[i], out Voxel? voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+            context.World.TryGetScanCell(dynamicTarget.PartitionCoordinates[i], out ScanCell? cell).Should().BeTrue();
+            cell!.TryGetPartition(cell.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
             partition!.ContainedStaticObjects ??= new SwiftSortedList<int>();
             partition.ContainedStaticObjects.TryAddUnique(dynamicTarget.Id).Should().BeTrue();
         }

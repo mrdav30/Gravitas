@@ -7,8 +7,6 @@
 
 using FixedMathSharp;
 using Gravitas.Colliders;
-using GridForge.Grids;
-using SwiftCollections;
 
 namespace Gravitas.Queries;
 
@@ -38,13 +36,15 @@ public sealed partial class GravitasQuery3DService
             _redundantColliderCheck.Clear();
             _sweepWorker.PrepareSupport(request, end);
             ResidentGridTracer.GetCoveredVoxelsInto(_context.World, min, max, _coveredVoxels, _traceScratch);
-            foreach (Voxel voxel in _coveredVoxels.AsReadOnlySpan())
+            var candidates = Candidates(staticOnly: true);
+            while (candidates.TryNext(out var target))
             {
-                if (!voxel.TryGetPartition(out PhysicsPartition? partition))
+                if (!_redundantColliderCheck.Add(target.Id) || ReferenceEquals(request.Source, target)
+                    || !request.Layers.Includes(target.Layer) || !IsPhysicalSupport(request.Source, target))
                     continue;
-
-                ConsiderSupportMembers(partition!.ContainedKinematicObjects, request, ref support);
-                ConsiderSupportMembers(partition.ContainedStaticObjects, request, ref support);
+                LastQueryCandidateCount++;
+                if (_sweepWorker.BoundsOverlap(target))
+                    ConsiderSupport(request, target, null, ref support);
             }
             return support.Hit.Collider == null ? Physics3DSupportQueryStatus.NoSupport : Physics3DSupportQueryStatus.Found;
         }
@@ -120,23 +120,6 @@ public sealed partial class GravitasQuery3DService
         Vector3d padding = Vector3d.One * request.Radius;
         return Vector3d.TrySubtract(Vector3d.Min(request.Center, end), padding, out min)
             && Vector3d.TryAdd(Vector3d.Max(request.Center, end), padding, out max);
-    }
-
-    private void ConsiderSupportMembers(SwiftSortedList<int>? members,
-        in Physics3DSupportQuery request, ref Physics3DSupportHit support)
-    {
-        if (members == null) return;
-        foreach (int id in members.AsReadOnlySpan())
-        {
-            if (!_redundantColliderCheck.Add(id)
-                || !_context.Physics.TryGetColliderById(id, out var target)
-                || ReferenceEquals(request.Source, target) || !request.Layers.Includes(target!.Layer)
-                || !IsPhysicalSupport(request.Source, target))
-                continue;
-            LastQueryCandidateCount++;
-            if (_sweepWorker.BoundsOverlap(target))
-                ConsiderSupport(request, target, null, ref support);
-        }
     }
 
     private bool IsPhysicalSupport(LSCollider source, LSCollider target) =>

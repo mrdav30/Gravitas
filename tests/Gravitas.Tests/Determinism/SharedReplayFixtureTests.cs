@@ -7,6 +7,7 @@ using Xunit;
 
 namespace Gravitas.Tests.Determinism;
 
+/// <summary>Compares physical outcomes and ordered observations against the shared replay fixtures.</summary>
 public sealed class SharedReplayFixtureTests
 {
     [Fact]
@@ -54,7 +55,11 @@ public sealed class SharedReplayFixtureTests
     public void OrderedCommands_MatchSharedExpectedFramesAndRepeatedRuns(string name)
     {
         ReplayFixture fixture = ReplayFixture.Read(Path.Combine(AppContext.BaseDirectory, "Determinism", "Fixtures", name + ".json"));
-        using var first = new ReplayFixtureRunner(fixture);
+        // The recorded mixed cache hash includes partition and pool counts.
+        // A one-voxel scan cell preserves those exact diagnostic expectations.
+        bool mixedCaches = fixture.RuntimeMode == PhysicsRuntimeMode.Mixed && fixture.Expected[0].SolverCaches != null;
+        int scanEdge = mixedCaches ? 1 : 8;
+        using var first = new ReplayFixtureRunner(fixture, scanEdge: scanEdge);
         ReplayFrame[] actual = first.Run();
         // Capture before comparison so a deliberately failing new fixture still
         // leaves observations for review. It never writes expected values or
@@ -67,10 +72,12 @@ public sealed class SharedReplayFixtureTests
 
         AssertScenarioSemantics(fixture, actual, first);
 
-        using var repeated = new ReplayFixtureRunner(fixture);
+        using var repeated = new ReplayFixtureRunner(fixture, scanEdge: scanEdge);
         ReplayFrame[] repeatedFrames = repeated.Run(hashBeforeSuspension: true);
         for (int frame = 0; frame < repeatedFrames.Length; frame++)
             ReplayFixture.AssertFrame(fixture, frame, repeatedFrames[frame]);
+        if (mixedCaches)
+            AssertSharedCellReplay(fixture);
         if (fixture.Commands.Any(command => command.Operation == "Restore"))
         {
             // Same host timeline and commands, but a reference free body continues
@@ -82,6 +89,29 @@ public sealed class SharedReplayFixtureTests
                 Assert.Null(actual[frame].SolverCaches);
                 ReplayFixture.AssertFrame(fixture, frame, reference[frame]);
             }
+        }
+    }
+
+    private static void AssertSharedCellReplay(ReplayFixture fixture)
+    {
+        using var first = new ReplayFixtureRunner(fixture);
+        using var repeated = new ReplayFixtureRunner(fixture);
+        var actual = first.Run();
+        var replay = repeated.Run(hashBeforeSuspension: true);
+        for (int i = 0; i < fixture.FrameCount; i++)
+        {
+            // Only the extended hash is layout-specific. Its value must still
+            // reproduce exactly on the same layout, along with every observation.
+            Assert.NotNull(actual[i].SolverCaches);
+            Assert.Equal(ReplayFixture.Serialize(actual[i]), ReplayFixture.Serialize(replay[i]));
+            var expected = fixture.Expected[i];
+            Assert.Equal(expected.Authoritative, actual[i].Authoritative);
+            Assert.Equal(expected.FrameCount, actual[i].FrameCount);
+            Assert.Equal(expected.LateToken, actual[i].LateToken);
+            Assert.Equal(expected.Events, actual[i].Events);
+            Assert.Equal(expected.Queries, actual[i].Queries);
+            Assert.Equal(expected.JointImpulseRaw, actual[i].JointImpulseRaw);
+            Assert.Equal(ReplayFixture.Serialize(expected.Bodies), ReplayFixture.Serialize(actual[i].Bodies));
         }
     }
 

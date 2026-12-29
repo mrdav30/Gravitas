@@ -8,6 +8,7 @@
 using FixedMathSharp;
 using Gravitas.Colliders;
 using Gravitas.Support;
+using GridForge.Spatial;
 using SwiftCollections;
 
 namespace Gravitas.Queries;
@@ -122,8 +123,9 @@ public sealed partial class GravitasQuery3DService
         var voxels = scratch.Voxels;
         for (int i = 0; i < count; i++)
         {
+            var voxel = voxels[i]!;
             var status = PhysicsQueryScratch.GetNativePartition<PhysicsPartition, PhysicsPartition2D>(
-                voxels[i]!, ref meter, out var partition);
+                _context.World, voxel, ref meter, out var partition);
             if (status != PhysicsQueryExecutionStatus.Completed)
                 return status;
             if (partition == null)
@@ -131,16 +133,16 @@ public sealed partial class GravitasQuery3DService
 
             if (selection.Request.Source == null)
             {
-                status = ScanBoundedSweepMemberships(partition.ContainedDynamicObjects,
+                status = ScanBoundedSweepMemberships(voxel.WorldIndex, partition.ContainedDynamicObjects,
                     direction, layerMask, excludedCollider, scratch, ref meter, ref selection);
                 if (status != PhysicsQueryExecutionStatus.Completed)
                     return status;
             }
-            status = ScanBoundedSweepMemberships(partition.ContainedKinematicObjects,
+            status = ScanBoundedSweepMemberships(voxel.WorldIndex, partition.ContainedKinematicObjects,
                 direction, layerMask, excludedCollider, scratch, ref meter, ref selection);
             if (status != PhysicsQueryExecutionStatus.Completed)
                 return status;
-            status = ScanBoundedSweepMemberships(partition.ContainedStaticObjects,
+            status = ScanBoundedSweepMemberships(voxel.WorldIndex, partition.ContainedStaticObjects,
                 direction, layerMask, excludedCollider, scratch, ref meter, ref selection);
             if (status != PhysicsQueryExecutionStatus.Completed)
                 return status;
@@ -150,7 +152,7 @@ public sealed partial class GravitasQuery3DService
     }
 
     private PhysicsQueryExecutionStatus ScanBoundedSweepMemberships(
-        SwiftSortedList<int>? memberships, Vector3d direction, PhysicsLayerMask layerMask,
+        WorldVoxelIndex voxel, SwiftSortedList<int>? memberships, Vector3d direction, PhysicsLayerMask layerMask,
         LSCollider? excludedCollider, PhysicsQueryScratch scratch, ref PhysicsQueryMeter meter,
         ref BoundedSphereSelection selection)
     {
@@ -162,7 +164,8 @@ public sealed partial class GravitasQuery3DService
         foreach (int id in memberships.AsReadOnlySpan())
         {
             if (!_context.Physics.TryGetColliderById(id, out LSCollider? collider)
-                || ReferenceEquals(collider, excludedCollider) || !layerMask.Includes(collider!.Layer)
+                || !collider!.CoversVoxel(voxel) || ReferenceEquals(collider, excludedCollider)
+                || !layerMask.Includes(collider.Layer)
                 || (selection.Request.Source != null && collider.IsTrigger))
                 continue;
             var status = scratch.RememberCandidate(id, ref meter, out bool isNew);

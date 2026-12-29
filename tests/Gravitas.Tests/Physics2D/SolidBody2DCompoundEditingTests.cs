@@ -43,7 +43,7 @@ public sealed class SolidBody2DCompoundEditingTests
     [Fact]
     public void AppendAndRemove_ShouldPublishAuthoredGeometryMassAndPartitionMembership()
     {
-        using var editedContext = CreateContext();
+        using var editedContext = CreateContext(scanEdge: 1);
         using var authoredContext = CreateContext();
         var compound = new LSCompoundCollider2D(Chassis);
         var authored = new LSCompoundCollider2D(Chassis, Extension);
@@ -460,9 +460,9 @@ public sealed class SolidBody2DCompoundEditingTests
         return Assert.IsType<CollisionPair2D>(pair);
     }
 
-    private static GravitasWorldContext CreateContext(int frameRate = 4)
+    private static GravitasWorldContext CreateContext(int frameRate = 4, int scanEdge = 8)
     {
-        var context = Physics2DTestWorld.CreateContext(frameRate);
+        var context = Physics2DTestWorld.CreateContext(frameRate, scanEdge: scanEdge);
         context.Environment.AirDensity = Fixed64.Zero;
         context.Environment.DampingFactor = Fixed64.Zero;
         return context;

@@ -46,8 +46,8 @@ public sealed class Physics2DQueryCandidateOrderingTests
         var partitions = new SwiftList<PhysicsPartition2D>();
         for (int i = 0; i < owners[0].PartitionCoordinates!.Count; i++)
         {
-            context.World.TryGetVoxel(owners[0].PartitionCoordinates![i], out Voxel? voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsPartition2D? partition).Should().BeTrue();
+            context.World.TryGetScanCell(owners[0].PartitionCoordinates![i], out ScanCell? voxel).Should().BeTrue();
+            voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition2D? partition).Should().BeTrue();
             partitions.Add(partition!);
             // Stale and misplaced memberships exercise lookup/activity/bounds
             // filtering before the sole observable candidate ordering step.

@@ -131,8 +131,8 @@ public sealed class SolidBodyMassMutationTests
         entry.Collider.PartitionCoordinates.Should().BeSameAs(coordinates);
         foreach (var coordinate in coordinates!)
         {
-            scenario.Context.World.TryGetVoxel(coordinate, out var voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+            scenario.Context.World.TryGetScanCell(coordinate, out var voxel).Should().BeTrue();
+            voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
             partition!.AwakeDynamicObjectCount.Should().Be(movable ? 1 : 0);
         }
         if (!movable)
@@ -219,8 +219,8 @@ public sealed class SolidBodyMassMutationTests
         body.IsSleeping.Should().BeTrue();
         foreach (var coordinate in collider.PartitionCoordinates!)
         {
-            scenario.Context.World.TryGetVoxel(coordinate, out var voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+            scenario.Context.World.TryGetScanCell(coordinate, out var voxel).Should().BeTrue();
+            voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
             partition!.AwakeDynamicObjectCount.Should().Be(0);
         }
     }

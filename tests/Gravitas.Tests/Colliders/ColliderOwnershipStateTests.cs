@@ -1125,7 +1125,7 @@ public sealed class ColliderOwnershipStateTests
 
         collider.IsPartitioned.Should().BeTrue();
         collider.IsMixedPartitioned.Should().BeTrue();
-        WorldVoxelIndex mixedCoordinate = collider.MixedPartitionCoordinates![0];
+        WorldScanCellIndex mixedCoordinate = collider.MixedPartitionCoordinates![0];
         PhysicsMixedPartition mixedPartition = GetMixedPartition(scenario.Context, mixedCoordinate);
         PartitionContains2DCollider(mixedPartition, collider.Id).Should().BeTrue();
 
@@ -1274,10 +1274,10 @@ public sealed class ColliderOwnershipStateTests
 
     private static PhysicsMixedPartition GetMixedPartition(
         GravitasWorldContext context,
-        WorldVoxelIndex coordinate)
+        WorldScanCellIndex coordinate)
     {
-        context.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-        voxel!.TryGetPartition(out PhysicsMixedPartition? partition).Should().BeTrue();
+        context.World.TryGetScanCell(coordinate, out ScanCell? voxel).Should().BeTrue();
+        voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsMixedPartition? partition).Should().BeTrue();
         return partition!;
     }
 

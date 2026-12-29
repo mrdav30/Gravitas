@@ -35,7 +35,7 @@ public class QueryProjectionScalingBenchmarks
         var configuration = new GridConfiguration(
             new Vector3d((Fixed64)(-4), (Fixed64)(-halfHeight), (Fixed64)(-4)),
             new Vector3d((Fixed64)4, (Fixed64)(halfHeight - 1), (Fixed64)4),
-            storageKind: StorageKind);
+            layout: new GridLayout(StorageKind));
 
         bool added = StorageKind == GridStorageKind.Dense
             ? _context.World.TryAddGrid(configuration, out _)

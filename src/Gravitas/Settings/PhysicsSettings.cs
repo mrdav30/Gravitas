@@ -151,7 +151,7 @@ public sealed partial class PhysicsSettings
     private Fixed64 _mixed2DHalfThickness = DefaultMixed2DHalfThickness;
 
     /// <summary>
-    /// Gets or sets how many simulation frames an empty voxel partition should stay attached for fast reuse.
+    /// Gets or sets how many simulation frames an empty scan-cell partition should stay attached for fast reuse.
     /// </summary>
     /// <exception cref="System.ArgumentOutOfRangeException">The assigned value is negative.</exception>
     /// <value>Nonnegative frame count. Zero allows retirement on the next sweep.</value>

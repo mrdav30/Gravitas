@@ -8,6 +8,7 @@ using Xunit;
 
 namespace Gravitas.Tests.MixedDimensions;
 
+/// <content>Verifies mixed awake membership and candidate publication after runtime mass changes.</content>
 public sealed partial class MixedBroadPhaseTests
 {
     [Theory]
@@ -42,10 +43,10 @@ public sealed partial class MixedBroadPhaseTests
         collider.MixedPartitionCoordinates.Should().BeSameAs(coordinates);
         coordinates.Count.Should().Be(coordinateCount);
         coordinateCount.Should().BeGreaterThan(0);
-        foreach (WorldVoxelIndex coordinate in coordinates)
+        foreach (WorldScanCellIndex coordinate in coordinates)
         {
-            context.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsMixedPartition? partition).Should().BeTrue();
+            context.World.TryGetScanCell(coordinate, out ScanCell? cell).Should().BeTrue();
+            cell!.TryGetPartition(coordinate, out PhysicsMixedPartition? partition).Should().BeTrue();
             ContainsId(partition!.ContainedDynamic2DObjects, collider.Id).Should().BeTrue();
             ContainsId(partition.ContainedAwakeDynamic2DObjects, collider.Id).Should().Be(initiallyZero);
             partition.Dynamic2DObjectCount.Should().Be(1);
@@ -98,10 +99,10 @@ public sealed partial class MixedBroadPhaseTests
         collider.MixedPartitionCoordinates.Should().BeSameAs(coordinates);
         coordinates.Count.Should().Be(coordinateCount);
         coordinateCount.Should().BeGreaterThan(0);
-        foreach (WorldVoxelIndex coordinate in coordinates)
+        foreach (WorldScanCellIndex coordinate in coordinates)
         {
-            context.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-            voxel!.TryGetPartition(out PhysicsMixedPartition? partition).Should().BeTrue();
+            context.World.TryGetScanCell(coordinate, out ScanCell? cell).Should().BeTrue();
+            cell!.TryGetPartition(coordinate, out PhysicsMixedPartition? partition).Should().BeTrue();
             ContainsId(partition!.ContainedDynamic3DObjects, collider.Id).Should().BeTrue();
             ContainsId(partition.ContainedAwakeDynamic3DObjects, collider.Id).Should().Be(initiallyNonpositive);
             partition.Dynamic3DObjectCount.Should().Be(1);

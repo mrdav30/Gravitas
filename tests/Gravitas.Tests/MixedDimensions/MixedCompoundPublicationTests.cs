@@ -7,6 +7,7 @@ using Xunit;
 
 namespace Gravitas.Tests.MixedDimensions;
 
+/// <content>Checks compound edits publish native and mixed coverage before dispatching exits.</content>
 public sealed partial class MixedResponseTests
 {
     [Theory]
@@ -44,8 +45,10 @@ public sealed partial class MixedResponseTests
         Assert.Equal(2, expanded.Parts);
         Assert.Equal(append.PartId, expanded.LastId);
         Assert.True(expanded.CenterX > before.CenterX);
-        Assert.True(expanded.NativeVoxels > before.NativeVoxels);
-        Assert.True(expanded.MixedVoxels > before.MixedVoxels);
+        Assert.False(before.NativeCoversExtension);
+        Assert.False(before.MixedCoversExtension);
+        Assert.True(expanded.NativeCoversExtension);
+        Assert.True(expanded.MixedCoversExtension);
         Assert.Equal(new[] { (native, expanded), (first, expanded), (second, expanded) }, observed);
         Assert.Equal(0, context.MixedCollisions.ActivePairCount);
 
@@ -176,7 +179,7 @@ public sealed partial class MixedResponseTests
     }
 
     private readonly record struct CompoundPublication(int Parts, CompoundPartId LastId,
-        Fixed64 CenterX, int NativeVoxels, int MixedVoxels);
+        Fixed64 CenterX, bool NativeCoversExtension, bool MixedCoversExtension);
 
     private sealed class CompoundActor
     {
@@ -192,6 +195,9 @@ public sealed partial class MixedResponseTests
             _context = context;
             _planar = planar;
             var agent = new TestMatterAgent(context);
+            // The extension can occupy a new voxel without changing the cell count.
+            Assert.True(context.World.TryGetGridAndVoxel(new Vector3d(5, 0, 0), out _, out var voxel));
+            var extension = voxel!.WorldIndex;
             if (planar)
             {
                 var root = new LSCompoundCollider2D(CompoundColliderPart2D.Circle(Fixed64.Half, Vector2d.Zero));
@@ -200,7 +206,7 @@ public sealed partial class MixedResponseTests
                 root.OnTriggerExit += target => Exit?.Invoke(target);
                 root.OnMixedTriggerExit += target => Exit?.Invoke(target);
                 Read = () => new(root.PartCount, root.GetPartIdAt(root.PartCount - 1),
-                    body.LocalCenterOfMassOffset.X, root.PartitionCoordinates!.Count, root.MixedPartitionCoordinates!.Count);
+                    body.LocalCenterOfMassOffset.X, root.CoversVoxel(extension), root.MixedCoverage.CoversVoxel(extension));
                 Append = () => body.TryAddCompoundPart(CompoundColliderPart2D.Circle(Fixed64.Half, new Vector2d(5, 0)));
                 Remove = body.TryRemoveCompoundPart;
             }
@@ -212,7 +218,7 @@ public sealed partial class MixedResponseTests
                 root.OnTriggerExit += target => Exit?.Invoke(target);
                 root.OnMixedTriggerExit += target => Exit?.Invoke(target);
                 Read = () => new(root.PartCount, root.GetPartIdAt(root.PartCount - 1),
-                    body.LocalCenterOfMassOffset.X, root.PartitionCoordinates!.Count, root.MixedPartitionCoordinates!.Count);
+                    body.LocalCenterOfMassOffset.X, root.CoversVoxel(extension), root.MixedCoverage.CoversVoxel(extension));
                 Append = () => body.TryAddCompoundPart(CompoundColliderPart.Sphere(Fixed64.Half, new Vector3d(5, 0, 0)));
                 Remove = body.TryRemoveCompoundPart;
             }

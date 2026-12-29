@@ -47,7 +47,7 @@ public sealed class SolidBodyCompoundEditingTests
     [Fact]
     public void Append_ShouldPublishTheSameShapeAndMassPropertiesAsAnAuthoredCompound()
     {
-        using PhysicsScenarioBuilder editedScene = CreateScene();
+        using PhysicsScenarioBuilder editedScene = CreateScene(scanEdge: 1);
         using PhysicsScenarioBuilder authoredScene = CreateScene();
         var edited = editedScene.CreateBody(new LSCompoundCollider(Core), Vector3d.Zero, FixedQuaternion.Identity);
         var authored = authoredScene.CreateBody(
@@ -536,9 +536,9 @@ public sealed class SolidBodyCompoundEditingTests
         }
     }
 
-    private static PhysicsScenarioBuilder CreateScene()
+    private static PhysicsScenarioBuilder CreateScene(int scanEdge = 8)
     {
-        PhysicsScenarioBuilder scene = PhysicsScenarioBuilder.Create();
+        PhysicsScenarioBuilder scene = PhysicsScenarioBuilder.Create(scanEdge);
         scene.Context.Settings.RuntimeMode = PhysicsRuntimeMode.ThreeD;
         scene.Context.SetFrameRate(1);
         scene.Context.Environment.Gravity = Fixed64.Zero;

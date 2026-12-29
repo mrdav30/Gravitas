@@ -11,7 +11,6 @@ using FixedMathSharp.Geometry;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
 using Gravitas.Support;
-using GridForge.Grids;
 using SwiftCollections;
 using SwiftCollections.Query;
 
@@ -34,39 +33,19 @@ public sealed partial class GravitasQuery3DService
         try
         {
             ResidentGridTracer.GetCoveredVoxelsInto(_context.World, bounds.Min, bounds.Max, _coveredVoxels, _traceScratch);
-            foreach (Voxel voxel in _coveredVoxels.AsReadOnlySpan())
+            var candidates = Candidates();
+            while (candidates.TryNext(out var target))
             {
-                if (!voxel.TryGetPartition(out PhysicsPartition? partition))
-                    continue;
-
-                CollectAttachmentOverlapCandidates(partition!.ContainedDynamicObjects, sphere, bounds, mask, owner, results);
-                CollectAttachmentOverlapCandidates(partition.ContainedKinematicObjects, sphere, bounds, mask, owner, results);
-                CollectAttachmentOverlapCandidates(partition.ContainedStaticObjects, sphere, bounds, mask, owner, results);
+                if (_redundantColliderCheck.Add(target.Id) && target.IsActive && !target.IsDeactivationInProgress
+                    && !ReferenceEquals(owner, target) && mask.Includes(target.Layer)
+                    && target.Bounds.Intersects(sphere) && OverlapsSphere(target, sphere, bounds))
+                    results.Add(target);
             }
             results.SortInPlace(AttachmentTargetComparer);
         }
         finally
         {
             EndQuery();
-        }
-    }
-
-    private void CollectAttachmentOverlapCandidates(SwiftSortedList<int>? colliderIds,
-        in FixedBoundSphere sphere, in FixedBoundVolume bounds,
-        PhysicsLayerMask mask, LSCollider owner, SwiftList<LSCollider> results)
-    {
-        if (colliderIds == null)
-            return;
-
-        foreach (int id in colliderIds)
-        {
-            if (_redundantColliderCheck.Add(id) && _context.Physics.TryGetColliderById(id, out LSCollider? target)
-                && target!.IsActive && !target.IsDeactivationInProgress && !ReferenceEquals(owner, target)
-                && mask.Includes(target.Layer) && target.Bounds.Intersects(sphere)
-                && OverlapsSphere(target, sphere, bounds))
-            {
-                results.Add(target);
-            }
         }
     }
 

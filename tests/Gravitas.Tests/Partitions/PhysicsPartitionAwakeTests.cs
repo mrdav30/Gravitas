@@ -304,19 +304,19 @@ public sealed class PhysicsPartitionAwakeTests
     }
 
     [Fact]
-    public void ClearPartitionedObject_WhenPartitionBecomesEmpty_ShouldKeepVoxelPartitionForReuse()
+    public void ClearPartitionedObject_WhenPartitionBecomesEmpty_ShouldKeepScanCellPartitionForReuse()
     {
         using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
         ScenarioBody<LSSphereCollider> body = scenario.CreateSphere(Vector3d.Zero);
         var originalCoordinate = body.Collider.PartitionCoordinates![0];
-        scenario.Context.World.TryGetVoxel(originalCoordinate, out Voxel? originalVoxel)
+        scenario.Context.World.TryGetScanCell(originalCoordinate, out ScanCell? originalVoxel)
             .Should()
             .BeTrue();
-        originalVoxel!.TryGetPartition(out PhysicsPartition? originalPartition).Should().BeTrue();
+        originalVoxel!.TryGetPartition(originalVoxel.WorldIndex, out PhysicsPartition? originalPartition).Should().BeTrue();
 
         scenario.Context.Collisions.ClearPartitionedObject(body.Collider, force: true).Should().BeTrue();
 
-        originalVoxel.TryGetPartition(out PhysicsPartition? retainedPartition).Should().BeTrue();
+        originalVoxel.TryGetPartition(originalVoxel.WorldIndex, out PhysicsPartition? retainedPartition).Should().BeTrue();
         retainedPartition.Should().BeSameAs(originalPartition);
         retainedPartition!.ContainedDynamicObjects!.Count.Should().Be(0);
         retainedPartition.AwakeDynamicObjectCount.Should().Be(0);
@@ -372,13 +372,13 @@ public sealed class PhysicsPartitionAwakeTests
     }
 
     [Fact]
-    public void Reset_WithRetainedVoxelPartitions_ShouldDetachOwnedVoxelPartitions()
+    public void Reset_WithRetainedScanCellPartitions_ShouldDetachOwnedScanCellPartitions()
     {
         using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
         ScenarioBody<LSSphereCollider> body = scenario.CreateSphere(Vector3d.Zero);
-        WorldVoxelIndex coordinate = body.Collider.PartitionCoordinates![0];
-        scenario.Context.World.TryGetVoxel(coordinate, out Voxel? voxel).Should().BeTrue();
-        voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+        WorldScanCellIndex coordinate = body.Collider.PartitionCoordinates![0];
+        scenario.Context.World.TryGetScanCell(coordinate, out ScanCell? voxel).Should().BeTrue();
+        voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
         scenario.Context.Collisions.RetainedPartitionCount.Should().BeGreaterThan(0);
 
         scenario.Context.Reset();
@@ -386,7 +386,7 @@ public sealed class PhysicsPartitionAwakeTests
         scenario.Context.Collisions.RetainedPartitionCount.Should().Be(0);
         scenario.Context.Collisions.ActivePartitionCount.Should().Be(0);
         scenario.Context.Collisions.InactivePartitionCount.Should().Be(0);
-        voxel.TryGetPartition<PhysicsPartition>(out _).Should().BeFalse();
+        voxel.TryGetPartition<PhysicsPartition>(voxel.WorldIndex, out _).Should().BeFalse();
         (partition!.ContainedDynamicObjects?.Count ?? 0).Should().Be(0);
         partition.AwakeDynamicObjectCount.Should().Be(0);
         (partition.ContainedKinematicObjects?.Count ?? 0).Should().Be(0);
@@ -394,18 +394,18 @@ public sealed class PhysicsPartitionAwakeTests
         partition.IsAllocated.Should().BeFalse();
 
         ScenarioBody<LSSphereCollider> replacement = scenario.CreateSphere(Vector3d.Zero);
-        WorldVoxelIndex replacementCoordinate = replacement.Collider.PartitionCoordinates![0];
-        scenario.Context.World.TryGetVoxel(replacementCoordinate, out Voxel? replacementVoxel).Should().BeTrue();
-        replacementVoxel!.TryGetPartition(out PhysicsPartition? replacementPartition).Should().BeTrue();
+        WorldScanCellIndex replacementCoordinate = replacement.Collider.PartitionCoordinates![0];
+        scenario.Context.World.TryGetScanCell(replacementCoordinate, out ScanCell? replacementVoxel).Should().BeTrue();
+        replacementVoxel!.TryGetPartition(replacementVoxel.WorldIndex, out PhysicsPartition? replacementPartition).Should().BeTrue();
         replacementPartition!.ContainedDynamicObjects!.Contains(replacement.Collider.Id).Should().BeTrue();
         scenario.Context.Collisions.RetainedPartitionCount.Should().BeGreaterThan(0);
     }
 
     [Fact]
-    public void Reset_WithDenseRetainedVoxelPartitions_ShouldDetachEveryOwnedVoxelPartition()
+    public void Reset_WithDenseRetainedScanCellPartitions_ShouldDetachEveryOwnedScanCellPartition()
     {
         using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
-        var coordinates = new List<WorldVoxelIndex>();
+        var coordinates = new List<WorldScanCellIndex>();
 
         for (int i = 0; i < 8; i++)
         {
@@ -423,8 +423,8 @@ public sealed class PhysicsPartitionAwakeTests
         scenario.Context.Collisions.RetainedPartitionCount.Should().Be(0);
         for (int i = 0; i < coordinates.Count; i++)
         {
-            scenario.Context.World.TryGetVoxel(coordinates[i], out Voxel? voxel).Should().BeTrue();
-            voxel!.TryGetPartition<PhysicsPartition>(out _).Should().BeFalse();
+            scenario.Context.World.TryGetScanCell(coordinates[i], out ScanCell? voxel).Should().BeTrue();
+            voxel!.TryGetPartition<PhysicsPartition>(voxel.WorldIndex, out _).Should().BeFalse();
         }
     }
 
@@ -435,19 +435,19 @@ public sealed class PhysicsPartitionAwakeTests
         scenario.Context.Settings.RetainedPartitionTimeToKillFrames = 2;
         scenario.Context.Settings.RetainedPartitionRetirementSweepBudget = 1024;
         ScenarioBody<LSSphereCollider> body = scenario.CreateSphere(Vector3d.Zero);
-        WorldVoxelIndex originalCoordinate = body.Collider.PartitionCoordinates![0];
-        scenario.Context.World.TryGetVoxel(originalCoordinate, out Voxel? originalVoxel).Should().BeTrue();
-        originalVoxel!.TryGetPartition(out PhysicsPartition? originalPartition).Should().BeTrue();
+        WorldScanCellIndex originalCoordinate = body.Collider.PartitionCoordinates![0];
+        scenario.Context.World.TryGetScanCell(originalCoordinate, out ScanCell? originalVoxel).Should().BeTrue();
+        originalVoxel!.TryGetPartition(originalVoxel.WorldIndex, out PhysicsPartition? originalPartition).Should().BeTrue();
         int inactiveBeforeDeactivate = scenario.Context.Collisions.InactivePartitionCount;
 
         body.Collider.Deactivate();
         AdvancePhysicsStep(scenario);
-        originalVoxel.TryGetPartition(out PhysicsPartition? retainedPartition).Should().BeTrue();
+        originalVoxel.TryGetPartition(originalVoxel.WorldIndex, out PhysicsPartition? retainedPartition).Should().BeTrue();
         retainedPartition.Should().BeSameAs(originalPartition);
 
         AdvancePhysicsStep(scenario);
 
-        originalVoxel.TryGetPartition<PhysicsPartition>(out _).Should().BeFalse();
+        originalVoxel.TryGetPartition<PhysicsPartition>(originalVoxel.WorldIndex, out _).Should().BeFalse();
         scenario.Context.Collisions.InactivePartitionCount.Should().BeGreaterThan(inactiveBeforeDeactivate);
     }
 
@@ -458,14 +458,14 @@ public sealed class PhysicsPartitionAwakeTests
         scenario.Context.Settings.RetainedPartitionTimeToKillFrames = 2;
         scenario.Context.Settings.RetainedPartitionRetirementSweepBudget = 1024;
         ScenarioBody<LSSphereCollider> body = scenario.CreateSphere(Vector3d.Zero);
-        WorldVoxelIndex originalCoordinate = body.Collider.PartitionCoordinates![0];
-        scenario.Context.World.TryGetVoxel(originalCoordinate, out Voxel? originalVoxel).Should().BeTrue();
-        originalVoxel!.TryGetPartition(out PhysicsPartition? originalPartition).Should().BeTrue();
+        WorldScanCellIndex originalCoordinate = body.Collider.PartitionCoordinates![0];
+        scenario.Context.World.TryGetScanCell(originalCoordinate, out ScanCell? originalVoxel).Should().BeTrue();
+        originalVoxel!.TryGetPartition(originalVoxel.WorldIndex, out PhysicsPartition? originalPartition).Should().BeTrue();
 
         scenario.Context.Collisions.ClearPartitionedObject(body.Collider, force: true).Should().BeTrue();
         body.Collider.Simulate();
 
-        originalVoxel.TryGetPartition(out PhysicsPartition? reusedPartition).Should().BeTrue();
+        originalVoxel.TryGetPartition(originalVoxel.WorldIndex, out PhysicsPartition? reusedPartition).Should().BeTrue();
         reusedPartition.Should().BeSameAs(originalPartition);
         reusedPartition!.ContainedDynamicObjects!.Contains(body.Collider.Id).Should().BeTrue();
     }
@@ -545,19 +545,32 @@ public sealed class PhysicsPartitionAwakeTests
     private static List<PhysicsPartition> OrderedPartitions(GravitasWorldContext context, LSCollider first)
     {
         var partitions = new List<PhysicsPartition>();
-        foreach (WorldVoxelIndex index in first.PartitionCoordinates!)
+        foreach (WorldScanCellIndex index in first.PartitionCoordinates!)
         {
-            Assert.True(context.World.TryGetVoxel(index, out Voxel? voxel));
-            Assert.True(voxel!.TryGetPartition(out PhysicsPartition? partition));
+            Assert.True(context.World.TryGetScanCell(index, out ScanCell? voxel));
+            Assert.True(voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition));
             partitions.Add(partition!);
         }
-        partitions.Sort((x, y) => WorldVoxelIndexOrdering.Compare3D(x.WorldIndex, y.WorldIndex));
+        var grid = context.World.ActiveGrids[0];
+        partitions.Sort((left, right) =>
+        {
+            Assert.True(grid.TryGetScanCellRange(left.WorldIndex.CellKey, out var a, out _));
+            Assert.True(grid.TryGetScanCellRange(right.WorldIndex.CellKey, out var b, out _));
+            return (a.x, a.y, a.z).CompareTo((b.x, b.y, b.z));
+        });
         return partitions;
     }
 
     private static int Detach(GravitasWorldContext context, LSCollider collider)
     {
-        Assert.True(context.Collisions.ClearPartitionedObject(collider, force: true));
+        // Remove the roles directly so the test can rearrange them while keeping
+        // the collider's actual, unchanged physical footprint.
+        foreach (var partition in OrderedPartitions(context, collider))
+        {
+            partition.RemoveDynamicObject(collider.Id);
+            partition.RemoveKinematicObject(collider.Id);
+            partition.RemoveStaticObject(collider.Id);
+        }
         return collider.Id;
     }
 
@@ -574,9 +587,9 @@ public sealed class PhysicsPartitionAwakeTests
 
     private static PhysicsPartition GetFirstPartition(PhysicsScenarioBuilder scenario, LSCollider collider)
     {
-        scenario.Context.World.TryGetVoxel(collider.PartitionCoordinates![0], out GridForge.Grids.Voxel? voxel)
+        scenario.Context.World.TryGetScanCell(collider.PartitionCoordinates![0], out GridForge.Grids.ScanCell? voxel)
             .Should().BeTrue();
-        voxel!.TryGetPartition(out PhysicsPartition? partition).Should().BeTrue();
+        voxel!.TryGetPartition(voxel.WorldIndex, out PhysicsPartition? partition).Should().BeTrue();
         return partition!;
     }
 

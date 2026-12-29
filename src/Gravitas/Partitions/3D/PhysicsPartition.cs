@@ -17,12 +17,12 @@ using SwiftCollections;
 namespace Gravitas;
 
 /// <summary>
-/// Stores the 3D collider IDs assigned to one GridForge voxel.
+/// Stores the 3D collider IDs assigned to one GridForge scan cell.
 /// </summary>
-/// <remarks>Use an attached partition only until its voxel releases it. Direct role edits affect
+/// <remarks>Use an attached partition only until its scan cell releases it. Direct role edits affect
 /// projected-circle queries at the collider's current X/Z bounds. Remove manually added entries
 /// before retiring a collider if a later registration must not inherit its numeric ID membership.</remarks>
-public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition<GravitasCollisionService>
+public sealed class PhysicsPartition : ScanCellPartition, IRetainedPhysicsPartition<GravitasCollisionService>
 {
     private GravitasCollisionService? _owner;
     private long _emptySinceFrame = -1;
@@ -85,101 +85,60 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
     }
 
     /// <summary>Verifies that the collision service owns this partition before accepting the attachment.</summary>
-    /// <param name="voxel">Grid voxel associated with this partition.</param>
+    /// <param name="cell">Grid scan cell associated with this partition.</param>
     /// <exception cref="System.InvalidOperationException">PhysicsPartition is missing its owner collision service.</exception>
-    protected override void OnAddToVoxel(Voxel voxel) => RequireOwner().InvalidateDistributionOrder();
+    protected override void OnAddToScanCell(ScanCell cell) => RequireOwner().InvalidateDistributionOrder();
 
-    internal bool TryDistribute(
-        ref PhysicsPartition? covered,
-        PhysicsPartition? row,
-        SwiftList<int> newDynamicIds,
-        SwiftList<int> staticIds)
+    internal void CollectCandidates(SwiftList<PartitionCandidate> candidates, SwiftList<int> staticIds)
     {
-        if (DynamicObjectCount == 0 || AwakeDynamicObjectCount == 0)
-            return false;
-
-        // Awake membership gates work, but every dynamic member participates. Deferred updates
-        // can wake sleepers without changing dynamic membership, bounds or filters in this pass.
         ReadOnlySpan<int> current = ContainedDynamicObjects!.AsReadOnlySpan();
-        if (AlreadyDistributed(current, ref covered, row, newDynamicIds))
-            return true;
-
-        if (newDynamicIds.Count > 0 && current.Length > 1 && AllDynamicsIgnoreGroup(current))
-            newDynamicIds.FastClear();
-
+        bool skipDynamics = current.Length > 1 && AllDynamicsIgnoreGroup(current);
         CopyStaticStyleColliderIds(staticIds);
-        DistributePairs(current, newDynamicIds.AsReadOnlySpan(), staticIds.AsReadOnlySpan());
-        return true;
-    }
-
-    private bool AlreadyDistributed(
-        ReadOnlySpan<int> current,
-        ref PhysicsPartition? covered,
-        PhysicsPartition? row,
-        SwiftList<int> newDynamicIds)
-    {
-        SwiftSortedList<int>? coveredDynamicIds = covered?.ContainedDynamicObjects;
-        newDynamicIds.FastClear();
-        if (coveredDynamicIds == null || !current.SequenceEqual(coveredDynamicIds.AsReadOnlySpan()))
+        GravitasPhysicsService physics = Owner.Context.Physics;
+        for (int i = 0; i < current.Length; i++)
         {
-            newDynamicIds.EnsureCapacity(current.Length);
-            foreach (int id in current)
-            {
-                if (coveredDynamicIds == null || !coveredDynamicIds.Contains(id))
-                    newDynamicIds.Add(id);
-            }
-        }
-
-        // Advance the adjacent hint independently of the row hint. To skip the
-        // whole voxel, one earlier voxel must cover all three roles together.
-        // Combining the lists from different voxels could hide a first contact.
-        if (newDynamicIds.Count != 0)
-            covered = this;
-        else if (StaticTargetsCoveredBy(covered!))
-            return true;
-
-        if (row != null && IsCovered(current, row.ContainedDynamicObjects!))
-        {
-            if (StaticTargetsCoveredBy(row))
-                return true;
-            newDynamicIds.FastClear();
-        }
-
-        return false;
-    }
-
-    private void DistributePairs(
-        ReadOnlySpan<int> current,
-        ReadOnlySpan<int> remaining,
-        ReadOnlySpan<int> staticIds)
-    {
-        GravitasCollisionService owner = Owner;
-
-        // A new source needs every later partner. A covered source only needs later new IDs.
-        // Both lists are sorted, so the first visit to each pair stays in the original order.
-        for (int j = 0; j < current.Length; j++)
-        {
-            int id1 = current[j];
-            ReadOnlySpan<int> partners = remaining;
-            if (!remaining.IsEmpty && remaining[0] == id1)
-            {
-                remaining = remaining.Slice(1);
-                partners = current.Slice(j + 1);
-            }
-
-            if (partners.IsEmpty && staticIds.IsEmpty)
+            if (!physics.TryGetColliderById(current[i], out LSCollider? source))
                 continue;
-            if (!owner.Context.Physics.TryGetColliderById(id1, out LSCollider? source))
-                continue;
-
-            // Keep a separating partner eligible regardless of which end owns it.
             int? retained = source!.SingleCollisionPartnerId;
-            foreach (int id2 in partners)
-                ProcessPair(owner, source!, retained, id2);
-
-            foreach (int id2 in staticIds)
-                ProcessPair(owner, source!, retained, id2);
+            if (!skipDynamics)
+                foreach (int id in current.Slice(i + 1))
+                    Nominate(physics, source, retained, id, false, candidates);
+            foreach (int id in staticIds.AsReadOnlySpan())
+                Nominate(physics, source, retained, id, true, candidates);
         }
+    }
+
+    private void Nominate(GravitasPhysicsService physics, LSCollider source, int? retained, int id, bool staticStyle,
+        SwiftList<PartitionCandidate> candidates)
+    {
+        if (!physics.TryGetColliderById(id, out LSCollider? target))
+            return;
+
+        // An existing pair still needs its separation update.
+        if (!CollisionPair.BoundsOverlapInclusive(source, target!))
+        {
+            if (retained.HasValue ? retained.Value != id
+                : !source.TryGetCollisionPair(id, out _) && !target!.TryGetCollisionPair(source.Id, out _))
+                return;
+        }
+
+        // A dormant pair can become eligible later in the pass. Preserve all
+        // its shared addresses until the first live wake gate succeeds.
+        if (!ContainsAwakeDynamicObject(source.Id) && !ContainsAwakeDynamicObject(id))
+            source.Coverage.SharedAddresses(target!.Coverage, Owner.Context.World, WorldIndex, out _,
+                visits: candidates, pair: new(default, source.Id, id, staticStyle));
+        else if (source.Coverage.SharedAddresses(target!.Coverage, Owner.Context.World, WorldIndex, out var address))
+            candidates.Add(new(address, source.Id, id, staticStyle));
+    }
+
+    internal bool HasAwakeMemberAt(WorldVoxelIndex address)
+    {
+        if (ContainedAwakeDynamicObjects == null)
+            return false;
+        foreach (int id in ContainedAwakeDynamicObjects)
+            if (Owner.Context.Physics.TryGetColliderById(id, out var collider) && collider!.CoversVoxel(address))
+                return true;
+        return false;
     }
 
     private bool AllDynamicsIgnoreGroup(ReadOnlySpan<int> current)
@@ -198,25 +157,6 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
             if ((layers & ignored) != layers)
                 return false;
         }
-        return true;
-    }
-
-    private bool StaticTargetsCoveredBy(PhysicsPartition prior) =>
-        RoleCovered(ContainedKinematicObjects, prior.ContainedKinematicObjects)
-        && RoleCovered(ContainedStaticObjects, prior.ContainedStaticObjects);
-
-    private static bool RoleCovered(SwiftSortedList<int>? current, SwiftSortedList<int>? prior) =>
-        current == null || current.Count == 0 || (prior != null && IsCovered(current.AsReadOnlySpan(), prior));
-
-    private static bool IsCovered(ReadOnlySpan<int> current, SwiftSortedList<int> prior)
-    {
-        if (current.Length >= prior.Count)
-            return current.SequenceEqual(prior.AsReadOnlySpan());
-
-        foreach (int id in current)
-            if (!prior.Contains(id))
-                return false;
-
         return true;
     }
 
@@ -247,24 +187,6 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
             return;
 
         destination.AddRange(source.AsReadOnlySpan());
-    }
-
-    private static void ProcessPair(GravitasCollisionService owner, LSCollider source, int? retained, int id2)
-    {
-        // Distribution defers response. New pairs must overlap and their
-        // bounds cannot separate before this source finishes its row.
-        GravitasPhysicsService physics = owner.Context.Physics;
-        if (retained.HasValue && retained.Value != id2
-            && (!physics.TryGetColliderById(id2, out LSCollider? target)
-                || !CollisionPair.BoundsOverlapInclusive(source, target!)))
-            return;
-
-        CollisionPair? pair = physics.GetCollisionPair(source.Id, id2);
-        if (pair == null || pair.PartitionVersion == owner.Version)
-            return;
-
-        pair.PartitionVersion = owner.Version;
-        pair.UpdateCollisionDeferred();
     }
 
     /// <summary>Adds a dynamic collider ID to this partition.</summary>
@@ -445,9 +367,9 @@ public sealed class PhysicsPartition : VoxelPartition, IRetainedPhysicsPartition
         return body == null || body.IsAwakeForCollision;
     }
 
-    /// <summary>Releases this partition when it is removed from a voxel.</summary>
-    /// <param name="voxel">Grid voxel associated with this partition.</param>
-    protected override void OnRemoveFromVoxel(Voxel voxel)
+    /// <summary>Releases this partition when it is removed from a scan cell.</summary>
+    /// <param name="cell">Grid scan cell associated with this partition.</param>
+    protected override void OnRemoveFromScanCell(ScanCell cell)
     {
         Owner.ReleasePartition(this);
     }

@@ -136,11 +136,19 @@ public sealed partial class PhysicsQueryScratch
         context.IsBoundedQueryViewCurrent(sequence) ? PhysicsQueryExecutionStatus.Completed : unavailable;
 
     internal static PhysicsQueryExecutionStatus GetNativePartition<T, TOtherDimension>(
-        Voxel voxel, ref PhysicsQueryMeter meter, out T? partition)
-        where T : VoxelPartition
-        where TOtherDimension : VoxelPartition
+        GridWorld world, Voxel voxel, ref PhysicsQueryMeter meter, out T? partition)
+        where T : ScanCellPartition
+        where TOtherDimension : ScanCellPartition
     {
-        var status = voxel.TryGetPartitionBounded<T, TOtherDimension, PhysicsMixedPartition>(
+        // A collected voxel must have a live parent in this snapshot. Losing
+        // that parent cannot certify a miss, even if no attachment is visible.
+        if (!PartitionCoverage.TryGetCell(world, voxel, out var cell))
+        {
+            partition = null;
+            return MapDiscoveryFailure(GridBoundedVoxelStatus.Stale);
+        }
+
+        var status = cell.TryGetPartitionBounded<T, TOtherDimension, PhysicsMixedPartition>(cell.WorldIndex,
             meter.DiscoveryRemaining, out ulong work, out partition);
         meter.AddDiscovery(work);
         return status == GridBoundedVoxelStatus.Completed
@@ -152,6 +160,7 @@ public sealed partial class PhysicsQueryScratch
         GridBoundedVoxelStatus.WorkBudgetExceeded => PhysicsQueryExecutionStatus.WorkBudgetExceeded,
         GridBoundedVoxelStatus.CapacityExceeded => PhysicsQueryExecutionStatus.ScratchCapacityExceeded,
         GridBoundedVoxelStatus.Unrepresentable => PhysicsQueryExecutionStatus.Unrepresentable,
+        GridBoundedVoxelStatus.Stale => PhysicsQueryExecutionStatus.Stale,
         _ => PhysicsQueryExecutionStatus.WorldNotReady
     };
 }
