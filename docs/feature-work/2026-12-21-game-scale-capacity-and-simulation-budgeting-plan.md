@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-28 · Phase 9 runtime comparison complete · Phase 8 in progress**
+**2026-12-28 · Phase 9 runtime comparison complete · Phase 8 on hold for GridForge**
 
 How many agents can move, fight and fire together while the host still has
 time for the rest of the game? Report the largest passing population tested,
@@ -8,10 +8,10 @@ the first observed limit and its cause. Name the scene, machine, tick rate
 and quality level for each result.
 
 Follow [Active Coordination](feature-work-overview.md#active-coordination).
-With the maximum-distance [sphere sweep](issue-tracker.md#grv-issue-209)
-and [raycast](issue-tracker.md#grv-issue-213) fixes in place,
-[resume Phase 8](#remaining-phase-8-work) using the
-[Phase 9](#phase-9) runtime controls.
+The maximum-distance [sphere sweep](issue-tracker.md#grv-issue-209)
+and [raycast](issue-tracker.md#grv-issue-213) fixes are in place.
+See [remaining Phase 8 work](#remaining-phase-8-work) for the GridForge
+handoff after the [supported movement comparison](#supported-movement).
 [Phase 10](#phase-10) owns integrated verification. The
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12) remains on hold for Trailblazer.
 
@@ -9063,6 +9063,16 @@ binary hashes, `baseline-*`, `stacks-*`, `cost-meter-*`,
 `observe-roles-*`, `stages.csv`, coverage and replay captures.
 
 #### Remaining Phase 8 work
+
+**Hold from 2026-12-28.** GridForge's
+[Spatial Cell Partitioning and Resolution Independence](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md)
+owns the unit-voxel comparison and any joint consumer trial. Sizes 8 and
+16 changed physical voxel dimensions. Keep those references separate
+from changing partition dimensions in a fixed world. Preserve the
+committed `2654f197` workload and [055](#sustained-crossing-cost) control.
+Resume 056 and 033 when the trial establishes a verified layout or
+records why voxel partitions should stay. Carry forward the measured
+costs and rerun the affected controls before continuing the order below.
 
 Use [Phase 9](#phase-9) to distinguish runtime effects from repeatable
 physics work. Profile one factor at a time, checking instrumented runs

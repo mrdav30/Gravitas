@@ -29,7 +29,10 @@ instead of burying it in notes.
 ## Active Coordination
 
 [Game-Scale Capacity and Simulation Budgeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#implementation-sequence)
-is in Phase 8. The target is a large horde converging on fighting agents.
+is **on hold in Phase 8** for GridForge's
+[Spatial Cell Partitioning and Resolution Independence](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md).
+Resume after the [partition decision](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).
+The target is a large horde converging on fighting agents.
 Measure movement, close combat, volleys and replacement together before
 claiming a supported population. Follow this order for the next decisions.
 
