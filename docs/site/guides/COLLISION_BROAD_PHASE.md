@@ -139,6 +139,12 @@ only for partition coverage; narrow phase always consumes the canonical shape.
    addresses for holes, partial rows and overlapping grids.
 6. publishes one role per distinct `WorldScanCellIndex` in trace order.
 
+On a single dense rectangular grid the trace is a complete box. Removing
+outlying planes and verifying both remaining corners proves which centers
+survive. Gravitas then visits the scan cells in first-encounter order,
+stepping to the end of each GridForge range. Deeper or empty cuts, sparse
+storage, hex grids and overlays use the individual voxel checks.
+
 On a move, the service removes departures before adding arrivals. It can
 skip role writes when mobility, ordered cell identities and the published
 awake state match. Direct removal, detachment or an awake-bit edit
@@ -247,6 +253,13 @@ physical X/Y/Z address, then by source ID, dynamic before static-style
 partner, and target ID. A third awake body can admit two sleeping neighbors
 only at a voxel all three cover. A scan cell alone cannot prove contact.
 
+If both memberships are intact, the source is awake throughout its
+footprint and both footprints are complete boxes, only the cell holding
+the first shared voxel nominates the pair. At that address the source's
+live awake bit is sufficient. Otherwise the gate checks the other members.
+A direct edit can make a later cell the first eligible one, so incomplete
+publication retains the per-cell checks.
+
 A sleeping cell can wait until its first wake. In a partly awake cell,
 a sleeping source can start at its earliest intersection with an awake
 member if the partner covers that voxel too. A retained contact can wake
@@ -352,8 +365,9 @@ renderer distance or presentation priority.
 2D and mixed cleanup follow the same ownership principle through their owning
 services.
 
-With pooling enabled, each pure-dimensional service keeps up to 256 cleared
-compact pair buffers for new colliders in that context. The first contact
+With pooling enabled, the spatial service keeps up to 1,024 cleared compact
+pair buffers per context and the planar service keeps up to 256. Only
+the reference slots are reserved at setup. The first contact
 can reuse a buffer even when the host creates a new actor. Larger tables
 and buffers beyond the limit stay with their original collider. Disabling
 pooling bypasses the cache. Reset releases its references.

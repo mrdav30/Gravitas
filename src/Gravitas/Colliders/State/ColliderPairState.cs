@@ -43,10 +43,11 @@ internal struct ColliderPairState<TPair>
     /// <summary>Reuses compact pair links within one physics service.</summary>
     internal sealed class Pool
     {
-        // Match the initial spatial collider-ID reservation. A fixed limit
-        // avoids growth on registration or teardown. Excess buffers stay
-        // on the retired collider, as do promoted tables with their own probes.
-        private readonly SwiftStack<Storage> _available = new(256);
+        // Reserve references only. A fixed limit avoids growth on registration
+        // or teardown. Excess buffers and promoted tables stay on the collider.
+        private readonly SwiftStack<Storage> _available;
+
+        internal Pool(int capacity = 256) => _available = new(capacity);
 
         internal void Clear() => _available.Clear();
 

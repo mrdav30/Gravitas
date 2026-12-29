@@ -30,12 +30,11 @@ instead of burying it in notes.
 
 **Current priority — GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back).**
 Gravitas now keeps [physics roles on scan cells](../site/guides/COLLISION_BROAD_PHASE.md#inspect-a-region).
-Compare [056 formation movement](benchmark-signal-hardening-backlog.md#grv-benchmark-056)
-across scan dimensions at 512 and 1,024 actors. Separate
-[first replacement growth](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#formation-respawn)
-from repeat crossings. Keep [033 distributed wake](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#distributed-wake-closeout)
-as a control. Recheck [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055)
-with and without departures alongside the other standalone controls.
+Recheck [055 rotation](benchmark-signal-hardening-backlog.md#grv-benchmark-055)
+with and without departures, melee, volleys and sparse edits before handoff.
+Protect [supported formation movement](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#formation-layouts)
+at 512 and 1,024 actors and [distributed wake](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#distributed-wake-closeout)
+as separate controls.
 
 [Game-Scale Capacity and Simulation Budgeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#implementation-sequence)
 is on hold until the [standalone handoff](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).
@@ -46,21 +45,18 @@ The target is a large horde converging on fighting agents.
 Measure movement, close combat, volleys and replacement together before
 claiming a supported population. Follow this order for the next decisions.
 
-1. **Move the horde.** Continue [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work)
-   with supported movement in one formation ([056](benchmark-signal-hardening-backlog.md#grv-benchmark-056)).
-   Use the shared-cell baseline to separate neighbor checks from floor
-   contacts and runtime stalls.
-   Keep first-use costs separate under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
-2. **Sustain melee.** Measure the first clash and the cost of holding a
+1. **Sustain melee.** Resume [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work)
+   with the first clash and the cost of holding a
    dense front ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).
-3. **Scale volleys.** Pursue 1,024 synchronized shots while protecting the
+   Keep first-use costs separate under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
+2. **Scale volleys.** Pursue 1,024 synchronized shots while protecting the
    512-shot workload ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).
-4. **Replace casualties.** Compare fresh construction and reuse under
+3. **Replace casualties.** Compare fresh construction and reuse under
    matched retirement and replacement schedules ([057](benchmark-signal-hardening-backlog.md#grv-benchmark-057)).
-5. **Verify the integrated host.** [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10)
+4. **Verify the integrated host.** [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10)
    checks strategy and action budgets, recovery and room for gameplay.
    Keep the [128-player arena](benchmark-signal-hardening-backlog.md#grv-benchmark-060) as a control.
-6. **Resume [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12)**
+5. **Resume [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12)**
    when Trailblazer can adopt spatial support queries. The plan is on hold
    after [native verification](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification) of Phases 1–11.
    [Phase 14](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14) owns signals 049–051. Bring replay profiling

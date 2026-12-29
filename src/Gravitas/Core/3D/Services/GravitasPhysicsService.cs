@@ -42,7 +42,9 @@ public sealed partial class GravitasPhysicsService
     private readonly ColliderRegistry<LSCollider> _colliders = new(DefaultColliderSize);
     private SwiftList<LSCollider> _serviceRefreshColliders = new(DefaultColliderIdSize);
     private SwiftStack<CollisionPair> _cachedCollisionPairs = new();
-    private readonly ColliderPairState<CollisionPair>.Pool _pairStorage = new();
+    // Allow one compact link buffer per member of a 1,024-body formation
+    // to survive whole-group replacement without growing the pool on return.
+    private readonly ColliderPairState<CollisionPair>.Pool _pairStorage = new(1024);
     private SwiftQueue<CollisionPairLifetimeToken> _activeCollisionPairs = new();
     private readonly SwiftList<CollisionPairLifetimeToken> _activeCollisionPairSnapshot = new();
     private readonly SwiftList<CollisionPairLifetimeToken> _pairsPendingDeactivation = new();

@@ -161,6 +161,17 @@ public sealed class PhysicsPartition : ScanCellPartition, IRetainedPhysicsPartit
                 return;
         }
 
+        // An awake source published in every covered cell admits a fully
+        // published partner at their first shared voxel. Only that cell
+        // nominates the pair. Direct removals invalidate publication.
+        if (source.PublishedPartitionAwake == true && target!.PublishedPartitionAwake.HasValue
+            && source.Coverage.TryFirstBox(target.Coverage, WorldIndex.GridIndex, out var first))
+        {
+            if (PartitionCandidate.Owns(Owner.Context.World, WorldIndex, first))
+                candidates.Add(new(first, source.Id, id, staticStyle));
+            return;
+        }
+
         // If this partner also covers the first awake voxel, the pair cannot
         // meet earlier unless another contact wakes a body during distribution.
         if (firstAwake.WorldSpawnToken != 0 && target!.CoversVoxel(firstAwake))

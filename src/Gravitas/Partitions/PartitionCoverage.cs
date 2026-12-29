@@ -6,8 +6,11 @@
 //=======================================================================
 
 using System;
+using FixedMathSharp;
+using FixedMathSharp.Geometry;
 using GridForge.Grids;
 using GridForge.Grids.Storage;
+using GridForge.Grids.Topology;
 using GridForge.Spatial;
 using SwiftCollections;
 
@@ -107,12 +110,82 @@ internal sealed class PartitionCoverage
         // there is no missing address inside the enclosing box.
         _count = voxels.Length;
         VoxelIndex min = _min.VoxelIndex;
-        if (oneGrid && (long)(_max.x - min.x + 1) * (_max.y - min.y + 1) * (_max.z - min.z + 1) == _count)
+        if (oneGrid && Volume(min, _max) == _count)
             return;
 
         _irregular ??= new();
         foreach (Voxel voxel in voxels)
             _irregular.Add(voxel.WorldIndex);
+    }
+
+    // GridForge's resident bounds trace appends one range per grid. Equal
+    // endpoint grids therefore mean a single range. Dense rectangular
+    // storage emits its complete box in X/Y/Z order, including both corners.
+    internal bool TryUpdateDenseBox(GridWorld world, ReadOnlySpan<Voxel> trace,
+        SwiftList<ScanCell> cells, Vector3d min, Vector3d max)
+    {
+        Voxel first = trace[0], last = trace[trace.Length - 1];
+        var grid = world.ActiveGrids[first.GridIndex];
+        if (first.GridIndex != last.GridIndex || grid.StorageKind != GridStorageKind.Dense
+            || grid.Configuration.TopologyKind != GridTopologyKind.RectangularPrism)
+            return false;
+
+        Fixed64 edge = GridTopologyMetricUtility.GetMaxCellEdge(grid);
+        Vector3d padding = new(edge, edge, edge);
+        var bounds = FixedBoundBox.FromMinMax(min - padding, max + padding);
+        if (!TryClip(grid, first, last, bounds, out var low, out var high))
+            return false;
+
+        Clear();
+        cells.FastClear();
+        _seen?.Clear();
+        _min = first.WorldIndex;
+        _min.VoxelIndex = low;
+        _max = high;
+        _count = (int)Volume(low, high);
+
+        // Jump directly to the next scan cell in the original X/Y/Z
+        // traversal order. GridForge clips each range to the grid.
+        VoxelIndex end = default;
+        for (int x = low.x; x <= high.x; x = end.x + 1)
+            for (int y = low.y; y <= high.y; y = end.y + 1)
+                for (int z = low.z; z <= high.z; z = end.z + 1)
+                {
+                    int key = grid.GetScanCellKey(new VoxelIndex(x, y, z));
+                    grid.TryGetScanCellRange(key, out _, out end);
+                    grid.TryGetScanCell(key, out var cell);
+                    AddCell(cell!.WorldIndex, cells.Count);
+                    cells.Add(cell);
+                }
+        return true;
+    }
+
+    private static long Volume(VoxelIndex low, VoxelIndex high) =>
+        (long)(high.x - low.x + 1) * (high.y - low.y + 1) * (high.z - low.z + 1);
+
+    // Center clipping on a rectangular lattice removes whole outer
+    // planes. Verify the trimmed corners and fall back for deeper cuts.
+    private static bool TryClip(VoxelGrid grid, Voxel first, Voxel last, FixedBoundBox bounds,
+        out VoxelIndex low, out VoxelIndex high)
+    {
+        low = first.Index;
+        high = last.Index;
+        if (bounds.Contains(first.WorldPosition) && bounds.Contains(last.WorldPosition))
+            return true;
+
+        if (first.WorldPosition.X < bounds.Min.X) low.x++;
+        if (first.WorldPosition.Y < bounds.Min.Y) low.y++;
+        if (first.WorldPosition.Z < bounds.Min.Z) low.z++;
+        if (last.WorldPosition.X > bounds.Max.X) high.x--;
+        if (last.WorldPosition.Y > bounds.Max.Y) high.y--;
+        if (last.WorldPosition.Z > bounds.Max.Z) high.z--;
+        if (low.x > high.x || low.y > high.y || low.z > high.z)
+            return false;
+
+        // Both corners are still inside the original dense box.
+        grid.TryGetVoxel(low, out var a);
+        grid.TryGetVoxel(high, out var b);
+        return bounds.Contains(a!.WorldPosition) && bounds.Contains(b!.WorldPosition);
     }
 
     private bool AddCell(WorldScanCellIndex index, int count)
@@ -193,9 +266,17 @@ internal sealed class PartitionCoverage
             return found;
         }
 
+        return TryFirstBox(other, gridIndex, out first);
+    }
+
+    // For two complete boxes the componentwise minimum of the intersection
+    // is a real voxel and comes first in both spatial and planar order.
+    internal bool TryFirstBox(PartitionCoverage other, ushort gridIndex, out WorldVoxelIndex first)
+    {
         first = _min;
         first.VoxelIndex = Maximum(_min.VoxelIndex, other._min.VoxelIndex);
-        return first.GridIndex == gridIndex && CoversVoxel(first) && other.CoversVoxel(first);
+        return !Irregular && !other.Irregular && first.GridIndex == gridIndex
+            && CoversVoxel(first) && other.CoversVoxel(first);
     }
 
     private static VoxelIndex Maximum(VoxelIndex a, VoxelIndex b) =>
@@ -241,7 +322,7 @@ internal sealed class PartitionCoverage
         }
 
         // An arbitrarily large sparse cell can contain just two distant residents.
-        long volume = (long)(max.x - min.x + 1) * (max.y - min.y + 1) * (max.z - min.z + 1);
+        long volume = Volume(min, max);
         var sparse = _count <= other._count ? this : other;
         bool found = false;
         if (sparse.Irregular && sparse._count < volume)

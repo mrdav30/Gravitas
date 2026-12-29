@@ -612,12 +612,10 @@ public static partial class CollisionResponse
             return true;
         }
 
-        return ContinuousCollisionImpulsePolicy.TryResolveVelocityDelta(
-            body.Body.ProjectLinearMotion(impulse),
-            Fixed64.One,
-            body.InverseMass,
-            Fixed64.One,
-            out velocityDelta);
+        // The impulse is already resolved. Apply inverse mass once, with
+        // the same checked scaling as a newly solved normal impulse.
+        return ContactResponseArithmetic3D.TryScale(
+            body.Body.ProjectLinearMotion(impulse), body.InverseMass, out velocityDelta);
     }
 
     private static bool TryPrepareVelocityStates(

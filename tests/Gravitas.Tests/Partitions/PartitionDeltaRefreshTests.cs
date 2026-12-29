@@ -18,6 +18,63 @@ namespace Gravitas.Tests.Partitions;
 
 public sealed class PartitionDeltaRefreshTests
 {
+    [Theory]
+    [InlineData(1, 7)]
+    [InlineData(1, 9)]
+    [InlineData(8, 4)]
+    [InlineData(8, 0)]
+    public void SpatialBox_ShouldRetainExactResidentsAndCellOrderAfterClipping(int subdivisions, int quarters)
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        Fixed64 edge = Fixed64.FromFraction(1, subdivisions);
+        int last = subdivisions == 1 ? 4 : 16;
+        var layout = new GridLayout(new GridDimensions(2, 3, 2));
+        var grid = new GridConfiguration(Vector3d.Zero, Vector3d.One * (last * edge), layout,
+            topologyMetrics: GridTopologyMetrics.Rectangular(edge));
+        context.World.TryAddGrid(grid, out var slot).Should().BeTrue();
+        var center = Fixed64.FromFraction(quarters, 4);
+        var (body, _) = CreateBody(context, Vector3d.One * center, planar: false, mixed: false);
+
+        // A half-unit sphere covers centers inside its bounds plus one
+        // cell edge. On the finer lattice this cuts several outer planes.
+        var expected = new List<int>();
+        for (int x = 0; x <= last; x++)
+            for (int y = 0; y <= last; y++)
+                for (int z = 0; z <= last; z++)
+                {
+                    var index = new VoxelIndex(x, y, z);
+                    context.World.ActiveGrids[slot].TryGetVoxel(index, out var voxel).Should().BeTrue();
+                    bool covered = Inside(x) && Inside(y) && Inside(z);
+                    body!.Collider.CoversVoxel(voxel!.WorldIndex).Should().Be(covered);
+                    if (covered && !expected.Contains(voxel.ScanCellKey))
+                        expected.Add(voxel.ScanCellKey);
+                }
+        body!.Collider.PartitionCoordinates!.Select(cell => cell.CellKey).Should().Equal(expected);
+
+        bool Inside(int coordinate) => (coordinate * edge - center).Abs() <= Fixed64.Half + edge;
+    }
+
+    [Theory]
+    [InlineData(-1, 0, 0)]
+    [InlineData(0, -1, 0)]
+    [InlineData(0, 0, -1)]
+    public void MovingBeyondLastCoveredPlane_ShouldRemoveAllSpatialMemberships(int x, int y, int z)
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        var configuration = new GridConfiguration(Vector3d.Zero, Vector3d.One,
+            topologyMetrics: GridTopologyMetrics.Rectangular(Fixed64.FromFraction(1, 4)));
+        context.World.TryAddGrid(configuration, out _).Should().BeTrue();
+        var (body, _) = CreateBody(context, Vector3d.Zero, planar: false, mixed: false);
+        var cells = body!.Collider.PartitionCoordinates!;
+        cells.Should().NotBeEmpty();
+
+        // The trace still reaches the boundary plane, but none of its
+        // centers fall within one cell edge of the sphere.
+        Move(body, null, new Vector3d(x, y, z), mixed: false);
+
+        cells.Should().BeEmpty();
+    }
+
     [Fact]
     public void PartitionCollider_WithForeignPartitionedCollider_ShouldRejectContextMismatch()
     {

@@ -14,6 +14,44 @@ namespace Gravitas.Tests.Partitions;
 public sealed class SpatialTriggerWakeTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DirectEditAtFirstSharedCell_ShouldStillAdmitTriggerAtLaterCell(bool removeTrigger)
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.ThreeD;
+        context.Environment.Gravity = Fixed64.Zero;
+        var layout = new GridLayout(new GridDimensions(1));
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Right, layout), out _));
+        var center = Vector3d.Right * Fixed64.Half;
+        var body = new SolidBody(new TestMatterAgent(context), new LSSphereCollider()) { Mass = Fixed64.One };
+        body.Initialize(center, FixedQuaternion.Identity);
+        body.UseManualGrounding();
+        var trigger = new LSSphereCollider { IsTrigger = true };
+        trigger.InitializeWithNoBody(new TestMatterAgent(context,
+            new FixedTransform(center, FixedQuaternion.Identity, Vector3d.One)));
+        int enters = 0;
+        trigger.OnTriggerEnter += other =>
+        {
+            Assert.Same(body.Collider, other);
+            enters++;
+        };
+
+        var cells = body.Collider.PartitionCoordinates!;
+        Assert.Equal(2, cells.Count);
+        Assert.True(context.World.TryGetScanCell(cells[0], out var first));
+        Assert.True(first!.TryGetPartition(first.WorldIndex, out PhysicsPartition? partition));
+        if (removeTrigger)
+            partition!.RemoveStaticObject(trigger.Id);
+        else
+            partition!.SetDynamicObjectAwake(body.Collider.Id, false);
+
+        context.Simulate();
+        context.LateSimulate();
+        Assert.Equal(1, enters);
+    }
+
+    [Theory]
     [InlineData(1, 1, true, 1, 1)]
     [InlineData(1, 1, false, 0, 1)]
     [InlineData(1, -1, true, 0, 1)]

@@ -211,34 +211,11 @@ public sealed class GravitasCollisionService
             _traceScratch,
             Fixed64.Half);
 
-        var traversal = new GridTraversalState(world, GridTraversalPaddingMode.MaxCellEdge);
-        Span<Voxel> coverage = _coveredVoxels.AsSpan();
-        int coveredCount = 0;
-        Fixed64 previousEdge = default;
-        FixedBoundBox paddedBounds = default;
-        for (int i = 0; i < coverage.Length; i++)
-        {
-            Voxel voxel = coverage[i];
-            Fixed64 edge = traversal.GetCellEdge(voxel);
-            // A footprint can cross grids. With nonnegative cell edges we can
-            // pad the bounds once per edge change, including at fixed-point limits.
-            if (i == 0 || edge != previousEdge)
-            {
-                previousEdge = edge;
-                Vector3d padding = new(edge, edge, edge);
-                paddedBounds = FixedBoundBox.FromMinMax(collider.BoundsMin - padding, collider.BoundsMax + padding);
-            }
-
-            if (paddedBounds.Contains(voxel.WorldPosition))
-                coverage[coveredCount++] = voxel;
-        }
-
-        coverage = coverage.Slice(0, coveredCount);
         bool awake = kind == PhysicsMobilityType.Dynamic && collider.Body!.IsAwakeForCollision;
         // Our own departures invalidate the publication too. Capture its validity
         // before removing anything, so direct edits still force a full repair.
         bool published = collider.PublishedPartitionAwake == awake;
-        collider.Coverage.Update(world, coverage, _coveredCells, _context.SpareEditGuards);
+        UpdateCoverage(collider, world, _coveredVoxels.AsSpan());
         var cells = _coveredCells.AsReadOnlySpan();
         PhysicsMobilityType previousKind = GetStoredMobilityKind(collider.PartitionKind);
         if (published && previousKind == kind && SameCells(partitionedCoordinates.AsReadOnlySpan(), cells))
@@ -250,6 +227,35 @@ public sealed class GravitasCollisionService
         foreach (ScanCell cell in cells)
             PartitionCell(collider, partitionedCoordinates, cell, kind, awake);
         collider.PublishedPartitionAwake = awake;
+    }
+
+    private void UpdateCoverage(LSCollider collider, GridWorld world, Span<Voxel> coverage)
+    {
+        if (!coverage.IsEmpty && collider.Coverage.TryUpdateDenseBox(world, coverage, _coveredCells, collider.BoundsMin, collider.BoundsMax))
+            return;
+
+        var traversal = new GridTraversalState(world, GridTraversalPaddingMode.MaxCellEdge);
+        int coveredCount = 0;
+        ushort previousGrid = default;
+        FixedBoundBox paddedBounds = default;
+        for (int i = 0; i < coverage.Length; i++)
+        {
+            Voxel voxel = coverage[i];
+            // The resident trace is consumed synchronously. Every voxel in
+            // a contiguous grid run belongs to the same live generation.
+            if (i == 0 || voxel.GridIndex != previousGrid)
+            {
+                previousGrid = voxel.GridIndex;
+                Fixed64 edge = traversal.GetCellEdge(voxel);
+                Vector3d padding = new(edge, edge, edge);
+                paddedBounds = FixedBoundBox.FromMinMax(collider.BoundsMin - padding, collider.BoundsMax + padding);
+            }
+
+            if (paddedBounds.Contains(voxel.WorldPosition))
+                coverage[coveredCount++] = voxel;
+        }
+
+        collider.Coverage.Update(world, coverage.Slice(0, coveredCount), _coveredCells, _context.SpareEditGuards);
     }
 
     private static bool SameCells(ReadOnlySpan<WorldScanCellIndex> previous, ReadOnlySpan<ScanCell> current)

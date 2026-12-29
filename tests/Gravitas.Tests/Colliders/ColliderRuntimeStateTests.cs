@@ -2,6 +2,7 @@ using System;
 using FixedMathSharp;
 using FluentAssertions;
 using Gravitas.Colliders;
+using Gravitas.CollisionHandling;
 using Gravitas.Tests.Support;
 using GridForge.Spatial;
 using SwiftCollections;
@@ -12,11 +13,13 @@ namespace Gravitas.Tests.Colliders;
 public sealed class ColliderRuntimeStateTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void PairState_OnlyCompactBuffers_ShouldTransferBetweenColliders(bool holders)
+    [InlineData(false, 256)]
+    [InlineData(true, 256)]
+    [InlineData(false, 1024)]
+    [InlineData(true, 1024)]
+    public void PairState_OnlyCompactBuffers_ShouldTransferBetweenColliders(bool holders, int capacity)
     {
-        var pool = new ColliderPairState<object>.Pool();
+        var pool = new ColliderPairState<object>.Pool(capacity);
         var grown = new ColliderPairState<object>();
         object pair = new();
         for (int id = 0; id < 7; id++)
@@ -33,7 +36,7 @@ public sealed class ColliderRuntimeStateTests
 
         // Saturate the service cache. A collider beyond the cap keeps its
         // existing links while fresh colliders can still draw from the cache.
-        for (int i = 0; i < 256; i++)
+        for (int i = 0; i < capacity; i++)
         {
             var retired = new ColliderPairState<object>();
             retired.TryAddCollisionPair(i, pair);
@@ -53,6 +56,29 @@ public sealed class ColliderRuntimeStateTests
         excess.SinglePartnerId.Should().Be(2);
         replacement.SinglePartnerId.Should().Be(3);
         replacement.Read().NextOwned().Should().BeNull();
+    }
+
+    [Fact]
+    public void SpatialPool_ShouldReuseCompactLinksAcrossWholeFormationReplacement()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        var pool = context.Physics.PairStorage!;
+        var replacements = new ColliderPairState<CollisionPair>[1024];
+        for (int i = 0; i < replacements.Length; i++)
+        {
+            var retired = new ColliderPairState<CollisionPair>();
+            retired.TryAddCollisionPairHolder(i);
+            retired.Clear(pool);
+        }
+
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < replacements.Length; i++)
+            replacements[i].TryAddCollisionPairHolder(i, pool);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+
+        allocated.Should().Be(0);
+        for (int i = 0; i < replacements.Length; i++)
+            replacements[i].SinglePartnerId.Should().Be(i);
     }
 
     [Fact]

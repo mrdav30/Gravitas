@@ -27,10 +27,15 @@ internal readonly struct PartitionCandidate
 
     internal PartitionCandidate At(WorldVoxelIndex address) => new(address, Source, Target, _staticStyle);
 
-    // Planar callbacks may have withdrawn this attachment since nomination.
-    internal bool IsSpatialAwake(GridWorld world) =>
-        Resolve<PhysicsPartition>(world)?.HasAwakeMemberAt(Address) == true;
+    internal bool IsSpatialAwake(GridWorld world)
+    {
+        // Spatial callbacks run after distribution. The nominated source
+        // still covers this exact voxel, but its awake bit can change.
+        var cell = Resolve<PhysicsPartition>(world);
+        return cell != null && (cell.ContainsAwakeDynamicObject(Source) || cell.HasAwakeMemberAt(Address));
+    }
 
+    // Planar callbacks may have withdrawn this attachment since nomination.
     internal bool IsPlanarAwake(GridWorld world) =>
         Resolve<PhysicsPartition2D>(world)?.HasAwakeMemberAt(Address) == true;
 

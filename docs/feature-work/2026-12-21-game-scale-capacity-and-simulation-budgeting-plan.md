@@ -11,7 +11,7 @@ Follow [Active Coordination](feature-work-overview.md#active-coordination).
 The maximum-distance [sphere sweep](issue-tracker.md#grv-issue-209)
 and [raycast](issue-tracker.md#grv-issue-213) fixes are in place.
 See [remaining Phase 8 work](#remaining-phase-8-work) for the GridForge
-handoff after the [supported movement comparison](#supported-movement).
+handoff after the [formation comparison across scan layouts](#formation-layouts).
 [Phase 10](#phase-10) owns integrated verification. The
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12) remains on hold for Trailblazer.
 
@@ -9259,16 +9259,258 @@ misses trace back to distribution. Keep this scene in the paced host
 checks in [Phase 10](#phase-10). An occasional crowded p99 above 5 ms
 precludes claiming a guaranteed 60 Hz host capacity.
 
+<a id="formation-layouts"></a>
+
+#### Supported formation across scan layouts · 2026-12-29
+
+[056](benchmark-signal-hardening-backlog.md#grv-benchmark-056) began with
+205 and 208 misses in 281 ticks at 256 supported movers on `48e7b788`.
+See the [original budget](#formation-budget-sheet), [scratch](#bounded-scratch),
+[island](#island-wake) and [physical voxel](#supported-movement) comparisons.
+Here one group passes a gate at 32 Hz on **unit physical voxels**.
+Every mover keeps floor support and clears in 22 ticks. This isolates
+movement from [distributed wake at 60 Hz](#distributed-wake-closeout).
+
+**Reproduction.** Before edits, Windows x64 Release `2011ca82` on an
+i7-9700K with tiering disabled ran `verify-formation-3d` under 10 ms for all 281 ticks. In
+[`unit-world-3d 512` and `unit-world-3d 1024`](../../tests/Gravitas.Benchmarks/SCENARIOS.md#unit-world-3d-reference)
+the 512 case passed all 192 steps. At 1,024, 140 steps exceeded 10 ms,
+including 64 of 66 passage steps. Use SDK 10.0.405, local GridForge
+`d21f15ae`, FixedMathSharp `f038d792`, SwiftCollections `a2e6b27f`
+and Chronicler `9cf9296f`. Set `GRAVITAS_STRATEGY_FRAME_CSV=1`.
+Keep identical binaries except `Gravitas.dll`. Repeat in alternating
+order, separating runtime defaults from `DOTNET_TieredCompilation=0`.
+Use the [budget contract](#budget-contract) with a 10 ms physics
+screen and a 31.25 ms scenario ceiling. No host reserve or permitted
+miss rate has been assigned. Use ticks 9–200 after warmup.
+Passage spans 27–48, 91–112 after reset,
+and 155–176 after replacement. The hashes are
+`05f69c0748c75c7e8422053f0e90825d` and `db76c416185ad867be11b880635a39be`.
+
+**Where time went.** In separate instrumented copies time refresh,
+candidate collection, sorting, dispatch and solve around the spatial
+service calls. Count dynamic and static-style visits in `Nominate`,
+member probes in `HasAwakeMemberAt`, list entries before sorting and
+pair updates. At 1,024 on 8³, HEAD passage medians were 3.93 ms refreshing,
+0.75 collecting, 0.20 sorting, 2.91 dispatching and 3.54 solving.
+These probes include instrumentation and machine load. Use the paired
+runs below for budgets.
+
+| Scan | Dynamic / static-style visits | Awake IDs probed | Entries sorted | Pair updates |
+| --- | ---: | ---: | ---: | ---: |
+| 1³ | 26,370 / 27,816 | 12,336 → 0 | 27,648 → 1,024 | 1,024 |
+| 8³ | 15,516 / 1,630 | 5,209 → 0 | 1,600 → 1,024 | 1,024 |
+| 16 × 4 × 16 | 66,544 / 2,808 | 27,392 → 0 | 2,592 → 1,024 | 1,024 |
+
+The first change kept neighbor visits intact. An intact awake source
+and fully published partner with complete box footprints need only the
+first shared physical voxel. Check the live source bit there before
+searching for another awake member. Preserve the general path for
+direct edits, sleeping sources and irregular coverage. The second change
+skips repeated center checks and membership lookups inside a dense
+rectangular range. GridForge still supplies the resident trace and cell
+ranges. Keep exact clipping and [cell ordering](../site/guides/COLLISION_BROAD_PHASE.md#update-coverage).
+Cached impulses during settling use the existing checked inverse-mass
+scale. Moving contacts did not execute that warm start.
+
+**Replacement wake.** With only the coverage, nomination and response
+changes, 1,024 movers improved from 7.34 to 5.29 ms median at runtime
+defaults. Misses fell from 26 to 8 of 768. Yet tick 145 still missed
+in all four launches, and in all four with tiering off. In four separate
+probes, sample `GC.CollectionCount` and `GC.GetTotalPauseDuration`
+around the step. A 5.91–8.74 ms collection pause coincided with
+allocating 768 compact link buffers of 192 B each. Host replacement
+on tick 137 had already allocated 6,021,656 B.
+
+Test 1,024 reference slots in both pools in disposable copies. The four
+tick-145 probes fell from 10.95–15.15 to 4.60–7.39 ms with zero bytes
+and no pause in the step. Retain the change only for spatial contacts,
+where this burst was measured. Reserving references for 1,024 bodies adds
+6,144 B at x64 setup even for a planar-only context. Up to 147,456 B
+more cleared buffers can remain available after retirement. Keep the
+planar limit at 256. Larger bursts and promoted tables retain the existing
+overflow policy. The [replacement](benchmark-signal-hardening-backlog.md#grv-benchmark-057)
+comparison still owns command costs and reuse across rates.
+
+**Default 8³ scans.** Four pairs per size and compilation mode, pooled
+nearest-rank milliseconds for `Simulate` plus `LateSimulate`. Launches
+differed enough that the earlier single-run reproduction is unsuitable
+for estimating the saving. Each row compares the final build against a
+fresh run of the frozen baseline.
+
+| Actors, compilation | HEAD p50 / p95 / p99 / max | Candidate p50 / p95 / p99 / max | Over 10 ms of 768 | Longest run |
+| --- | --- | --- | ---: | ---: |
+| 512, default | 3.143 / 4.870 / 6.745 / 9.165 | 2.376 / 3.740 / 5.722 / 7.479 | 0 → 0 | 0 → 0 |
+| 1,024, default | 8.184 / 12.502 / 17.685 / 32.036 | 5.682 / 8.219 / 9.674 / 13.416 | 115 → 6 | 21 → 1 |
+| 512, tiering off | 3.808 / 6.234 / 9.278 / 53.139 | 3.161 / 7.051 / 9.931 / 19.011 | 7 → 7 | 5 → 1 |
+| 1,024, tiering off | 9.831 / 15.873 / 19.260 / 23.541 | 7.186 / 15.063 / 29.130 / 61.175 | 352 → 108 | 48 → 37 |
+
+| Passage at 1,024 | HEAD p50 / p95 / p99 / max | Candidate p50 / p95 / p99 / max | Over 10 ms of 88 |
+| --- | --- | --- | ---: |
+| First, default | 8.994 / 12.220 / 23.741 / 23.741 | 6.189 / 8.363 / 9.909 / 9.909 | 16 → 0 |
+| Reset, default | 8.873 / 15.912 / 32.036 / 32.036 | 6.369 / 9.299 / 10.979 / 10.979 | 25 → 2 |
+| Replacement, default | 8.342 / 11.006 / 11.938 / 11.938 | 5.989 / 8.747 / 10.158 / 10.158 | 11 → 1 |
+| First, tiering off | 10.326 / 16.728 / 17.817 / 17.817 | 7.885 / 21.285 / 55.239 / 55.239 | 51 → 25 |
+| Reset, tiering off | 11.062 / 18.893 / 19.946 / 19.946 | 7.879 / 16.992 / 31.761 / 31.761 | 63 → 18 |
+| Replacement, tiering off | 10.425 / 13.767 / 14.949 / 14.949 | 8.058 / 10.605 / 11.913 / 11.913 | 56 → 11 |
+
+At 512, passage medians were 3.534 → 2.591 ms with defaults and
+4.242 → 3.636 ms with tiering off. With defaults the 1,024 scenario
+p50 / p95 / p99 / max changed from 8.307 / 12.805 / 17.720 / 32.273
+to 5.804 / 8.464 / 10.165 / 13.416 ms.
+
+With runtime defaults, every pair improved total physics time at
+both populations. At 1,024, passage misses fell from 52 to 3 of 264.
+All three candidate misses were isolated. The slowest HEAD scenario
+tick incurred 1.02 ms debt, cleared the next tick. Neither candidate
+population missed the 31.25 ms ceiling.
+
+**Replacement through wake.** With defaults, replacement entry at 1,024
+was slower in all four pairs. Tick 137 scenario median / max rose from
+6.90 / 7.43 to 9.47 / 11.17 ms. Physics itself was at most 1.33 ms on
+either build that tick. At 145 physics median / max fell from
+15.35 / 19.33 to 4.96 / 6.44 ms. The sum of scenario time on ticks
+137–145 fell by 14–44% across the four pairs. Measured gen 0 / 1 / 2
+collections over the run changed from 2 / 1 / 0 to 1 / 0 / 0.
+Separate probes bracketing commands and physics found 7.33 ms of
+collection inside the HEAD wake and 1.58 ms in the final replacement
+command. With tiering off the pauses were 8.55 and 2.85 ms respectively.
+This accounts for part of the slower entry. The surrounding host work
+and the collection schedule both matter.
+
+**Variability.** With tiering off, one pair at each size cost more
+total physics time on the candidate. Background load varied. At 512,
+HEAD incurred 21.98 ms scenario debt, cleared in two ticks. At 1,024,
+the candidate missed the scenario ceiling five times against none on
+HEAD. Peak debt was 29.96 ms with recovery within three ticks. The
+61.17 ms worst step was tick 192 entering sleep, with zero physics
+bytes. Other launches also showed stalls on passage. Separate probes around
+the full step used Windows `QueryThreadCycleTime`. With tiering off on
+tick 192 they measured 42.10 → 43.73 million cycles while elapsed time
+rose from 12.53 to 19.10 ms without a collection. Under defaults those
+probes recorded 30.42 → 28.19 million cycles and 8.47 → 8.79 ms.
+Summed physics cycles across ticks 9–200 improved with tiering off
+(5.72 → 4.72 billion) and rose with defaults (4.55 → 4.77 billion).
+One pair per mode under varying load cannot attribute the worst stall.
+
+Repeat two more pairs in opposite orders with tiering off, sampling
+total machine CPU utilization over each launch. At 512 neither build
+missed and physics medians fell from 3.71 to 2.84 ms. At 1,024 the
+first pair averaged 40% / 38% CPU on HEAD / candidate. Physics medians
+were 10.15 / 6.56 ms with 99 / 0 misses. A concurrent build interrupted
+the second comparison. Load averaged 56% / 33%. Its 140 / 0 misses
+cannot establish the size of a speedup. Across these two repeats the
+candidate maxima were 6.98 and 9.35 ms. Retain the adverse launches above.
+
+[Fixed-geometry layout sweep](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#formation-layouts)
+results before enlarging the spatial pool favor grouping the unit
+voxels. At 1,024 the 8 × 3 × 8 and
+16 × 4 × 16 scans each missed 1/132 passage ticks. Scanning at 1³
+missed all 132. Keep 8³ as the general default. Rerun on stacked floors
+before specializing the vertical dimension.
+
+**Reuse.** Extend the disposable driver to eight 64-step cycles after
+warmup, resetting at 73 and replacing every 64 ticks from 137. Keep the
+global query schedule. Both 520-frame comparisons matched the [earlier
+extended traces](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#formation-respawn).
+At 512 and 1,024, first wake saved 57,368 and 114,712 physics bytes.
+The reset cycle allocated zero. Physics allocation on every replacement
+wake fell from 49,152 and 147,456 B to zero. The first replacement still
+grew partition storage by 76,368 and 155,728 B during march and passage.
+The following five cycles used zero physics bytes throughout. Host
+construction still allocated about 3 and 6 MB per wave.
+
+At 512 and 1,024, setup allocated 80,238,208 → 80,244,352 and
+128,148,728 → 128,154,696 B. With a collection after each cycle, the last
+five retained about 81.24 → 81.23 MB and 129.58 → 129.54 MB. Process
+peak working sets were 194 → 193 MiB and 279 → 286 MiB. These single
+memory runs overlapped correctness checks. Exclude them from timing.
+The 1,024 peak increase did not correspond to retained heap growth.
+
+**Controls before the pool change.** With tiering off, pair each command
+with HEAD. All traces,
+work counts and terminal results matched. `verify-formation-3d` stayed
+below 10 ms for all 281 ticks on both builds. Its maximum rose from
+2.79 to 3.30 ms. The planar counterpart stayed below 3 ms.
+`unit-world-3d 32` stayed below 0.35 ms and `unit-world-3d distributed`
+retained its 920,496 B total, with 1 → 0 physics misses.
+`volley-3d <shots> sync auto` had 2 → 1 misses at 512 and 8 → 6 at
+1,024. These single pairs screen for regressions.
+
+For the older physical grid use `scale-formation-3d 1024 shared mass 8`.
+The first comparison was slower. Three further pairs reversed that
+result. Over four pairs, median physics fell from 6.624 to 6.231 ms,
+p99 rose from 8.983 to 9.185 ms and both missed 2/768. Size 16 missed
+3 → 2 ticks in one pair. Keep these separate from scan sizing.
+
+In four pairs of `melee-3d 256 split sync`, less scratch grew during
+approach, leaving 114,712 B to grow at frame 17 instead. Total physics
+allocation stayed at 3,609,976 B. Cold impact was faster in every pair
+(8.40–9.01 → 8.06–8.33 ms), with no allocation from hold through recovery.
+For a pooled **shared** front, run `sustain replay melee-3d 256` and
+`sustain measure melee-3d 256` with `GRAVITAS_STRATEGY_SOAK_CYCLES=4`.
+HEAD and both variants matched work, terminal and replay hashes.
+Both variants initially allocated 24,624 B more in physics on first
+approach. Two more HEAD / final pairs had zero and 24,624 B extra.
+In a separate probe on tick 9, nominations fell from 292 to 256.
+The candidate postponed 28,696 B of scratch growth until tick 16
+(1,020 → 888 nominations). Both reached capacity 2,048 at impact.
+That shift explains the tick 16 increase. It leaves the intermittent
+24,624 B on tick 9 unattributed. The three repeat encounters allocated
+zero physics bytes on all builds. Keep this cold
+cost with [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058).
+
+**Final controls.** With tiering off the distributed wake matched
+920,496 B and peaked at 4.78 ms. A busy screening run recorded one
+20.63 ms step at 256 movers, seven split melee misses and 4 / 8 misses
+in the 512 / 1,024 volleys. Physical sizes 8 / 16 missed 15 / 59 times.
+Repeat those five controls twice in opposite orders. All work counters
+and traces matched. The 256 reference stayed below 10 ms on both builds
+throughout both repeats. Split melee missed 0 → 1 times in 114 ticks
+with the same allocation shift as before. Volley misses changed from
+4 → 2 and 16 → 17 in 256 ticks per size. One candidate 1,024 volley
+step took 59.23 ms. Physical size 8 reversed direction between pairs
+(119 → 67 and 3 → 67 misses), as did size 16 (97 → 65 and 26 → 66).
+Size 16 added up to 7,320 B on individual replacement ticks despite
+lower total physics allocation. Treat these variable-load controls as
+regression checks on behavior and allocation. Recheck combat timing
+under controlled load before drawing a performance conclusion.
+
+**Disposition.** Close 056 for repeated supported movement. The 256
+reference and the 512 and 1,024 default-layout passage medians are
+within the [screen](#budget-contract). The 1,024 default passage p99
+of 10.16 ms still flags the stage. Keep the 512 control and 1,024 target
+in [paced host verification](#phase-10). Reopen on reproducible overruns
+attributable to support or partition work, new warm bytes or replay drift.
+The varying load and incomplete host workload rule out a population
+guarantee. Keep [057](benchmark-signal-hardening-backlog.md#grv-benchmark-057)
+for replacement and [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)
+for first-contact and sustained combat work.
+
+**Verification.** The runtime changes add 104 net lines across seven
+Gravitas files. No public contract, dependency or host setup change.
+Independent review checked the dense range proof, sparse and overlay
+fallback, direct edits, wake order, fixed-point scaling and pool bounds.
+New tests cover per-axis clipping and empty footprints, an earlier cell
+losing membership or its awake bit, overflow and allocation-free transfer
+of a whole formation. Both target frameworks built. Windows x64 passed
+10,334 Release and 10,195 ReleaseLean tests with full reported line,
+branch and executable-method coverage. Linux x64 passed 441 and 429
+focused tests. All 14 replay fixtures agreed across the four lanes.
+ARM64 remains a CI check. Local captures, diagnostic scripts and reports
+are under `artifacts/formation-2011ca82`.
+
 #### Remaining Phase 8 work
 
 **2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
 owns the standalone checks after the migration in `8948e50b`. The
 [respawn investigation](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#formation-respawn)
 separated recurring coverage allocations from first replacement growth.
-Use [distributed wake](#distributed-wake-closeout) as a control while
-comparing formation across layouts. Protect the 512 and 1,024 workloads. The 500-actor
+Keep [distributed wake](#distributed-wake-closeout) at 1,024 and
+[formation movement](#formation-layouts) at both 512 and 1,024 as controls.
+The 500-actor
 [combined host](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#combined-host-follow-up)
-is deferred until the owner requests it. Resume 056 after the standalone
+is deferred until the owner requests it. Resume 058 after the standalone
 handoff without waiting for that rerun.
 
 Preserve `2654f197` and the [055 control](#sustained-crossing-cost).
@@ -9282,17 +9524,12 @@ physics work. Profile one factor at a time, checking instrumented runs
 against uninstrumented controls. Separate commands, queries, motion,
 partition refresh, narrow phase, response, CCD and host work.
 
-1. **Supported movement ([056](benchmark-signal-hardening-backlog.md#grv-benchmark-056)).**
-   Follow the [paired results](#supported-movement). At 1,024, separate
-   the cost of rejecting dynamic neighbors from updating floor contacts.
-   Protect 512 and check [distributed wake](#distributed-wake-closeout)
-   when changing support or traversal.
-2. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
+1. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
    Recheck spatial impact and sustained hold after the [distribution
    changes](#spatial-distribution). Isolate first-contact allocation and
    island construction from six passes of velocity refresh and impulses.
    Keep independent movement, split fronts and pooled encounters as controls.
-3. **Synchronized volleys ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).**
+2. **Synchronized volleys ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).**
    Separate 18,432 voxel visits from occupant checks in the
    [1,024-shot reference](#volley-density). Keep candidate order, hit
    counts and recoil. Compare launch through retirement at 512 and 1,024,
@@ -9300,7 +9537,7 @@ partition refresh, narrow phase, response, CCD and host work.
    sustained 128-shot timing, [planar impacts](#planar-burst-impact),
    [circle](#planar-circle-sweeps), [static](#planar-static-collection)
    and [moving-target](#planar-relative-sweeps) controls.
-4. **Replacement ([057](benchmark-signal-hardening-backlog.md#grv-benchmark-057)).**
+3. **Replacement ([057](benchmark-signal-hardening-backlog.md#grv-benchmark-057)).**
    Compare host reuse and fresh construction under identical retirement,
    registration and query schedules. Check quiet frames after respawn,
    allocation at 20 Hz and recovery from whole and batched replacement.
