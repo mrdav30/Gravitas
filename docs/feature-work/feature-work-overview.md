@@ -28,17 +28,14 @@ instead of burying it in notes.
 
 ## Active Coordination
 
-**Current priority — GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back).**
-Gravitas now keeps [physics roles on scan cells](../site/guides/COLLISION_BROAD_PHASE.md#inspect-a-region).
-Recheck [055 rotation](benchmark-signal-hardening-backlog.md#grv-benchmark-055)
-with and without departures, melee, volleys and sparse edits before handoff.
-Protect [supported formation movement](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#formation-layouts)
-at 512 and 1,024 actors and [distributed wake](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#distributed-wake-closeout)
-as separate controls.
-
-[Game-Scale Capacity and Simulation Budgeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#implementation-sequence)
-is on hold until the [standalone handoff](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).
-The [500-actor combined host](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#combined-host-follow-up)
+**Current priority — agree on the next Phase 8 investigation.**
+The [GridForge handoff](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#standalone-handoff)
+is complete. Gravitas owns collision costs on [scan cells](../site/guides/COLLISION_BROAD_PHASE.md#inspect-a-region).
+Retain [rotation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#regional-rotation),
+[supported movement](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#formation-layouts)
+and [distributed wake](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#distributed-wake-closeout)
+as separate controls in [Game-Scale Capacity and Simulation Budgeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).
+The [500-actor combined host](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#combined-host-follow-up)
 is a separate deferred decision. Revisit it only at the owner's request.
 
 The target is a large horde converging on fighting agents.
@@ -125,9 +122,8 @@ host-facing need appears.
     variant each used 24 warmups and 65 samples per phase. Revisit a spatially
     limited rebuild if representative streamed batches exceed a host's
     physics-step budget.
-  - When adopting priority-aware GridForge packages, update the standard and
-    Lean references together and use `GridTracer.Resident` in both dependency
-    modes. The current package-mode alias uses the GridForge 10.2 spelling.
+  - Adopt compatible scan-cell packages together in standard and Lean.
+    Both dependency modes use `GridTracer.Resident`.
     Recheck native and mixed queries against a lower collider covered by an
     empty upper grid in the package builds. See the
     [GridForge priority closeout](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/named-grids-and-priority-lookup-plan.md#phase-3--validate-and-close).

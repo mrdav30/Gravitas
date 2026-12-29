@@ -615,7 +615,13 @@ Host-defined scan-cell partitions contribute to the lookup allowance. Linked-col
 filtering reserves the binary-search comparison bound from the live suppressed
 pair count. Multiple joints or ragdoll rules suppressing one pair share that
 entry. Identical work and results assume matching collider order, equivalent
-query state, and the same inputs and limits. Evaluate query and complete-step
+query state, and the same inputs and limits.
+
+Use matching scan dimensions and host partitions on lockstep peers.
+A wider scan cell can bring an off-path collider into the candidate list.
+Checking it costs work even though the hit set stays the same. After a
+layout change, an old limit can yield `WorkBudgetExceeded`. Measure the
+new work with ample budget before choosing a limit. Evaluate query and complete-step
 latency separately on representative workloads.
 
 ## Bounded collider posture clearance

@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-29 · Phase 9 complete · Phase 8 awaits standalone partition checks**
+**2026-12-29 · Phase 9 complete · GridForge standalone handoff complete**
 
 How many agents can move, fight and fire together while the host still has
 time for the rest of the game? Report the largest passing population tested,
@@ -56,7 +56,7 @@ workload and identity.
 | --- | --- | --- |
 | [205](issue-tracker.md#grv-issue-205) | Planar strategy verification stops before frame 44 simulation. | Restored in [Phase 1](#phase-1). |
 | [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033) | The short 1,024-actor spatial run peaked at 128 awake. Crowded physics alone took 14.55 ms median at 60 Hz. | Measure first wake, sustained movement and concentrated contact separately. |
-| [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055) | 1,024 spinning off-center spheres took 25.58–25.83 ms even in discrete mode at 32 Hz. | Isolate the cost with matched discrete controls. |
+| [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055) | 1,024 spinning off-center spheres took 25.58–25.83 ms even in discrete mode at 32 Hz. | Retain the [matched discrete controls](#regional-rotation). |
 | [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053) | Origin placement changes rotational candidate counts. A smaller query lost conservative stops. | Revisit only if representative gameplay misses its budget and profiling implicates this search. |
 
 These observations predate the benchmark and test commit `951c794e`.
@@ -164,7 +164,7 @@ tiers pass after a miss, investigate the reversal before reporting a limit.
 ### Phase 1 — Restore the strategy reference
 
 **Verified locally 2026-12-21.** The baseline was clean `7d4f90b0`
-on Windows x64 Release with the [055 local stack](benchmark-signal-hardening-backlog.md#grv-benchmark-055)
+on Windows x64 Release with the [055 local stack](https://github.com/mrdav30/Gravitas/blob/68c5b417ccdba8b376e08d3edbbfb13105036643/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-055)
 and tiering off. Both planar sizes failed at frame 44 in the verifier
 and the soak. Both spatial sizes passed. A disposable [launch probe](issue-tracker.md#grv-issue-205)
 isolated the planar scene limit. Both strategy scenes now use the
@@ -9250,7 +9250,7 @@ phase summaries, CSVs, replay outputs and validation logs.
 
 **Disposition.** Close 033 for the first-wake and recurring distribution
 costs. Keep unit voxels and the default scan dimensions. The [scan
-comparison](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#distributed-wake)
+comparison](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#distributed-wake)
 preserves the trace across four layouts. See the [previous soaks](#distributed-strategy-reference)
 and [earlier movement comparison](#supported-movement) for the physical
 size history. Reopen if first wake grows with the sleeping population,
@@ -9402,7 +9402,7 @@ the second comparison. Load averaged 56% / 33%. Its 140 / 0 misses
 cannot establish the size of a speedup. Across these two repeats the
 candidate maxima were 6.98 and 9.35 ms. Retain the adverse launches above.
 
-[Fixed-geometry layout sweep](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#formation-layouts)
+[Fixed-geometry layout sweep](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#formation-layouts)
 results before enlarging the spatial pool favor grouping the unit
 voxels. At 1,024 the 8 × 3 × 8 and
 16 × 4 × 16 scans each missed 1/132 passage ticks. Scanning at 1³
@@ -9412,7 +9412,7 @@ before specializing the vertical dimension.
 **Reuse.** Extend the disposable driver to eight 64-step cycles after
 warmup, resetting at 73 and replacing every 64 ticks from 137. Keep the
 global query schedule. Both 520-frame comparisons matched the [earlier
-extended traces](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#formation-respawn).
+extended traces](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#formation-respawn).
 At 512 and 1,024, first wake saved 57,368 and 114,712 physics bytes.
 The reset cycle allocated zero. Physics allocation on every replacement
 wake fell from 49,152 and 147,456 B to zero. The first replacement still
@@ -9500,20 +9500,75 @@ focused tests. All 14 replay fixtures agreed across the four lanes.
 ARM64 remains a CI check. Local captures, diagnostic scripts and reports
 are under `artifacts/formation-2011ca82`.
 
+<a id="regional-rotation"></a>
+
+#### Rotation on shared scan cells
+
+**2026-12-29 · GRV-Benchmark-055.** Repeat the [matched crossing
+experiment](#sustained-crossing-cost) after the GridForge migration.
+Start with Gravitas `68c5b417` and GridForge `38cd9ec`. Keep the Gravitas
+DLL fixed for the teardown correction. Compare with Gravitas `e009af32`
+and GridForge `0da5b488`. The [standalone comparison](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#standalone-handoff)
+specifies the shared dependencies and other controls. This measures the
+whole migration including intervening optimizations.
+
+Use Windows x64 Release, default compilation and absolute deadlines at
+32 Hz. Arrange 1,024 separated spheres at pitch 5 on unit voxels with
+8³ scans. Rotate about Y at 1 rad/s and reverse on every step starting
+with step 35. Compare offset mass (F) with displaced pivot (O). Shift
+each scene along X by 0 (C), −⅛ (L) or +⅛ (H). Run FC, OH, FL, OC, FH,
+OL twice per process with fresh worlds. Launch regional then voxel,
+reverse both orders and repeat. Pool steps 50–97 of the second round.
+Time both simulation phases together and count late frames including
+wake delay and input. Sample sorted collider identities separately.
+
+Each crossing replaced 160 of 1,600 regional memberships, down from
+9,216 of 27,648 voxel memberships. The shifted scenes had no departures.
+All six terminal hashes matched across the old pair, HEAD and the fix.
+
+The first sphere's shift-corrected position matched every step within
+each pivot layout. Compare pivots separately because their fixed-point
+transforms can round differently.
+
+| 1,024 spheres | Physics p50 / p95 / p99 / max ms | Over 10 ms | Longest run | Median thread cycles, millions |
+| --- | ---: | ---: | ---: | ---: |
+| Voxel, crossing | 10.05 / 11.56 / 12.73 / 16.99 | 103/192 | 9 | 35.64 |
+| Regional, crossing | 5.83 / 6.81 / 7.52 / 9.71 | 0/192 | 0 | 20.83 |
+| Voxel, no departure | 6.90 / 8.51 / 15.78 / 31.31 | 9/384 | 4 | 24.59 |
+| Regional, no departure | 5.72 / 6.83 / 7.79 / 10.89 | 1/384 | 1 | 20.49 |
+
+**Close the departure signal.** The median crossing premium fell
+from 3.15 to 0.11 ms. No measured step allocated physics memory.
+All regional frames finished within 31.25 ms including input and wake
+delay. Four voxel frames finished late. Setup allocated about 70.3 MB
+per regional world against 86.0 MB. Peak process working sets reached
+196 MiB on regions and 198 MiB on voxels. With 256 spheres unpaced
+and tiering disabled, crossing medians fell from 2.40 to 1.24 ms.
+Without departures they fell from 1.47 to 1.22 ms. Retain both sizes.
+Reopen on sustained motion overruns, a renewed departure penalty, warm
+allocations or replay drift.
+
+The preliminary run before the last edit guards had a 61.91 ms spike
+and 13 late frames in one regional window. Keep it as evidence of timing
+variation. [First use and scheduling](#phase-9) and [rotational CCD](benchmark-signal-hardening-backlog.md#grv-benchmark-053)
+remain separate. Raw launches, per-window tails, setup bytes, thread
+cycles and comparison scripts are under `artifacts/standalone-68c5b417`.
+
 #### Remaining Phase 8 work
 
-**2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
-owns the standalone checks after the migration in `8948e50b`. The
-[respawn investigation](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#formation-respawn)
+**2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
+completed standalone checks after the migration in `8948e50b`. The
+[respawn investigation](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#formation-respawn)
 separated recurring coverage allocations from first replacement growth.
 Keep [distributed wake](#distributed-wake-closeout) at 1,024 and
 [formation movement](#formation-layouts) at both 512 and 1,024 as controls.
 The 500-actor
-[combined host](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#combined-host-follow-up)
-is deferred until the owner requests it. Resume 058 after the standalone
-handoff without waiting for that rerun.
+[combined host](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#combined-host-follow-up)
+is deferred until the owner requests it. Agree on the scope of 058
+before resuming Phase 8. Its standalone control is recorded in the
+[handoff](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#standalone-handoff).
 
-Preserve `2654f197` and the [055 control](#sustained-crossing-cost).
+Preserve `2654f197` and the [055 control](#regional-rotation).
 The earlier sizes 8 and 16 varied **physical voxel dimensions**.
 The [unit-world reference](../../tests/Gravitas.Benchmarks/SCENARIOS.md#unit-world-3d-reference)
 at `e009af32` holds physical geometry fixed. Compare scan dimensions at
@@ -9530,8 +9585,10 @@ partition refresh, narrow phase, response, CCD and host work.
    island construction from six passes of velocity refresh and impulses.
    Keep independent movement, split fronts and pooled encounters as controls.
 2. **Synchronized volleys ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).**
-   Separate 18,432 voxel visits from occupant checks in the
-   [1,024-shot reference](#volley-density). Keep candidate order, hit
+   Recount the 18,432 voxel visits in the [1,024-shot reference](#volley-density)
+   alongside scan-cell visits and occupant checks. Reproduce the
+   [coarse-voxel impact regression](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#physical-size-of-a-scan-cell)
+   for both automatic and continuous policies. Keep candidate order, hit
    counts and recoil. Compare launch through retirement at 512 and 1,024,
    including [512-shot scheduling](#volley-impact-variation). Retain
    sustained 128-shot timing, [planar impacts](#planar-burst-impact),
@@ -9582,7 +9639,7 @@ Windows x64, i7-9700K, .NET 10.0.16, SDK 10.0.405, Release. Start from
 `1ea7caf5`, GridForge `0f9b614d`, Chronicler `66e67060`). The historical pair
 uses its own pins including FixedMathSharp `520905f9`. Check the loaded
 DLLs against each build. Use the same crossing driver in all three.
-Run the [1,024-body fixture](benchmark-signal-hardening-backlog.md#grv-benchmark-055)
+Run the [1,024-body fixture](https://github.com/mrdav30/Gravitas/blob/68c5b417ccdba8b376e08d3edbbfb13105036643/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-055)
 at 32 Hz. Advance 33 ticks, run 16 more, reversing spin before each
 except the first, then reverse before each of 48 timed steps. Repeat in
 a new world for the other origin layout. Both layouts retained their own

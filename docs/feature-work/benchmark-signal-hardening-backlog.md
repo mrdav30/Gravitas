@@ -68,54 +68,6 @@ with the host and warmed volleys under [059](#grv-benchmark-059).
 
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-061)
 
-<a id="grv-benchmark-055"></a>
-
-#### GRV-Benchmark-055 — Spatial step cost with many off-center rotating bodies
-
-[Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Discrete orbits](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#discrete-orbits)
-
-On `1fb4fbd4`, 1,024 separated spatial spheres with offset mass took
-25.58–25.83 ms per discrete step. Time 48 steps after one initial step
-and 16 warmups. The provisional cap at 32 Hz is 10 ms.
-
-**Original orbit recipe.** Windows x64 .NET 10.0.16 Release, `UseLocalLsfStack=true`,
-FixedMathSharp `5bd231eb`, SwiftCollections `bf4613b9`, GridForge `9c7c8035`,
-Chronicler `97384a6a`, Gravitas DLL SHA-256 prefix `575BCDA5F64B`.
-Set `$env:DOTNET_TieredCompilation='0'`. Run the disposable driver as
-`dotnet Gravitas.Benchmarks.dll` and repeat with `reverse` in a fresh
-process. Adapt the [053 orbit workload](#grv-benchmark-053) to 32 columns,
-8 or 32 rows, pitch 5 and grid (−8,−4,−8) to (168,4,168). Use unit mass,
-radius ½, 1 rad/s, 32 Hz, no sleep, gravity, damping, air or static targets,
-and manual spatial grounding. For partial participation, enable continuous
-collision on one source per 4×4 patch, keeping the offset on all bodies.
-
-[Repeated crossings](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#partition-detachment) against `3a27ed0a`
-fell from 10.50 to 10.12 ms and 10.42 to 10.07 ms with tiering off.
-Offset-mass p95 rose from 11.35 to 11.69 ms. With default tiering and
-normal scheduling the first 48 measured steps missed 10 ms on 635 versus
-578 of 1,440 steps across 30 pairs. The median difference depended on
-process order. Later layouts were close.
-
-[Phase 9](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9) found larger variation between identical
-binaries than the earlier paired difference. At 32 Hz the public paced
-loop still exceeded 10 ms on 120/192 Windows steps and 168/192 WSL steps.
-
-[Matched sustained rotation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#sustained-crossing-cost) on
-`e7ef29df` kept 27,648 memberships. Replacing 9,216 each tick raised
-median physics from 7.06 to 9.85 ms on Windows and 7.74 to 10.63 ms on
-WSL. Both layouts showed the increase. It includes removing old roles
-and publishing new ones. In four aligned turns, eight ticks per turn
-replaced memberships. Those ticks accounted for 15 of 16 physics misses.
-[Supported movement](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#supported-movement)
-had no departures on the first wake tick and at most 1,536 per passage
-tick at 1,024. Revisit partition lifecycle costs for a host with frequent
-synchronized crossings. Keep shared cells, planar orbits, melee and
-volleys as controls.
-
-Rotational candidate admission stays in [053](#grv-benchmark-053).
-
-[Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-055)
-
 <a id="grv-benchmark-058"></a>
 
 #### GRV-Benchmark-058 — Dense melee exceeds the physics budget in both dimensions
@@ -135,6 +87,11 @@ The pooled shared front used 0–24,624 B more on first approach and zero
 physics bytes in the next three encounters. Candidate scratch growth
 moved from tick 9 to 16. Trace the intermittent extra bytes on tick 9
 and check both windows together under each layout.
+The [standalone check](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#standalone-physics-controls)
+also recorded 13,296 B more per cold split encounter and 23,032 B more
+on the shared front against the older voxel pair. Both holds used zero
+physics bytes. Compare the whole encounter before attributing the change.
+
 Separate first-contact allocation and island construction from velocity
 refresh and impulses over six passes. Compare pooled and cold fights, shared
 and split fronts, 128 spatial and supported movement. Verify support,
@@ -155,7 +112,16 @@ All 152 reference repeats at 1,024 exceeded 10 ms. One short 512-shot
 run reached 10.26 ms. The [previous solver trial](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-impact-profile)
 gave mixed complete-step results.
 
-Separate 18,432 voxel visits from occupant checks. Preserve the 768 hits
+With tiering disabled in the [regional control](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#physical-size-of-a-scan-cell), `sync auto` impacts on coarse
+voxels slowed even as allocation fell. Shrinking the scan edge from
+eight voxels to one restored the old peak dynamic count at 1,024
+(576 → 128). It increased retained memory. With normal compilation the
+1,024-shot impact median varied by launch, with a 50.74 ms maximum
+on 8³ in the repeat. Keep the regression open.
+Repeat both policies at fixed geometry before changing layout defaults.
+
+Recount the original 18,432 voxel visits separately from scan-cell
+lookups, repeated candidates and unique checks. Preserve the 768 hits
 and 256 misses at 1,024 and measure both sizes from launch through
 retirement. Use the [Phase 9](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9) controls to separate
 first-launch capacity from repeated impact cost at both sizes.
@@ -871,6 +837,7 @@ signal anchors remain on the rows below.
 | Signal                                                                                                                                                                                                    | Closed     | Outcome                                                                                                                                                                                                                        | Evidence                                                                                                                                 |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | <a id="grv-benchmark-033"></a>GRV-Benchmark-033 — Distributed spatial wake and first-contact cost | 2026-12-29 | Deferred sleeping cells and compact contact reuse removed the repeated allocation and reduced unit-world first wake from 14,553,952 to 103,120 B. Retain as a 60 Hz control. Reopen on recurring growth, replay drift or repeated physics overruns attributable to distribution. | [Results and remaining tails](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#distributed-wake-closeout) · [Original sizes](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#matched-1024-actor-3d-xz-cell-sizes) |
+| <a id="grv-benchmark-055"></a>GRV-Benchmark-055 — Off-center discrete rotation | 2026-12-29 | Synchronized crossings at 1,024 bodies now replace 160 regional memberships per step, down from 9,216 voxel memberships. Keep both pivot layouts and the shifted controls. Reopen on renewed departure cost, repeated motion overruns, warm allocations or replay drift. | [Rotation and remaining tails](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#regional-rotation) · [Earlier evidence](https://github.com/mrdav30/Gravitas/blob/68c5b417ccdba8b376e08d3edbbfb13105036643/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-055) |
 | <a id="grv-benchmark-056"></a>GRV-Benchmark-056 — Supported 3D formation movement | 2026-12-29 | Close the repeated coverage and distribution cost. On unit voxels with default scans and compilation, 512 missed 0/768 steps. At 1,024, misses fell from 115 to 6 of 768. Keep host replacement under [057](#grv-benchmark-057). Reopen on a repeatable support or partition bottleneck, new warm allocations or replay drift. | [Formation across layouts](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#formation-layouts) · [Earlier evidence](https://github.com/mrdav30/Gravitas/blob/2011ca82ecdfb6028d6ae530b872f639ae07bbce/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-056) |
 | <a id="grv-benchmark-054"></a>GRV-Benchmark-054 — Spatial free fall allocates on step 240                                                                                                                 | 2026-12-20 | First-use partition and trace storage grew once. Warming an interior pose moved both costs to setup.                                                                                                                           | [Attribution and reopening criteria](#spatial-free-fall-allocation-evidence)                                                             |
 | <a id="grv-benchmark-048"></a>GRV-Benchmark-048 — Compound edit mass properties and clearance                                                                                                             | 2026-12-14 | Reusing mass scratch cut warm allocations by 32–36% at 32 retained parts. Transferring evaluated geometry narrowed the planar first-contact gap, and early bounds checks reduced blocked 64-edit batches.                      | [Controls, costs and reopening criteria](done/2026-12-09-runtime-compound-editing-plan.md#closeout-measurements)                         |

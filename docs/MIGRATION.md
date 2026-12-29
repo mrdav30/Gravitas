@@ -19,6 +19,12 @@ attachments after loading and compare authoritative replay across layouts.
 Mixed cache hashes include regional counts and pool state, so compare
 those only within the same layout and build.
 
+If bounded queries drive gameplay, match layouts, host attachments and
+work limits across peers. Changing scan dimensions can change the
+[work needed to complete a query](site/guides/QUERY_SERVICES.md#bounded-support-queries).
+Compare physical hits with ample budget first. Then check the exact
+budget and one unit below it for each layout before setting host limits.
+
 Planar colliders spanning gaps in sparse or hex coverage now use the
 first **existing** shared voxel. A pair previously missed at an absent
 corner can emit a contact and change subsequent motion. Upgrade peers
