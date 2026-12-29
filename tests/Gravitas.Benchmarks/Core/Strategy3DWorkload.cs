@@ -19,11 +19,17 @@ internal static class Strategy3DWorkload
     private static readonly PhysicsLayerMask QueryMask = PhysicsLayerMask.FromLayer(0);
     private static readonly Fixed64 FloorTolerance = Fixed64.FromFraction(1, 16);
 
+    // The original X/Z sweep holds layer height at four world units.
+    internal static GridTopologyMetrics GridMetrics(int cellSize) =>
+        GridTopologyMetrics.Rectangular((Fixed64)cellSize, (Fixed64)(cellSize == 1 ? 1 : 4), (Fixed64)cellSize);
+
     internal static int Verify(int actorCount, int cellSize, bool soak)
     {
         int regionCount = actorCount / ActorsPerRegion;
         string workloadId = $"strategy-3d-{actorCount}";
-        if (cellSize != 8)
+        if (cellSize == 1)
+            workloadId = $"unit-world-3d-distributed-{actorCount}";
+        else if (cellSize != 8)
             workloadId += $"-xz{cellSize}";
         if (soak)
             return StrategySoak.Run($"{workloadId}-soak-v1", capture => Run(regionCount, cellSize, default, capture));
@@ -41,7 +47,7 @@ internal static class Strategy3DWorkload
         int extent = regionCount == 1 ? 0 : RegionStride;
         Require(context.World.TryAddGrid(new GridConfiguration(
             new Vector3d(-16, -4, -32), new Vector3d(176 + extent, 12, 160 + extent),
-            topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)cellSize, (Fixed64)4, (Fixed64)cellSize)), out _),
+            topologyMetrics: GridMetrics(cellSize)), out _),
             0, "unable to create the spatial strategy grid");
 
         var regions = new Region[regionCount];

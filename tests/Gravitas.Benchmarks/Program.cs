@@ -78,6 +78,20 @@ internal static class Program
         if (command is "scale-formation-2d" or "scale-formation-3d")
             return FormationScale.Verify(args, command == "scale-formation-3d");
 
+        if (command == "unit-world-3d")
+        {
+            if (args.Length == 2 && args[1] == "distributed")
+                return Strategy3DWorkload.Verify(1024, cellSize: 1, soak: false);
+            if (args.Length == 2 && args[1] is "32" or "512" or "1024")
+            {
+                int count = int.Parse(args[1], CultureInfo.InvariantCulture);
+                return FormationWorkload.Verify(true, new FormationScale(count, "shared", false, 1),
+                    $"unit-world-3d-formation-{count}-v1");
+            }
+            Console.Error.WriteLine("Usage: unit-world-3d 32|512|1024|distributed");
+            return 1;
+        }
+
         if (command == "sustain")
             return SustainedRun.Execute(args);
 
@@ -244,6 +258,7 @@ internal static class Program
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll scale-formation-3d 256|512|1024|2048 shared|narrow|dense|split mass|cohorts 8|16");
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll verify-strategy-2d [1024]");
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll verify-strategy-3d [1024 [4|8|16]]");
+        Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll unit-world-3d 32|512|1024|distributed");
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll soak-strategy-2d [1024]");
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll soak-strategy-3d [1024 [4|8|16]]");
         Console.WriteLine("  dotnet tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll verify-curved-workload [case]");

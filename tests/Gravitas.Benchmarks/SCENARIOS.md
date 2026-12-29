@@ -342,6 +342,36 @@ across traversals. Positive final debt means recovery was incomplete.
 The [scale measurements](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-3)
 distinguish this controlled flow from contested movement.
 
+### Unit-world 3D reference
+
+Use the [coordinated Release build](#coordinated-source-stack-builds) and
+a fresh process for each run. These v1 workloads keep the existing voxel
+partitions and use **1 × 1 × 1 world units** per rectangular voxel.
+The scan-cell edge stays at eight voxel addresses. Allow memory for the
+dense grid and large static floors. Start with 32 movers.
+
+```powershell
+$dll = 'tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll'
+$env:GRAVITAS_STRATEGY_FRAME_CSV = '1'
+dotnet $dll unit-world-3d 32
+dotnet $dll unit-world-3d 512
+dotnet $dll unit-world-3d 1024
+dotnet $dll unit-world-3d distributed
+```
+
+The numeric cases run the [shared opening and mass wake](#formation-scale-and-mass-wake-up)
+at 32 Hz for 200 ticks. Compare 512 and 1,024 with
+`scale-formation-3d <count> shared mass 8`. The distributed case runs the
+[four-region strategy](#opt-in-evolving-3d-strategy-workload) at 60 Hz for
+96 ticks. Compare with `verify-strategy-3d 1024 8`. Those controls use
+8 × 4 × 8 voxels at the same snapped bounds.
+
+Two untimed runs compare every observed tick. The measured run checks
+scheduled queries and the final observation. Replay traces include the
+workload ID. Compare traces within a workload. Changing physical resolution
+can also change which sleeping bodies receive contact updates. Grid and
+initial floor registration precede the timed frames.
+
 ### Opposing armies and melee at 32 Hz
 
 Use the [coordinated Release build](#coordinated-source-stack-builds)

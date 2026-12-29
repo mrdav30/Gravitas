@@ -70,10 +70,12 @@ internal abstract partial class FormationWorkload(GravitasWorldContext context, 
         world.Environment.AirDensity = Fixed64.Zero;
         world.Settings.RuntimeMode = spatial ? PhysicsRuntimeMode.ThreeD : PhysicsRuntimeMode.TwoD;
         int halfMap = scale?.HalfMap ?? 48;
-        var cell = (Fixed64)(scale?.Cell ?? 8);
+        int cell = scale?.Cell ?? 8;
+        var metrics = spatial ? Strategy3DWorkload.GridMetrics(cell)
+            : GridTopologyMetrics.Rectangular((Fixed64)cell, Fixed64.One, (Fixed64)cell);
         Require(world.World.TryAddGrid(new GridConfiguration(
             new Vector3d(-halfMap, spatial ? -4 : 0, -40), new Vector3d(halfMap, spatial ? 8 : 0, 72),
-            topologyMetrics: GridTopologyMetrics.Rectangular(cell, spatial ? (Fixed64)4 : Fixed64.One, cell)), out _),
+            topologyMetrics: metrics), out _),
             0, "unable to create the formation grid");
         return spatial ? new SpatialFormation(world, scale) : new PlanarFormation(world, scale);
     }
