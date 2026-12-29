@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-28 · Phase 9 runtime comparison complete · Phase 8 on hold for GridForge**
+**2026-12-29 · Phase 9 complete · Phase 8 awaits standalone partition checks**
 
 How many agents can move, fight and fire together while the host still has
 time for the rest of the game? Report the largest passing population tested,
@@ -9064,15 +9064,20 @@ binary hashes, `baseline-*`, `stacks-*`, `cost-meter-*`,
 
 #### Remaining Phase 8 work
 
-**Hold from 2026-12-28.** GridForge's
-[Spatial Cell Partitioning and Resolution Independence](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md)
-owns the unit-voxel comparison and any joint consumer trial. Sizes 8 and
-16 changed physical voxel dimensions. Keep those references separate
-from changing partition dimensions in a fixed world. Preserve the
-committed `2654f197` workload and [055](#sustained-crossing-cost) control.
-Resume 056 and 033 when the trial establishes a verified layout or
-records why voxel partitions should stay. Carry forward the measured
-costs and rerun the affected controls before continuing the order below.
+**2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
+owns the standalone checks after the migration in `8948e50b`. Start with
+the [extra allocation after respawn](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-4-measurements).
+Keep wake-up, march and passage separate. Verify the original 512 and
+1,024 workloads before revisiting candidate costs. The 500-actor
+[combined host](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#combined-host-follow-up)
+is deferred until the owner requests it. Resume 056 and 033 on the
+standalone handoff without waiting for that rerun.
+
+Preserve `2654f197` and the [055 control](#sustained-crossing-cost).
+The earlier sizes 8 and 16 varied **physical voxel dimensions**.
+The [unit-world reference](../../tests/Gravitas.Benchmarks/SCENARIOS.md#unit-world-3d-reference)
+at `e009af32` holds physical geometry fixed. Compare scan dimensions at
+fixed storage and recheck sparse storage separately.
 
 Use [Phase 9](#phase-9) to distinguish runtime effects from repeatable
 physics work. Profile one factor at a time, checking instrumented runs
@@ -9082,7 +9087,7 @@ partition refresh, narrow phase, response, CCD and host work.
 1. **Supported movement ([056](benchmark-signal-hardening-backlog.md#grv-benchmark-056) and
    [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033)).** Follow the [paired results](#supported-movement).
    At 1,024, separate the cost of rejecting dynamic neighbors from
-   updating floor contacts. Check both cell sizes and the 512 control.
+   updating floor contacts. Check the selected scan dimensions and the 512 control.
    Cross-check slow distributed ticks against thread CPU time and
    scheduling before changing either partitioning or solver policy.
 2. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**

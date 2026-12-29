@@ -241,7 +241,10 @@ eligibility. Reserve eligibility capacity during registration; simulation-time
 emptying must remain allocation-free. Payload reuse order is deterministic
 dense-list order, not chronological emptying order.
 Keep exact physical voxel eligibility, live wake and contact order independent
-of region size. Hold sparse edit guards through the last covered role. See
+of region size. Hold sparse edit guards through the last covered role.
+Exercise motion inside a region as well as across a boundary. A callback
+can move a body and publish new coverage through a query before the next
+contact. Check for both missed and duplicate notifications. See the
 [collision broad phase](docs/site/guides/COLLISION_BROAD_PHASE.md).
 
 Keep runtime mass mutation in the dimensional body owner: derive inertia before
@@ -797,6 +800,14 @@ library physics, ordered observations and supported restore continuation. Set
 `GRAVITAS_REPLAY_CAPTURE_DIRECTORY` to retain each fixture's observed frames and
 a separate `provenance.json` with actual process, runtime, loaded assembly and
 fixture identities. Capture never rewrites shared expectations.
+
+Set the test process environment variable `UseLocalLsfStack` to match the
+build mode. [ReplayCapture](tests/Gravitas.Tests/Determinism/ReplayCapture.cs)
+reads it at runtime. Passing only the MSBuild property can label a source
+build as a package run. Check the first provenance record before collecting
+all lanes. Compare [layout-dependent Mixed cache hashes](docs/MIGRATION.md#resolve-physics-partitions-on-the-scan-cell)
+within one layout. Keep shared authoritative frames and ordered observations
+as the comparison across equivalent layouts.
 
 Supply `GRAVITAS_REPLAY_SOURCE_REVISION` and `GRAVITAS_REPLAY_SDK_VERSION` from
 the executing checkout and SDK. In source mode, set

@@ -28,17 +28,18 @@ instead of burying it in notes.
 
 ## Active Coordination
 
+**Current priority — GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back).**
+Gravitas now keeps [physics roles on scan cells](../site/guides/COLLISION_BROAD_PHASE.md#inspect-a-region).
+First isolate the [respawn allocations](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-4-measurements)
+in the standalone 1,024-actor formation. Protect the 512-actor case, first
+passage and the faster respawn passage. Recheck [055](benchmark-signal-hardening-backlog.md#grv-benchmark-055)
+with and without departures alongside the other standalone controls.
+
 [Game-Scale Capacity and Simulation Budgeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#implementation-sequence)
-is **on hold in Phase 8** for GridForge's
-[Spatial Cell Partitioning and Resolution Independence](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md).
-[Phase 4](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-4--verify-both-consumers)
-moves all physics roles to scan cells. Keep the voxel reference in its own
-build. [Regional counts](../site/guides/COLLISION_BROAD_PHASE.md#inspect-a-region)
-depend on scan dimensions, while physical contacts depend on resident addresses.
-GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-4-measurements)
-owns the 500-actor shared-host slowdown and added respawn allocations.
-Retain the faster 1,024-actor passage as a control.
-Resume after the [partition decision](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).
+is on hold until the [standalone handoff](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).
+The [500-actor combined host](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#combined-host-follow-up)
+is a separate deferred decision. Revisit it only at the owner's request.
+
 The target is a large horde converging on fighting agents.
 Measure movement, close combat, volleys and replacement together before
 claiming a supported population. Follow this order for the next decisions.
@@ -46,8 +47,8 @@ claiming a supported population. Follow this order for the next decisions.
 1. **Move the horde.** Continue [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work)
    with supported movement in one formation ([056](benchmark-signal-hardening-backlog.md#grv-benchmark-056))
    and distributed wake costs ([033](benchmark-signal-hardening-backlog.md#grv-benchmark-033)).
-   Follow the [1,024-actor comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#supported-movement)
-   to separate neighbor checks from floor contacts and runtime stalls.
+   Use the shared-cell baseline to separate neighbor checks from floor
+   contacts and runtime stalls.
    Keep first-use costs separate under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
 2. **Sustain melee.** Measure the first clash and the cost of holding a
    dense front ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).
