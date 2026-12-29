@@ -242,12 +242,18 @@ collider, even if every member sleeps. Pair generation checks for an awake
 dynamic when the ordered traversal reaches the voxel. An earlier contact can
 wake a body during the same pass.
 
-Spatial distribution gathers touching bounds and retained pairs in active
-cells. It orders the results by grid and physical X/Y/Z address, then by
-source ID, dynamic before static-style partner, and target ID. When both
-partners are dormant, a later shared voxel can still become eligible.
-Check the awake set as each physical address is reached. Spatial contact
-notifications run after distribution.
+Spatial distribution orders touching bounds and retained pairs by grid and
+physical X/Y/Z address, then by source ID, dynamic before static-style
+partner, and target ID. A third awake body can admit two sleeping neighbors
+only at a voxel all three cover. A scan cell alone cannot prove contact.
+
+A sleeping cell can wait until its first wake. In a partly awake cell,
+a sleeping source can start at its earliest intersection with an awake
+member if the partner covers that voxel too. A retained contact can wake
+another body and bring a pair forward. Before publishing the wake, the
+service adds the sleeping sources' remaining possibilities to the ordered
+traversal. It samples the gate once per physical address and never reopens
+an earlier address. Spatial contact notifications follow distribution.
 
 Planar distribution selects the first real shared X/Z/Y address per grid.
 Taking the minimum of each axis independently could point into a sparse
@@ -345,6 +351,12 @@ renderer distance or presentation priority.
 
 2D and mixed cleanup follow the same ownership principle through their owning
 services.
+
+With pooling enabled, each pure-dimensional service keeps up to 256 cleared
+compact pair buffers for new colliders in that context. The first contact
+can reuse a buffer even when the host creates a new actor. Larger tables
+and buffers beyond the limit stay with their original collider. Disabling
+pooling bypasses the cache. Reset releases its references.
 
 ## Source Map
 

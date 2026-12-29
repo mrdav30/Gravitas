@@ -42,6 +42,7 @@ public sealed partial class GravitasPhysicsService
     private readonly ColliderRegistry<LSCollider> _colliders = new(DefaultColliderSize);
     private SwiftList<LSCollider> _serviceRefreshColliders = new(DefaultColliderIdSize);
     private SwiftStack<CollisionPair> _cachedCollisionPairs = new();
+    private readonly ColliderPairState<CollisionPair>.Pool _pairStorage = new();
     private SwiftQueue<CollisionPairLifetimeToken> _activeCollisionPairs = new();
     private readonly SwiftList<CollisionPairLifetimeToken> _activeCollisionPairSnapshot = new();
     private readonly SwiftList<CollisionPairLifetimeToken> _pairsPendingDeactivation = new();
@@ -80,6 +81,8 @@ public sealed partial class GravitasPhysicsService
 
     internal ColliderAttachmentRegistry<LSCollider> Attachments { get; }
     internal ColliderRegistry<LSCollider> ColliderRegistry => _colliders;
+
+    internal ColliderPairState<CollisionPair>.Pool? PairStorage => _context.Settings.PoolingEnabled ? _pairStorage : null;
 
     /// <summary>
     /// Gets or sets whether this context should simulate physics.
@@ -268,6 +271,7 @@ public sealed partial class GravitasPhysicsService
         _colliders.Clear();
         _serviceRefreshColliders.Clear();
         _cachedCollisionPairs.Clear();
+        _pairStorage.Clear();
         _activeCollisionPairs.Clear();
         _activeCollisionPairSnapshot.Clear(clearRetainedReferences: true);
         _pairsPendingDeactivation.Clear(clearRetainedReferences: true);

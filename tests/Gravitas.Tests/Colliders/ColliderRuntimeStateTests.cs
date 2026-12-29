@@ -2,6 +2,7 @@ using System;
 using FixedMathSharp;
 using FluentAssertions;
 using Gravitas.Colliders;
+using Gravitas.Tests.Support;
 using GridForge.Spatial;
 using SwiftCollections;
 using Xunit;
@@ -10,6 +11,112 @@ namespace Gravitas.Tests.Colliders;
 
 public sealed class ColliderRuntimeStateTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PairState_OnlyCompactBuffers_ShouldTransferBetweenColliders(bool holders)
+    {
+        var pool = new ColliderPairState<object>.Pool();
+        var grown = new ColliderPairState<object>();
+        object pair = new();
+        for (int id = 0; id < 7; id++)
+            if (holders) grown.TryAddCollisionPairHolder(id);
+            else grown.TryAddCollisionPair(id, pair);
+        grown.Clear(pool);
+        grown.SinglePartnerId.Should().BeNull();
+
+        // Warm the first closed-generic pop outside the measured interval.
+        var warm = new ColliderPairState<object>();
+        warm.TryAddCollisionPairHolder(0);
+        warm.Clear(pool);
+        warm.TryAddCollisionPairHolder(0, pool);
+
+        // Saturate the service cache. A collider beyond the cap keeps its
+        // existing links while fresh colliders can still draw from the cache.
+        for (int i = 0; i < 256; i++)
+        {
+            var retired = new ColliderPairState<object>();
+            retired.TryAddCollisionPair(i, pair);
+            retired.TryAddCollisionPairHolder(i + 8);
+            retired.Clear(pool);
+        }
+
+        var excess = new ColliderPairState<object>();
+        excess.TryAddCollisionPair(1, pair);
+        var replacement = new ColliderPairState<object>();
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        excess.Clear(pool);
+        excess.TryAddCollisionPairHolder(2);
+        replacement.TryAddCollisionPairHolder(3, pool);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+        allocated.Should().Be(0);
+        excess.SinglePartnerId.Should().Be(2);
+        replacement.SinglePartnerId.Should().Be(3);
+        replacement.Read().NextOwned().Should().BeNull();
+    }
+
+    [Fact]
+    public void FirstContact_ShouldReuseRetiredBuffersForFreshCollidersInBothDimensions()
+    {
+        using var context = Physics2DTestWorld.CreateContext();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.Both;
+        context.Environment.Gravity = Fixed64.Zero;
+        RetirePair();
+        // A disabled interval must leave the existing pool untouched.
+        context.Settings.PoolingEnabled = false;
+        context.Physics.PairStorage.Should().BeNull();
+        context.Physics2D.PairStorage.Should().BeNull();
+        RetirePair();
+        context.Settings.PoolingEnabled = true;
+
+        var left = Spawn(Fixed64.Zero);
+        var right = Spawn(Fixed64.Half);
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        Step();
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+
+        allocated.Should().Be(0);
+        Check(left, 1);
+        Check(right, 1);
+
+        void RetirePair()
+        {
+            var first = Spawn(Fixed64.Zero);
+            var second = Spawn(Fixed64.Half);
+            Step();
+            Check(first, 1);
+            Check(second, 1);
+            first.Spatial.Deactivate();
+            first.Planar.Deactivate();
+            second.Spatial.Deactivate();
+            second.Planar.Deactivate();
+            Check(first, 0);
+            Check(second, 0);
+        }
+
+        (SolidBody Spatial, SolidBody2D Planar) Spawn(Fixed64 x)
+        {
+            var spatial = new SolidBody(new TestMatterAgent(context), new LSSphereCollider()) { Mass = Fixed64.One };
+            spatial.Initialize(new Vector3d(x, Fixed64.Zero, Fixed64.Zero), FixedQuaternion.Identity);
+            var planar = new SolidBody2D(new TestMatterAgent(context), new LSCircleCollider2D(Fixed64.Half)) { Mass = Fixed64.One };
+            planar.Initialize(new Vector2d(x, Fixed64.Zero));
+            return (spatial, planar);
+        }
+
+        void Step()
+        {
+            context.Simulate();
+            context.LateSimulate();
+        }
+
+        static void Check((SolidBody Spatial, SolidBody2D Planar) bodies, int partners)
+        {
+            var (spatial, planar) = bodies;
+            (spatial.Collider.CollisionPairCount + spatial.Collider.CollisionPairHolderCount).Should().Be(partners);
+            (planar.Collider.CollisionPairCount + planar.Collider.CollisionPairHolderCount).Should().Be(partners);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

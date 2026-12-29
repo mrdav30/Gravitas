@@ -27,12 +27,13 @@ public abstract partial class LSCollider
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool TryAddCollisionPair(int otherId, CollisionPair collisionPair) =>
-        _pairState.TryAddCollisionPair(otherId, collisionPair);
+        _pairState.TryAddCollisionPair(otherId, collisionPair, Context.Physics.PairStorage);
 
     internal bool TryRemoveCollisionPair(int otherId) =>
         _pairState.TryRemoveCollisionPair(otherId, out _);
 
-    internal bool TryAddCollisionPairHolder(int otherId) => _pairState.TryAddCollisionPairHolder(otherId);
+    internal bool TryAddCollisionPairHolder(int otherId) =>
+        _pairState.TryAddCollisionPairHolder(otherId, Context.Physics.PairStorage);
 
     internal bool TryRemoveCollisionPairHolder(int otherId) => _pairState.TryRemoveCollisionPairHolder(otherId);
 

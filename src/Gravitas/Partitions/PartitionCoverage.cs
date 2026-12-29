@@ -147,6 +147,13 @@ internal sealed class PartitionCoverage
 
     private bool Irregular => _irregular is { Count: > 0 };
 
+    // Every resident contributes to these extrema, even across grid overlays.
+    // Disjoint ranges rule out a shared index. Overlap still needs an exact check.
+    internal bool MayShareVoxel(PartitionCoverage other) =>
+        _min.VoxelIndex.x <= other._max.x && _max.x >= other._min.VoxelIndex.x
+        && _min.VoxelIndex.y <= other._max.y && _max.y >= other._min.VoxelIndex.y
+        && _min.VoxelIndex.z <= other._max.z && _max.z >= other._min.VoxelIndex.z;
+
     internal bool CoversVoxel(WorldVoxelIndex index)
     {
         if (Irregular)

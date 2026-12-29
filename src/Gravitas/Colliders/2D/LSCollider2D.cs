@@ -548,7 +548,7 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
         _partitionState.ClearCoordinates();
         _mixedPartitionState.MarkUnpartitioned();
         _mixedPartitionState.ClearCoordinates();
-        _pairState.Clear();
+        _pairState.Clear(_context?.Physics2D.PairStorage);
         _id = -1;
         _serviceIndex = -1;
         _replayOrder = -1;
@@ -754,12 +754,13 @@ public abstract partial class LSCollider2D : IRecordable, IColliderHierarchyNode
         _pairState.TryGetCollisionPair(otherId, out collisionPair);
 
     internal bool TryAddCollisionPair(int otherId, CollisionPair2D collisionPair) =>
-        _pairState.TryAddCollisionPair(otherId, collisionPair);
+        _pairState.TryAddCollisionPair(otherId, collisionPair, Context.Physics2D.PairStorage);
 
     internal bool TryRemoveCollisionPair(int otherId, out CollisionPair2D? collisionPair) =>
         _pairState.TryRemoveCollisionPair(otherId, out collisionPair);
 
-    internal bool TryAddCollisionPairHolder(int otherId) => _pairState.TryAddCollisionPairHolder(otherId);
+    internal bool TryAddCollisionPairHolder(int otherId) =>
+        _pairState.TryAddCollisionPairHolder(otherId, Context.Physics2D.PairStorage);
 
     internal bool TryRemoveCollisionPairHolder(int otherId) => _pairState.TryRemoveCollisionPairHolder(otherId);
 

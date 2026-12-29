@@ -134,43 +134,9 @@ At 1,024 the size 8 passage median fell from 8.07 to 7.31 ms but three
 of 264 ticks still missed. All movers cleared with floor support.
 Larger cells halved membership changes and nearly doubled pair visits.
 Separate dynamic rejection from floor contact work on slow ticks.
-Keep the distributed workload under [033](#grv-benchmark-033).
+Retain [033](#grv-benchmark-033) as a separate 60 Hz control.
 
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-056)
-
-<a id="grv-benchmark-033"></a>
-
-#### GRV-Benchmark-033 — 1,024-Actor 3D Partition Cost And First-Wake Spike
-
-[Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Original cell-size comparison](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#matched-1024-actor-3d-xz-cell-sizes)
-
-**2026-12-29 · Unit voxels, 8³ scan cells.** In the
-[Phase 5 control](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/spatial-cell-partitioning-and-resolution-independence-plan.md#formation-respawn),
-`unit-world-3d distributed` allocated 14,553,952 physics bytes on frame
-33 with 32 awake. All 64 active ticks exceeded 5 ms on both `33cc6be6`
-and the compact coverage candidate. Both matched `7d5989865c6955f27327b885ee026509`.
-Separate first-wake allocation from sustained cost. Compare the committed
-voxel reference at fixed physical resolution before changing scan dimensions.
-
-Alternate `verify-strategy-3d 1024 8` and `verify-strategy-3d 1024 16`
-in fresh processes. At 60 Hz the four regions peak at 128 awake.
-The original first wake at size 16 allocated about 5.48 MB. On `ce0ed519`
-the [80-cycle sessions](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#distributed-strategy-reference)
-exceeded 5 ms physics on over 96% of crowded ticks at both sizes.
-Crowded physics allocated 2,016 bytes per cycle at 16 and zero at 8.
-The larger cells retained about 4.64 MB less live heap.
-
-[Phase 8 comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#supported-movement) from
-`55a88c26` measured 297,400 / 406,872 B on frame 65 at sizes 8 / 16.
-The recurring size 16 cost is 768 B for four new pair buffers.
-Over 80-cycle sessions, crowded medians fell at both sizes. At size 8
-misses fell from 200 to 89 of 5,120 ticks. At 16 the second process
-had fewer misses in all four pairs regardless of build. Thread cycles
-fell but elapsed p99 rose in the uninstrumented runs. Trace scheduling
-under paced load before recommending a cell size. Retain both and
-the default.
-
-[Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-033)
 
 <a id="grv-benchmark-058"></a>
 
@@ -916,6 +882,7 @@ signal anchors remain on the rows below.
 
 | Signal                                                                                                                                                                                                    | Closed     | Outcome                                                                                                                                                                                                                        | Evidence                                                                                                                                 |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="grv-benchmark-033"></a>GRV-Benchmark-033 — Distributed spatial wake and first-contact cost | 2026-12-29 | Deferred sleeping cells and compact contact reuse removed the repeated allocation and reduced unit-world first wake from 14,553,952 to 103,120 B. Retain as a 60 Hz control. Reopen on recurring growth, replay drift or repeated physics overruns attributable to distribution. | [Results and remaining tails](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#distributed-wake-closeout) · [Original sizes](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#matched-1024-actor-3d-xz-cell-sizes) |
 | <a id="grv-benchmark-054"></a>GRV-Benchmark-054 — Spatial free fall allocates on step 240                                                                                                                 | 2026-12-20 | First-use partition and trace storage grew once. Warming an interior pose moved both costs to setup.                                                                                                                           | [Attribution and reopening criteria](#spatial-free-fall-allocation-evidence)                                                             |
 | <a id="grv-benchmark-048"></a>GRV-Benchmark-048 — Compound edit mass properties and clearance                                                                                                             | 2026-12-14 | Reusing mass scratch cut warm allocations by 32–36% at 32 retained parts. Transferring evaluated geometry narrowed the planar first-contact gap, and early bounds checks reduced blocked 64-edit batches.                      | [Controls, costs and reopening criteria](done/2026-12-09-runtime-compound-editing-plan.md#closeout-measurements)                         |
 | <a id="grv-benchmark-047"></a>GRV-Benchmark-047 — Planar speed limiting                                                                                                                                   | 2026-12-14 | Established a baseline for corrected motion. Driving all 64 circles above the limit changed median step time from 391.0 to 412.5 µs with 0 B median warm allocation. Recheck for sustained saturation at larger counts.        | [Controls, inputs and measurements](issue-tracker.md#grv-issue-173)                                                                      |

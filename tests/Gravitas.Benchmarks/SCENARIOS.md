@@ -364,7 +364,9 @@ at 32 Hz for 200 ticks. Compare 512 and 1,024 with
 `scale-formation-3d <count> shared mass 8`. The distributed case runs the
 [four-region strategy](#opt-in-evolving-3d-strategy-workload) at 60 Hz for
 96 ticks. Compare with `verify-strategy-3d 1024 8`. Those controls use
-8 × 4 × 8 voxels at the same snapped bounds.
+8 × 4 × 8 voxels at the same snapped bounds. Repeat the distributed case
+with [the strategy soak](#opt-in-evolving-strategy-soak) to include actor
+replacement, rearming and recovery.
 
 Two untimed runs compare every observed tick. The measured run checks
 scheduled queries and the final observation. Replay traces include the
@@ -887,9 +889,13 @@ $env:GRAVITAS_STRATEGY_FRAME_CSV = '1'
 dotnet $dll soak-strategy-2d 1024
 dotnet $dll soak-strategy-3d 1024 8
 dotnet $dll soak-strategy-3d 1024 16
+dotnet $dll unit-world-3d distributed-soak
 ```
 
-Omit the actor count for the 256-actor tier. Each launch keeps one context
+The unit-world command keeps 1,024 actors and unit voxels. The final number
+in the other 3D commands sets the physical X/Z voxel edge. All three use
+the default scan dimensions. Omit both arguments after the strategy command
+for 256 actors at the default physical size. Each launch keeps one context
 alive for four warmup cycles and 80 measured cycles (10,240 frames).
 Each 128-frame cycle runs the verified quiet, sparse and crowded sequence,
 then rearms the moving actors and observes a quieter recovery. The output
@@ -904,7 +910,7 @@ recovery checkpoints, after actor retirement and cooldown, and after context
 disposal. Compare the ordered query and terminal replay hashes across runs
 of the same configuration and the checkpoint hash across heap probes.
 `GRAVITAS_STRATEGY_SOAK_CYCLES` can shorten a smoke run or extend the
-capture (1–4,096 cycles). Both commands are separate from base tests and
+capture (1–4,096 cycles). These commands are separate from base tests and
 BenchmarkDotNet discovery.
 
 ### Opt-in physics quality stacks

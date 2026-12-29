@@ -40,6 +40,7 @@ public sealed partial class GravitasPhysics2DService
     private readonly SwiftList<ulong> _pairsToRemove = new();
     private readonly SwiftList<(CollisionPair2D Pair, long Lifetime)> _pairsPendingSeparation = new();
     private readonly SwiftStack<CollisionPair2D> _cachedPairs = new();
+    private readonly ColliderPairState<CollisionPair2D>.Pool _pairStorage = new();
     private readonly SwiftList<CollisionPair2D> _discreteResponsePairs = new();
     private readonly SwiftList<CollisionPair2D> _existingResponsePairCandidates = new();
     private readonly SwiftHashSet<int> _discreteResponseBodyKeys = new();
@@ -76,6 +77,8 @@ public sealed partial class GravitasPhysics2DService
 
     internal ColliderAttachmentRegistry<LSCollider2D> Attachments { get; }
     internal ColliderRegistry<LSCollider2D> ColliderRegistry => _colliders;
+
+    internal ColliderPairState<CollisionPair2D>.Pool? PairStorage => _context.Settings.PoolingEnabled ? _pairStorage : null;
 
     /// <summary>Gets the number of registered dynamic bodies.</summary>
     public int BodyCount { get; private set; }
@@ -379,6 +382,7 @@ public sealed partial class GravitasPhysics2DService
         _pairsToRemove.FastClear();
         _pairsPendingSeparation.Clear(clearRetainedReferences: true);
         _cachedPairs.Clear();
+        _pairStorage.Clear();
         _discreteResponsePairs.Clear(clearRetainedReferences: true);
         _existingResponsePairCandidates.Clear(clearRetainedReferences: true);
         _discreteResponseBodyKeys.Clear();

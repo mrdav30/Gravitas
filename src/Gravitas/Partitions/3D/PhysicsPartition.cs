@@ -89,27 +89,66 @@ public sealed class PhysicsPartition : ScanCellPartition, IRetainedPhysicsPartit
     /// <exception cref="System.InvalidOperationException">PhysicsPartition is missing its owner collision service.</exception>
     protected override void OnAddToScanCell(ScanCell cell) => RequireOwner().InvalidateDistributionOrder();
 
-    internal void CollectCandidates(SwiftList<PartitionCandidate> candidates, SwiftList<int> staticIds)
+    // A new wake can open an earlier address for a sleeping source.
+    // Expand the remaining possibilities once, before publishing that wake.
+    internal bool HasDeferredSources { get; private set; }
+
+    internal void CollectCandidates(SwiftList<PartitionCandidate> candidates, SwiftList<int> staticIds, bool deferred = false)
     {
+        HasDeferredSources = !deferred && AwakeDynamicObjectCount == 0;
+        if (HasDeferredSources)
+            return;
+
         ReadOnlySpan<int> current = ContainedDynamicObjects!.AsReadOnlySpan();
         bool skipDynamics = current.Length > 1 && AllDynamicsIgnoreGroup(current);
+        // Preserve the linear scan for mutually ignored groups. Comparing
+        // every sleeper to every awake body could cost more than that scan.
+        bool filterSources = !skipDynamics && !deferred && AwakeDynamicObjectCount < current.Length;
         CopyStaticStyleColliderIds(staticIds);
         GravitasPhysicsService physics = Owner.Context.Physics;
         for (int i = 0; i < current.Length; i++)
         {
             if (!physics.TryGetColliderById(current[i], out LSCollider? source))
                 continue;
+
+            if (deferred && ContainsAwakeDynamicObject(source!.Id))
+                continue;
+
+            WorldVoxelIndex firstAwake = default;
+            if (filterSources && !ContainsAwakeDynamicObject(source!.Id))
+            {
+                HasDeferredSources = true;
+                if (!TryFirstAwakeVoxel(source, out firstAwake))
+                    continue;
+            }
+
             int? retained = source!.SingleCollisionPartnerId;
             if (!skipDynamics)
                 foreach (int id in current.Slice(i + 1))
-                    Nominate(physics, source, retained, id, false, candidates);
+                    Nominate(physics, source, firstAwake, retained, id, false, candidates);
             foreach (int id in staticIds.AsReadOnlySpan())
-                Nominate(physics, source, retained, id, true, candidates);
+                Nominate(physics, source, firstAwake, retained, id, true, candidates);
         }
     }
 
-    private void Nominate(GravitasPhysicsService physics, LSCollider source, int? retained, int id, bool staticStyle,
-        SwiftList<PartitionCandidate> candidates)
+    // A third body can make two sleeping neighbors eligible. Use the
+    // earliest physical intersection regardless of awake set iteration order.
+    private bool TryFirstAwakeVoxel(LSCollider source, out WorldVoxelIndex first)
+    {
+        first = default;
+        foreach (int id in ContainedAwakeDynamicObjects!)
+        {
+            if (Owner.Context.Physics.TryGetColliderById(id, out var awake)
+                && source.Coverage.MayShareVoxel(awake!.Coverage)
+                && source.Coverage.SharedAddresses(awake.Coverage, Owner.Context.World, WorldIndex, out var address)
+                && (first.WorldSpawnToken == 0 || WorldVoxelIndexOrdering.Compare3D(address, first) < 0))
+                first = address;
+        }
+        return first.WorldSpawnToken != 0;
+    }
+
+    private void Nominate(GravitasPhysicsService physics, LSCollider source, in WorldVoxelIndex firstAwake,
+        int? retained, int id, bool staticStyle, SwiftList<PartitionCandidate> candidates)
     {
         if (!physics.TryGetColliderById(id, out LSCollider? target))
             return;
@@ -122,9 +161,11 @@ public sealed class PhysicsPartition : ScanCellPartition, IRetainedPhysicsPartit
                 return;
         }
 
-        // A dormant pair can become eligible later in the pass. Preserve all
-        // its shared addresses until the first live wake gate succeeds.
-        if (!ContainsAwakeDynamicObject(source.Id) && !ContainsAwakeDynamicObject(id))
+        // If this partner also covers the first awake voxel, the pair cannot
+        // meet earlier unless another contact wakes a body during distribution.
+        if (firstAwake.WorldSpawnToken != 0 && target!.CoversVoxel(firstAwake))
+            candidates.Add(new(firstAwake, source.Id, id, staticStyle));
+        else if (!ContainsAwakeDynamicObject(source.Id) && !ContainsAwakeDynamicObject(id))
             source.Coverage.SharedAddresses(target!.Coverage, Owner.Context.World, WorldIndex, out _,
                 visits: candidates, pair: new(default, source.Id, id, staticStyle));
         else if (source.Coverage.SharedAddresses(target!.Coverage, Owner.Context.World, WorldIndex, out var address))

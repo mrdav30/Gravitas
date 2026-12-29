@@ -40,6 +40,32 @@ internal struct ColliderPairState<TPair>
     private byte _ownedMask, _holderMask;
     private byte _ownedCount, _holderCount;
 
+    /// <summary>Reuses compact pair links within one physics service.</summary>
+    internal sealed class Pool
+    {
+        // Match the initial spatial collider-ID reservation. A fixed limit
+        // avoids growth on registration or teardown. Excess buffers stay
+        // on the retired collider, as do promoted tables with their own probes.
+        private readonly SwiftStack<Storage> _available = new(256);
+
+        internal void Clear() => _available.Clear();
+
+        internal void Rent(ref ColliderPairState<TPair> state)
+        {
+            if (_available.Count > 0)
+                state._storage = _available.Pop();
+        }
+
+        internal void Return(ref ColliderPairState<TPair> state)
+        {
+            if (state._storage is { Pairs: null, Holders: null } && _available.Count < _available.Capacity)
+            {
+                _available.Push(state._storage);
+                state._storage = null;
+            }
+        }
+    }
+
     public int CollisionPairCount => _storage?.Pairs?.Count ?? _ownedCount;
 
     public int CollisionPairHolderCount => _storage?.Holders?.Count ?? _holderCount;
@@ -74,9 +100,9 @@ internal struct ColliderPairState<TPair>
         return collisionPair != null;
     }
 
-    public bool TryAddCollisionPair(int otherId, TPair collisionPair)
+    public bool TryAddCollisionPair(int otherId, TPair collisionPair, Pool? pool = null)
     {
-        Storage storage = _storage ??= new();
+        Storage storage = GetStorage(pool);
         if (storage.Pairs != null)
             return storage.Pairs.Add(otherId, collisionPair);
 
@@ -131,9 +157,9 @@ internal struct ColliderPairState<TPair>
         return true;
     }
 
-    public bool TryAddCollisionPairHolder(int otherId)
+    public bool TryAddCollisionPairHolder(int otherId, Pool? pool = null)
     {
-        Storage storage = _storage ??= new();
+        Storage storage = GetStorage(pool);
         if (storage.Holders != null)
             return storage.Holders.Add(otherId);
 
@@ -173,13 +199,22 @@ internal struct ColliderPairState<TPair>
         return true;
     }
 
-    public void Clear()
+    private Storage GetStorage(Pool? pool)
+    {
+        if (_storage == null)
+            pool?.Rent(ref this);
+        return _storage ??= new();
+    }
+
+    public void Clear(Pool? pool = null)
     {
         _storage?.Pairs?.Clear();
         _storage?.Holders?.Clear();
         if (_ownedMask != 0)
             Array.Clear(_storage!.Links, 0, Slots);
         _ownedMask = _holderMask = _ownedCount = _holderCount = 0;
+
+        pool?.Return(ref this);
     }
 
     private int Find(int id, int mask, bool holder)
