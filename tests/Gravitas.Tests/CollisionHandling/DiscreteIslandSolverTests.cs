@@ -12,6 +12,51 @@ namespace Gravitas.Tests.CollisionHandlingTests;
 
 public sealed class DiscreteIslandSolverTests
 {
+    [Theory]
+    [InlineData(2, 0, -4, -6, -6)]
+    [InlineData(3, -2, -4, -5, -5)]
+    public void Refinement_ShouldRevisitAnIdleContactAfterItsNeighborChanges(
+        int passes, int first, int second, int third, int fourth)
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        var world = scene.Context;
+        world.Settings.RuntimeMode = PhysicsRuntimeMode.Both;
+        world.Settings.DiscreteSolverIterations = passes;
+        world.SetFrameRate(32);
+        world.Environment.MaxSpeed = (Fixed64)32;
+        world.Environment.Gravity = world.Environment.DampingFactor = world.Environment.AirDensity = Fixed64.Zero;
+
+        // D travels 1/4 unit. All overlaps are then 1/128. In AB, BC, CD order the first
+        // two passes leave AB idle. BC changes B after AB's second visit.
+        var spatial = new SolidBody[4];
+        var planar = new SolidBody2D[4];
+        for (int i = 0; i < 4; i++)
+        {
+            Fixed64 x = Fixed64.FromFraction(127 * i, 128) + (i == 3 ? Fixed64.Quarter : Fixed64.Zero);
+            var position = Vector3d.Right * x;
+            var sphere = new LSSphereCollider { Radius = Fixed64.Half, Material = PhysicsMaterial.Frictionless };
+            spatial[i] = scene.CreateBody(sphere, position, FixedQuaternion.Identity).Body;
+            var agent = new TestMatterAgent(world, new FixedTransform(position, FixedQuaternion.Identity, Vector3d.One));
+            var circle = new LSCircleCollider2D(Fixed64.Half) { Material = PhysicsMaterial.Frictionless };
+            planar[i] = new SolidBody2D(agent, circle) { Mass = Fixed64.One };
+            planar[i].Initialize(Vector2d.Right * x);
+        }
+        spatial[3].AddLinearImpulse(Vector3d.Right * (Fixed64)(-8));
+        planar[3].AddLinearImpulse(Vector2d.Right * (Fixed64)(-8));
+
+        world.Simulate();
+        world.LateSimulate();
+
+        // Equal masses split the closing speed equally on each visit.
+        int[] halves = { first, second, third, fourth };
+        for (int i = 0; i < halves.Length; i++)
+        {
+            Fixed64 speed = Fixed64.FromFraction(halves[i], 2);
+            Assert.Equal(Vector3d.Right * speed, spatial[i].LinearVelocity);
+            Assert.Equal(Vector2d.Right * speed, planar[i].LinearVelocity);
+        }
+    }
+
     public enum SeedFallback { MissingSnapshot, Restitution, FrozenLoad, EqualMass, OtherShape }
 
     [Theory]

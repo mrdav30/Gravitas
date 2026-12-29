@@ -35,6 +35,10 @@ public partial class SolidBody : IRecordable
     /// </summary>
     public int DynamicId => _dynamicId;
 
+    // Scratch for the append-only island gather. Recheck against the current
+    // node list before use, including after sorting or body reuse.
+    internal int IslandNodeHint;
+
     private BodyFreezeAxes3D _freezeAxes;
 
     /// <summary>

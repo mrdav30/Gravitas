@@ -705,7 +705,7 @@ for the defaults below. Every run starts with eight warmup steps.
 | Arguments after the pass | Rate | Default cycles | Measured ticks |
 | --- | ---: | ---: | ---: |
 | `formation 20`, `formation 30`, `formation 32` | 20, 30, 32 Hz | 25 × 20 seconds | 10,000 / 15,000 / 16,000 |
-| `melee-2d 256`, `melee-3d 128` (either dimension accepts 128 or 256) | 32 Hz | 250 × 2 seconds | 16,000 |
+| `melee-2d 256`, `melee-3d 128` (either dimension accepts 128, 256 or 512) | 32 Hz | 250 × 2 seconds | 16,000 |
 | `volley-2d`, `volley-3d 512`, `volley-3d 1024` | 32 Hz | 250 × 2 seconds | 16,000 |
 | `arena-2d 64 dispersed`, `arena-3d 128 objective` (either dimension, size and layout) | 60 Hz | 56 × 3 seconds | 10,080 |
 

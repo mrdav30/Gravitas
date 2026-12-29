@@ -87,6 +87,10 @@ public sealed partial class SolidBody2D : IRecordable
     /// </summary>
     public int DynamicId { get; internal set; } = -1;
 
+    // Scratch for the append-only island gather. Recheck against the current
+    // node list before use, including after sorting or body reuse.
+    internal int IslandNodeHint;
+
     /// <summary>Gets whether the body is initialized and registered.</summary>
     public bool Active { get; private set; }
 

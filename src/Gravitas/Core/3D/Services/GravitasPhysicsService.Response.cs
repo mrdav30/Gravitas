@@ -102,8 +102,8 @@ public sealed partial class GravitasPhysicsService
 
         _discreteIslandConstraints.SortInPlace(IslandConstraintComparer);
 
-        // Warm the same node capacity as the graph path. Each single-body
-        // constraint has one movable endpoint, even when several share a body.
+        // Reserve an upper bound for a later connected encounter. Each
+        // isolated constraint contributes at most one distinct movable body.
         if (isolated)
             _discreteIslandNodes.EnsureCapacity(_discreteIslandConstraints.Count);
         else
@@ -159,32 +159,19 @@ public sealed partial class GravitasPhysicsService
         for (int i = 0; i < _discreteResponsePairs.Count; i++)
         {
             CollisionPair pair = _discreteResponsePairs[i];
-            AddIslandNodeIfMovable(pair.ColliderA.Body);
-            AddIslandNodeIfMovable(pair.ColliderB.Body);
+            JoinIslandBodies(pair.ColliderA.Body, pair.ColliderB.Body);
         }
 
-        AddJointIslandNodes();
-
-        SortAndDeduplicateIslandNodes();
+        JoinJointIslandBodies();
         if (_discreteIslandNodes.Count == 0)
             return;
 
-        for (int i = 0; i < _discreteResponsePairs.Count; i++)
-        {
-            CollisionPair pair = _discreteResponsePairs[i];
-            UnionIslandBodies(pair.ColliderA.Body, pair.ColliderB.Body);
-        }
-
-        UnionJointIslandNodes();
-
-        CompressIslandRoots();
+        IslandGraphUtility.CompressRoots(_discreteIslandNodes);
 
         for (int i = 0; i < _discreteResponsePairs.Count; i++)
         {
             CollisionPair pair = _discreteResponsePairs[i];
-            int nodeA = FindIslandNode(pair.ColliderA.Body);
-            int nodeB = FindIslandNode(pair.ColliderB.Body);
-            int rootKey = ResolveConstraintRootKey(nodeA, nodeB);
+            int rootKey = ResolveConstraintRootKey(pair.ColliderA.Body, pair.ColliderB.Body);
             if (rootKey < 0)
                 continue;
 
@@ -200,7 +187,7 @@ public sealed partial class GravitasPhysicsService
         _discreteIslandConstraints.Add(DiscreteIslandConstraint.CreatePair(pair, rootKey, min, max));
     }
 
-    private void AddJointIslandNodes()
+    private void JoinJointIslandBodies()
     {
         GravitasConstraint3DService constraints = _context.Constraints3D;
         for (int jointId = 1; jointId <= constraints.PeakJointCount; jointId++)
@@ -208,20 +195,7 @@ public sealed partial class GravitasPhysicsService
             if (!constraints.TryGetJointForSolver(jointId, out Joint3D? joint))
                 continue;
 
-            AddIslandNodeIfMovable(joint!.BodyA);
-            AddIslandNodeIfMovable(joint.BodyB);
-        }
-    }
-
-    private void UnionJointIslandNodes()
-    {
-        GravitasConstraint3DService constraints = _context.Constraints3D;
-        for (int jointId = 1; jointId <= constraints.PeakJointCount; jointId++)
-        {
-            if (!constraints.TryGetJointForSolver(jointId, out Joint3D? joint))
-                continue;
-
-            UnionIslandBodies(joint!.BodyA, joint.BodyB);
+            JoinIslandBodies(joint!.BodyA, joint.BodyB);
         }
     }
 
@@ -233,9 +207,7 @@ public sealed partial class GravitasPhysicsService
             if (!constraints.TryGetJointForSolver(jointId, out Joint3D? joint))
                 continue;
 
-            int nodeA = FindIslandNode(joint!.BodyA);
-            int nodeB = FindIslandNode(joint.BodyB);
-            int rootKey = ResolveConstraintRootKey(nodeA, nodeB);
+            int rootKey = ResolveConstraintRootKey(joint!.BodyA, joint.BodyB);
 
             GetStableJointKey(joint, out int minColliderId, out int maxColliderId);
             _discreteIslandConstraints.Add(DiscreteIslandConstraint.CreateJoint(
@@ -246,39 +218,30 @@ public sealed partial class GravitasPhysicsService
         }
     }
 
-    private void AddIslandNodeIfMovable(SolidBody? body)
-    {
-        if (!IsMovableIslandBody(body))
-            return;
+    private void JoinIslandBodies(SolidBody? first, SolidBody? second) =>
+        IslandGraphUtility.UnionIfMovable(_discreteIslandNodes, GetOrAddIslandNode(first), GetOrAddIslandNode(second));
 
-        _discreteIslandNodes.Add(new DiscreteIslandNode(body!.DynamicId, body));
-    }
-
-    private void SortAndDeduplicateIslandNodes() =>
-        IslandGraphUtility.SortAndDeduplicate(_discreteIslandNodes, IslandNodeComparer);
-
-    private int FindIslandNode(SolidBody? body)
+    private int GetOrAddIslandNode(SolidBody? body)
     {
         if (!IsMovableIslandBody(body))
             return -1;
 
-        return IslandGraphUtility.Find(_discreteIslandNodes, body!.DynamicId);
+        int index = body!.IslandNodeHint;
+        if ((uint)index < (uint)_discreteIslandNodes.Count && ReferenceEquals(_discreteIslandNodes[index].Body, body))
+            return index;
+
+        index = _discreteIslandNodes.Count;
+        _discreteIslandNodes.Add(new DiscreteIslandNode(index, body));
+        body.IslandNodeHint = index;
+        return index;
     }
 
-    private void UnionIslandBodies(SolidBody? first, SolidBody? second)
-    {
-        // Only two movable endpoints can connect islands.
-        if (!IsMovableIslandBody(first) || !IsMovableIslandBody(second))
-            return;
-
-        IslandGraphUtility.UnionByKey(_discreteIslandNodes, first!.DynamicId, second!.DynamicId);
-    }
-
-    private void CompressIslandRoots() =>
-        IslandGraphUtility.CompressRoots(_discreteIslandNodes);
-
-    private int ResolveConstraintRootKey(int nodeA, int nodeB) =>
-        IslandGraphUtility.ResolveConstraintRootKey(_discreteIslandNodes, nodeA, nodeB);
+    // Every movable endpoint has just been indexed. Consume the indices
+    // before GroupForWake reorders the list by root and body ID.
+    private int ResolveConstraintRootKey(SolidBody? first, SolidBody? second) =>
+        IslandGraphUtility.ResolveConstraintRootKey(_discreteIslandNodes,
+            IsMovableIslandBody(first) ? first!.IslandNodeHint : -1,
+            IsMovableIslandBody(second) ? second!.IslandNodeHint : -1);
 
     private void SolveDiscreteIslandRange(int start, int end)
     {
@@ -309,6 +272,9 @@ public sealed partial class GravitasPhysicsService
         int iterations = _context.Settings.DiscreteSolverIterations;
         for (int iteration = 0; iteration < iterations; iteration++)
         {
+            // Only a complete refinement sweep can prove a fixed point. A later
+            // row may change a shared body even when the first rows did nothing.
+            bool unchanged = iteration != 0;
             bool applyCachedImpulse = iteration == 0;
             bool applyPositionCorrection = iteration == 0;
             for (int i = start; i < end; i++)
@@ -316,14 +282,19 @@ public sealed partial class GravitasPhysicsService
                 DiscreteIslandConstraint constraint = _discreteIslandConstraints[i];
                 if (constraint.Kind == DiscreteIslandConstraintKind.Contact)
                 {
-                    CollisionResponse.CalculateImpulse(
+                    unchanged &= CollisionResponse.CalculateImpulse(
                         constraint.Pair,
                         applyCachedImpulse && !seededNormals,
                         applyPositionCorrection && !correctedPositions);
                 }
                 else
+                {
+                    unchanged = false;
                     JointSolver3D.Solve(constraint.Joint!, applyCachedImpulse, linearCorrectionRate);
+                }
             }
+            if (unchanged)
+                break;
         }
 
         // These pre-solve velocities and lever positions are phase-local scratch,

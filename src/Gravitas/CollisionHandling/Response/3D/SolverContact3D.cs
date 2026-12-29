@@ -45,19 +45,17 @@ internal readonly struct SolverContact3D
         DynamicFriction = dynamicFriction;
         Restitution = PhysicsMaterial.CombineRestitution(materialA, materialB);
 
+        CachedNormalImpulse = cachedNormalImpulse;
+        CachedTangentImpulse = cachedTangentImpulse;
+        CachedSecondaryTangentImpulse = cachedSecondaryTangentImpulse;
+
         // Exact response validates both axes. Even a frictionless contact can
         // carry an old tangential impulse that must be applied or unwound.
-        if (relativeA.IsExact | relativeB.IsExact
-            | (staticFriction != Fixed64.Zero) | (dynamicFriction != Fixed64.Zero)
-            | (cachedTangentImpulse != Fixed64.Zero) | (cachedSecondaryTangentImpulse != Fixed64.Zero))
+        if (relativeA.IsExact || relativeB.IsExact || !IsFrictionless)
         {
             Tangent = CreateTangent(normal);
             SecondaryTangent = Vector3d.Cross(normal, Tangent).Normalized;
         }
-
-        CachedNormalImpulse = cachedNormalImpulse;
-        CachedTangentImpulse = cachedTangentImpulse;
-        CachedSecondaryTangentImpulse = cachedSecondaryTangentImpulse;
     }
 
     internal int GroupIndex { get; }
@@ -93,6 +91,9 @@ internal readonly struct SolverContact3D
     public Fixed64 CachedTangentImpulse { get; }
 
     public Fixed64 CachedSecondaryTangentImpulse { get; }
+
+    internal bool IsFrictionless => StaticFriction == Fixed64.Zero && DynamicFriction == Fixed64.Zero
+        && CachedTangentImpulse == Fixed64.Zero && CachedSecondaryTangentImpulse == Fixed64.Zero;
 
     internal static Vector3d CreateTangent(Vector3d normal)
     {

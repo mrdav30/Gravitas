@@ -20,7 +20,6 @@ namespace Gravitas;
 public sealed partial class GravitasPhysics2DService
 {
     private static readonly CollisionPair2DStableKeyComparer ResponsePairComparer = new();
-    private static readonly IslandNodeKeyComparer<DiscreteIslandNode2D> IslandNodeComparer = new();
     private static readonly DiscreteIslandConstraint2DComparer IslandConstraintComparer = new();
 
     private readonly GravitasWorldContext _context;

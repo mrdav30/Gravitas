@@ -136,12 +136,12 @@ public sealed partial class GravitasPhysics2DService
 
     private struct DiscreteIslandNode2D : IIslandNodeState
     {
-        public DiscreteIslandNode2D(int bodyKey, SolidBody2D body)
+        public DiscreteIslandNode2D(int index, SolidBody2D body)
         {
-            BodyKey = bodyKey;
+            BodyKey = body.DynamicId;
             Body = body;
-            ParentIndex = -1;
-            RootKey = bodyKey;
+            ParentIndex = index;
+            RootKey = BodyKey;
         }
 
         public int BodyKey { get; }
@@ -160,7 +160,6 @@ public sealed partial class GravitasPhysics2DService
     private readonly struct DiscreteIslandConstraint2D
     {
         private DiscreteIslandConstraint2D(
-            DiscreteIslandConstraint2DKind kind,
             CollisionPair2D pair,
             Joint2D? joint,
             int rootKey,
@@ -168,7 +167,6 @@ public sealed partial class GravitasPhysics2DService
             int maxColliderId,
             int jointId)
         {
-            Kind = kind;
             Pair = pair;
             Joint = joint;
             RootKey = rootKey;
@@ -182,16 +180,16 @@ public sealed partial class GravitasPhysics2DService
             int rootKey,
             int minColliderId,
             int maxColliderId) =>
-            new(DiscreteIslandConstraint2DKind.Contact, pair, null, rootKey, minColliderId, maxColliderId, 0);
+            new(pair, null, rootKey, minColliderId, maxColliderId, 0);
 
         public static DiscreteIslandConstraint2D CreateJoint(
             Joint2D joint,
             int rootKey,
             int minColliderId,
             int maxColliderId) =>
-            new(DiscreteIslandConstraint2DKind.Joint, null!, joint, rootKey, minColliderId, maxColliderId, joint.Id);
+            new(null!, joint, rootKey, minColliderId, maxColliderId, joint.Id);
 
-        public DiscreteIslandConstraint2DKind Kind { get; }
+        public DiscreteIslandConstraint2DKind Kind => Joint == null ? DiscreteIslandConstraint2DKind.Contact : DiscreteIslandConstraint2DKind.Joint;
         public CollisionPair2D Pair { get; }
         public Joint2D? Joint { get; }
         public int RootKey { get; }

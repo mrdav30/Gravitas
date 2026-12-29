@@ -43,12 +43,13 @@ public static partial class CollisionResponse2D
     internal static void Resolve(CollisionPair2D pair, bool applyCachedImpulse, bool applyPositionCorrection) =>
         ResolvePrepared(pair, CaptureIncoming(pair), applyCachedImpulse, applyPositionCorrection);
 
-    internal static void ResolvePrepared(CollisionPair2D pair, in ContactSolveState2D incoming,
+    // True only for a single compact row with no normal or tangent change.
+    internal static bool ResolvePrepared(CollisionPair2D pair, in ContactSolveState2D incoming,
         bool applyCachedImpulse, bool applyPositionCorrection, bool standalone = false)
     {
         if (applyPositionCorrection) pair.ApplyRecovery();
         if (!TryCreateBodyPair(pair, out ResponseBody2D a, out ResponseBody2D b))
-            return;
+            return false;
 
         int groups = pair.Manifold.GroupCount;
         int iterations = standalone && pair.Manifold.Count > 1
@@ -72,13 +73,18 @@ public static partial class CollisionResponse2D
                 if (contacts.Count == 2 && TrySolveFace(pair, contacts, incoming, out bool frictionChanged))
                 {
                     if (groups == 1 && !frictionChanged)
-                        return;
+                        return false;
                     continue;
                 }
                 for (int i = 0; i < contacts.Count; i++)
-                    ResolveRow(pair, contacts.GetContact(i), incoming, contacts.Count == 2);
+                {
+                    bool unchanged = ResolveRow(pair, contacts.GetContact(i), incoming, contacts.Count == 2);
+                    if (pair.Manifold.Count == 1)
+                        return unchanged;
+                }
             }
         }
+        return false;
     }
 
     private static SolverContactBuffer2D PrepareGroup(CollisionPair2D pair, ResponseBody2D a,
@@ -102,7 +108,7 @@ public static partial class CollisionResponse2D
         return rebuild ? BuildContactBuffer(pair, a, b, incoming, groupIndex) : contacts;
     }
 
-    private static void ResolveRow(CollisionPair2D pair, SolverContact2D contact,
+    private static bool ResolveRow(CollisionPair2D pair, SolverContact2D contact,
         in ContactSolveState2D incoming, bool exactFallback)
     {
         Vector2d linearA = ResolveLinearVelocity(contact.A.Body), linearB = ResolveLinearVelocity(contact.B.Body);
@@ -117,6 +123,7 @@ public static partial class CollisionResponse2D
                     contact.A.Body, linearA, angularA, contact.RelativeA.Vector,
                     contact.B.Body, linearB, angularB, contact.RelativeB.Vector,
                     contact.Normal, target, contact.CachedNormalImpulse, Fixed64.One, Fixed64.One, out normal));
+        bool compact = resolved;
         if (!resolved)
             resolved = TryCalculateExactNormalResult(pair, contact, positionA, positionB,
                 linearA, angularA, linearB, angularB, threshold, out normal, incoming.Impact);
@@ -124,11 +131,12 @@ public static partial class CollisionResponse2D
         if (!resolved || !TryApplyNormalImpulse(contact, normal))
         {
             RejectResponse(pair, contact);
-            return;
+            return false;
         }
         Fixed64 load = contact.CachedNormalImpulse + normal.ImpulseScalar;
         ResolveFriction(pair, contact, incoming, load, normal.HasRepresentableAccumulatedImpulse,
             linearA, angularA, linearB, angularB);
+        return compact && normal.ImpulseScalar == Fixed64.Zero && contact.IsFrictionless;
     }
 
     private static bool TryGetBounceTarget(in SolverContact2D contact, in ContactSolveState2D incoming,
@@ -440,8 +448,7 @@ public static partial class CollisionResponse2D
         in ContactSolveState2D incoming)
     {
         accumulated = default;
-        if (contact.CachedTangentImpulse == Fixed64.Zero && contact.StaticFriction == Fixed64.Zero
-            && contact.DynamicFriction == Fixed64.Zero)
+        if (contact.IsFrictionless)
             return true;
 
         if (contact.RelativeA.IsExact | contact.RelativeB.IsExact

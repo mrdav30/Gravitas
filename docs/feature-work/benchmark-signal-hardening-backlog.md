@@ -74,28 +74,24 @@ with the host and warmed volleys under [059](#grv-benchmark-059).
 
 [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Melee commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#opposing-armies-and-melee-at-32-hz)
 
-Run `melee-3d 256 shared sync` at 32 Hz. [Spatial distribution](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-distribution)
-improved against `a113fb2b`, yet all 256 extended hold ticks exceeded
-10 ms. At 512 both spatial layouts exceeded 31.25 ms for the scenario.
-[Repeated melee](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#repeated-melee) on `ce0ed519` also missed 10 ms at
-256 planar on 10 and 9 of 250 impacts per run. A [later spatial control](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#volley-spatial-distribution)
-improved repeat impact from 10.38 to 10.14 ms. First impact varied with affinity.
+Run `sustain measure melee-3d 512` and the matching replay. Both dimensions
+now support 512 on the shared synchronized front. After [spatial distribution](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-distribution)
+and the [scan-cell handoff](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#standalone-physics-controls),
+[unique island nodes and unchanged refinement passes](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-refinement)
+reduced repeat hold misses against `668fd12f` from 255 to 10 spatial
+and 288 to 47 planar per 288 ticks. Repeat physics allocated zero bytes.
+At 256 both dimensions stayed within 10 ms in this shorter repeat check.
+Keep the [longer reference](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#repeated-melee).
 
-In the [056 split-front control](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#formation-layouts),
-114,712 B of first-use growth shifted from approach to initial impact.
-The pooled shared front used 0–24,624 B more on first approach and zero
-physics bytes in the next three encounters. Candidate scratch growth
-moved from tick 9 to 16. Trace the intermittent extra bytes on tick 9
-and check both windows together under each layout.
-The [standalone check](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#standalone-physics-controls)
-also recorded 13,296 B more per cold split encounter and 23,032 B more
-on the shared front against the older voxel pair. Both holds used zero
-physics bytes. Compare the whole encounter before attributing the change.
+**Still active.** Every final approach tick and clash at 512 exceeded
+10 ms. Separate distribution and contact preparation from the six
+changing velocity passes on both ticks. Retain the slower first shared
+spatial impacts with tiering off. Compare shared and split fronts,
+128 and 256, plus independent movement. Check support, penetration,
+displacement, ordered hits, sleep and replay. Count setup and the full
+encounter to catch shifting allocations, including intermittent 24,624 B
+changes. Keep [first use](#grv-benchmark-061) separate from pooled combat.
 
-Separate first-contact allocation and island construction from velocity
-refresh and impulses over six passes. Compare pooled and cold fights, shared
-and split fronts, 128 spatial and supported movement. Verify support,
-displacement, penetration, ordered targets, sleep, replay and warm allocations.
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-058)
 
 <a id="grv-benchmark-059"></a>

@@ -105,11 +105,17 @@ otherwise unrelated bodies does not merge their islands.
 ### Which Bodies Solve Together?
 
 After active partitions distribute candidates, the owning physics service
-groups contacts and enabled joints into islands. In 3D the smallest movable
+groups contacts and enabled joints into islands. In pure 2D and 3D the smallest movable
 body ID identifies each island regardless of the order contacts arrive.
 The solver orders the completed constraints by island, contact before joint,
 then stable endpoint IDs and joint ID. Planar physics also orders the contact
 pairs for grounding.
+
+The pure services add each movable body once while connecting endpoints.
+A body can suggest its previous node index. The service checks the current
+list bounds and body reference before reuse. After assigning constraint
+keys, it groups nodes by island and body ID for wake-up. This reordering
+ends the lifetime of the indices. They carry no replay state.
 
 When a 3D step has no enabled joints and every contact has at most one
 movable body, each movable body already identifies its own island. The
@@ -136,6 +142,15 @@ Multi-constraint islands run a bounded number of iterations from
 `PhysicsSettings.DiscreteSolverIterations`. Cached warm-start impulses and
 positional correction are applied on the first island iteration; later
 iterations refine velocity response.
+
+In pure 2D and 3D a whole island can finish early after a complete
+refinement pass leaves every impulse unchanged. Each pair must have one
+contact point, use the compact normal calculation and produce an exactly
+zero normal increment. Both friction coefficients and all cached tangent
+impulses must be zero. A joint or a row requiring exact arithmetic rules
+out this shortcut. A rounded scalar alone cannot certify an exact velocity
+change. The solver always finishes the pass because a later contact can
+change a body that an earlier contact will need to revisit.
 
 For a fixed pure 2D or 3D manifold, the solver reuses the first point's
 moment arms across passes. It measures all other points from the body

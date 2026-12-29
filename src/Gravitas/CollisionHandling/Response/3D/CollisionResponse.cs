@@ -63,13 +63,14 @@ public static partial class CollisionResponse
         }
     }
 
-    internal static void CalculateImpulse(
+    // True only for a single compact row with no normal or tangent change.
+    internal static bool CalculateImpulse(
         CollisionPair pair,
         bool applyCachedImpulse,
         bool applyPositionCorrection)
     {
         if (!TryCreateBodyPair(pair, out ResponseBody3D bodyA, out ResponseBody3D bodyB))
-            return;
+            return false;
 
         if (!pair.ResponseSnapshot.IsValid) PrepareSolve(pair);
         ref readonly ContactSolveState3D impact = ref pair.ResponseSnapshot;
@@ -117,6 +118,7 @@ public static partial class CollisionResponse
                         ResolveAngularVelocity(bodyB.Body), contact.RelativeB.Vector,
                         contact.Normal, contact.Restitution, threshold, contact.CachedNormalImpulse,
                         impact.LinearA, impact.AngularA, impact.LinearB, impact.AngularB, out normalResult);
+                bool compact = resolved;
                 if (!resolved)
                     resolved = TryCalculateExactNormalResult(pair, contact, responsePositionA,
                         responsePositionB, threshold, Fixed64.One, out normalResult);
@@ -126,16 +128,23 @@ public static partial class CollisionResponse
                     continue;
                 }
                 Fixed64 normalImpulse = contact.CachedNormalImpulse + normalResult.ImpulseScalar;
-                if (!TrySolveFrictionImpulse(pair, contact, responsePositionA, responsePositionB,
-                        normalImpulse, out Fixed64 tangentImpulse, out Fixed64 secondaryTangentImpulse))
+                Fixed64 tangentImpulse = default, secondaryTangentImpulse = default;
+                bool frictionless = compact && contact.IsFrictionless;
+                if (!frictionless && !TrySolveFrictionImpulse(pair, contact, responsePositionA, responsePositionB,
+                        normalImpulse, out tangentImpulse, out secondaryTangentImpulse))
                 {
                     RejectResponse(pair, contact);
                     continue;
                 }
                 pair.StoreWarmStartImpulse(pair.Manifold.GetGroup(group).Key, contact.ContactId,
                     contact.Normal, normalImpulse, tangentImpulse, secondaryTangentImpulse);
+                // Only the compact solver guarantees zero velocity deltas
+                // from a zero scalar. Exact deltas can exceed that projection.
+                if (single)
+                    return frictionless && normalResult.ImpulseScalar == Fixed64.Zero;
             }
         }
+        return false;
     }
 
     private static bool IsCorrectionOwner(CollisionPair pair, in SolverContact3D contact)

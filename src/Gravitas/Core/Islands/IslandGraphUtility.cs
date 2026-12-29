@@ -71,11 +71,11 @@ internal static class IslandGraphUtility
         return -1;
     }
 
-    public static void UnionByKey<TNode>(SwiftList<TNode> nodes, int keyA, int keyB)
+    // Immovable endpoints have no node. Sharing a static support must
+    // never connect otherwise independent bodies.
+    public static void UnionIfMovable<TNode>(SwiftList<TNode> nodes, int nodeA, int nodeB)
         where TNode : struct, IIslandNodeState
     {
-        int nodeA = Find(nodes, keyA);
-        int nodeB = Find(nodes, keyB);
         if (nodeA >= 0 && nodeB >= 0)
             Union(nodes, nodeA, nodeB);
     }
@@ -144,12 +144,13 @@ internal static class IslandGraphUtility
         where TNode : struct, IIslandNodeState
     {
         // Once rows have their root keys, node indices are no longer used.
-        // Singletons and already contiguous components need no second sort.
+        // Directly gathered nodes can be out of body order even within one root.
+        var order = new WakeOrder<TNode>();
         for (int i = 1; i < nodes.Count; i++)
         {
-            if (nodes[i - 1].RootKey > nodes[i].RootKey)
+            if (order.Compare(nodes[i - 1], nodes[i]) > 0)
             {
-                nodes.SortInPlace(new WakeOrder<TNode>());
+                nodes.SortInPlace(order);
                 return;
             }
         }

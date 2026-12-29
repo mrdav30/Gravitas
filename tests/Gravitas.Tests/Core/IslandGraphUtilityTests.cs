@@ -56,6 +56,23 @@ public sealed class IslandGraphUtilityTests
     }
 
     [Fact]
+    public void GroupForWake_ShouldOrderBodiesWithinAnAlreadyGroupedRoot()
+    {
+        var order = new List<int>();
+        var nodes = new SwiftList<TestIslandNode>
+        {
+            new(9, new TestIslandBody(false), order) { RootKey = 1 },
+            new(1, new TestIslandBody(true), order),
+            new(7, new TestIslandBody(false), order) { RootKey = 1 }
+        };
+
+        IslandGraphUtility.GroupForWake(nodes);
+        int start = 0;
+        IslandGraphUtility.WakeBodies(nodes, 1, ref start).Should().BeTrue();
+        order.Should().Equal(1, 7, 9);
+    }
+
+    [Fact]
     public void WakeBodies_ShouldKeepBodyOrderAndSkipUnrelatedRoots()
     {
         var order = new List<int>();
@@ -68,10 +85,11 @@ public sealed class IslandGraphUtilityTests
             new(9, new TestIslandBody(true), order)
         };
         IslandGraphUtility.SortAndDeduplicate(nodes, new IslandNodeKeyComparer<TestIslandNode>());
-        IslandGraphUtility.UnionByKey(nodes, 7, 9);
-        IslandGraphUtility.UnionByKey(nodes, 1, 7);
-        IslandGraphUtility.UnionByKey(nodes, 3, 8);
-        IslandGraphUtility.UnionByKey(nodes, 8, 5);
+        int Find(int key) => IslandGraphUtility.Find(nodes, key);
+        IslandGraphUtility.UnionIfMovable(nodes, Find(7), Find(9));
+        IslandGraphUtility.UnionIfMovable(nodes, Find(1), Find(7));
+        IslandGraphUtility.UnionIfMovable(nodes, Find(3), Find(8));
+        IslandGraphUtility.UnionIfMovable(nodes, Find(8), Find(5));
         IslandGraphUtility.CompressRoots(nodes);
         IslandGraphUtility.GroupForWake(nodes);
 

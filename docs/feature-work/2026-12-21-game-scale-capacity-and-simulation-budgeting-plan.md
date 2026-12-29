@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-29 · Phase 9 complete · GridForge standalone handoff complete**
+**2026-12-29 · Phase 8 resumed · Dense melee · Phase 9 complete**
 
 How many agents can move, fight and fire together while the host still has
 time for the rest of the game? Report the largest passing population tested,
@@ -10,8 +10,8 @@ and quality level for each result.
 Follow [Active Coordination](feature-work-overview.md#active-coordination).
 The maximum-distance [sphere sweep](issue-tracker.md#grv-issue-209)
 and [raycast](issue-tracker.md#grv-issue-213) fixes are in place.
-See [remaining Phase 8 work](#remaining-phase-8-work) for the GridForge
-handoff after the [formation comparison across scan layouts](#formation-layouts).
+[Dense melee](#melee-refinement) follows the GridForge [standalone handoff](#remaining-phase-8-work)
+and [formation comparison across scan layouts](#formation-layouts).
 [Phase 10](#phase-10) owns integrated verification. The
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12) remains on hold for Trailblazer.
 
@@ -9554,6 +9554,156 @@ variation. [First use and scheduling](#phase-9) and [rotational CCD](benchmark-s
 remain separate. Raw launches, per-window tails, setup bytes, thread
 cycles and comparison scripts are under `artifacts/standalone-68c5b417`.
 
+<a id="melee-refinement"></a>
+
+#### Dense melee — building islands and refining motion
+
+**2026-12-29 · [GRV-Benchmark-058](benchmark-signal-hardening-backlog.md#grv-benchmark-058) · Active.**
+The [32 Hz melee fixture](../../tests/Gravitas.Benchmarks/SCENARIOS.md#opposing-armies-and-melee-at-32-hz)
+keeps the authored 8 × 4 × 8 spatial voxels, supported spheres, planar
+circles, frictionless materials, six-pass budget and attack schedule.
+Allow 10 ms for physics within a 31.25 ms tick. The combined host stays
+deferred.
+
+**Reference.** Before edits, spatial `melee-3d 256 shared sync` on
+`668fd12f` took 9.36 ms at first impact and 5.24 ms at median hold.
+At 512 those were 21.52 and 12.21 ms with 16/16 holds over budget.
+Use isolated Release builds with GridForge `f5d025eb`, FixedMathSharp
+`f038d792`, SwiftCollections `a2e6b27f` and Chronicler `9cf9296f`.
+Windows x64, i7-9700K, SDK 10.0.405, .NET 10.0.16. Swap only Gravitas
+under the same runner in each comparison. Reverse launch order for the
+second pair. Times below are nearest-rank physics milliseconds.
+
+**Where the work goes.** A disposable 256 shared HEAD probe separated
+distribution from response. The latter includes island construction.
+
+| Phase | Distribution | Response | Building islands | Nonzero normal increments on pass six |
+| --- | ---: | ---: | ---: | ---: |
+| Spatial clash, tick 17 | 2.45 | 6.04 | 0.23 | 444 |
+| Spatial hold, ticks 18–33 mean | 2.41 | 2.35 | 0.24 | 0 |
+| Planar clash | 2.26 | 5.56 | 0.15 | 444 |
+| Planar hold | 2.01 | 3.04 | 0.15 | 0 |
+
+Both dimensions still applied 444 nonzero normal increments on the
+last impact pass. During each hold tick, passes two through six had 3,500 spatial or 2,220 planar
+zero increments. The [solver](../site/guides/COLLISION_RESPONSE.md#iteration-budget-and-joint-repair)
+can stop after a complete unchanged refinement pass in this case. That
+saves 2,800 spatial and 1,776 planar row visits per tick. No tolerance
+or iteration setting changed.
+
+At impact the old graph gathered 1,144 spatial or 888 planar endpoints
+for 256 movable bodies. Index each once as contacts and joints arrive.
+Validate suggested indices by range and body reference. Consume them
+before grouping by root and body ID. Keep dimension-tagged Mixed keys.
+Derive the constraint kind from the joint reference instead of storing
+it twice. This also shrinks the scratch arrays.
+
+**Sustained combat.** Use `sustain measure melee-3d 512` and
+`sustain replay melee-3d 512`, then repeat with `melee-2d`. Both now
+accept 512 using the existing shared synchronized front. Use that runner
+with both assemblies. Set `GRAVITAS_STRATEGY_SOAK_CYCLES=10` and disable
+tiering for scale. Check 256 separately for 16 cycles with stock tiering.
+Match every work and terminal hash and compare every detailed replay
+row. Exclude the first encounter from the following repeat statistics.
+Include the four attack ticks in each 16-tick hold.
+
+| Bodies | Final approach tick p50 | Clash p50 | Hold p50 | Hold p95 | Hold misses | All repeat misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 256 spatial | 6.23 → 6.08 | 7.76 → 7.69 | 4.68 → 3.65 | 5.55 → 4.22 | 0 → 0 of 480 | 1 → 0 of 1,920 |
+| 256 planar | 6.18 → 6.07 | 7.67 → 7.46 | 5.57 → 3.75 | 6.09 → 4.28 | 0 → 0 of 480 | 0 → 0 of 1,920 |
+| 512 spatial | 13.32 → 12.93 | 16.53 → 16.28 | 10.24 → 8.19 | 11.66 → 9.79 | 255 → 10 of 288 | 291 → 46 of 1,152 |
+| 512 planar | 14.55 → 14.24 | 17.29 → 16.85 | 13.08 → 9.43 | 14.50 → 10.58 | 288 → 47 of 288 | 324 → 83 of 1,152 |
+
+At 512 every last approach tick and every clash missed 10 ms in both
+builds. The maximum repeat impact rose from 19.72 to 20.36 ms spatial
+and from 18.33 to 20.76 ms planar. No repeat scenario exceeded 31.25 ms
+and no repeat physics tick allocated. First use remains separate under
+[061](benchmark-signal-hardening-backlog.md#grv-benchmark-061). In the
+first spatial cycle, tick 16 alone took 59.09 and 61.47 ms and tick 17 took
+24.28 and 28.61 ms on the candidate.
+
+**Fresh encounter.** Run `melee-3d 512 shared sync` and the size, layout
+and dimension controls with `DOTNET_TieredCompilation=0`. Each invocation
+measures a fresh world after two untimed replays. The table shows both
+impact samples and all 32 hold ticks. Measurements use the final compact
+constraint records. Earlier trials that overlapped other heavy jobs
+remain separate in the captures.
+
+| Front | Impact ms HEAD → change | Hold p50 ms HEAD → change | Hold misses HEAD → change |
+| --- | ---: | ---: | ---: |
+| Spatial 128 shared | 3.74, 3.90 → 3.76, 3.75 | 2.23 → 1.70 | 0 → 0 |
+| Spatial 256 shared | 9.56, 7.99 → 7.76, 8.08 | 4.83 → 3.70 | 0 → 0 |
+| Spatial 256 split | 7.88, 7.78 → 7.95, 7.68 | 4.61 → 3.64 | 0 → 0 |
+| Spatial 512 shared | 17.31, 17.26 → 18.89, 17.61 | 10.31 → 8.52 | 31 → 2 |
+| Spatial 512 split | 17.29, 18.39 → 15.60, 15.84 | 10.36 → 7.69 | 18 → 0 |
+| Planar 512 shared | 16.64, 17.93 → 16.55, 17.23 | 13.19 → 9.47 | 32 → 3 |
+
+**Cold variation at 512.** Before compacting constraints, spatial shared
+approach and impact cost roughly 1 and 0.7 ms more in a four-pair check.
+Suppressing collection in a disposable runner reversed both impact
+comparisons. Compacting the heap before measurement gave mixed results.
+The first collection was on tick 17, too late to explain tick 16.
+
+The smaller records saved another 32,704 B. With stock tiering, tick 16
+fell from 11.95 and 12.01 to 11.70 and 11.75 ms. Impact fell from 17.90
+and 17.57 to 17.69 and 17.52 ms. With tiering off, tick 16 took 12.13
+and 11.92 versus 11.90 and 11.77 ms on HEAD. Keep the slower untiered
+shared impacts in the table. Both runtime configurations recorded two
+gen 0 and two gen 1 collections instead of one each. The entire measured
+encounter improved in both orders under both configurations. Attribute
+no impact gain to the solver without separating heap history, distribution
+and genuinely changing rows.
+
+At 1,024 spatial, median hold fell from 26.12 to 19.12 ms. All 32 holds
+still missed the physics budget. Three candidate hold scenarios and
+both impacts exceeded the full 31.25 ms tick.
+
+**Allocation.** At 256 spatial on HEAD, tick 17 allocated 738,800 B in
+distribution and 49,176 B in graph construction. At 256 planar, distribution
+used 106,376 B and other response scratch used 81,720 B. Include approach,
+impact and recovery together. Across ticks 9–65, spatial shared fell from
+3,691,576 to 3,589,168 B. Shared and split saved 102,408 B each at 256
+and 204,808 B at 512. Planar shared at 256 fell from 1,601,864 to
+1,564,952 B. Holds used zero physics bytes. The index hint costs an integer per body.
+In the spatial 512 detailed replay, allocation through tick 8 rose by
+4,104 B including the floor. In planar 512, preallocated constraint
+storage also shrank and the same window fell by 12,288 B.
+
+The [056 variation](#formation-layouts) of 24,624 B remains unassigned.
+In 12 diagnostic trials on HEAD and the intermediate build, the runtime
+cast cache length stayed constant across tick 9 at either 3,078 or 6,150
+integers. Each charged 812,664 B. The final smaller arrays saved 4,032 B
+on this tick. Keep recording cache transitions if the extra bytes recur.
+
+At 256 planar with stock tiering the second candidate run allocated
+24,624 B less during load and exactly that much more on tick 16.
+Load through warmup plus
+first-cycle physics was identical at 3,321,392 B versus 3,339,936 B on
+HEAD. In spatial 512 measure mode, setup grew by 28,728 B, including
+24,624 B beyond the detailed replay delta. The first cycle still saved
+204,920 B in physics. None of these comparisons identifies an allocator.
+
+**Movement control.** The independent `unit-world-3d` cases at 512 and
+1,024 matched both 200-tick traces. No physics tick exceeded 10 ms.
+Median march times were 3.06 → 2.70 and 6.58 → 6.05 ms. These controls
+ran at different times under different background loads. Use them to
+check for regressions. Each run saved 8,128 and 16,320 B respectively.
+
+**Verification.** The 65-tick traces and measured work matched across
+11 melee variants including narrow fronts and both alternative attack
+schedules. The four-body test reproduces HEAD velocities when a later row
+changes a previously idle neighbor. Use the fixture speed limit of 32.
+The default 7 prevented contact in the first test setup. A direct wake
+test covers input 9, 1, 7 within one root, where the old helper relied
+on already sorted nodes.
+
+Windows x64 Release and ReleaseLean passed 10,337 and 10,198 tests
+with full line, branch and executable-method coverage. The 14 shared
+fixtures agreed across profiles and with the prior captures. Both final
+profiles replayed all 640 ticks at 512 against HEAD in each dimension.
+Local evidence is under `artifacts/melee-668fd12f`. Use the `compact`
+results for the selected version.
+
 #### Remaining Phase 8 work
 
 **2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
@@ -9564,8 +9714,8 @@ Keep [distributed wake](#distributed-wake-closeout) at 1,024 and
 [formation movement](#formation-layouts) at both 512 and 1,024 as controls.
 The 500-actor
 [combined host](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#combined-host-follow-up)
-is deferred until the owner requests it. Agree on the scope of 058
-before resuming Phase 8. Its standalone control is recorded in the
+is deferred until the owner requests it. Phase 8 resumes with 058.
+Its standalone control is recorded in the
 [handoff](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#standalone-handoff).
 
 Preserve `2654f197` and the [055 control](#regional-rotation).
@@ -9580,9 +9730,10 @@ against uninstrumented controls. Separate commands, queries, motion,
 partition refresh, narrow phase, response, CCD and host work.
 
 1. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
-   Recheck spatial impact and sustained hold after the [distribution
-   changes](#spatial-distribution). Isolate first-contact allocation and
-   island construction from six passes of velocity refresh and impulses.
+   After [island construction and hold refinement](#melee-refinement),
+   profile the last approach tick and impact at 512. Separate distribution,
+   contact preparation and the six changing velocity passes. Use 256 to
+   check tail latency and separate first-use allocations from pooled work.
    Keep independent movement, split fronts and pooled encounters as controls.
 2. **Synchronized volleys ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).**
    Recount the 18,432 voxel visits in the [1,024-shot reference](#volley-density)

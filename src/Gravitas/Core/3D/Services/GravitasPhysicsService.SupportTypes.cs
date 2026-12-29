@@ -83,12 +83,12 @@ public sealed partial class GravitasPhysicsService
 
     private struct DiscreteIslandNode : IIslandNodeState
     {
-        public DiscreteIslandNode(int bodyKey, SolidBody body)
+        public DiscreteIslandNode(int index, SolidBody body)
         {
-            BodyKey = bodyKey;
+            BodyKey = body.DynamicId;
             Body = body;
-            ParentIndex = -1;
-            RootKey = bodyKey;
+            ParentIndex = index;
+            RootKey = BodyKey;
         }
 
         public int BodyKey { get; }
@@ -107,7 +107,6 @@ public sealed partial class GravitasPhysicsService
     private readonly struct DiscreteIslandConstraint
     {
         private DiscreteIslandConstraint(
-            DiscreteIslandConstraintKind kind,
             CollisionPair pair,
             Joint3D? joint,
             int rootKey,
@@ -115,7 +114,6 @@ public sealed partial class GravitasPhysicsService
             int maxColliderId,
             int jointId)
         {
-            Kind = kind;
             Pair = pair;
             Joint = joint;
             RootKey = rootKey;
@@ -129,16 +127,16 @@ public sealed partial class GravitasPhysicsService
             int rootKey,
             int minColliderId,
             int maxColliderId) =>
-            new(DiscreteIslandConstraintKind.Contact, pair, null, rootKey, minColliderId, maxColliderId, 0);
+            new(pair, null, rootKey, minColliderId, maxColliderId, 0);
 
         public static DiscreteIslandConstraint CreateJoint(
             Joint3D joint,
             int rootKey,
             int minColliderId,
             int maxColliderId) =>
-            new(DiscreteIslandConstraintKind.Joint, null!, joint, rootKey, minColliderId, maxColliderId, joint.Id);
+            new(null!, joint, rootKey, minColliderId, maxColliderId, joint.Id);
 
-        public DiscreteIslandConstraintKind Kind { get; }
+        public DiscreteIslandConstraintKind Kind => Joint == null ? DiscreteIslandConstraintKind.Contact : DiscreteIslandConstraintKind.Joint;
         public CollisionPair Pair { get; }
         public Joint3D? Joint { get; }
         public int RootKey { get; }

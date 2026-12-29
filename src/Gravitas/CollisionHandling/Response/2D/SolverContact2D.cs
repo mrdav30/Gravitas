@@ -77,6 +77,9 @@ internal readonly struct SolverContact2D
 
     public Fixed64 DynamicFriction { get; }
 
+    internal bool IsFrictionless => CachedTangentImpulse == Fixed64.Zero
+        && StaticFriction == Fixed64.Zero && DynamicFriction == Fixed64.Zero;
+
     public Fixed64 Restitution { get; }
 
     public Vector2d Tangent { get; }
