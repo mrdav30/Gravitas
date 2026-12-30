@@ -10361,6 +10361,186 @@ first-cycle physics allocations at 4,615,072 and 7,238,128 B spatial,
 3,028,848 and 2,907,216 B planar.
 Local evidence is under `artifacts/melee-8dbdf7e3/`.
 
+<a id="early-combat"></a>
+
+#### Early melee and volley execution
+
+**Keep the math and velocity changes.** The short volley slowdown
+reversed on retest. Rehearsing combat reduced early misses while
+adding seconds to loading. Turning off Quick JIT helped early fire
+but made later melee more expensive. Keep the runtime defaults for
+the next comparison.
+
+**2026-12-30 · [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)
+and [059](benchmark-signal-hardening-backlog.md#grv-benchmark-059).**
+Start with committed `199f1fdb` and its CI source revisions, including
+FixedMathSharp `142a0ddc`. For the previous build swap only Gravitas
+and FixedMathSharp for `8dbdf7e3` and `e6f8fd3d`. Use Windows x64
+Release on an i7-9700K, SDK 10.0.405, .NET 10.0.16 and normal scheduling.
+Keep all six solver passes and the same commands. The physics allowance
+is 10 ms and the scenario ceiling is 31.25 ms.
+
+**Where to look.** In the [previous comparison](#melee-motion), the
+clash improved but the next 16 ticks accounted for most of the added
+repeat misses. Separate the second fight's strike and hold (82–97)
+from its clash (81). For synchronized fire isolate launch through
+impact (91–94). The short `volley-3d 512 sync continuous` times a
+third world after two checks. The sustained command starts a fresh
+match. Keep the two populations separate.
+
+**Code in use.** In a disposable runner bracket both simulation phases
+with QPC, stepping-thread cycles, context switches, thread and process
+`JitInfo` deltas and collection counts. In separate EventPipe runs
+join sample stacks on the stepping thread to the latest loaded method
+range at each timestamp. Count the innermost resolved LSF frame outside
+the runner. All eight traces reported zero lost events. Sample counts
+show which code ran. Exclude trace timings from comparisons.
+
+- In spatial strike and hold, 52 of 84 samples ran instrumented quick
+  code versus 20 of 76 on the previous build. The cull distributor
+  getter accounted for 16, with optimized code loaded after this window.
+  By cycle six all 43 spatial samples ran optimized code. Planar had
+  18 of 47 instrumented samples in cycle two and 2 of 29 in cycle six.
+- In the sustained spatial volley, 44 of 47 samples ran instrumented
+  code. Twenty were in `SwiftList<T>.AddRange`. The same method ID
+  reached optimized code later. In the short command, the most frequent
+  frame on the first measured launch through impact was already optimized
+  `GridTracer.AddCoveredGridVoxels` on both builds.
+- Count dense row copies separately before `AddRange`. Spatial melee
+  at frame 82 copied 6,912 rows, equally split between lengths two
+  and three. Volley impact at 94 copied 9,600 rows, 5,760 of length
+  two and 3,840 of length three. Neither would benefit from a
+  single-voxel shortcut.
+
+**Same commands, different clocks.** Run three sustained cycles on
+`199f1fdb` in both orders. In one run issue commands back-to-back.
+In another, wait only before frames 73 and 137 until 2.25 and 4.25 s
+from the first live command. In the third, wait before every command
+until `(frame - 1) / 32` seconds from that origin. Round positive
+sleeps up to whole milliseconds and keep late commands. Check the
+actual start of each cycle separately from process startup. Compare
+each against the uninstrumented three-cycle reference.
+
+The table shows **millions of stepping-thread cycles** summed over the
+second strike and hold or launch through impact (forward / reverse).
+The clock probes included runs under competing CPU load. Use them to
+distinguish changes in thread work from off-CPU delay. Reserve timing
+comparisons for the separate runs below.
+
+| 512 workload | Back-to-back | Wait at cycle boundaries | Schedule every tick |
+| --- | ---: | ---: | ---: |
+| Spatial melee | 601 / 532 | 346 / 373 | 345 / 393 |
+| Planar melee | 607 / 731 | 395 / 425 | 390 / 408 |
+| Spatial volley | 432 / 580 | 618 / 611 | 215 / 193 |
+
+Melee used fewer thread cycles with both schedules. For volleys only
+per-tick pacing reduced cycles. All four second-volley ticks still
+missed in both paced runs. Gen 0 counts stayed flat in these windows.
+The stepping thread spent at most 0.2 ms compiling during the second
+burst. It can run expensive intermediate code even while compiling
+almost nothing itself.
+
+**Match the launch too.** Boundary waits left only 154–156 ms from
+frame 73 to 91 versus 552–553 ms with per-tick pacing. Repeat both
+schedules in both orders, also waiting before command 91 until
+3.15 s from runner initialization. Physics on that tick started
+3.164–3.174 s from initialization. The four ticks used 628 / 631
+million cycles with boundary waits versus 178 / 182 paced. The
+former now included about 17 ms of stepping-thread compilation.
+The extra wait put both runs behind schedule, so the four ticks
+ran back-to-back. The difference reflects preceding cadence, even
+at similar launch times. The experiment cannot isolate a particular
+compiler queue or scheduling delay.
+
+**Stock runner.** Use the [early combat commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#early-combat).
+Run four fresh processes per condition, reversing order and rotating the
+starting condition halfway through. Use medians for time and totals for
+misses. Retry trials with detected overlapping .NET jobs.
+Count every physics tick above 10 ms and every
+scenario above 31.25 ms across 2,560 ticks per row. Later cost is the
+average physics time per 64-tick cycle within cycles 6–10, then the
+median across processes. All times are ms. “Quick off” sets only
+`DOTNET_TC_QuickJit=0` for the entire benchmark process.
+
+| Workload | Practice cycles | Load | First clash or impact | Later cost | Physics misses | Scenario overruns |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Spatial melee | 0 | 248 | 52.91 | 212 | 223 | 46 |
+| | 1 | 1,422 | 19.87 | 216 | 71 | 11 |
+| | 1, Quick off | 1,061 | 10.99 | 270 | 29 | 0 |
+| | 8 | 3,471 | 9.01 | 213 | 3 | 0 |
+| Planar melee | 0 | 230 | 56.33 | 128 | 159 | 51 |
+| | 1 | 1,154 | 22.25 | 127 | 110 | 13 |
+| | 1, Quick off | 861 | 12.69 | 171 | 37 | 0 |
+| | 8 | 2,634 | 10.10 | 126 | 3 | 0 |
+| Spatial volley | 0 | 269 | 57.34 | 114 | 170 | 29 |
+| | 1 | 931 | 38.51 | 92 | 86 | 13 |
+| | 1, Quick off | 989 | 8.02 | 92 | 2 | 0 |
+| | 8 | 2,487 | 16.39 | 78 | 48 | 0 |
+
+**Costs moved into loading.** Eight practice cycles added about 3.22 s
+spatial and 2.40 s planar before the match. Across ten fights, median
+load plus summed scenario time rose from 3.73 to 5.81 s spatial and
+2.83 to 4.06 s planar. The gain is smoother play. With one or eight
+practice cycles at defaults, stepping-thread load allocation rose from
+4.62 to 16.36 MB spatial, 3.03 to 8.86 MB planar and 3.31 to 12.14 MB
+for volleys. Measure retained memory separately. Planar
+matches recorded a gen 2 collection in every rehearsed run and none
+without practice. Quick off showed a 24,624 B spread in load allocation
+for each workload. Keep that variation under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061)
+until an allocation trace identifies it. A fresh match still allocates on first use. Repeat physics allocated zero bytes in cycles 2–10.
+
+**How much practice?** In four additional spatial volley pairs
+compare 520 and 1,032 rehearsal frames at defaults. Eight versus
+16 cycles cost 2,479 versus 3,273 ms of loading, both at 12,144,880 B.
+Median first impact fell from 16.01 to 7.21 ms. Misses went from
+61 to zero out of 2,560 and scenario overruns from one to zero.
+A single exploratory framework-dependent win-x64 ReadyToRun publish
+shortened initial melee loading but increased total physics in both
+ten-fight runs. Keep precompilation a separate deployment experiment.
+
+**Short command.** In four further pairs, compare the prior build
+with `199f1fdb`. Median physics over 128 measured ticks went from
+241.30 to 193.82 ms and misses from 32 to 10
+out of 512. With tiering disabled, totals were 187.53 and 187.26 ms
+with one miss each. The initial two default pairs missed eight ticks
+on each build in each run. Keep the [earlier adverse result](#melee-motion).
+The direction changed across launches. These comparisons do not
+establish a repeatable penalty from either library change.
+
+**32 Hz deadline check.** In a separate disposable runner play three
+cycles twice in opposite orders. Rehearse unpaced. Start a fresh
+schedule before frame one, sleep as above before each command and
+check completion after `SustainedRun.Record` against `frame / 32`.
+Count all 384 measured ticks per condition. Late finishes include
+wake delay, observation, backlog and the final tick's terminal hash.
+The last column isolates that tick within the late counts.
+
+| Workload | Practice cycles | Physics misses | Scenario overruns | Late finishes | Of those, final ticks |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Spatial melee | 0 | 79 | 15 | 54 | 0 |
+|  | 8 | 2 | 0 | 5 | 2 |
+|  | 1, Quick off | 7 | 0 | 2 | 2 |
+| Planar melee | 0 | 48 | 14 | 53 | 0 |
+|  | 8 | 2 | 0 | 2 | 1 |
+|  | 1, Quick off | 7 | 0 | 1 | 1 |
+| Spatial volley | 0 | 22 | 6 | 15 | 0 |
+|  | 8 | 0 | 0 | 2 | 2 |
+|  | 16 | 0 | 0 | 0 | 0 |
+|  | 1, Quick off | 0 | 0 | 2 | 2 |
+
+**Host decision.** Keep practice duration and runtime policy with the host.
+In [Phase 10](#phase-10), test the smallest useful practice set on the
+shipping build with its loading budget, gameplay and real deadlines.
+Keep direct entry as a control. Neither isolated workload establishes
+combined capacity.
+
+**Verification.** All measured work rows and terminal hashes matched
+their references. Separate ten-cycle replays matched all 640 measured
+rows and full digests across the prior build, direct entry, one and
+eight practice cycles and one with Quick off, plus 16 for spatial fire.
+The short run matched trace `26a2b94c2317c8a8e936f07a367b3f21`.
+Local evidence is under `artifacts/early-199f1fdb/`.
+
 #### Remaining Phase 8 work
 
 **2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
@@ -10387,15 +10567,14 @@ against uninstrumented controls. Separate commands, queries, motion,
 partition refresh, narrow phase, response, CCD and host work.
 
 1. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
-   Follow the [velocity comparison](#melee-motion). Trace early strike
-   and hold ticks against tier promotion and thread scheduling in both
-   dimensions. Start with cycles 1–3, matching elapsed time and commands
-   across paced and back-to-back runs. Separate wake delay from thread
-   cycles. Keep the 10 ms cap, 256-body reference, split front, movement,
-   volleys and 1,024-body stress case.
+   Use the [early execution controls](#early-combat) to separate first
+   use from warmed combat. Check the 512-body clash against the 10 ms
+   cap over a longer session, including split fronts. Compare the
+   remaining cost at 1,024 with 256 and 512 before targeting another
+   solver change. Keep movement, volleys and all six passes.
 2. **Synchronized volleys ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).**
-   Check the [short 512-shot slowdown](#melee-motion) against sustained
-   play and runtime promotion before drawing a new capacity boundary.
+   Keep the [short and sustained controls](#early-combat) separate.
+   Measure warmed launch, flight, impact and retirement at both sizes.
    Recount the 18,432 voxel visits in the [1,024-shot reference](#volley-density)
    alongside scan-cell visits and occupant checks. Reproduce the
    [coarse-voxel impact regression](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#physical-size-of-a-scan-cell)

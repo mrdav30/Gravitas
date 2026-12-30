@@ -839,6 +839,27 @@ settings at their defaults. This changes compilation across the process. Test
 cold entry and later bursts on the deployment build before applying any setting
 to a game.
 
+<a id="early-combat"></a>
+
+**Compare early fights and volleys.** For the
+[512-body and 512-shot comparison](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#early-combat),
+set `GRAVITAS_STRATEGY_SOAK_CYCLES=10` and `GRAVITAS_STRATEGY_FRAME_CSV=1`.
+Use `sustain measure` and a separate `sustain replay` for each of
+`melee-3d 512`, `melee-2d 512` and `volley-3d 512`. Start each process
+with the runtime defaults and `GRAVITAS_STRATEGY_REHEARSAL_FRAMES` set to
+0, 72 or 520. The latter two include eight setup ticks and one or eight
+complete 64-tick cycles in a disposable world. To isolate Quick JIT,
+repeat the 72-frame case with only `DOTNET_TC_QuickJit=0` changed.
+For the longer spatial volley check, compare 520 and 1,032 rehearsal
+frames at defaults (eight and 16 volleys).
+
+Compare the first two cycles separately and keep cycles 6–10 as a
+later reference. For melee, check clash frame 17 and strike and hold
+frames 18–33. For volleys, check launch through impact at 27–30.
+Add 64 per repeat. Count misses across **all** frames as well as these
+windows. Report load time and bytes alongside match totals. A faster
+second clash can coexist with slower ticks immediately after it.
+
 **Read the results.** Each match runs eight warmup ticks. A timed
 process has no preceding replay. The first use of a query or weapon
 can include runtime startup and pool growth. Compare the first cycle

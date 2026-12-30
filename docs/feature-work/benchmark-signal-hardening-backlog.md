@@ -62,6 +62,11 @@ still exceeded 10 ms physics, even though the scenarios met 31.25 ms.
 On `c6e8fb17`, [one rehearsal](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9) reduced first planar
 impact from 52 to 7 ms on Windows and 45 to 7 ms on WSL. Both spatial
 sizes still exceeded 31.25 ms after one volley at runtime defaults.
+In the [512-shot follow-up](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#early-combat)
+on `199f1fdb`, rehearsing 16 volleys in one disposable world kept all
+2,560 unpaced physics ticks within budget but cost seconds of loading. Turning off Quick JIT helped
+early volleys while increasing later melee costs. Trace the 24,624 B
+spread in load allocation before assigning it to a specific cause.
 In [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) verify first and later deadlines,
 loading time and memory on the shipping host. Keep runtime policy
 with the host and warmed volleys under [059](#grv-benchmark-059).
@@ -92,7 +97,10 @@ and 31 to 29 out of 90. Repeat physics allocated zero bytes.
 misses rose from 163 to 201 spatial and 171 to 200 planar. Early strike
 and hold ticks account for most of the increase. At 32 Hz the
 repeat physics misses fell from 23 to 18 spatial and 16 to 14 planar
-out of 1,280. Trace the first three fights against [runtime promotion](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9).
+out of 1,280. The [matched-clock comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#early-combat)
+on `199f1fdb` found fewer thread cycles during the second strike and
+hold with scheduled ticks in both dimensions. Check longer warmed
+sessions at 512 and compare the 1,024-body stress case.
 Preserve all six passes, exact fallback, support, displacement,
 ordered hits and replay. Retain the [longer reference](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#repeated-melee).
 Separate [first use](#grv-benchmark-061) from pooled combat and check
@@ -119,8 +127,10 @@ against `8dbdf7e3`, the short 512-shot default-runtime control missed
 44 → 90 physics ticks across twelve runs. A separate six-run check
 also had more misses despite a lower median total. With tiering off,
 both builds stayed under budget. In sustained play, repeat misses
-fell from 160 to 143 out of 2,304. Separate early runtime compilation
-from physics work before accepting the short-run tradeoff.
+fell from 160 to 143 out of 2,304. The [early execution check](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#early-combat)
+found different code running in fresh and third-world volleys.
+Keep both controls. Check warmed launch through retirement and the cost
+of copying short dense voxel rows at both sizes.
 
 With tiering disabled in the [regional control](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#physical-size-of-a-scan-cell), `sync auto` impacts on coarse
 voxels slowed even as allocation fell. Shrinking the scan edge from
