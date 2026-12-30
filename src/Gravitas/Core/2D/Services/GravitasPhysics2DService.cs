@@ -34,7 +34,8 @@ public sealed partial class GravitasPhysics2DService
     private readonly ColliderRegistry<LSCollider2D> _colliders = new();
     private readonly SwiftList<LSCollider2D> _serviceRefreshColliders = new();
     private readonly SwiftList<StaticSurface2D> _staticSurfaces = new();
-    private readonly SwiftHashSet<ulong> _processedPairKeys = new();
+    // Only this membership test can change bucket order. Cleanup visits _pairs in slot order.
+    private readonly SwiftHashSet<ulong> _processedPairKeys = new(ProcessedPairComparer.Instance);
     private readonly SwiftDictionary<ulong, CollisionPair2D> _pairs = new();
     private readonly SwiftList<ulong> _pairsToRemove = new();
     private readonly SwiftList<(CollisionPair2D Pair, long Lifetime)> _pairsPendingSeparation = new();

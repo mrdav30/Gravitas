@@ -47,8 +47,27 @@ consolidation. They are also available locally with
 
 [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Melee commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#opposing-armies-and-melee-at-32-hz)
 
-Run `sustain measure melee-3d 512` and `melee-2d 512`, with matching
-replay. The [scan-cell handoff](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#standalone-physics-controls)
+**Active · 2026-12-30.** In two [16,000-tick runs](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#sustained-melee-512)
+on `433693fa`, rehearsed spatial strike p99 reached 10.90 and 10.94 ms
+at 512 bodies. Clashes exceeded 10 ms on 99 and 35 of 250 attempts.
+Across six paired planar runs (96,000 ticks per build), changing only
+the processed-set hash reduced mean physics per encounter from 143.34
+to 128.81 ms. Clashes over budget fell from 324 to 226 out of 1,500.
+Clash p99 stayed near 12.8 ms. Scenario overruns fell from 14 to 10
+but worst recovery grew from three ticks to five. Both dimensions
+matched replay and allocated zero physics bytes after the opening
+encounter. Track the [256-body process failure](issue-tracker.md#grv-issue-215)
+from the discarded early lookup experiment separately.
+
+**Next.** Gravitas should measure spatial cull scheduling on separated
+pairs against contact response. Check the 762 repeated distance-step
+calculations on the shared front. Recheck planar clash tails with
+matched host load. Retain the 256-body control, short
+split-front and 1,024-body comparisons, all six passes, support,
+displacement, ordered hits and replay. Keep [first use](#grv-benchmark-061)
+and the intermittent 24,624 B allocation separate.
+
+The [scan-cell handoff](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#standalone-physics-controls)
 and [island refinement](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-refinement)
 reduced sustained pressure. The [512-body comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-impact)
 identified repeated spatial contact work and planar candidate sorting.
@@ -61,18 +80,14 @@ reduced default-runtime repeat clash medians from 9.30 to 8.32 ms
 spatial and 8.92 to 8.32 ms planar. Clash misses fell from 32 to 21
 and 31 to 29 out of 90. Repeat physics allocated zero bytes.
 
-**Still active.** Across all 5,760 repeat ticks per build and dimension,
+**Earlier comparison.** Across all 5,760 repeat ticks per build and dimension,
 misses rose from 163 to 201 spatial and 171 to 200 planar. Early strike
 and hold ticks account for most of the increase. At 32 Hz the
 repeat physics misses fell from 23 to 18 spatial and 16 to 14 planar
 out of 1,280. The [matched-clock comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#early-combat)
 on `199f1fdb` found fewer thread cycles during the second strike and
-hold with scheduled ticks in both dimensions. Check longer warmed
-sessions at 512 and compare the 1,024-body stress case.
-Preserve all six passes, exact fallback, support, displacement,
-ordered hits and replay. Retain the [longer reference](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#repeated-melee).
-Separate [first use](#grv-benchmark-061) from pooled combat and check
-the intermittent 24,624 B across setup and first-cycle physics.
+hold with scheduled ticks in both dimensions. Retain the
+[longer reference](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#repeated-melee).
 
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-058)
 

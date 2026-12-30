@@ -10,6 +10,7 @@ using System.Runtime.CompilerServices;
 using Gravitas.Colliders;
 using Gravitas.Constraints;
 using Gravitas.Support;
+using SwiftCollections.Utility;
 
 namespace Gravitas;
 
@@ -65,6 +66,18 @@ public sealed partial class GravitasPhysics2DService
             (firstId, secondId) = (secondId, firstId);
 
         return ((ulong)(uint)firstId << 32) | (uint)secondId;
+    }
+
+    /// <summary>Spreads neighboring collider IDs across the processed set while comparing the full pair key.</summary>
+    private sealed class ProcessedPairComparer : IEqualityComparer<ulong>
+    {
+        public static readonly ProcessedPairComparer Instance = new();
+
+        public bool Equals(ulong x, ulong y) => x == y;
+
+        // XOR of the two halves maps whole ranks of equally spaced neighbors to one bucket.
+        public int GetHashCode(ulong key) =>
+            SwiftHashTools.CombineHashCodes((int)(key >> 32), unchecked((int)key));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

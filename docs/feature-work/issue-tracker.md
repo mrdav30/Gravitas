@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-215`. Check Git history before correcting the counter and leave
+  `GRV-Issue-216`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -21,7 +21,51 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-No open issues.
+<a id="grv-issue-215"></a>
+
+### GRV-Issue-215 — One planar melee process exited in contact response
+
+**P1 · Open 2026-12-30 · Gravitas runtime investigation.** One Windows
+x64 Release process terminated with `0xC0000005` during the
+[256-body control](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#sustained-melee-512).
+The process used `433693fa` plus the first experiment, which changed
+the planar processed-set hash and checked membership before live
+lookup. The proposed hash-only build omits that early check.
+The .NET Runtime event 1026 at 15:09:22 and stderr report
+`System.AccessViolationException` in `CollisionResponse2D.ResolvePrepared`
+from `SolvePreparedIslandRange`. There was no native dump. The runner
+had printed only its header, so the tick and whether it was rehearsing
+or measuring are unknown. Exclude this launch from timings.
+
+Use the linked CI source graph, SDK 10.0.405, .NET 10.0.16 and default
+JIT. In a fresh process set `GRAVITAS_STRATEGY_FRAME_CSV=1`,
+`GRAVITAS_STRATEGY_REHEARSAL_FRAMES=520` and
+`GRAVITAS_STRATEGY_SOAK_CYCLES=250`. Run
+`dotnet Gravitas.Benchmarks.dll sustain measure melee-2d 256`. Expect
+16,000 measured ticks, work `8a9e75f87c852344a45a32abba690e1a` and
+terminal state `dd55b164becdcb530c20366c0691e724`.
+
+The failed Gravitas assembly's SHA-256 was
+`79CB546AA3AAFF566199770244AC09E0AD3FD0B0D7A4DA4EF9C95F06F1C4C2F1`.
+Four more full runs and twelve ten-cycle checks **per build** completed
+with matching work and terminal state in fresh processes, up to four
+at a time. The original timed command also completed on retry.
+CDB then ran two full first-experiment processes and one HEAD process
+with first-chance access violation capture enabled. All three completed
+without a fault. Local payloads, symbols and the event are under
+`artifacts/melee-433693fa/incident/`. These checks establish neither
+a cause nor a fix.
+
+The hash-only build completed the 256-body control and both replay
+starts. It shares the comparer, so this does not rule out a connection.
+
+**Next check.** Repeat the archived failing build and the hash-only
+build on a second Windows x64 machine with first-chance access
+violation capture. Preserve exception context, native instruction,
+loaded modules and compilation state on recurrence. Compare the same
+builds before isolating the solver, runtime or lookup change. See
+[125](done/2026-10-30-benchmark-host-and-native-crash-closeout.md#grv-issue-125)
+for capture precedent only. No common cause is established.
 
 ## Resolved Issues
 

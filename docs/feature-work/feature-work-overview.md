@@ -42,9 +42,13 @@ The target is a large horde converging on fighting agents.
 Measure movement, close combat, volleys and replacement together before
 claiming a supported population. Follow this order for the next decisions.
 
-1. **Sustain melee.** Start with [warmed combat](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#early-combat)
-   at 512 bodies in both dimensions. Use the shared front for long runs
-   and the split front and 1,024 bodies as short controls ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).
+**Correctness risk.** Track the [isolated planar process failure](issue-tracker.md#grv-issue-215)
+alongside the melee comparison. Prioritize a recurrence over further tuning.
+
+1. **Reduce spatial melee spikes.** Use the [16,000-tick comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#sustained-melee-512)
+   to separate repeated checks on non-contact pairs from contact response
+   at 512 bodies. Retain the planar gains, 256-body control and short
+   split-front and 1,024-body comparisons ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).
    Keep first-use costs separate under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
 2. **Scale volleys.** Pursue 1,024 synchronized shots while protecting the
    512-shot workload ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).

@@ -938,11 +938,12 @@ public sealed class Physics2DPartitionBroadPhaseTests
     {
         using GravitasWorldContext context = CreateContext(extent: 128);
         var bodies = new SwiftList<SolidBody2D>();
+        var supports = new SwiftList<SolidBody2D>();
         for (int i = 0; i < 64; i++)
         {
             Vector2d position = PositionForIndex(i, spacing: (Fixed64)2);
             bodies.Add(CreateCircle(context, position, immovable: false));
-            _ = CreateCircle(context, position + new Vector2d(Fixed64.Half, Fixed64.Zero), immovable: true);
+            supports.Add(CreateCircle(context, position + new Vector2d(Fixed64.Half, Fixed64.Zero), immovable: true));
         }
 
         for (int i = 0; i < 3; i++)
@@ -958,6 +959,9 @@ public sealed class Physics2DPartitionBroadPhaseTests
         });
 
         allocatedBytes.Should().Be(0);
+        context.Physics2D.LastBroadPhaseCandidateCount.Should().Be(bodies.Count);
+        for (int i = 0; i < bodies.Count; i++)
+            GetPair(bodies[i], supports[i]).LastFrame.Should().Be(context.FrameCount);
     }
 
     private static ReplayResult RunReplayScenario()
