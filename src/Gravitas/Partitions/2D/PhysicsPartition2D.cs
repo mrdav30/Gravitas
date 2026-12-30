@@ -94,8 +94,11 @@ public sealed class PhysicsPartition2D : ScanCellPartition, IRetainedPhysicsPart
 
     private void Nominate(LSCollider2D first, int id, bool staticStyle, SwiftList<PartitionCandidate> candidates)
     {
+        // Disjoint published voxel ranges have no witness. Do not filter
+        // by shape bounds here: an earlier callback can move either body.
         if (Owner.Context.Physics2D.TryGetColliderById(id, out var second)
-            && first.Coverage.TryFirstPlanar(second!.Coverage, WorldIndex.GridIndex, out var address)
+            && first.Coverage.MayShareVoxel(second!.Coverage)
+            && first.Coverage.TryFirstPlanar(second.Coverage, WorldIndex.GridIndex, out var address)
             && PartitionCandidate.Owns(Owner.Context.World, WorldIndex, address))
             candidates.Add(new(address, first.Id, id, staticStyle));
     }

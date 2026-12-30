@@ -9704,6 +9704,171 @@ profiles replayed all 640 ticks at 512 against HEAD in each dimension.
 Local evidence is under `artifacts/melee-668fd12f`. Use the `compact`
 results for the selected version.
 
+<a id="melee-impact"></a>
+
+#### Dense melee — the last approach and the first clash
+
+**2026-12-29 · [GRV-Benchmark-058](benchmark-signal-hardening-backlog.md#grv-benchmark-058) · Active.**
+Keep the [same front, host and dependency revisions](#melee-refinement).
+Benchmark committed `4677e846` first. With tiering disabled the initial
+512-body run took 13.24/19.64 ms in 3D and 14.49/19.07 ms in 2D at ticks
+16/17. The armies already have 764 allied contacts on tick 16. Tick 17
+adds 128 across the front and joins the two islands.
+
+**Why all six passes matter.** In the instrumented repeat, 508 normal
+impulses still changed in each refinement pass at approach and 892 at
+impact. The same 4,584 and 5,352 body-to-body calculations occurred in
+both dimensions. Spatial support added 512 floor contacts per pass. Every
+body-to-body normal pointed along a coordinate axis through both centers.
+With zero spin, no bounce and unrestricted translation, the solvers can
+omit the angular terms while recalculating the current velocity and load.
+Use the shared [normal response](../site/guides/COLLISION_RESPONSE.md)
+only on eligible compact rows. Keep the general solver for a one-raw-unit
+sideways offset, projection, wide intermediates and scaled impulses.
+
+**Distribution.** The spatial single-partner shortcut stopped helping once
+a body had multiple neighbors. Summarize up to eight compact slots in a
+local mask, including owners and holders. Check possible matches exactly
+to retain separation updates. Promoted tables bypass rejection. In 2D
+reject disjoint published voxel ranges before computing the first shared
+address. Keep [live shape checks](../site/guides/COLLISION_PIPELINE.md)
+at dispatch because callbacks can move subsequent partners.
+
+**Where time went.** In disposable builds use `Stopwatch.GetTimestamp`
+around distribution, island solve, each refinement pass, contact creation
+and normal calculation through application. Count nominations before and
+after filtering. Compare the median at each tick in cycles 2–6 against
+identically instrumented HEAD and verify both work and terminal hashes
+against the uninstrumented six-cycle run. The probes add overhead. Contact
+creation and normal response are inside the solve.
+
+| Physics ms | Distribution | Solve | Contact creation | Normal through application |
+| --- | ---: | ---: | ---: | ---: |
+| 3D approach | 4.81 → 3.37 | 7.34 → 6.45 | 0.95 → 0.98 | 4.37 → 3.37 |
+| 3D clash | 4.99 → 3.68 | 10.30 → 8.94 | 1.09 → 1.20 | 6.24 → 4.69 |
+| 2D approach | 5.55 → 4.91 | 7.22 → 4.69 | 0.63 → 0.61 | 4.41 → 1.91 |
+| 2D clash | 5.17 → 4.33 | 10.06 → 6.51 | 0.76 → 0.71 | 6.07 → 2.52 |
+
+The clash still examined 67,140 spatial and 53,276 planar combinations
+and queued 2,166 and 9,744 candidates respectively on both builds.
+Spatial collection before dispatch fell from 2.24 to 0.99 ms. Planar
+collection before sorting fell from 1.42 to 0.92 ms. Planar sorting alone
+took 0.98 ms. A cheaper cross product alone failed to show a consistent
+whole-encounter gain. The selected central calculation handles unequal
+masses and reuses the existing accumulated impulse calculation.
+
+**Comparison.** Use the same Release runner with `UseLocalLsfStack=true`,
+`GRAVITAS_STRATEGY_FRAME_CSV=1` and only the Gravitas assembly changed.
+Alternate fresh processes in both orders. Exclude exploratory runs during
+other suites. Times below are physics milliseconds with
+`DOTNET_TieredCompilation=0`. The short runner verifies two worlds before
+timing a third. For `sustain measure melee-3d 512` and `melee-2d` set
+`GRAVITAS_STRATEGY_SOAK_CYCLES=10`. Run two processes per build and
+dimension. Exclude the first cycle of each for 18 repeats. Compare with
+`sustain replay` separately.
+
+| 512 shared sync | Last approach | Clash | Hold | Physics total |
+| --- | ---: | ---: | ---: | ---: |
+| 3D short | 11.79 → 10.76 | 17.34 → 14.27 | 8.16 → 6.77 | 313.53 → 252.87 |
+| 2D short | 14.31 → 11.04 | 16.88 → 12.98 | 9.44 → 8.32 | 258.44 → 217.16 |
+| 3D repeat | 13.04 → 10.81 | 16.00 → 13.35 | 8.20 → 7.19 | 344.37 → 284.58 |
+| 2D repeat | 14.32 → 11.18 | 17.04 → 12.93 | 9.68 → 8.32 | 264.74 → 220.40 |
+
+Short values are medians over four pairs, using the median hold per run
+and the sum over ticks 9–65. Each short encounter improved overall.
+Both spatial ticks improved in three pairs and both planar ticks in all
+four. Repeat values use nearest-rank medians and mean totals per 64 ticks.
+All 18 approaches and clashes in each dimension missed 10 ms. Hold misses
+fell from 27 to 3 spatial and 91 to 4 planar per 288 ticks. The largest
+repeat scenarios took 16.19 and 15.95 ms respectively, within 31.25 ms.
+
+**First use and allocation.** Keep [061](#phase-9) separate. In the
+single-world candidate runs, tick 9 took 157–158 ms spatial and 26–28 ms
+planar. The first cycle’s last approach tick (16) took 58–62 ms spatial and
+128–136 ms planar. First-cycle physics allocated the
+same 7,238,128 B spatial and 3,070,880 B planar on both builds. Through
+warmup, spatial HEAD varied from 4,614,576 to 4,639,200 B. The candidate
+recorded the higher value twice. This reproduces the unexplained 24,624 B
+variation on unchanged code. Planar warmup used 3,052,976 B on both.
+The repeated scenarios and physics allocated zero bytes.
+
+**Other workloads.** All 65-tick traces and measured work matched across
+11 melee variants. Keep both early spatial reversals in the record.
+On the 512-body shared front one candidate pair took 13.63/17.49 ms
+versus 11.93/17.40 on HEAD. At 1,024 the first two pairs had opposite
+approach results (medians 29.88 → 31.16). Four additional pairs favored
+the candidate on both ticks, 32.24 → 28.47 and 37.80 → 29.05 ms.
+One candidate clash reached 31.97 ms for the scenario. All 64 holds
+still exceeded 10 ms in physics. Keep 1,024 as a stress case.
+
+The 512-body split clash fell from 16.40 to 13.04 ms. Shared clashes
+at 256 fell from 7.99 to 6.58 ms spatial and 7.51 to 5.57 ms planar.
+At 128 spatial the clash fell from 3.74 to 3.20 ms. The 256-body narrow
+front and both alternative attack schedules also improved overall.
+Synchronized continuous volley controls at 512 in both dimensions and
+1,024 spatial preserved the trace, shots, hit order and allocations.
+Spatial repeat impacts measured 7.70 → 7.55 ms at 512 and 15.00 → 14.48
+at 1,024. These short checks do not change the status of 059.
+
+**Movement sensitivity.** The independent 200-tick `unit-world-3d`
+traces and allocations matched. At 512 the median commanded-tick time
+rose from 2.64 to 2.70 ms in the initial two pairs and 2.64 to 2.70 ms
+in four more. At 1,024 it measured 5.75 → 5.74 ms. No normally scheduled
+movement tick exceeded 10 ms. In four diagnostic comparisons pinned to
+CPU 4 at 512, HEAD measured 2.82 ms, the spatial mask alone 2.65 ms,
+the central response alone 2.64 ms and the final build 2.65 ms. Pinning
+also pushed first wake over budget on three HEAD and four candidate
+runs. The direction changed with scheduling. Keep the small unpinned
+difference visible and repeat on a quiet host before attributing it
+to either change.
+
+**Default .NET compilation.** Remove the tiering override regardless of
+case and verify the child environment. An earlier Windows script retained
+the uppercase key. Exclude those runs from the default comparison.
+Use four fresh processes per build and dimension at 512. Across cycles
+2–10, median physics times and misses changed as follows.
+
+| 512 shared sync | Approach ms | Clash ms | Hold misses / 576 | Physics misses / 2,304 | Scenario misses / 2,304 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3D | 11.66 → 9.84 | 14.01 → 12.21 | 75 → 51 | 149 → 107 | 4 → 5 |
+| 2D | 11.75 → 10.13 | 13.98 → 10.99 | 55 → 77 | 132 → 134 | 9 → 6 |
+
+Every clash exceeded 10 ms. Approach misses fell from 36 to 16 spatial
+and 36 to 20 planar. The worst scenario fell from 37.14 to 34.30 ms
+spatial and 50.68 to 40.06 ms planar. In cycles 6–10 alone, only 3 of
+20 spatial and 4 of 20 planar approaches missed on the candidate.
+No hold missed 10 ms or scenario missed 31.25 ms in that subset on
+either build. This split describes when variation occurred. It does
+not establish its cause or a required warmup duration.
+
+At 256, six processes per build and dimension across cycles 2–16 gave
+70 → 53 spatial and 140 → 129 planar physics misses per 5,760 ticks.
+Planar scenario misses rose from 4 to 8, all in cycles 2–5. With tiering
+disabled one spatial candidate tick reached 12.82 ms. No physics miss
+recurred in the 1,920-tick follow-up. Repeat allocations stayed at zero.
+
+**Verification.** The boundary tests cover odd raw quotients, clipping,
+unequal masses, both signs, off-axis moments and compact arithmetic limits.
+Both the unit and doubled separation scales release only the retained load
+when the requested reduction overflows. The same behavioral checks passed
+on HEAD. The spatial tests exercise both ownership directions, shared mask
+bits 64 IDs apart, removal and promoted tables. Planar callbacks can still
+move initially separated partners into contact.
+
+Windows x64 Release and ReleaseLean passed 10,349 and 10,210 tests,
+respectively, with all reported lines, branches and executable methods
+covered. The 14 shared replay fixtures agree across profiles and with the
+prior captures. All 640 melee frames matched HEAD in each dimension
+and both profiles. The tested Release assembly matched the measured binary.
+Local evidence is under `artifacts/melee-4677e846`.
+
+**Next.** At 512, separate checking velocity changes from applying them
+inside the spatial normal response. Check the cost of processing floor
+contacts after the first pass. In 2D separate candidate sorting from
+live dispatch. Keep the full front, all changing rows, separation events
+and the exact arithmetic fallback. Recheck 256, independent movement and
+the first five cycles with normal runtime settings.
+
 #### Remaining Phase 8 work
 
 **2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
@@ -9730,11 +9895,10 @@ against uninstrumented controls. Separate commands, queries, motion,
 partition refresh, narrow phase, response, CCD and host work.
 
 1. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
-   After [island construction and hold refinement](#melee-refinement),
-   profile the last approach tick and impact at 512. Separate distribution,
-   contact preparation and the six changing velocity passes. Use 256 to
-   check tail latency and separate first-use allocations from pooled work.
-   Keep independent movement, split fronts and pooled encounters as controls.
+   Follow the [512-body clash comparison](#melee-impact). Measure the
+   work repeated across changing passes, especially contact preparation
+   and normal response. Keep the 10 ms cap on individual ticks. Retain
+   the split front, movement, volleys and 1,024-body stress case as controls.
 2. **Synchronized volleys ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).**
    Recount the 18,432 voxel visits in the [1,024-shot reference](#volley-density)
    alongside scan-cell visits and occupant checks. Reproduce the

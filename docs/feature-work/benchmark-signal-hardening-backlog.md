@@ -74,23 +74,24 @@ with the host and warmed volleys under [059](#grv-benchmark-059).
 
 [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Melee commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#opposing-armies-and-melee-at-32-hz)
 
-Run `sustain measure melee-3d 512` and the matching replay. Both dimensions
-now support 512 on the shared synchronized front. After [spatial distribution](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-distribution)
-and the [scan-cell handoff](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#standalone-physics-controls),
-[unique island nodes and unchanged refinement passes](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-refinement)
-reduced repeat hold misses against `668fd12f` from 255 to 10 spatial
-and 288 to 47 planar per 288 ticks. Repeat physics allocated zero bytes.
-At 256 both dimensions stayed within 10 ms in this shorter repeat check.
-Keep the [longer reference](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#repeated-melee).
+Run `sustain measure melee-3d 512` and `melee-2d 512`, with matching
+replay. The [scan-cell handoff](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#standalone-physics-controls)
+and [island refinement](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-refinement)
+reduced sustained pressure. Against `4677e846` the [512-body comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-impact)
+reduced repeat clash medians from 16.00 to 13.35 ms spatial and
+17.04 to 12.93 ms planar with tiering disabled. Repeat physics allocated
+zero bytes. Hold misses fell from 27 to 3 and 91 to 4 per 288 ticks.
 
-**Still active.** Every final approach tick and clash at 512 exceeded
-10 ms. Separate distribution and contact preparation from the six
-changing velocity passes on both ticks. Retain the slower first shared
-spatial impacts with tiering off. Compare shared and split fronts,
-128 and 256, plus independent movement. Check support, penetration,
-displacement, ordered hits, sleep and replay. Count setup and the full
-encounter to catch shifting allocations, including intermittent 24,624 B
-changes. Keep [first use](#grv-benchmark-061) separate from pooled combat.
+**Still active.** With tiering disabled all 18 approaches and clashes per
+dimension exceeded 10 ms. Under default compilation approach misses fell
+from 36 to 16 spatial and 36 to 20 planar, but every clash still missed.
+Check early hold variability and the small movement difference under
+normal scheduling. Isolate work repeated on changing rows. Keep the
+six passes, exact fallback, support, displacement, ordered hits and replay.
+Compare first and pooled encounters, the split front, independent movement
+and the 1,024-body stress case. Retain the [longer reference](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#repeated-melee).
+Separate [first use](#grv-benchmark-061) from pooled combat and check
+the intermittent 24,624 B across setup and first-cycle physics.
 
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-058)
 

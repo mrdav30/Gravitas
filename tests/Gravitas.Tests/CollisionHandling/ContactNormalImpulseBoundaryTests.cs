@@ -10,6 +10,120 @@ namespace Gravitas.Tests.Response;
 
 public sealed class ContactNormalImpulseBoundaryTests
 {
+    [Theory]
+    [InlineData(1, 0, 0)]
+    [InlineData(3, 0, 2)]
+    [InlineData(5, 0, 2)]
+    [InlineData(-7, 2, -2)]
+    public void CentralImpulse_ShouldRoundOnceAndReleaseAtMostTheCachedLoad(int closing, int cached, int expected)
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        var a = scenario.CreateSphere(Vector3d.Zero).Body;
+        var b = scenario.CreateSphere(-Vector3d.Right).Body;
+        var first = CreateBody2D(scenario.Context, Fixed64.One);
+        var second = CreateBody2D(scenario.Context, Fixed64.One);
+        Fixed64 speed = Fixed64.FromRaw(closing);
+        Fixed64 load = Fixed64.FromRaw(cached);
+        Fixed64 delta = Fixed64.FromRaw(expected);
+        Vector3d axis = -Vector3d.Right;
+        Vector2d planar = -Vector2d.Right;
+
+        ContactNormalImpulse3D.TryCalculateAccumulatedDeltaWithImpact(
+            a, axis * speed, default, axis, b, default, default, -axis,
+            axis, default, default, load, default, default, default, default, out var spatial).Should().BeTrue();
+        spatial.ImpulseScalar.Should().Be(delta);
+        spatial.LinearVelocityDeltaA.Should().Be(-axis * delta);
+        spatial.LinearVelocityDeltaB.Should().Be(axis * delta);
+        spatial.AngularVelocityDeltaA.Should().Be(Vector3d.Zero);
+        spatial.AngularVelocityDeltaB.Should().Be(Vector3d.Zero);
+
+        ContactNormalImpulse2D.TryCalculateAccumulatedDelta(
+            first, planar * speed, default, planar, second, default, default, -planar,
+            planar, default, load, Fixed64.One, Fixed64.One, out var result).Should().BeTrue();
+        result.ImpulseScalar.Should().Be(delta);
+        result.LinearVelocityDeltaA.Should().Be(-planar * delta);
+        result.LinearVelocityDeltaB.Should().Be(planar * delta);
+        result.AngularVelocityDeltaA.Should().Be(Fixed64.Zero);
+        result.AngularVelocityDeltaB.Should().Be(Fixed64.Zero);
+    }
+
+    [Fact]
+    public void CentralImpulse_ShouldRespectMassAndPlanarScaleAndKeepTinyMoments()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        var first = CreateBody2D(scenario.Context, Fixed64.Half);
+        var second = CreateBody2D(scenario.Context, Fixed64.One);
+        Vector2d axis = Vector2d.Right;
+        bool Resolve(Fixed64 scale, Fixed64 offset, out ContactNormalImpulseResult2D result) =>
+            ContactNormalImpulse2D.TryCalculateAccumulatedDelta(
+                first, axis * (Fixed64)6, default, new Vector2d(Fixed64.One, offset),
+                second, default, default, -axis, axis, default, default, scale, Fixed64.One, out result);
+
+        Resolve(Fixed64.One, default, out var central).Should().BeTrue();
+        central.LinearVelocityDeltaA.Should().Be(-axis * (Fixed64)4);
+        central.LinearVelocityDeltaB.Should().Be(axis * (Fixed64)2);
+        Resolve(Fixed64.Half, default, out var scaled).Should().BeTrue();
+        scaled.ImpulseScalar.Should().Be(Fixed64.One);
+
+        // The nonzero squared moment rounds to zero. Only exact response
+        // may solve this row, even though the offset is just one raw unit.
+        Resolve(Fixed64.One, Fixed64.MinIncrement, out _).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void PlanarSeparation_ShouldReleaseTheSameLoadWhenTheRequestedReductionOverflows(int scale)
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        var a = CreateBody2D(scenario.Context, (Fixed64)4);
+        var b = CreateBody2D(scenario.Context, (Fixed64)4);
+        // Both unit and scaled requests exceed the representable quotient.
+        // Separation may release the old load, but cannot pull the pair together.
+        ContactNormalImpulse2D.TryCalculateAccumulatedDelta(
+            a, Vector2d.Left * Fixed64.MaxValue, default, default, b, default, default, default,
+            Vector2d.Right, default, Fixed64.One, Fixed64.One, (Fixed64)scale, out var result).Should().BeTrue();
+        result.ImpulseScalar.Should().Be(-Fixed64.One);
+        result.LinearVelocityDeltaA.Should().Be(Vector2d.Right * Fixed64.Quarter);
+        result.LinearVelocityDeltaB.Should().Be(Vector2d.Left * Fixed64.Quarter);
+    }
+
+    [Fact]
+    public void CentralImpulse_ShouldKeepTheSignWhenReleasingTheLargestLoad()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        var a = scenario.CreateSphere(Vector3d.Zero, immovable: true).Body;
+        var b = scenario.CreateSphere(-Vector3d.Up).Body;
+        var axis = -Vector3d.Up;
+        ContactNormalImpulse3D.TryCalculateAccumulatedDeltaWithImpact(
+            a, default, default, axis, b, axis * Fixed64.MaxValue, default, -axis,
+            axis, default, default, Fixed64.MaxValue, default, default, default, default, out var result)
+            .Should().BeTrue();
+        result.ImpulseScalar.Should().Be(-Fixed64.MaxValue);
+        result.LinearVelocityDeltaA.Should().Be(Vector3d.Zero);
+        result.LinearVelocityDeltaB.Should().Be(Vector3d.Up * Fixed64.MaxValue);
+    }
+
+    [Fact]
+    public void CentralImpulse_ShouldDeferUnrepresentableIntermediatesToTheDimensionalSolver()
+    {
+        Vector3d axis = Vector3d.Right;
+        Vector3d limit = axis * Fixed64.MaxValue;
+        static bool Resolve(Vector3d normal, Vector3d a, Vector3d b, Fixed64 first, Fixed64 second, Fixed64 load = default) =>
+            ContactNormalImpulse3D.TryCalculateCentralDelta(normal, default, default, a, b,
+                first, second, load, out _);
+
+        // An orthogonal overflow still invalidates the compact point velocity.
+        Resolve(Vector3d.Up, -limit, limit, Fixed64.One, Fixed64.One).Should().BeFalse();
+        Resolve(-axis, default, axis * Fixed64.MinValue, Fixed64.One, Fixed64.One).Should().BeFalse();
+        Resolve(axis, axis, default, Fixed64.MaxValue, Fixed64.One).Should().BeFalse();
+        Resolve(axis, axis, default, default, default).Should().BeFalse();
+        Resolve(axis, axis, default, Fixed64.One, Fixed64.One, Fixed64.MaxValue).Should().BeFalse();
+
+        // The rounded half of MaxValue scales back to one raw unit above it.
+        Resolve(axis, limit, default, default, (Fixed64)2).Should().BeFalse();
+    }
+
     [Fact]
     public void ResponseTransform_WithSubPrecisionNonzeroSum_ShouldRejectCompactResult()
     {

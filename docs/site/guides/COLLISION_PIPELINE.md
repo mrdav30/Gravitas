@@ -106,6 +106,16 @@ ordinary pair filters. These checks last only for this pass. Eligible
 pairs retain their first-visit order. Response and notification ordering
 are unchanged.
 
+Separated 3D shapes may still owe a separation event. During nomination,
+each source summarizes both directions of its compact pair links in a
+temporary 64-bit mask. A missing bit rules out a retained contact. IDs
+that share a bit still need an exact lookup. Larger pair tables always
+use the exact check.
+
+In 2D an earlier contact callback can move two shapes together before
+their turn. The partition can reject disjoint published voxel ranges
+before looking for a shared address. Shape bounds are checked at dispatch.
+
 Public queries do not use collider-local ignored physical layer masks. Query
 include masks are caller-owned; see [Query Services](QUERY_SERVICES.md).
 

@@ -122,7 +122,7 @@ public sealed class PhysicsPartition : ScanCellPartition, IRetainedPhysicsPartit
                     continue;
             }
 
-            int? retained = source!.SingleCollisionPartnerId;
+            ulong retained = source!.GetCollisionPartnerMask();
             if (!skipDynamics)
                 foreach (int id in current.Slice(i + 1))
                     Nominate(physics, source, firstAwake, retained, id, false, candidates);
@@ -148,16 +148,17 @@ public sealed class PhysicsPartition : ScanCellPartition, IRetainedPhysicsPartit
     }
 
     private void Nominate(GravitasPhysicsService physics, LSCollider source, in WorldVoxelIndex firstAwake,
-        int? retained, int id, bool staticStyle, SwiftList<PartitionCandidate> candidates)
+        ulong retained, int id, bool staticStyle, SwiftList<PartitionCandidate> candidates)
     {
         if (!physics.TryGetColliderById(id, out LSCollider? target))
             return;
 
-        // An existing pair still needs its separation update.
+        // An existing pair still needs its separation update. IDs 64 apart
+        // share a bit, so a possible match must check both ownership directions.
         if (!CollisionPair.BoundsOverlapInclusive(source, target!))
         {
-            if (retained.HasValue ? retained.Value != id
-                : !source.TryGetCollisionPair(id, out _) && !target!.TryGetCollisionPair(source.Id, out _))
+            if ((retained & ColliderPairState<CollisionPair>.PartnerBit(id)) == 0
+                || !source.TryGetCollisionPair(id, out _) && !target!.TryGetCollisionPair(source.Id, out _))
                 return;
         }
 

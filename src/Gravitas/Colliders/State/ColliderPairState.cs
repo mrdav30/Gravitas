@@ -71,24 +71,27 @@ internal struct ColliderPairState<TPair>
 
     public int CollisionPairHolderCount => _storage?.Holders?.Count ?? _holderCount;
 
-    // -1 means no partner. Null requires an ordinary pair lookup. Never scan
-    // a promoted table here: even one remaining entry can be far into it.
-    public int? SinglePartnerId
+    public static ulong PartnerBit(int id) => 1UL << (id & 63);
+
+    // Built once per source before dispatch. Promoted storage cannot be
+    // scanned in bounded time. A set bit always requires an exact lookup.
+    public ulong GetPartnerMask()
     {
-        get
+        if (_storage == null)
+            return 0;
+        if (_storage.Pairs != null || _storage.Holders != null)
+            return ulong.MaxValue;
+
+        ulong mask = 0;
+        for (int i = 0; i < Slots; i++)
         {
-            if (_storage == null)
-                return -1;
-            if (_storage.Pairs != null || _storage.Holders != null || _ownedCount + _holderCount > 1)
-                return null;
-
-            int mask = _ownedMask | _holderMask;
-            if (mask == 0)
-                return -1;
-
-            ref Link link = ref _storage.Links[FirstSlot(mask)];
-            return _ownedMask != 0 ? link.OtherId : link.HolderId;
+            ref Link link = ref _storage.Links[i];
+            if ((_ownedMask & (1 << i)) != 0)
+                mask |= PartnerBit(link.OtherId);
+            if ((_holderMask & (1 << i)) != 0)
+                mask |= PartnerBit(link.HolderId);
         }
+        return mask;
     }
 
     public bool TryGetCollisionPair(int otherId, out TPair? collisionPair)

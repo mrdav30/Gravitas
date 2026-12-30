@@ -10,6 +10,7 @@ using Gravitas.Support;
 using Gravitas.Tests.Support;
 using GridForge.Grids;
 using GridForge.Spatial;
+using SwiftCollections;
 using Xunit;
 
 namespace Gravitas.Tests.Partitions;
@@ -42,6 +43,36 @@ public sealed class PhysicsPartitionAwakeTests
         scenario.Context.Collisions.CheckAndDistributeCollisions();
 
         first.Collider.TryGetCollisionPair(second.Collider.Id, out _).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CollectCandidates_ShouldRetainOnlyTheSeparatedPartnerWhenIdsShareABit(bool reverse)
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        LSSphereCollider SphereAt(Fixed64 x) => scenario.CreateBody(
+            new LSSphereCollider(ColliderShapeDefinition.Sphere(Fixed64.FromFraction(1, 8))),
+            new Vector3d(x, Fixed64.Half, Fixed64.Half), FixedQuaternion.Identity).Collider;
+
+        var source = SphereAt(Fixed64.Quarter);
+        var retained = SphereAt(Fixed64.Half + Fixed64.Quarter);
+        for (int i = 0; i < 63; i++)
+            scenario.CreateSphere(Vector3d.One * (Fixed64)12);
+        var unrelated = SphereAt(Fixed64.Half + Fixed64.Quarter);
+        unrelated.Id.Should().Be(retained.Id + 64);
+
+        var owner = reverse ? retained : source;
+        var holder = reverse ? source : retained;
+        owner.TryAddCollisionPair(holder.Id, scenario.CreatePair(owner, holder)).Should().BeTrue();
+        holder.TryAddCollisionPairHolder(owner.Id).Should().BeTrue();
+        var candidates = new SwiftList<PartitionCandidate>();
+        GetFirstPartition(scenario, source).CollectCandidates(candidates, new SwiftList<int>());
+        var targets = new List<int>();
+        foreach (var candidate in candidates)
+            if (candidate.Source == source.Id)
+                targets.Add(candidate.Target);
+        targets.Should().Equal(retained.Id);
     }
 
     [Fact]

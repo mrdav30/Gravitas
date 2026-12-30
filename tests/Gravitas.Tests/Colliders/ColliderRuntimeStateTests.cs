@@ -26,7 +26,7 @@ public sealed class ColliderRuntimeStateTests
             if (holders) grown.TryAddCollisionPairHolder(id);
             else grown.TryAddCollisionPair(id, pair);
         grown.Clear(pool);
-        grown.SinglePartnerId.Should().BeNull();
+        grown.GetPartnerMask().Should().Be(ulong.MaxValue);
 
         // Warm the first closed-generic pop outside the measured interval.
         var warm = new ColliderPairState<object>();
@@ -53,8 +53,8 @@ public sealed class ColliderRuntimeStateTests
         replacement.TryAddCollisionPairHolder(3, pool);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
         allocated.Should().Be(0);
-        excess.SinglePartnerId.Should().Be(2);
-        replacement.SinglePartnerId.Should().Be(3);
+        excess.GetPartnerMask().Should().Be(1UL << 2);
+        replacement.GetPartnerMask().Should().Be(1UL << 3);
         replacement.Read().NextOwned().Should().BeNull();
     }
 
@@ -78,7 +78,7 @@ public sealed class ColliderRuntimeStateTests
 
         allocated.Should().Be(0);
         for (int i = 0; i < replacements.Length; i++)
-            replacements[i].SinglePartnerId.Should().Be(i);
+            replacements[i].GetPartnerMask().Should().Be(1UL << i);
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public sealed class ColliderRuntimeStateTests
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         allocated.Should().Be(0);
-        state.SinglePartnerId.Should().BeNull();
+        state.GetPartnerMask().Should().Be((1UL << 7) | (1UL << 8));
         state.CollisionPairCount.Should().Be(1);
         state.CollisionPairHolderCount.Should().Be(1);
         state.TryGetCollisionPair(holderFirst ? 8 : 7, out object? found).Should().BeTrue();
@@ -179,15 +179,15 @@ public sealed class ColliderRuntimeStateTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void PairState_SinglePartner_ShouldFallBackAfterPromotion(bool holder)
+    public void PairState_PartnerMask_ShouldFallBackAfterPromotion(bool holder)
     {
         var state = new ColliderPairState<object>();
-        state.SinglePartnerId.Should().Be(-1);
+        state.GetPartnerMask().Should().Be(0UL);
         for (int id = 7; id >= 0; id--)
         {
             if (holder) state.TryAddCollisionPairHolder(id);
             else state.TryAddCollisionPair(id, new object());
-            if (id == 7) state.SinglePartnerId.Should().Be(7);
+            if (id == 7) state.GetPartnerMask().Should().Be(1UL << 7);
         }
 
         for (int id = 0; id < 7; id++)
@@ -196,10 +196,25 @@ public sealed class ColliderRuntimeStateTests
             else state.TryRemoveCollisionPair(id, out _);
         }
 
-        state.SinglePartnerId.Should().BeNull();
+        state.GetPartnerMask().Should().Be(ulong.MaxValue);
         var cursor = state.Read();
         if (holder) cursor.NextHolder().Should().Be(7);
         else cursor.NextOwned().Should().NotBeNull();
+    }
+
+    [Fact]
+    public void PairState_PartnerMask_ShouldRetainSharedBitsUntilBothDirectionsLeave()
+    {
+        var state = new ColliderPairState<object>();
+        state.TryAddCollisionPair(63, new object()).Should().BeTrue();
+        state.TryAddCollisionPairHolder(127).Should().BeTrue();
+        state.TryAddCollisionPairHolder(7).Should().BeTrue();
+        state.GetPartnerMask().Should().Be((1UL << 63) | (1UL << 7));
+
+        state.TryRemoveCollisionPair(63, out _).Should().BeTrue();
+        state.GetPartnerMask().Should().Be((1UL << 63) | (1UL << 7));
+        state.TryRemoveCollisionPairHolder(127).Should().BeTrue();
+        state.GetPartnerMask().Should().Be(1UL << 7);
     }
 
     [Fact]
@@ -220,7 +235,7 @@ public sealed class ColliderRuntimeStateTests
         state.TryRemoveCollisionPair(8, out missing).Should().BeFalse();
         state.TryRemoveCollisionPair(7, out found).Should().BeTrue();
         found.Should().BeSameAs(pair);
-        state.SinglePartnerId.Should().Be(-1);
+        state.GetPartnerMask().Should().Be(0UL);
 
         state.TryAddCollisionPairHolder(7).Should().BeTrue();
         state.TryAddCollisionPairHolder(7).Should().BeFalse();

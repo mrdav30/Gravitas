@@ -167,9 +167,17 @@ both combined friction coefficients and both cached tangent impulses are
 zero. A material change can leave a previous impulse to unwind. In that
 case the solver still constructs both axes, as it does for exact levers.
 
-In 3D a central impulse has no angular contribution. The solver checks the
-cross product before skipping inertia calculations so that a nonzero
-torque lost to rounding still takes the exact response path.
+An impulse directed through both centers produces no torque. For example,
+two circles meeting head-on along X can exchange momentum without turning.
+Both pure solvers can skip angular calculations when the contact normal is
+exactly a signed coordinate axis, both levers lie on that axis, neither
+body spins and translation is unrestricted. The compact calculation requires
+a zero bounce target and unit impulse scales. It still uses each body's
+inverse mass and updates the accumulated load on every pass.
+
+A tiny offset can produce a moment whose square rounds to zero. The solver
+checks the lever components directly. Any failed check leaves the ordinary
+dimensional solver and its exact fallback available.
 
 Each pure 2D or 3D island processes contacts before joints in each
 sweep. Collider

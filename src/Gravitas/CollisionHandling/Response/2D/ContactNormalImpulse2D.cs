@@ -138,6 +138,24 @@ internal static class ContactNormalImpulse2D
             & negativeImpulseScale >= Fixed64.Zero;
         if (!inputsValid)
             return false;
+
+        if ((targetSpeed == Fixed64.Zero & positiveImpulseScale == Fixed64.One & negativeImpulseScale == Fixed64.One
+                & angularVelocityA == Fixed64.Zero & angularVelocityB == Fixed64.Zero)
+            && bodyA != null && bodyB != null
+            && ((bodyA.FreezeAxes | bodyB.FreezeAxes) & BodyFreezeAxes2D.Position) == 0
+            && ContactNormalImpulse3D.TryCalculateCentralDelta(
+                ExactContactLever2D.ToSpatial(normal),
+                ExactContactLever2D.ToSpatial(relativeContactPointA), ExactContactLever2D.ToSpatial(relativeContactPointB),
+                ExactContactLever2D.ToSpatial(linearVelocityA), ExactContactLever2D.ToSpatial(linearVelocityB),
+                bodyA.EffectiveInverseMass, bodyB.EffectiveInverseMass, accumulatedImpulse,
+                out ContactNormalImpulseResult3D central))
+        {
+            result = new ContactNormalImpulseResult2D(central.NormalVelocity, central.ImpulseScalar,
+                ExactContactLever2D.ToPlanar(central.LinearVelocityDeltaA), default,
+                ExactContactLever2D.ToPlanar(central.LinearVelocityDeltaB), default);
+            return true;
+        }
+
         if (!(TryComputeNormalVelocity(
                 linearVelocityA,
                 angularVelocityA,

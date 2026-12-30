@@ -16,7 +16,7 @@ public abstract partial class LSCollider
 
     internal int CollisionPairHolderCount => _pairState.CollisionPairHolderCount;
 
-    internal int? SingleCollisionPartnerId => _pairState.SinglePartnerId;
+    internal ulong GetCollisionPartnerMask() => _pairState.GetPartnerMask();
 
     internal ColliderPairState<CollisionPair>.Cursor ReadPairs() => _pairState.Read();
 

@@ -158,6 +158,55 @@ internal static partial class ContactNormalImpulse3D
         return true;
     }
 
+    // With no spin and a signed coordinate normal through both centers,
+    // neither the unit direction nor the scaled impulse can produce torque.
+    // A rounded zero moment would not prove this. Use the same compact load
+    // and checked signed velocity changes in both dimensions.
+    internal static bool TryCalculateCentralDelta(
+        Vector3d normal, Vector3d leverA, Vector3d leverB,
+        Vector3d linearA, Vector3d linearB, Fixed64 inverseMassA, Fixed64 inverseMassB,
+        Fixed64 cached, out ContactNormalImpulseResult3D result)
+    {
+        result = default;
+        if (!IsCentralAxis(normal, leverA, leverB)
+            || !Vector3d.TrySubtract(linearB, linearA, out Vector3d relative)
+            || !ContactResponseArithmetic3D.TryDot(relative, normal, out Fixed64 velocity)
+            || !Fixed64.TryAdd(inverseMassA, inverseMassB, out Fixed64 sum)
+            || sum == Fixed64.Zero)
+            return false;
+
+        // Planar accumulation requires a representable sum. On overflow
+        // each caller must use its own wide or exact fallback.
+        var denominator = new ContactEffectiveMassTerms3D(inverseMassA, inverseMassB, default, default);
+        if (!TryCalculateAccumulatedImpulseDelta(velocity, denominator, Fixed64.Zero, Fixed64.Zero,
+                cached, Fixed64.One, Fixed64.One, out Fixed64 delta))
+            return false;
+
+        if (delta == Fixed64.Zero)
+        {
+            result = Zero(velocity);
+            return true;
+        }
+
+        Vector3d impulse = normal * delta;
+        if (!(ContactResponseArithmetic3D.TryScale(-impulse, inverseMassA, out Vector3d changeA)
+            & ContactResponseArithmetic3D.TryScale(impulse, inverseMassB, out Vector3d changeB)))
+            return false;
+
+        result = new ContactNormalImpulseResult3D(velocity, delta, changeA, default, changeB, default);
+        return true;
+    }
+
+    private static bool IsCentralAxis(Vector3d normal, Vector3d a, Vector3d b)
+    {
+        bool x = normal.X == Fixed64.Zero & a.X == Fixed64.Zero & b.X == Fixed64.Zero;
+        bool y = normal.Y == Fixed64.Zero & a.Y == Fixed64.Zero & b.Y == Fixed64.Zero;
+        bool z = normal.Z == Fixed64.Zero & a.Z == Fixed64.Zero & b.Z == Fixed64.Zero;
+        return (x & y & IsUnit(normal.Z)) | (x & z & IsUnit(normal.Y)) | (y & z & IsUnit(normal.X));
+    }
+
+    private static bool IsUnit(Fixed64 value) => value == Fixed64.One | value == -Fixed64.One;
+
     internal static bool TryCalculateAccumulatedDeltaWithImpact(
         SolidBody? bodyA, Vector3d linearVelocityA, Vector3d angularVelocityA,
         Vector3d relativeContactPointA, SolidBody? bodyB, Vector3d linearVelocityB,
@@ -169,17 +218,25 @@ internal static partial class ContactNormalImpulse3D
     {
         // CCD may already have stopped the approach. Check each term so
         // rounding cannot hide motion. Friction still uses the cached load.
-        if (restitution == Fixed64.Zero
-            & angularVelocityA == Vector3d.Zero & angularVelocityB == Vector3d.Zero
+        bool noSpinOrBounce = restitution == Fixed64.Zero & accumulatedImpulse >= Fixed64.Zero
+            & angularVelocityA == Vector3d.Zero & angularVelocityB == Vector3d.Zero;
+        if (noSpinOrBounce
             & (normal.X == Fixed64.Zero | linearVelocityA.X == linearVelocityB.X)
             & (normal.Y == Fixed64.Zero | linearVelocityA.Y == linearVelocityB.Y)
             & (normal.Z == Fixed64.Zero | linearVelocityA.Z == linearVelocityB.Z)
-            & accumulatedImpulse >= Fixed64.Zero
             & normal.IsNormalized())
         {
             result = Zero(Fixed64.Zero);
             return true;
         }
+
+        if (noSpinOrBounce
+            && bodyA != null && bodyB != null
+            && ((bodyA.FreezeAxes | bodyB.FreezeAxes) & BodyFreezeAxes3D.Position) == 0
+            && TryCalculateCentralDelta(normal, relativeContactPointA, relativeContactPointB,
+                linearVelocityA, linearVelocityB, bodyA.EffectiveInverseMass, bodyB.EffectiveInverseMass,
+                accumulatedImpulse, out result))
+            return true;
 
         if (restitution == Fixed64.Zero)
             return TryCalculateAccumulatedDelta(bodyA, linearVelocityA, angularVelocityA,
