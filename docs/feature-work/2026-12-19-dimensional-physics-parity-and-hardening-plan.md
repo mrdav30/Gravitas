@@ -1,43 +1,46 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · On hold after Phase 11 · Reviewed 2026-12-30**
+**2026-12-19 · Phases 1–11 verified · Phase 12A ready · Reviewed 2026-12-30**
 
-Phases 1–11 passed [native CI](#native-verification). Resume at
-[Phase 12](#phase-12) when Trailblazer integration work can proceed.
-The [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) can proceed independently.
-[Phase 14](#phase-14) retains 049–051. If scheduled replay hashing
-exhausts the integrated host reserve, bring the [050](benchmark-signal-hardening-backlog.md#grv-benchmark-050)
-measurement forward and link the result here. Keep the parity acceptance
-checks in this plan.
+Start with [the floor under a walker](#phase-12a). A nearby wall can hide
+a walkable surface from Trailblazer's spatial probe. A planar probe can
+find the right surface and still lose the material that determines how
+the walker slides. Test both directions before changing either adapter.
+
+[Native CI](#native-verification) covers Phases 1–11 through `19a59d6f`.
 The separate [GRV-Issue-202](issue-tracker.md#grv-issue-202) fix is recorded.
-
-The audit established that a world can lose collisions after reattachment,
-independent simulations can change each other's motion and matching replay
-hashes can precede divergent frames. Fix those failures and the physical
-solver defects before broadening the public API. Treat trajectory, event,
-record and replay changes as major-version work.
+Retain the original regressions as controls through closeout. Reattaching
+a world lost collisions, independent worlds changed each other's motion
+and matching replay hashes preceded divergent frames.
+Treat trajectory, event, record and replay changes as major-version work.
 
 <a id="closeout-order"></a>
 
 ## Closeout order
 
-After [capacity closeout](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order),
-coordinate [Phase 12](#phase-12) with Trailblazer. The focused adapter
-migration is independent of the deferred 500-actor host experiment.
-If Trailblazer work is still underway, collect diagnostics and scaling
-baselines without changing Trailblazer or waiving Phase 12.
+1. **Parity and integration.** The Trailblazer workstream owns Phases
+   12–15 across the two repositories. Start [12A](#phase-12a) on a
+   pinned baseline, agree the support rules, then implement [12B](#phase-12b)
+   and verify [12C](#phase-12c). Continue with [diagnostics](#phase-13)
+   and [scaling](#phase-14). Keep each change independently reviewable.
+2. **Capacity in parallel.** The [capacity workstream](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
+   retains melee, volleys, replacement and integrated host budgets. Use
+   isolated builds, coordinate shared files and reserve separate timing
+   windows. Bring the [050 comparison](#phase-14a) forward if scheduled
+   hashing consumes the host reserve. Share the measurements across plans.
+3. **One final baseline.** Bring both workstreams together for
+   [Phase 15](#phase-15). Repeat affected checks on the same revisions
+   before handing off for release planning. Keep [the planar process
+   failure](issue-tracker.md#grv-issue-215) visible throughout. A recurrence
+   takes priority over tuning.
 
-Finish [diagnostics](#phase-13) and [scaling](#phase-14), then run
-[cumulative conformance](#phase-15) from `60712f33` through the final
-changes. Recheck all 14 replay fixtures in all eight native CI lanes.
-The earlier green runs cover Phases 1–11. A [NativeAOT publish](2026-12-30-nativeaot-reference-and-allocation-hardening-plan.md)
-answers a separate deployment question. Carry verified behavior changes,
-migration guidance and dependency order into stack release planning.
+The deferred 500-actor combined host experiment remains separate from
+the adapter tests. [NativeAOT hardening](2026-12-30-nativeaot-reference-and-allocation-hardening-plan.md)
+also has its own plan. Neither is a prerequisite for this closeout.
 
 ## Implementation sequence
 
-Work down the table one independently reviewable phase at a time. The
-[issue tracker](issue-tracker.md) holds the reproducers.
+The [issue tracker](issue-tracker.md) holds the reproducers.
 The [benchmark backlog](benchmark-signal-hardening-backlog.md#active-signals)
 holds the measurements. Keep each record open until its own acceptance
 evidence is available. Capture controls before changing the relevant owners.
@@ -55,15 +58,16 @@ evidence is available. Capture controls before changing the relevant owners.
 | [9](#phase-9) | Mixed friction and constrained response | [Intentional behavior change](#phase-9-evidence) |
 | [10](#phase-10) | Geometry and continuous collision verification | [201](issue-tracker.md#grv-issue-201) and [203](issue-tracker.md#grv-issue-203) |
 | [11](#phase-11) | Spatial physical support queries | [New capability](#phase-11-evidence), [199](issue-tracker.md#grv-issue-199) |
-| [12](#phase-12) | Trailblazer integration | Downstream migration |
-| [13](#phase-13) | Diagnostics and host integration | Observability |
-| [14](#phase-14) | Measured scaling and simplification | [Benchmark 049](benchmark-signal-hardening-backlog.md#grv-benchmark-049), [Benchmark 050](benchmark-signal-hardening-backlog.md#grv-benchmark-050), [Benchmark 051](benchmark-signal-hardening-backlog.md#grv-benchmark-051) |
-| [15](#phase-15) | Cumulative conformance and handoff | Full range |
+| [12A](#phase-12a) | Reproduce support differences and agree selection rules | Compound floor and slope boundaries |
+| [12B](#phase-12b) | Preserve surface evidence and migrate both spatial probes | Provider and adapter contracts |
+| [12C](#phase-12c) | Verify the complete host step | Accepted motion, recovery and cost |
+| [13](#phase-13) | Diagnose equivalent impacts in both dimensions | Observations and attachment decision |
+| [14A](#phase-14a) | Isolate joint traversal and replay hashing | [049](benchmark-signal-hardening-backlog.md#grv-benchmark-049) and [050](benchmark-signal-hardening-backlog.md#grv-benchmark-050) |
+| [14B](#phase-14b) | Reconcile remaining costs and controls | [051](benchmark-signal-hardening-backlog.md#grv-benchmark-051) and earlier signals |
+| [15](#phase-15) | Verify the combined revisions and hand off | Native conformance, migration and release risks |
 
-Issue numbers link to permanent GRV-Issue records. Benchmark numbers link
-to GRV-Benchmark records. The phase commit subjects are suggestions for
-future review. Use separate subjects when a phase needs smaller changes,
-and describe breaking behavior in the commit body and migration guide.
+Review provider and consumer changes separately. Describe breaking
+behavior in the commit body and migration guide.
 
 ## Native verification
 
@@ -2088,65 +2092,155 @@ Lean, including the one-unit-short geometry budgets after earlier hits.
 
 ## Phase 12 — Trailblazer integration
 
-At Trailblazer `9bc2d3cd`, `GravitasContactTranslator` still selects
-the nearest generic sphere sweep hit before checking the normal.
-Migrate both bounded and unbounded support probes to spatial
-`QuerySupport`. Preserve budget exhaustion as unresolved. Reuse the
-prepared-frame validation already in `GravitasNavigator3D`. Compare the
-planar adapter's distribution check and lifetime-aware support result.
-Gravitas supplies physical evidence. Trailblazer retains walkability,
-slide, launch, water, carrier identity and departure policy.
-Keep top-down support inapplicable. Specify allowed modes and failure
-semantics without adding a second collision solve.
+Gravitas selects a physical surface. Trailblazer decides whether to
+walk, slide, launch, swim or leave a platform. The adapter translates
+the evidence once the host resolves motion. Keep both cores independent.
 
-Before migration, record both sibling revisions and compare the baseline
-with phases 2 and 6 of Trailblazer's archived
-`docs/feature-work/done/2026-12-19-deterministic-turning-and-dimensional-parity-plan.md`.
-Reconcile who publishes accepted facing and
-handles retries in GravitasNavigator3D and GravitasNavigator2D.
+**Baseline, 2026-12-30.** Trailblazer `61d35bef` pins Gravitas `8948e50b`,
+which already includes [Phase 11](#phase-11-evidence). Start with that
+[CI stack](https://github.com/mrdav30/Trailblazer/blob/61d35beff2515fc468afc6f8b15405f3b0b841a6/.github/workflows/build-and-test.yml).
+Gravitas `cd60337b` uses newer FixedMathSharp and GridForge pins and
+includes both melee optimizations. Record the executing revisions for
+each comparison. Repeat the unchanged adapter on the newer stack
+before attributing differences to the migration.
 
-**Accept** coordinated prepare, physics and commit traces for platforms,
-nearer triggers or walls, slopes, clipped travel, rejected and stale commits,
-missing support evidence and checkpoint recovery. Include multiple actors
-and independently configured worlds. Compare legacy scene outcomes before
-changing adapter defaults and preserve generic sweeps for existing callers.
-Prepare both actors, resolve physics once, then commit both. Exercise a
-rotating carrier, blocked and partial turns, stale support and a successful
-retry. Publish only accepted motion and facing, once per accepted result.
+<a id="phase-12a"></a>
 
-**Measure and document** full host frames for ordinary movement, support,
-slope fallback, budgets and carrier transitions. Validate sibling sources,
-record dependency pin follow-up after upstream landing and update the
-Trailblazer Gravitas guide and migration example in its owning repository.
+### 12A — Prove which surface the walker uses
 
-Suggested commit — `feat(gravitas)!: commit spatial navigation from physical support evidence`
+Build one compound with a steep face closer than a walkable floor.
+Give the floor different friction from the parent. Compare the same
+geometry as separate colliders and as a compound. Use public queries
+and both Navigators with synchronous and bounded sampling.
+
+| Observation to reproduce | Evidence to collect |
+| --- | --- |
+| [Spatial adapter](https://github.com/mrdav30/Trailblazer/blob/61d35beff2515fc468afc6f8b15405f3b0b841a6/src/Trailblazer.Gravitas/GravitasContactTranslator.cs) filters the closest sphere hit after selection. | Repeat the 0.6 up component and 0.75 preference from Phase 11. Compare the selected floor, normal and next accepted step with `Query3D.QuerySupport`. |
+| [Planar selection](../../src/Gravitas/Queries/2D/Detection/QueryDetection2D.SupportQuery.cs) ranks the part but keeps only its owner. | Compare [side-view friction](https://github.com/mrdav30/Trailblazer/blob/61d35beff2515fc468afc6f8b15405f3b0b841a6/src/Trailblazer.Gravitas/GravitasNavigator2D.cs) with the winning material. Remove the floor, override the slope material and check the next downhill step with Slide enabled. |
+| A closer surface may be ineligible. | Include a trigger, wall, dynamic target, ignored layer and linked body. Reverse registration order and recycle a lower ID. For eligible ties check live order, then authored part order. |
+
+**Settle the slope boundary first.** Spatial `NavMotor.IsTooSteep`
+treats a nonzero incline at the active Move limit as steep. Gravitas
+compares inclusive normal dots. Compare the fixed-point values on both
+sides of the limit and at equality, a flat floor with a zero limit and
+a profile replacement. Derive the preference from the existing policy
+so the query and motor agree. Keep the planar profile's dot contract.
+Verify what a motorless host can observe and decide when a steep-only
+result is useful with Slide disabled. Avoid a second slope setting.
+
+**Exit.** Record the old and intended outcomes, including carrier identity,
+contact point, material, support status and motion. Keep failing cases as
+focused regressions in the owning suites. Agree any behavior change
+before expanding the implementation.
+
+<a id="phase-12b"></a>
+
+### 12B — Preserve the supplier and migrate both spatial probes
+
+1. If 12A confirms the material loss, extend [planar support](../../src/Gravitas/Queries/2D/Support/Physics2DSupportHit.cs)
+   to preserve the winning part ID and sampled material as [3D does](../../src/Gravitas/Queries/3D/Support/Physics3DSupportHit.cs).
+   Use the registered owner for lifetime and carrier motion. Check
+   primitive defaults, overrides and part replacement in both overloads.
+   Keep generic sweeps and automatic grounding unchanged.
+2. Move both `GravitasContactTranslator` paths to [physical support](../site/guides/QUERY_SERVICES.md#physical-3d-support).
+   Use the supplier's friction in both adapters. Prefer walkable ground
+   and select any permitted steep fallback in the same traversal. Keep
+   launch, water precedence, departure and carrier policy in Trailblazer.
+   Validate the active registered source and probe radius in (0, 4,096]
+   before submitting spatial motion.
+3. Verify synchronous spatial sampling against the native index in each
+   supported mode. [Bounded probes](../site/guides/QUERY_SERVICES.md#bounded-support-queries)
+   require the corresponding pure world. Preserve unsupported-mode status
+   and charged work. Never silently retry without a budget. Top-down
+   returns `NotApplicable` without probing.
+
+| Probe outcome | Adapter contract |
+| --- | --- |
+| Complete, usable witness | `Found` with current frame, owner lifetime and representable point. Apply departure policy separately. |
+| Complete miss | `NoSupport`. Clear old contact and carrier evidence. |
+| Incomplete or unusable evidence | `Unavailable`. Discard partial hits. Document the change from the synchronous spatial `NoSupport` result for an unrepresentable point. |
+
+**Exit.** Compare bounded and synchronous results with ample room. Test
+exact and one-short discovery, candidate, geometry and scratch limits,
+including exhaustion after seeing a valid hit. Verify a stale view,
+overflow, reset and scratch reuse. Land provider changes before consumers
+and record the downstream pin update needed after review.
+
+<a id="phase-12c"></a>
+
+### 12C — Verify one resolved frame and its continuation
+
+Follow the [adapter guide](https://github.com/mrdav30/Trailblazer/blob/61d35beff2515fc468afc6f8b15405f3b0b841a6/docs/site/guides/Gravitas.md)
+and Phases 2 and 6 of Trailblazer's [turning plan](https://github.com/mrdav30/Trailblazer/blob/61d35beff2515fc468afc6f8b15405f3b0b841a6/docs/feature-work/done/2026-12-19-deterministic-turning-and-dimensional-parity-plan.md).
+Prepare two actors, resolve physics once and commit each accepted pose
+and facing once. Repeat in independently configured worlds.
+
+- Compare a stationary floor, translating and rotating carriers, blocked
+  and partial turns, clipped travel, launch, water and loss of contact.
+  Check actual carry and the next step with and without the motor.
+- Preserve spatial `ValidatePendingFrameMotion` and both adapters'
+  `GravitasMotionFrame` checks around host lookups. Verify the planar
+  read without a prepared request separately. Publish a new carrier
+  only after the last check succeeds.
+- Replace or recycle the support during a callback. Registration lifetime
+  alone cannot prove an unchanged pose. Reject stale evidence, exercise
+  abort and retry, and check for duplicate notifications or occupancy.
+- Restore a checkpoint between steps. Rebind host policy and scratch,
+  resample support and compare continuation with uninterrupted travel.
+
+**Exit.** Measure complete frames for ordinary movement, steep fallback,
+exhaustion and carrier changes. Separate first use, warm allocations,
+charged work and frame tails. Run both repositories' source gates,
+including adapter coverage in each profile. Update Query Services,
+Query Reference, Trailblazer's Gravitas guide, XML and both affected
+migration guides with tested examples and intentional differences.
+
+Suggested commits if 12A confirms both changes
+
+- Gravitas — `fix(queries): preserve the selected planar support material`
+- Trailblazer — `fix(gravitas)!: ground walkers on the selected physical surface`
 
 <a id="phase-13"></a>
 
 ## Phase 13 — Diagnostics and host integration
 
-Planar force, torque, velocity, contact and impulse observations trail
-spatial instrumentation. Extend the context sink and typed visitors with
-dimensional data for real host workflows. Preserve borrowed buffer lifetimes
-and disabled paths. Compare committed callbacks with the publication rules
-in [attachments](done/2026-12-06-body-relative-collider-attachments-plan.md)
-and [compound edits](done/2026-12-09-runtime-compound-editing-plan.md).
-Evaluate motion notifications against a concrete host need.
+**Start with a host question.** Why did an off-center impact spin a body
+in one world and leave it still in another? Replay the [planar impact
+cases](#phase-6) with a spatial equivalent. Include a locked axis, a
+trigger and a moving contact. Record what a public listener can explain
+from one complete frame.
 
-Evaluate native attachments in Both as a separately reviewable slice.
-Proceed only with independent target sets, post-step sampling before
-dispatch, typed history, stable callback order and acceptable measured cost.
-Keep cross-dimensional sensing separate.
+1. Inventory the [sink](../../src/Gravitas/Diagnostics/GravitasDiagnosticSink.cs),
+   typed visitors and adapters. Keep existing joint, Mixed and query
+   events. Fill gaps for planar force, torque, linear and angular velocity,
+   contact and response impulse at the responsible production sites.
+   Share ordering and lifetime rules. Preserve native X/Z vectors and
+   scalar yaw alongside spatial vectors and angular motion.
+2. Trace the incoming normal speed, applied impulse and accepted angular
+   response. Check IDs, units, signs, frame and order through the public
+   visitor. Verify that triggers report contact without a response
+   impulse. Include a joint, a Mixed contact and a query as controls.
+3. Exercise disabled capture, listener changes, a throwing listener after
+   commit, recycled registrations, reset and failed samples. Preserve the
+   borrowed buffer lifetime. Compare debug drawing, capture and listeners
+   against an unobserved run for identical authoritative state and replay.
+   Measure disabled, enabled and growing buffers separately.
 
-**Accept** ordered observations of incoming normal speed, impulse and
-angular response for the failing impact cases, including trigger, joint,
-Mixed and query events. Exercise callback mutation, exceptions after commit,
-recycling, reset and failed samples. Debug drawing and capture must leave
-authoritative traces unchanged.
+**Separate decision for attachments.** Native attachments currently
+require pure modes. Evaluate a real host using both independent native
+target sets in `Both`. Use [attachment sampling](done/2026-12-06-body-relative-collider-attachments-plan.md)
+and [compound publication](done/2026-12-09-runtime-compound-editing-plan.md)
+as controls. Require sampling after both steps and before dispatch,
+typed history, stable callback order, safe mode changes and measured
+frame cost. If those conditions fail, retain the current restriction
+and record what would justify reopening it. Require a concrete consumer
+before adding motion notifications. Cross-dimensional sensing stays separate.
 
-**Measure and document** disabled, enabled and capacity-growth frames,
-listeners and any attachment overhead. Update Diagnostics, Diagnostic
-Adapters, Host Integration and Serialization with verified examples.
+**Exit.** Demonstrate the impact diagnosis without internal access.
+Publish checked examples in [Diagnostics](../site/guides/DIAGNOSTICS.md),
+[Diagnostic Adapters](../site/guides/DIAGNOSTIC_ADAPTERS.md) and
+[Host Integration](../site/guides/HOST_INTEGRATION.md). Explain what
+survives restore in [Serialization](../site/guides/SERIALIZATION.md).
 
 Suggested commit — `feat(diagnostics): expose planar motion and response observations`
 
@@ -2154,60 +2248,129 @@ Suggested commit — `feat(diagnostics): expose planar motion and response obser
 
 ## Phase 14 — Measured scaling and simplification
 
-Reproduce the three audit signals on the supported runtime. Both native
-services scan historical joint IDs. Mixed hashing probes the registration
-cross product. Empty opposite populations still require index maintenance.
-Profile these costs independently. Evaluate ordered live-joint traversal
-and sparse canonical pair iteration only for demonstrated costs. Keep
-collection primitives in SwiftCollections and physical traversal policy
-in Gravitas. Remove replaced machinery and review complexity exceptions.
+<a id="phase-14a"></a>
 
-**Accept** unchanged ordered observations, registration lifetimes and exact
-same-schema hashes for steady, churned and dense controls. Measure edits
-and subsequent frames together, empty-to-populated transitions, disabled
-paths, allocations and retained memory. Preserve conflicting results and
-close unproductive experiments with explicit reopening conditions.
-For signal 050, compare fixed-state hashing and complete steps in matched
-Both and Mixed worlds. Verify native and cross-dimensional live pair
-counts after LateSimulate, including a positive control. Attribute native
-pair scans separately before selecting a Mixed optimization.
+### 14A — Isolate joint traversal and replay hashing
 
-Recheck [Phase 7](#phase-7) moving Fixed chains against resting controls.
-Retain locked-axis impact assertions and separate work per constraint row
-from island traversal. Keep [052](benchmark-signal-hardening-backlog.md#grv-benchmark-052)
-registration churn separate from [049](benchmark-signal-hardening-backlog.md#grv-benchmark-049)
-step costs. For [051](benchmark-signal-hardening-backlog.md#grv-benchmark-051),
-verify the control and require a representative Mixed budget miss before
-optimizing further.
+Run two independent comparisons. Alternate baseline and candidate across
+fresh launches on the supported .NET 10 runtime. Start with default JIT.
+Separate cold entry, warm medians, frame tails, allocations and retained
+capacity. Confirm equivalent work and ordered results before timing.
 
-**Measure and document** using the linked workload recipes, independent
-alternating launches and full host-step baselines. Reconcile older signals
-033, 036, 039, 040, 041 and 045 without absorbing unrelated work. Update
-the benchmark backlog, affected guides and complexity register as needed.
+**[049 · Retired joint IDs](benchmark-signal-hardening-backlog.md#grv-benchmark-049).**
+Both native services still walk the historical joint range. Repeat
+[Phase 7](#joint-workload-measurements) with 0, 1,024 and 8,192 retired
+IDs and one live joint. Compare empty and dense live sets, sleeping
+bodies and moving Fixed chains. Separate traversal from solving each
+row. Preserve public IDs, linked collision exclusions, locked-axis
+response, solve order, events and restore. Try ordered live traversal
+only if the measured cost follows retired IDs. Charge index maintenance
+to registration, removal and the next step. Keep [052 registration
+bursts](benchmark-signal-hardening-backlog.md#grv-benchmark-052) distinct.
 
-Suggested commit — `perf(physics): bound verified traversal costs by live work`
+**[050 · Replay hashing](benchmark-signal-hardening-backlog.md#grv-benchmark-050).**
+The earlier planar control spent 14.43–14.86 ms hashing alone at 2,048
+actors. Native writers scan possible pairs too. Isolate their cost
+before attributing the difference to Mixed.
+
+1. Complete `LateSimulate` in the [Mixed benchmark setup](../../tests/Gravitas.Benchmarks/Core/ReplayHashBenchmarks.cs).
+   Verify actual native and cross-pair counts, including positive contacts.
+   The benchmark's collider count is a total. The [earlier lattice](#sparse-replay-costs)
+   specifies a count per dimension.
+2. Compare native, `Both` and `Mixed` worlds with matching registrations.
+   Hold counts fixed while varying contacts from zero to sparse to dense.
+   Measure a fixed post-step hash, a complete step, and step plus hash
+   independently. Repeat with churn and the host's real digest cadence.
+3. Profile each writer. Compare skipping provably empty sections of pair
+   traversal and visiting only live pairs in canonical order. Retain
+   section headers and counts. Require identical ordered contributions
+   and same-schema hashes against each mode's own baseline, including
+   solver-cache hashes within the same layout. Recheck ID reuse and
+   checkpoint continuation.
+
+**Exit.** Decide each optimization independently. Include complete host
+cost and any extra storage or mutation work. Keep collection primitives
+in SwiftCollections and physical ordering in Gravitas. Retire replaced
+paths and review [complexity exceptions](../complexity-exceptions.md).
+
+<a id="phase-14b"></a>
+
+### 14B — Reconcile remaining costs
+
+- **[051 · Empty opposite population](benchmark-signal-hardening-backlog.md#grv-benchmark-051).**
+  Repeat the 64-sleeper native and Mixed controls in both directions.
+  Exercise first opposite registration and final retirement. Require a
+  representative budget miss before optimizing. If it recurs, separate
+  index refresh, sleep and cleanup with equal active counts.
+- Reconcile 036 and 039 first-use costs, 040 relocation, 041 hit ordering
+  and 045 pair retirement against the [experimental signals](benchmark-signal-hardening-backlog.md#experimental-signals).
+  Keep [033](benchmark-signal-hardening-backlog.md#grv-benchmark-033)
+  as a closed wake control unless its reopening criteria recur.
+- Repeat affected workloads with the capacity changes included. Record
+  the tested load, limiting stage and budget left for gameplay. Keep
+  conflicting timings with the next experiment that could settle them.
+
+**Exit.** Update each affected tracker entry with its decision, evidence
+and owner or reopening trigger. Resolve introduced regressions here or
+obtain explicit agreement on a measured tradeoff. Update host guidance
+where a caller's tuning choice changes.
+
+Suggested commit for a measured win — `perf(physics): bound traversal by live work`
 
 <a id="phase-15"></a>
 
 ## Phase 15 — Cumulative conformance and handoff
 
-Review the complete range from the recorded baseline through every
-pending change, including coordinated sibling work. Reconcile all tracker
-IDs and compare the original and final host workflows for discovery,
-composition, stepping, live replacement, restore and diagnosis. Remove
-obsolete paths and resolve introduced regressions before closeout.
+**Review the combined implementation.** Start at `60712f33`. Record
+final revisions and pending changes for Gravitas, the adapter and each
+provider. Reconcile with [capacity Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10).
+Compare discovery, standalone use, composition, replacement, restore and
+diagnosis through public calls in each supported mode. Obtain independent
+review of the full range. Remove superseded paths and account for every
+phase decision, issue and benchmark signal.
 
-**Accept** the [validation gates](#validation-gates), reviewed migration deltas,
-independent cumulative review and explicit disposition of every scope
-decision. Verify the [new replay scenarios](#native-replay-scenarios)
-in every lane. Missing native evidence remains outstanding. Report changed
-physics separately from equivalent-work performance comparisons.
+| Evidence required before archiving | Acceptance |
+| --- | --- |
+| [Build and coverage](#validation-gates) | Both target frameworks, both profiles, full tests and fresh raw 100% line, branch and executable-method coverage. Repeat the coordinated Trailblazer adapter checks. |
+| [Native conformance](#native-replay-scenarios) | All 14 reviewed fixtures on Windows and Linux, x64 and ARM64, Release and ReleaseLean. Verify executing dependency identities, compare frames and ordered observations with the shared expectations and across all eight lanes. Missing lanes remain open. |
+| Continuation and cost | Compare uninterrupted and restored worlds, supported old records, rejected incompatible loads and warm-cache continuation. Separate cold recovery, warm controls, tails and retained capacity. Report intentional physics changes apart from equivalent-work timings. |
+| Host guidance | Check README, AGENTS, XML and runnable examples against public APIs. Build DocFX with warnings as errors and validate rendered links and anchors. Reconcile the [migration guide](../MIGRATION.md) with actual API, trajectory, event, save and replay changes. |
 
-**Measure and document** cumulative warmed controls, tails, retained
-capacity, ordered replay and interrupted versus uninterrupted traces.
-Verify README routes, AGENTS guidance, API examples, conceptual guides,
-Migration and DocFX links. Archive the plan and update incoming links only
-after implementation and verification are complete.
+**Release risk.** [GRV-Issue-215](issue-tracker.md#grv-issue-215) records
+one unexplained Windows x64 access violation during planar melee. Follow
+the issue's second-machine comparison of the archived experiment and
+hash-only build with first-chance capture. Preserve a recurrence before
+further tuning. Record what was tested and what remains unknown. Clean
+retries alone cannot close the issue. Require a disposition or explicit
+owner acceptance of residual risk before shipping.
+
+### Hand off to stack release planning
+
+At review, Gravitas uses FixedMathSharp displacement helpers added in
+`2290269` after `v10.0.0`, and GridForge scan cells absent from
+`v12.0.2`. The [Gravitas project](../../src/Gravitas/Gravitas.csproj)
+still references FixedMathSharp 9.2.0 and GridForge 12.0.2 in package
+mode. Trailblazer's adapter defaults to Gravitas 3.0.0. Pinned source
+checks cannot establish package compatibility.
+
+1. Plan compatible FixedMathSharp and companion packages first, then
+   GridForge, Gravitas and Trailblazer. Check SwiftCollections and
+   Chronicler against the required graph before scheduling new releases.
+   Reconcile runtime, test, benchmark and adapter references in both
+   profiles. Refresh each consumer's CI pins after its providers land.
+2. Expect a major release after Gravitas `v4.0.0`. Treat `v5.0.0` as
+   provisional until GitVersion's `MajorMinorPatch` on the intended
+   release branch agrees with the migration heading, proposed tag and
+   candidate package metadata.
+3. Carry the exact revisions, risks and remaining host checks into
+   [release validation](../RELEASING.md#validate-the-candidate). Verify
+   feed availability, clean package-mode and pinned-source builds,
+   native CI, NuGet and symbol packages, ZIP contents and matching
+   downstream DLL bundles on the release candidate.
+
+**Exit.** Archive this plan and repair incoming links after implementation
+and cumulative verification. Keep package promotion, tagging and
+publication in the separate release workflow.
 
 Suggested commit — `docs(physics): reconcile parity validation and migration evidence`
 
