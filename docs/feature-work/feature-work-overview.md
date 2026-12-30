@@ -28,7 +28,7 @@ instead of burying it in notes.
 
 ## Active Coordination
 
-**Current priority — Phase 8 dense melee.**
+**Current priority — Finish game-scale capacity, then dimensional parity.**
 The [GridForge handoff](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#standalone-handoff)
 is complete. Gravitas owns collision costs on [scan cells](../site/guides/COLLISION_BROAD_PHASE.md#inspect-a-region).
 Retain [rotation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#regional-rotation),
@@ -42,22 +42,32 @@ The target is a large horde converging on fighting agents.
 Measure movement, close combat, volleys and replacement together before
 claiming a supported population. Follow this order for the next decisions.
 
-1. **Sustain melee.** Check [warmed combat](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#early-combat)
-   over longer sessions at 512 bodies. Compare shared and split fronts
-   and retain the 1,024-body stress case ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).
+1. **Sustain melee.** Start with [warmed combat](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#early-combat)
+   at 512 bodies in both dimensions. Use the shared front for long runs
+   and the split front and 1,024 bodies as short controls ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).
    Keep first-use costs separate under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
 2. **Scale volleys.** Pursue 1,024 synchronized shots while protecting the
    512-shot workload ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).
 3. **Replace casualties.** Compare fresh construction and reuse under
    matched retirement and replacement schedules ([057](benchmark-signal-hardening-backlog.md#grv-benchmark-057)).
-4. **Verify the integrated host.** [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10)
+4. **Close the capacity plan.** [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10)
    checks strategy and action budgets, recovery and room for gameplay.
+   Report tested limits and identify any unavailable host trial explicitly.
    Keep the [128-player arena](benchmark-signal-hardening-backlog.md#grv-benchmark-060) as a control.
-5. **Resume [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12)**
-   when Trailblazer can adopt spatial support queries. The plan is on hold
-   after [native verification](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#native-verification) of Phases 1–11.
-   [Phase 14](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14) owns signals 049–051. Bring replay profiling
-   forward if scheduled hashing exhausts the host reserve.
+5. **Finish [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#closeout-order).**
+   Coordinate the Phase 12 spatial support migration when Trailblazer is
+   ready. Follow with diagnostics, performance decisions for 049–051 and
+   cumulative verification. Bring 050 forward if scheduled hashing exhausts
+   the host reserve.
+
+**Next stack release.** After both closeouts, use the verified behavior,
+migration notes, dependency order and outstanding risks to plan the release.
+Keep packaging, pin changes and publication separate.
+
+**Queued independently — [NativeAOT Reference and Allocation Hardening](2026-12-30-nativeaot-reference-and-allocation-hardening-plan.md).**
+The Windows baseline reproduced [062](benchmark-signal-hardening-backlog.md#grv-benchmark-062).
+Keep default JIT for routine comparisons. The new plan can proceed after
+the two closeouts without blocking release planning.
 
 ## Deferred Design
 

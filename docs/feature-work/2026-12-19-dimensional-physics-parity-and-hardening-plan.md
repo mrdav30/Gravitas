@@ -1,6 +1,6 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · On hold after Phase 11 as of 2026-12-20**
+**2026-12-19 · On hold after Phase 11 · Reviewed 2026-12-30**
 
 Phases 1–11 passed [native CI](#native-verification). Resume at
 [Phase 12](#phase-12) when Trailblazer integration work can proceed.
@@ -9,13 +9,30 @@ The [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan
 exhausts the integrated host reserve, bring the [050](benchmark-signal-hardening-backlog.md#grv-benchmark-050)
 measurement forward and link the result here. Keep the parity acceptance
 checks in this plan.
-[GRV-Issue-202](issue-tracker.md#grv-issue-202) is tracked separately.
+The separate [GRV-Issue-202](issue-tracker.md#grv-issue-202) fix is recorded.
 
 The audit established that a world can lose collisions after reattachment,
 independent simulations can change each other's motion and matching replay
 hashes can precede divergent frames. Fix those failures and the physical
 solver defects before broadening the public API. Treat trajectory, event,
 record and replay changes as major-version work.
+
+<a id="closeout-order"></a>
+
+## Closeout order
+
+After [capacity closeout](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order),
+coordinate [Phase 12](#phase-12) with Trailblazer. The focused adapter
+migration is independent of the deferred 500-actor host experiment.
+If Trailblazer work is still underway, collect diagnostics and scaling
+baselines without changing Trailblazer or waiving Phase 12.
+
+Finish [diagnostics](#phase-13) and [scaling](#phase-14), then run
+[cumulative conformance](#phase-15) from `60712f33` through the final
+changes. Recheck all 14 replay fixtures in all eight native CI lanes.
+The earlier green runs cover Phases 1–11. A [NativeAOT publish](2026-12-30-nativeaot-reference-and-allocation-hardening-plan.md)
+answers a separate deployment question. Carry verified behavior changes,
+migration guidance and dependency order into stack release planning.
 
 ## Implementation sequence
 
@@ -2071,19 +2088,21 @@ Lean, including the one-unit-short geometry budgets after earlier hits.
 
 ## Phase 12 — Trailblazer integration
 
-The spatial adapter currently accepts the nearest generic hit before
-checking the normal. Its planar counterpart checks the physics distribution
-pass and consumes a lifetime-aware support result. Adopt spatial physical
-support explicitly and verify the prepared physics frame before committing
-accepted motion. Gravitas supplies physical evidence. Trailblazer retains
-walkability, slide, launch, water, carrier identity and departure policy.
+At Trailblazer `9bc2d3cd`, `GravitasContactTranslator` still selects
+the nearest generic sphere sweep hit before checking the normal.
+Migrate both bounded and unbounded support probes to spatial
+`QuerySupport`. Preserve budget exhaustion as unresolved. Reuse the
+prepared-frame validation already in `GravitasNavigator3D`. Compare the
+planar adapter's distribution check and lifetime-aware support result.
+Gravitas supplies physical evidence. Trailblazer retains walkability,
+slide, launch, water, carrier identity and departure policy.
 Keep top-down support inapplicable. Specify allowed modes and failure
 semantics without adding a second collision solve.
 
-Before migrating either adapter, record both sibling revisions and compare
-the baseline with phases 2 and 6 of Trailblazer's
-`docs/feature-work/2026-12-19-deterministic-turning-and-dimensional-parity-plan.md`
-(reviewed at `d7301df9`). Reconcile who publishes accepted facing and
+Before migration, record both sibling revisions and compare the baseline
+with phases 2 and 6 of Trailblazer's archived
+`docs/feature-work/done/2026-12-19-deterministic-turning-and-dimensional-parity-plan.md`.
+Reconcile who publishes accepted facing and
 handles retries in GravitasNavigator3D and GravitasNavigator2D.
 
 **Accept** coordinated prepare, physics and commit traces for platforms,
@@ -2152,6 +2171,14 @@ For signal 050, compare fixed-state hashing and complete steps in matched
 Both and Mixed worlds. Verify native and cross-dimensional live pair
 counts after LateSimulate, including a positive control. Attribute native
 pair scans separately before selecting a Mixed optimization.
+
+Recheck [Phase 7](#phase-7) moving Fixed chains against resting controls.
+Retain locked-axis impact assertions and separate work per constraint row
+from island traversal. Keep [052](benchmark-signal-hardening-backlog.md#grv-benchmark-052)
+registration churn separate from [049](benchmark-signal-hardening-backlog.md#grv-benchmark-049)
+step costs. For [051](benchmark-signal-hardening-backlog.md#grv-benchmark-051),
+verify the control and require a representative Mixed budget miss before
+optimizing further.
 
 **Measure and document** using the linked workload recipes, independent
 alternating launches and full host-step baselines. Reconcile older signals

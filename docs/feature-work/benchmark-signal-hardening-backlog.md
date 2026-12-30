@@ -34,44 +34,12 @@ the work order across plans.
 
 ## Active Signals
 
-**2026-12-28 review.** Capacity investigations follow the order below.
-The parity investigations retain their Phase 14 assignments while that
-plan is on hold. Earlier measurements link to the full records before
+**2026-12-30 review.** Follow [Active Coordination](feature-work-overview.md#active-coordination).
+Finish 058, 059 and 057, then check 061 with the integrated host.
+Parity Phase 14 retains 049–051. The separate NativeAOT plan owns 062
+after those closeouts. Earlier measurements link to the full records before
 consolidation. They are also available locally with
 `git show 3d321e84:docs/feature-work/benchmark-signal-hardening-backlog.md`.
-
-<a id="grv-benchmark-061"></a>
-
-#### GRV-Benchmark-061 — First gameplay actions stall after initial warmup
-
-[Phase 9](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9) · [Session commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#sustained-load-and-recovery)
-
-On Windows x64 Release `ce0ed519`, two cycles of `sustain measure volley-2d`
-at defaults gave first impacts of 129.22 / 110.11 ms and second impacts of
-57.08 / 45.24 ms against 31.25 ms. [Cold traces](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#first-gameplay-action)
-on `669a7ab9` with tiering off attributed 415.31 of 425.47 ms to compilation
-on the stepping thread. Arena probes linked a 24,624-byte allocation
-to cast-cache growth. Keep it in cold totals. The same-sized volley
-difference needs a separate trace.
-
-With the extended benchmark driver and unchanged `c4989ab1` runtime,
-[rehearsing 16 volleys](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#volley-tiers)
-at defaults cost 2.37–3.13 seconds of loading. Seven of eight impacts
-still exceeded 10 ms physics, even though the scenarios met 31.25 ms.
-
-On `c6e8fb17`, [one rehearsal](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9) reduced first planar
-impact from 52 to 7 ms on Windows and 45 to 7 ms on WSL. Both spatial
-sizes still exceeded 31.25 ms after one volley at runtime defaults.
-In the [512-shot follow-up](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#early-combat)
-on `199f1fdb`, rehearsing 16 volleys in one disposable world kept all
-2,560 unpaced physics ticks within budget but cost seconds of loading. Turning off Quick JIT helped
-early volleys while increasing later melee costs. Trace the 24,624 B
-spread in load allocation before assigning it to a specific cause.
-In [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) verify first and later deadlines,
-loading time and memory on the shipping host. Keep runtime policy
-with the host and warmed volleys under [059](#grv-benchmark-059).
-
-[Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-061)
 
 <a id="grv-benchmark-058"></a>
 
@@ -169,6 +137,39 @@ though total scenario time through wake improved. Profile both.
 Keep the earlier physical grid as a separate control. Check march allocation of 477,784 bytes at 20 Hz versus 75,304
 at 30 and 32 Hz before recommending a rate.
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-057)
+
+<a id="grv-benchmark-061"></a>
+
+#### GRV-Benchmark-061 — First gameplay actions stall after initial warmup
+
+[Phase 9](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9) · [Session commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#sustained-load-and-recovery)
+
+On Windows x64 Release `ce0ed519`, two cycles of `sustain measure volley-2d`
+at defaults gave first impacts of 129.22 / 110.11 ms and second impacts of
+57.08 / 45.24 ms against 31.25 ms. [Cold traces](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#first-gameplay-action)
+on `669a7ab9` with tiering off attributed 415.31 of 425.47 ms to compilation
+on the stepping thread. Arena probes linked a 24,624-byte allocation
+to cast-cache growth. Keep it in cold totals. The same-sized volley
+difference needs a separate trace.
+
+With the extended benchmark driver and unchanged `c4989ab1` runtime,
+[rehearsing 16 volleys](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#volley-tiers)
+at defaults cost 2.37–3.13 seconds of loading. Seven of eight impacts
+still exceeded 10 ms physics, even though the scenarios met 31.25 ms.
+
+On `c6e8fb17`, [one rehearsal](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9) reduced first planar
+impact from 52 to 7 ms on Windows and 45 to 7 ms on WSL. Both spatial
+sizes still exceeded 31.25 ms after one volley at runtime defaults.
+In the [512-shot follow-up](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#early-combat)
+on `199f1fdb`, rehearsing 16 volleys in one disposable world kept all
+2,560 unpaced physics ticks within budget but cost seconds of loading. Turning off Quick JIT helped
+early volleys while increasing later melee costs. Trace the 24,624 B
+spread in load allocation before assigning it to a specific cause.
+In [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) verify first and later deadlines,
+loading time and memory on the shipping host. Keep runtime policy
+with the host and warmed volleys under [059](#grv-benchmark-059).
+
+[Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-061)
 
 <a id="grv-benchmark-049"></a>
 
@@ -300,24 +301,20 @@ worlds miss budget, isolate retained-index refresh, sleep and cleanup with equal
 active counts before changing them. Check the first opposite registration and
 retirement as well as steady sleep.
 
-## Experimental Signals
-
 <a id="grv-benchmark-062"></a>
 
 #### GRV-Benchmark-062 — Repeat physics allocations in NativeAOT sessions
 
-[Phase 9 measurements](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#native-warm-allocations) · [Sustained commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#sustained-load-and-recovery)
+[Windows baseline](2026-12-30-nativeaot-reference-and-allocation-hardening-plan.md#windows-allocation-baseline) · [Phase 9 history](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#native-warm-allocations)
 
-Release `c6e8fb17`, Windows and WSL x64, .NET 10.0.16. Use the standalone
-runner with `GRAVITAS_STRATEGY_SOAK_CYCLES=8` and no rehearsal. Compare
-`sustain measure volley-3d 512`, `volley-3d 1024`, `volley-2d` and
-`arena-3d 128 objective`. NativeAOT added 15,120 physics bytes per repeat
-spatial cycle, 2,448 per planar cycle and 65,280 per arena cycle over JIT.
-The difference persisted through cycle eight with matching work.
+**Active, queued for [Phase 2](2026-12-30-nativeaot-reference-and-allocation-hardening-plan.md#phase-2--locate-the-repeat-allocations).**
+On `30fa7769`, NativeAOT added 7,200 B per repeat spatial volley cycle
+at both sizes, 2,208 B planar and 13,056 B per arena cycle even without
+fire. Default JIT allocated zero physics bytes in those same cycles.
+Gravitas will refresh both OS controls, isolate callbacks and count actual
+partition visits before assigning the allocating operation to an owner.
 
-Promote if a target host adopts NativeAOT or an allocation guard reproduces
-the difference outside the benchmark. First isolate simulation from host
-callbacks and compare allocation sites in matching JIT and native builds.
+## Experimental Signals
 
 <a id="grv-benchmark-060"></a>
 

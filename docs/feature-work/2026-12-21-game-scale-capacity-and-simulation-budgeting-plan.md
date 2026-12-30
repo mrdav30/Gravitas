@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-29 · Phase 8 resumed · Dense melee · Phase 9 complete**
+**2026-12-30 · Phase 8 active · Dense melee · Phase 9 complete**
 
 How many agents can move, fight and fire together while the host still has
 time for the rest of the game? Report the largest passing population tested,
@@ -14,6 +14,27 @@ and [raycast](issue-tracker.md#grv-issue-213) fixes are in place.
 and [formation comparison across scan layouts](#formation-layouts).
 [Phase 10](#phase-10) owns integrated verification. The
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12) remains on hold for Trailblazer.
+
+## Closeout order
+
+Finish [Phase 8](#remaining-phase-8-work) with melee (058), followed by
+volleys (059) and replacement (057). Improve the simulation under default JIT
+settings. Preserve direct entry and compare warmed costs separately.
+Keep runtime selection with the host. The [NativeAOT plan](2026-12-30-nativeaot-reference-and-allocation-hardening-plan.md)
+owns 062 and its deployment comparisons.
+
+For each signal, record the passing and stressed tiers tested, first
+limiting stage, quality, recovery and warm allocations. Use the
+[session requirements](#session-requirements) for sustained claims.
+Keep 1,024 as a stretch target. A verified limit with a reason to stop,
+owner and reopening condition can close an investigation. Resolve any
+introduced regression or obtain explicit user acceptance.
+
+Finish [Phase 10](#phase-10) with the strategy and action decisions,
+including first use (061). Preserve any unverified host trial with its
+workload, owner and next check. Reconcile the full plan against the
+tracker, review the cumulative changes and update host guidance before
+archiving. Carry verified limits and remaining risks into release planning.
 
 ## Horde combat and scale targets
 
@@ -10569,9 +10590,13 @@ partition refresh, narrow phase, response, CCD and host work.
 1. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
    Use the [early execution controls](#early-combat) to separate first
    use from warmed combat. Check the 512-body clash against the 10 ms
-   cap over a longer session, including split fronts. Compare the
-   remaining cost at 1,024 with 256 and 512 before targeting another
-   solver change. Keep movement, volleys and all six passes.
+   cap in both dimensions. Run `sustain measure melee-3d 512` and
+   `melee-2d 512` with corresponding replay runs. The default 250 cycles
+   give 16,000 measured ticks per launch on the shared synchronized front.
+   Use 256 as a control. Compare shared and split fronts at 512 and
+   1,024 with the short melee commands before targeting another solver
+   change. Sustained split or 1,024-body claims need matched longer
+   workloads. Keep movement, volleys and all six passes.
 2. **Synchronized volleys ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).**
    Keep the [short and sustained controls](#early-combat) separate.
    Measure warmed launch, flight, impact and retirement at both sizes.
@@ -10831,6 +10856,9 @@ arena allocated zero in these windows. Planar JIT still allocated 0–1,048 byte
 repeat cycle. Ordered work and terminal hashes agreed. Exclude these
 concurrent allocation probes from timing. Isolate callbacks before
 assigning the difference to the physics runtime.
+
+The [NativeAOT allocation plan](2026-12-30-nativeaot-reference-and-allocation-hardening-plan.md#windows-allocation-baseline)
+records the updated Windows baseline and owns the remaining attribution.
 
 **Verification.** The sustained runner now accepts `volley-3d 512` and
 `volley-3d 1024` without a preceding replay pass. Require 384 / 768 hits,
