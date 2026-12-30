@@ -154,8 +154,15 @@ change a body that an earlier contact will need to revisit.
 
 For a fixed pure 2D or 3D manifold, the solver reuses the first point's
 moment arms across passes. It measures all other points from the body
-motion frame captured before correction. Each pass still reads current
-velocities and accumulated impulses. A new solve captures a fresh frame.
+motion frame captured before correction. Each pass checks current motion.
+A new solve captures a fresh frame.
+
+For example, a body sliding along a frictionless floor may need no
+further support impulse. After storing a single compact 3D row with no
+friction or bounce, the solver can keep its nonnegative load when neither
+body spins and the velocities agree on every component used by the unit
+normal. It checks again on every pass. A closing velocity or new spin
+from another contact sends the row back through the solver.
 
 For one 3D contact, the solver can reuse the prepared contact from the
 warm start for the velocity calculation. If the cached impulse cannot be
@@ -173,11 +180,16 @@ Both pure solvers can skip angular calculations when the contact normal is
 exactly a signed coordinate axis, both levers lie on that axis, neither
 body spins and translation is unrestricted. The compact calculation requires
 a zero bounce target and unit impulse scales. It still uses each body's
-inverse mass and updates the accumulated load on every pass.
+inverse mass and updates the load whenever the impulse changes.
 
 A tiny offset can produce a moment whose square rounds to zero. The solver
 checks the lever components directly. Any failed check leaves the ordinary
 dimensional solver and its exact fallback available.
+
+Each spatial velocity change applies the speed limits immediately.
+Drag, replay and checkpoints derive the moving direction from the rounded
+velocity. When motion stops, the body retains the direction of the last
+moving velocity until the next movement or a sleep reset.
 
 Each pure 2D or 3D island processes contacts before joints in each
 sweep. Collider

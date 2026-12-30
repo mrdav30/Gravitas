@@ -6,6 +6,7 @@
 //=======================================================================
 
 using System.Runtime.CompilerServices;
+using FixedMathSharp;
 
 namespace Gravitas.CollisionHandling;
 
@@ -15,6 +16,9 @@ internal struct ContactGroup
     internal ContactGroupKey Key;
     internal int Count;
     private ManifoldContact _contact0, _contact1, _contact2, _contact3;
+
+    // Refinement only needs the normal, not the full witness and materials.
+    internal readonly Vector3d FirstNormal => _contact0.Normal;
 
     internal int Add(in ManifoldContact contact)
     {

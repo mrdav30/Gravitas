@@ -18,6 +18,47 @@ public sealed class Physics2DPartitionCandidateTransitionTests
     [Theory]
     [InlineData(1)]
     [InlineData(8)]
+    public void InterleavedVoxels_FinishCurrentAddressInRoleOrderBeforeRecollecting(int edge)
+    {
+        using var context = Physics2DTestWorld.CreateContext();
+        var layout = new GridLayout(new GridDimensions(edge));
+        var metrics = GridTopologyMetrics.Rectangular((Fixed64)16, Fixed64.One, (Fixed64)16);
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(
+            new Vector3d(96, 0, 96), new Vector3d(128, 0, 128), layout, topologyMetrics: metrics), out _));
+
+        // In a shared cell, dynamic ID order visits left, right, then left
+        // again. The lower-ID wall must still follow the dynamic partner.
+        var left = new Vector2d(100, 100);
+        var right = new Vector2d(116, 100);
+        var first = CreateCircle(context, left, PhysicsMobilityType.Dynamic);
+        var wall = CreateCircle(context, left, PhysicsMobilityType.Static);
+        var next = CreateCircle(context, right, PhysicsMobilityType.Dynamic);
+        var end = CreateCircle(context, right, PhysicsMobilityType.Static);
+        var last = CreateCircle(context, left, PhysicsMobilityType.Dynamic);
+        var added = CreateCircle(context, right, PhysicsMobilityType.Static);
+        added.Collider.IsActive = false;
+
+        var order = new System.Collections.Generic.List<string>();
+        first.Collider.OnContactEnter += other =>
+        {
+            order.Add(other == last ? "dynamic" : "first wall");
+            if (other == last) added.Collider.IsActive = true;
+        };
+        last.Collider.OnContactEnter += other =>
+        {
+            if (other == wall) order.Add("last wall");
+        };
+        next.Collider.OnContactEnter += other => order.Add(other == end ? "existing" : "added");
+
+        Step(context);
+
+        Assert.Equal(new[] { "dynamic", "first wall", "last wall", "existing", "added" }, order);
+        Assert.Equal(5, context.Physics2D.LastBroadPhaseCandidateCount);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
     public void SparseDiagonal_AdmitsExactlyOneContactWhenTheMinimumCornerIsMissing(int edge)
     {
         using var context = GravitasWorldContext.CreateOwned();

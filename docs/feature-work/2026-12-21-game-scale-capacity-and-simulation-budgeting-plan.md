@@ -9869,6 +9869,150 @@ live dispatch. Keep the full front, all changing rows, separation events
 and the exact arithmetic fallback. Recheck 256, independent movement and
 the first five cycles with normal runtime settings.
 
+<a id="melee-refinement-cost"></a>
+
+#### Dense melee — spatial impulse application and planar candidate order
+
+**2026-12-29 · [GRV-Benchmark-058](benchmark-signal-hardening-backlog.md#grv-benchmark-058) · Active.**
+Benchmark committed `55bd7775` first on the [same front](#melee-impact).
+The initial short 3D run recorded a 48.02 ms clash and two collections
+during concurrent work. Exclude discovery from the comparison. Use fresh
+Windows x64 Release processes in alternating order, SDK 10.0.405 and
+`UseLocalLsfStack=true` with the CI revisions. Change only `Gravitas.dll`
+in the committed benchmark payload. Use `GRAVITAS_STRATEGY_FRAME_CSV=1`,
+`GRAVITAS_STRATEGY_SOAK_CYCLES=10`, `sustain measure melee-3d 512` and
+its 2D counterpart. Check replay separately. Keep the six solver passes,
+the exact fallback and the individual 10 ms physics cap.
+
+**Spatial motion.** The clash updated linear direction thousands of
+times. Combining magnitude and normalization still repeated the work
+after each impulse. Apply speed limits and update acceleration on every
+change. Derive direction from the rounded velocity for drag, hashing and
+recording. Preserve the last moving direction on transition to rest and
+clear it on sleep.
+
+**Refinement.** Only 512 of 3,072 floor evaluations changed an impulse
+on the spatial clash. After storing one compact frictionless, inelastic
+contact, [recheck both bodies](../site/guides/COLLISION_RESPONSE.md)
+on every pass before retaining the load. Keep that decision inside the
+current solve. A new closing velocity or spin requires the ordinary
+calculation. The planar scene has no floor. Bypassing its two-point buffer
+on single refinements gave inconsistent additional benefit and was dropped.
+
+**Planar dispatch.** Each scan cell already nominates pairs in canonical
+order within a voxel. [Sort contiguous runs](../site/guides/COLLISION_PIPELINE.md)
+by address and original offset. Finish the entire address through
+callbacks before gathering again. A separate run list grew late during
+arena and formation controls. Reuse the static ID buffer after nomination
+and reserve one index per pair at peak to cover any grouping. Spatial
+wakes still append to a live queue and need per-candidate ordering.
+
+**Where the work went.** Separate instrumented builds with tiering off
+measured cycles 2–6. At clash the spatial solver rebuilt 5,864 contacts
+instead of 8,424, including 512 floor evaluations. All 512 floor impulse
+changes remained. Median impulse application fell from 3.59 to 2.11 ms,
+including linear motion refresh at 3.21 to 1.56 ms. Planar ordering fell
+from 1.02 to 0.04 ms for 9,744 nominations in 236 runs. The last approach
+had 11,632 nominations in 404 runs. All 5,352 planar clash normal
+evaluations remained. These nested timings include probes.
+
+In a separate spatial experiment with the same motion change, call
+`ComputeReplayHash()` after every measured tick. With tiering disabled,
+hashing alone took 448–451 ms per 64 ticks. Mean combined scenario and
+hash time across cycles 2–6 fell from 747.86 to 740.59 ms and 741.13 to
+731.32 ms in opposite orders. Full hashing at this rate still consumes a
+substantial share of the host budget.
+
+**512 shared sync.** Use nearest-rank medians in ms for the last
+approach, clash and hold. The total is mean physics time per 64 ticks.
+Compare cycles 2–10 across four fresh processes per build and dimension
+with default .NET settings. Use two for the diagnostic with
+`DOTNET_TieredCompilation=0`.
+
+| Setting | Last approach | Clash | Hold | Total | Clashes over 10 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Default 3D | 9.58 → 8.00 | 11.62 → 9.79 | 5.84 → 5.49 | 249.92 → 238.62 | 36 → 15 of 36 |
+| Default 2D | 9.09 → 8.14 | 10.65 → 9.93 | 6.65 → 5.91 | 208.41 → 171.12 | 36 → 18 of 36 |
+| Tiering off 3D | 10.74 → 8.70 | 13.25 → 10.94 | 6.74 → 6.37 | 267.78 → 255.48 | 18 → 18 of 18 |
+| Tiering off 2D | 11.22 → 10.01 | 12.79 → 11.88 | 8.28 → 7.34 | 217.22 → 181.04 | 18 → 18 of 18 |
+
+Every default pair improved total time. Physics misses per 2,304 ticks
+fell from 103 to 78 spatial and 122 to 93 planar. Approach misses changed
+from 13 to 5 and 16 to 17 per 36 ticks. Hold misses changed from 50 to 53
+and 70 to 56 per 576. Clash p95 fell from 26.32 to 24.09 ms and 39.83 to
+33.80 ms. Scenario misses above 31.25 ms fell from 5 to 4 and 9 to 5.
+The worst scenario rose from 35.27 to 36.86 ms spatial and fell from
+40.68 to 38.40 ms planar.
+
+In cycles 6–10 alone, each dimension improved from 21 to 3 physics
+misses per 1,280 ticks. Each still missed two clashes and one approach.
+Neither build missed the scenario budget in that subset. These timings do
+not establish a required warmup duration. With tiering disabled,
+approach misses fell from 18 to 2 spatial and 18 to 10 planar. Both
+dimensions went from two hold misses to zero per 288 ticks.
+
+**First use.** With default settings first clashes still took 65–67 ms
+spatial and 64–67 ms planar. The first awake planar dispatch now creates
+the list, even for an isolated dynamic body. Load through warmup saved
+40 B in each dimension. First-cycle physics stayed at 7,238,128 B
+spatial and fell from 3,070,904 to 2,907,360 B planar. The intermittent
+24,624 B difference appeared during load with tiering off. All repeat
+physics ticks allocated zero bytes. Each default spatial process recorded
+one generation-zero collection over the full run. Planar recorded none.
+
+**256-body control.** Use 16 cycles. With default compilation the
+first two spatial pairs recorded 13 → 26 repeat physics misses. Include
+six more pairs in both orders. Across cycles 2–16 mean physics time per
+cycle fell from 136.46 to 134.03 ms. Four pairs improved and four slowed.
+Misses rose from 71 to 91 per 7,680 ticks and p99 from 9.81 to 10.58 ms.
+Neither build missed 31.25 ms for the scenario.
+
+Cycles 2–3 accounted for 60 → 85 misses. Their combined physics time
+varied from 535–582 ms on HEAD and 516–677 ms on the candidate. In
+cycles 6–16 mean time fell from 108.84 to 102.19 ms, with 0 → 4 misses.
+With tiering off two pairs gave 124.00 → 117.58 ms per repeat cycle and
+zero misses on either build across 1,920 ticks. The early difference
+is sensitive to runtime settings. Correlate slow holds with method
+promotion and thread scheduling before attributing the cause. At 256
+planar the two default pairs went from 65 to 35 repeat physics misses
+and two to zero scenario misses per 1,920 ticks.
+
+**Short controls with tiering off.** In four pairs of
+`melee-3d 512 shared sync` and its planar counterpart, median clash
+times fell from 14.08 to 12.34 ms spatial and 12.78 to 11.84 ms planar.
+The measured third world includes first growth. Total physics fell in
+three spatial pairs and all four planar pairs.
+
+At 512 spatial with a split front, total physics rose from 243.81 to
+253.22 ms in the first two pairs. One candidate run took 276.70 ms and
+the other 229.74 ms. Four further pairs improved in both orders, with
+median total time falling from 247.40 to 231.47 ms. The clash improved
+in all six comparisons.
+
+Use two pairs in opposite orders for the following checks. In
+`melee-3d 1024 shared sync` the clash fell from 28.65 to 23.59 ms, but
+all 16 holds still missed in each run. The median commanded tick in
+`unit-world-3d` fell from 2.67 to 2.54 ms at 512 and 5.83 to 5.51 ms
+at 1,024. Neither build missed a movement tick. Allocations matched.
+
+At 512 continuous synchronized shots total physics
+fell from 115.68 to 85.31 ms planar and 178.99 to 173.55 ms spatial.
+Spatial 1,024-shot impacts still exceeded budget. The planar 256-body
+shared mass formation at edge 8 fell from 108.91 to 79.80 ms total.
+Neither the formation nor the 64-body dispersed and 128-body objective
+arenas allocated physics storage in the second half of the run.
+
+**Verification.** Recheck a contact after another constraint changes
+translation or spin. Round-trip a stop after capped diagonal motion.
+Exercise interleaved planar addresses with a lower-ID wall and a callback
+introducing a later partner. The behavior tests also passed against HEAD.
+Windows x64 Release and ReleaseLean passed 10,355 and 10,215 tests with
+all reported lines, branches and executable methods covered. All 14
+shared fixtures matched both profiles and prior captures. All 640 frames
+per dimension matched HEAD in both profiles. The Release assembly was
+identical between tests and timings. Local evidence is under
+`artifacts/melee-55bd7775`. Use `timings/` for the final comparisons.
+
 #### Remaining Phase 8 work
 
 **2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
@@ -9895,10 +10039,11 @@ against uninstrumented controls. Separate commands, queries, motion,
 partition refresh, narrow phase, response, CCD and host work.
 
 1. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
-   Follow the [512-body clash comparison](#melee-impact). Measure the
-   work repeated across changing passes, especially contact preparation
-   and normal response. Keep the 10 ms cap on individual ticks. Retain
-   the split front, movement, volleys and 1,024-body stress case as controls.
+   Follow the [spatial and planar comparison](#melee-refinement-cost).
+   Separate live planar dispatch from updates to changing normal impulses
+   in both dimensions. Track the first five cycles and the later clashes
+   separately. Keep the 10 ms cap on individual ticks. Retain the 256-body
+   reference, split front, movement, volleys and 1,024-body stress case.
 2. **Synchronized volleys ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).**
    Recount the 18,432 voxel visits in the [1,024-shot reference](#volley-density)
    alongside scan-cell visits and occupant checks. Reproduce the

@@ -175,7 +175,7 @@ public partial class SolidBody
         Fixed64 linearSpeed = _linearSpeed;
         Vector3d angularVelocity = _angularVelocity;
         Fixed64 angularSpeed = _angularSpeed;
-        Vector3d linearDirection = _linearDirection;
+        Vector3d linearDirection = LinearDirection;
         Vector3d angularDirection = _angularDirection;
         RecordValues.Look(chronicler, ref position, "Position2d");
         RecordValues.Look(chronicler, ref height, "HeightPos");
@@ -202,7 +202,7 @@ public partial class SolidBody
         _linearSpeed = linearSpeed;
         _angularVelocity = angularVelocity;
         _angularSpeed = angularSpeed;
-        _linearDirection = linearDirection;
+        _restingLinearDirection = linearDirection;
         _angularDirection = angularDirection;
     }
 

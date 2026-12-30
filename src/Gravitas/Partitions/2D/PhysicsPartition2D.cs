@@ -77,7 +77,7 @@ public sealed class PhysicsPartition2D : ScanCellPartition, IRetainedPhysicsPart
     /// <exception cref="System.InvalidOperationException">PhysicsPartition2D is missing its owner collision service.</exception>
     protected override void OnAddToScanCell(ScanCell cell) => RequireOwner();
 
-    internal void CollectCandidates(SwiftList<PartitionCandidate> candidates, SwiftList<int> staticIds)
+    internal void CollectCandidates(SwiftList<PartitionCandidate2D> candidates, SwiftList<int> staticIds)
     {
         var dynamicIds = ContainedDynamicObjects!.AsReadOnlySpan();
         CopyStaticStyleColliderIds(staticIds);
@@ -86,13 +86,13 @@ public sealed class PhysicsPartition2D : ScanCellPartition, IRetainedPhysicsPart
             if (!Owner.Context.Physics2D.TryGetColliderById(dynamicIds[i], out var first))
                 continue;
             foreach (int id in dynamicIds.Slice(i + 1))
-                Nominate(first!, id, false, candidates);
+                Nominate(first!, id, candidates);
             foreach (int id in staticIds.AsReadOnlySpan())
-                Nominate(first!, id, true, candidates);
+                Nominate(first!, id, candidates);
         }
     }
 
-    private void Nominate(LSCollider2D first, int id, bool staticStyle, SwiftList<PartitionCandidate> candidates)
+    private void Nominate(LSCollider2D first, int id, SwiftList<PartitionCandidate2D> candidates)
     {
         // Disjoint published voxel ranges have no witness. Do not filter
         // by shape bounds here: an earlier callback can move either body.
@@ -100,7 +100,7 @@ public sealed class PhysicsPartition2D : ScanCellPartition, IRetainedPhysicsPart
             && first.Coverage.MayShareVoxel(second!.Coverage)
             && first.Coverage.TryFirstPlanar(second.Coverage, WorldIndex.GridIndex, out var address)
             && PartitionCandidate.Owns(Owner.Context.World, WorldIndex, address))
-            candidates.Add(new(address, first.Id, id, staticStyle));
+            candidates.Add(new(address, first.Id, id));
     }
 
     internal bool HasAwakeMemberAt(WorldVoxelIndex address)

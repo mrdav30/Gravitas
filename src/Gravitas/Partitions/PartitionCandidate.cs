@@ -31,19 +31,19 @@ internal readonly struct PartitionCandidate
     {
         // Spatial callbacks run after distribution. The nominated source
         // still covers this exact voxel, but its awake bit can change.
-        var cell = Resolve<PhysicsPartition>(world);
+        var cell = Resolve<PhysicsPartition>(world, Address);
         return cell != null && (cell.ContainsAwakeDynamicObject(Source) || cell.HasAwakeMemberAt(Address));
     }
 
     // Planar callbacks may have withdrawn this attachment since nomination.
-    internal bool IsPlanarAwake(GridWorld world) =>
-        Resolve<PhysicsPartition2D>(world)?.HasAwakeMemberAt(Address) == true;
+    internal static bool IsPlanarAwake(GridWorld world, WorldVoxelIndex address) =>
+        Resolve<PhysicsPartition2D>(world, address)?.HasAwakeMemberAt(address) == true;
 
-    private T? Resolve<T>(GridWorld world) where T : ScanCellPartition
+    private static T? Resolve<T>(GridWorld world, WorldVoxelIndex address) where T : ScanCellPartition
     {
-        if (!world.ActiveGrids.TryGetValue(Address.GridIndex, out var grid)
-            || grid.SpawnToken != Address.GridSpawnToken || world.SpawnToken != Address.WorldSpawnToken
-            || !grid.TryGetScanCell(Address.VoxelIndex, out var cell))
+        if (!world.ActiveGrids.TryGetValue(address.GridIndex, out var grid)
+            || grid.SpawnToken != address.GridSpawnToken || world.SpawnToken != address.WorldSpawnToken
+            || !grid.TryGetScanCell(address.VoxelIndex, out var cell))
             return null;
 
         cell!.TryGetPartition(cell.WorldIndex, out T? partition);
@@ -54,17 +54,12 @@ internal readonly struct PartitionCandidate
         region.GridIndex == address.GridIndex
         && world.ActiveGrids[address.GridIndex].GetScanCellKey(address.VoxelIndex) == region.CellKey;
 
-    /// <summary>Uses X/Z/Y order for planar contacts and X/Y/Z order for spatial ones.</summary>
+    /// <summary>Orders the spatial candidate queue, including candidates added by wakes.</summary>
     internal readonly struct Order : IComparer<PartitionCandidate>
     {
-        private readonly bool _planar;
-
-        internal Order(bool planar) => _planar = planar;
-
         public int Compare(PartitionCandidate left, PartitionCandidate right)
         {
-            int result = _planar ? WorldVoxelIndexOrdering.ComparePlanar(left.Address, right.Address)
-                : WorldVoxelIndexOrdering.Compare3D(left.Address, right.Address);
+            int result = WorldVoxelIndexOrdering.Compare3D(left.Address, right.Address);
             if (result == 0)
                 result = left.Source.CompareTo(right.Source);
             if (result == 0)

@@ -111,7 +111,7 @@ public partial class SolidBody
     private void ClearMotionForSleep()
     {
         _linearVelocity = Vector3d.Zero;
-        _linearDirection = Vector3d.Zero;
+        _restingLinearDirection = Vector3d.Zero;
         _linearAccelerationStore = Vector3d.Zero;
         _deltaAcceleration = Vector3d.Zero;
         _linearAcceleration = Vector3d.Zero;
@@ -514,13 +514,13 @@ public partial class SolidBody
         _deltaAcceleration = Vector3d.Zero;
     }
 
-    private Vector3d ApplyDrag(Vector3d velocity, Fixed64 coefficient, Vector3d previousVelocity, Vector3d previousDirection)
+    private Vector3d ApplyDrag(Vector3d velocity, Fixed64 coefficient, bool useAngularDirection = false)
     {
         Fixed64 density = Context.Environment.AirDensity;
         if (coefficient == Fixed64.Zero || density == Fixed64.Zero || velocity == Vector3d.Zero)
             return velocity;
 
-        Vector3d direction = velocity == previousVelocity ? previousDirection : velocity.Normalized;
+        Vector3d direction = useAngularDirection ? _angularDirection : velocity.Normalized;
         Fixed64 area = Collider.GetFrontalArea(direction);
         Fixed64 time = Context.DeltaTime;
         if (area == Fixed64.MaxValue)
@@ -580,8 +580,8 @@ public partial class SolidBody
 
         _linearVelocity += ProjectLinearMotion(_linearAccelerationStore * deltaTime);
         _linearVelocity = _linearDragMode == LinearDragMode.Empirical
-            ? ApplyDrag(_linearVelocity, LinearDragCoefficient, lastVelocity, _linearDirection)
-            : ApplyQuadraticDrag(_linearVelocity, lastVelocity, environment.AirDensity, deltaTime);
+            ? ApplyDrag(_linearVelocity, LinearDragCoefficient)
+            : ApplyQuadraticDrag(_linearVelocity, environment.AirDensity, deltaTime);
         ApplyGroundLinearFriction();
 
         // Reset stores for the next frame
@@ -600,12 +600,11 @@ public partial class SolidBody
 
     private void RefreshLinearMotionState(Vector3d lastVelocity)
     {
+        bool wasMoving = _linearSpeed > Fixed64.Zero;
         _linearVelocity = ResolveLimitedVelocity(_linearVelocity, _linearVelocity.Magnitude, out _linearSpeed);
+        if (wasMoving && _linearSpeed <= Fixed64.Zero)
+            _restingLinearDirection = lastVelocity.Normalized;
 
-        // Update the direction of the linear velocity, if we're not moving maintain previous direction
-        _linearDirection = _linearSpeed > Fixed64.Zero
-            ? _linearVelocity.Normalized
-            : _linearDirection;
         _linearAcceleration = _linearSpeed > Fixed64.Zero
             ? (_linearVelocity - lastVelocity) / Context.DeltaTime
             : Vector3d.Zero;
@@ -843,7 +842,7 @@ public partial class SolidBody
         Fixed64 deltaTime = Context.DeltaTime;
         Vector3d velocity = startVelocity
             + ProjectAngularMotion(angularAcceleration * deltaTime);
-        velocity = ApplyDrag(velocity, AngularDragCoefficient, startVelocity, _angularDirection);
+        velocity = ApplyDrag(velocity, AngularDragCoefficient, useAngularDirection: velocity == startVelocity);
         velocity = ApplyGroundAngularFriction(velocity);
         velocity = ApplyAngularDamping(velocity);
         velocity = ProjectAngularMotion(velocity);

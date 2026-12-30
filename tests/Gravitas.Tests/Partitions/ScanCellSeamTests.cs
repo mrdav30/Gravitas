@@ -235,7 +235,7 @@ public sealed class ScanCellSeamTests
         missing.VoxelIndex = new VoxelIndex(2, 0, 0);
         Assert.False(HasWakeSource(missing));
         Assert.True(HasWakeSource(address));
-        Assert.False(new PartitionCandidate(address, 0, 1, false).IsPlanarAwake(context.World));
+        Assert.False(PartitionCandidate.IsPlanarAwake(context.World, address));
         Assert.True(context.World.TryRemoveGrid(slot));
         Assert.False(HasWakeSource(address));
         Assert.True(context.World.TryAddGrid(configuration, out _));

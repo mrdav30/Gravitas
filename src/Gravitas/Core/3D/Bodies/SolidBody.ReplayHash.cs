@@ -59,7 +59,7 @@ public partial class SolidBody
         writer.WriteVector3d(_lastGroundedPosition);
         writer.WriteQuaternion(_rotation);
         writer.WriteVector3d(_linearVelocity);
-        writer.WriteVector3d(_linearDirection);
+        writer.WriteVector3d(LinearDirection);
         writer.WriteVector3d(_angularVelocity);
         writer.WriteVector3d(_angularDirection);
         writer.WriteVector3d(_deltaTorque);

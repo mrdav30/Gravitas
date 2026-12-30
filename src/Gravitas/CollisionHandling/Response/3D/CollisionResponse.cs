@@ -73,7 +73,15 @@ public static partial class CollisionResponse
             return false;
 
         if (!pair.ResponseSnapshot.IsValid) PrepareSolve(pair);
-        ref readonly ContactSolveState3D impact = ref pair.ResponseSnapshot;
+        ref ContactSolveState3D impact = ref pair.ResponseSnapshot;
+        if ((impact.CanRetainNormalImpulse & !applyCachedImpulse & !applyPositionCorrection)
+            && ContactNormalImpulse3D.HasNoNormalMotion(pair.Manifold.GetGroup(0).FirstNormal,
+                ResolveLinearVelocity(bodyA.Body), ResolveAngularVelocity(bodyA.Body),
+                ResolveLinearVelocity(bodyB.Body), ResolveAngularVelocity(bodyB.Body)))
+            return true;
+
+        // Re-establish eligibility only after a successful store.
+        impact.CanRetainNormalImpulse = false;
         Vector3d responsePositionA = impact.CenterA.Origin;
         Vector3d responsePositionB = impact.CenterB.Origin;
 
@@ -141,7 +149,11 @@ public static partial class CollisionResponse
                 // Only the compact solver guarantees zero velocity deltas
                 // from a zero scalar. Exact deltas can exceed that projection.
                 if (single)
+                {
+                    impact.CanRetainNormalImpulse = frictionless & contact.Restitution == Fixed64.Zero
+                        & normalImpulse >= Fixed64.Zero;
                     return frictionless && normalResult.ImpulseScalar == Fixed64.Zero;
+                }
             }
         }
         return false;

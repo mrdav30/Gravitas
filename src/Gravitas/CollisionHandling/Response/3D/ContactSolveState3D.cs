@@ -10,11 +10,15 @@ using FixedMathSharp;
 namespace Gravitas.CollisionHandling;
 
 /// <summary>Incoming spatial velocities and lever frames before warm start and correction.</summary>
-internal readonly struct ContactSolveState3D
+internal struct ContactSolveState3D
 {
     internal readonly ContactLeverFrame3D CenterA, CenterB;
     internal readonly Vector3d LinearA, AngularA, LinearB, AngularB;
     internal readonly bool IsValid;
+
+    // Set only after storing a single frictionless, inelastic compact row.
+    // Geometry and materials are fixed for this solve. Motion is not.
+    internal bool CanRetainNormalImpulse;
 
     internal ContactSolveState3D(CollisionPair pair, in ContactResponseSnapshot incoming)
     {
@@ -29,6 +33,6 @@ internal readonly struct ContactSolveState3D
     }
 
     // Exact response gets the witness levers separately and needs only the incoming motion.
-    internal ContactResponseSnapshot Impact => new(CenterA.Origin, CenterB.Origin,
+    internal readonly ContactResponseSnapshot Impact => new(CenterA.Origin, CenterB.Origin,
         default, default, LinearA, AngularA, LinearB, AngularB);
 }

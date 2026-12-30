@@ -12,6 +12,41 @@ public sealed class ContactGroupResponseTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Refinement_RechecksLinearAndAngularMotionAfterAnUnchangedPass(bool spin)
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        var wall = scenario.CreateCuboid(Vector3d.Left, immovable: true);
+        var actor = scenario.CreateCuboid(Vector3d.Zero);
+        wall.Collider.Material = actor.Collider.Material = PhysicsMaterial.Frictionless;
+        var pair = scenario.CreatePair(wall.Collider, actor.Collider);
+        Vector3d point = spin ? Vector3d.Up : Vector3d.Zero;
+        pair.Manifold.SetContact(point, point, Fixed64.Zero, Vector3d.Right);
+        ulong id = pair.Manifold.PrimaryContact.ContactId;
+        CollisionResponse.PrepareSolve(pair);
+        CollisionResponse.CalculateImpulse(pair, applyCachedImpulse: true, applyPositionCorrection: true);
+        actor.Body.ApplyCollisionLinearVelocityDelta(Vector3d.Forward);
+        Assert.True(CollisionResponse.CalculateImpulse(pair, false, false));
+        Assert.True(pair.TryGetWarmStartImpulse(id, out var zero));
+        Assert.Equal(Fixed64.Zero, zero.NormalImpulse);
+
+        // Another constraint closes the same contact without moving the witness.
+        if (spin)
+            actor.Body.ApplyCollisionAngularVelocityDelta(Vector3d.Forward);
+        else
+            actor.Body.ApplyCollisionLinearVelocityDelta(Vector3d.Left);
+        Assert.False(CollisionResponse.CalculateImpulse(pair, false, false));
+        Assert.True(pair.TryGetWarmStartImpulse(id, out var loaded));
+        Assert.True(loaded.NormalImpulse > Fixed64.Zero);
+        Assert.Equal(Fixed64.One, actor.Body.LinearVelocity.Z);
+        if (spin)
+            Assert.True(actor.Body.AngularVelocity.Z < Fixed64.One);
+        else
+            Assert.Equal(Fixed64.Zero, actor.Body.LinearVelocity.X);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void CompoundNamespaces_ShouldRetainNineIndependentGroups(bool reverse)
     {
         var manifold = new ContactManifold();

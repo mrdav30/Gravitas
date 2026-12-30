@@ -38,12 +38,12 @@ public partial class SolidBody
         set => _quadraticDragCoefficient = PhysicsEnvironment.ValidateDissipationCoefficient(value, nameof(value));
     }
 
-    private Vector3d ApplyQuadraticDrag(Vector3d velocity, Vector3d previousVelocity, Fixed64 density, Fixed64 step)
+    private Vector3d ApplyQuadraticDrag(Vector3d velocity, Fixed64 density, Fixed64 step)
     {
         if (_quadraticDragCoefficient == Fixed64.Zero || density == Fixed64.Zero || velocity == Vector3d.Zero)
             return velocity;
 
-        Vector3d direction = velocity == previousVelocity ? _linearDirection : velocity.Normalized;
+        Vector3d direction = velocity.Normalized;
         Signed192 area = Collider.GetQuadraticDragArea(direction);
         if (area.Sign <= 0)
             return velocity;

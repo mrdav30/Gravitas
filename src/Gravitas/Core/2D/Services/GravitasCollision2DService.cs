@@ -34,8 +34,8 @@ public sealed class GravitasCollision2DService
     private readonly GridTraceScratch _traceScratch = new();
     private readonly SwiftList<PhysicsPartition2D> _retainedPartitions = new();
     private readonly SwiftList<PhysicsPartition2D> _emptyRetainedPartitions = new();
-    private readonly SwiftList<PartitionCandidate> _candidates = new();
-    private readonly SwiftList<int> _distributionStaticIds = new();
+    private SwiftList<PartitionCandidate2D>? _candidates;
+    private readonly SwiftList<int> _distributionIndices = new();
     private readonly PartitionCoverage _queryCoverage = new();
     private readonly SwiftList<PhysicsPartition2D> _queryPartitions = new();
     private readonly Action<PhysicsPartition2D> _releaseRetainedPartition;
@@ -85,8 +85,8 @@ public sealed class GravitasCollision2DService
         _coveredCells.Clear(clearRetainedReferences: true);
         _coveredVoxels.Clear(clearRetainedReferences: true);
         _traceScratch.Clear();
-        _candidates.FastClear();
-        _distributionStaticIds.FastClear();
+        _candidates?.FastClear();
+        _distributionIndices.FastClear();
         _queryPartitions.Clear(clearRetainedReferences: true);
         _queryCoverage.Clear();
         _deferredPartitionRefreshIds.Clear();
@@ -276,17 +276,18 @@ public sealed class GravitasCollision2DService
         _isDistributing = true;
         try
         {
+            var candidates = _candidates ??= new SwiftList<PartitionCandidate2D>();
             WorldVoxelIndex previous = default;
             do
             {
                 // Contact callbacks can introduce a partner into a later cell.
                 // Finish the current address snapshot before gathering again.
                 _coveragePublished = false;
-                _candidates.FastClear();
+                candidates.FastClear();
                 foreach (var partition in _activePartitions)
-                    partition.CollectCandidates(_candidates, _distributionStaticIds);
-                _candidates.SortInPlace(new PartitionCandidate.Order(planar: true));
-                DispatchCandidates(ref previous);
+                    partition.CollectCandidates(candidates, _distributionIndices);
+                OrderCandidateRuns(candidates);
+                DispatchCandidates(candidates.AsReadOnlySpan(), ref previous);
             }
             while (_coveragePublished);
         }
@@ -296,23 +297,49 @@ public sealed class GravitasCollision2DService
         }
     }
 
-    private void DispatchCandidates(ref WorldVoxelIndex previous)
+    // Each address has one owning cell. Its members already nominate pairs
+    // in source, dynamic-before-static, target order. Sort just the starts
+    // of consecutive runs and keep the original order on ties.
+    private void OrderCandidateRuns(SwiftList<PartitionCandidate2D> candidates)
+    {
+        // Static targets have all been nominated. Reuse that scratch and
+        // reserve for the worst case at this peak, one run per nomination.
+        _distributionIndices.FastClear();
+        var pairs = candidates.AsReadOnlySpan();
+        if (pairs.IsEmpty)
+            return;
+        _distributionIndices.EnsureCapacity(pairs.Length);
+        _distributionIndices.Add(0);
+        for (int i = 1; i < pairs.Length; i++)
+            if (pairs[i].Address != pairs[i - 1].Address)
+                _distributionIndices.Add(i);
+        _distributionIndices.SortInPlace(new PartitionCandidate2D.RunOrder(candidates.InnerArray));
+    }
+
+    private void DispatchCandidates(ReadOnlySpan<PartitionCandidate2D> pairs, ref WorldVoxelIndex previous)
     {
         bool awake = false;
         var completed = previous;
-        foreach (ref readonly var candidate in _candidates.AsReadOnlySpan())
+        foreach (int start in _distributionIndices.AsReadOnlySpan())
         {
-            if (completed.WorldSpawnToken != 0 && WorldVoxelIndexOrdering.ComparePlanar(candidate.Address, completed) <= 0)
+            WorldVoxelIndex address = pairs[start].Address;
+            if (completed.WorldSpawnToken != 0 && WorldVoxelIndexOrdering.ComparePlanar(address, completed) <= 0)
                 continue;
-            if (previous != candidate.Address)
+            if (previous != address)
             {
                 if (_coveragePublished)
                     return;
-                previous = candidate.Address;
-                awake = candidate.IsPlanarAwake(_context.World);
+                previous = address;
+                awake = PartitionCandidate.IsPlanarAwake(_context.World, address);
             }
-            if (awake)
-                _context.Physics2D.ProcessPartitionCandidate(candidate.Source, candidate.Target, candidate.Address);
+            if (!awake)
+                continue;
+            int i = start;
+            do
+            {
+                _context.Physics2D.ProcessPartitionCandidate(pairs[i].Source, pairs[i].Target, address);
+                i++;
+            } while (i < pairs.Length && pairs[i].Address == address);
         }
     }
 

@@ -14,6 +14,28 @@ public sealed class BodyCheckpointContinuationTests
 
     [Theory]
     [MemberData(nameof(Transports))]
+    public void RestAfterSeveralImpulses_RetainsDirectionOfLastCappedVelocity(GravitasSerializationTransport transport)
+    {
+        using var scene = PhysicsScenarioBuilder.Create();
+        var body = scene.CreateSphere(Vector3d.Zero).Body;
+        scene.Context.Environment.MaxSpeed = (Fixed64)7;
+        body.AddLinearImpulse(Vector3d.Left * body.Mass);
+        body.ApplyCollisionVelocityState(new Vector3d(10, 20, 30), Vector3d.Zero);
+        Vector3d expected = body.LinearVelocity.Normalized;
+        Assert.Equal((Fixed64)7, body.LinearSpeed);
+        body.ApplyCollisionVelocityState(Vector3d.Zero, Vector3d.Zero);
+        body.ApplyCollisionLinearVelocityDelta(Vector3d.Right * Fixed64.MinIncrement);
+        Assert.Equal(Vector3d.Zero, body.LinearVelocity);
+
+        var hash = scene.Context.ComputeReplayHash();
+        var stopped = Serialize(body, transport);
+        body.Sleep();
+        Populate(body, Set(stopped, "LinearDirection", expected), transport);
+        Assert.Equal(hash, scene.Context.ComputeReplayHash());
+    }
+
+    [Theory]
+    [MemberData(nameof(Transports))]
     public void OmittedGroundingTransition_OverridesPendingCaptureOnReusedShell(GravitasSerializationTransport transport)
     {
         using var scene = PhysicsScenarioBuilder.Create();

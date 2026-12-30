@@ -394,7 +394,11 @@ public partial class SolidBody : IRecordable
     /// <summary>Gets the authoritative world-space linear velocity.</summary>
     public Vector3d LinearVelocity => _linearVelocity;
 
-    private Vector3d _linearDirection;
+    // Only rest needs a historical direction. Moving bodies derive it from
+    // the published velocity, including any rounding from the speed cap.
+    private Vector3d _restingLinearDirection;
+    private Vector3d LinearDirection => _linearSpeed > Fixed64.Zero
+        ? _linearVelocity.Normalized : _restingLinearDirection;
 
     /// <summary>
     /// Represents the angular velocity of the body.

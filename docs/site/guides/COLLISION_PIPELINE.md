@@ -116,6 +116,19 @@ In 2D an earlier contact callback can move two shapes together before
 their turn. The partition can reject disjoint published voxel ranges
 before looking for a shared address. Shape bounds are checked at dispatch.
 
+Each shared voxel has one owning scan cell. That cell nominates pairs in
+source ID order, with dynamic targets before static and kinematic targets.
+The planar service groups consecutive nominations at the same address and
+sorts these runs by voxel, breaking ties by original position. If a callback
+publishes new coverage, the service finishes every run at the current
+address before gathering candidates for later addresses. It samples awake
+membership once per address, even when several runs share it.
+
+The first awake planar dispatch creates the candidate list. After nomination
+the service reuses the static target ID buffer for run starts. It reserves
+one index per nomination so a change in grouping at the same peak pair
+count needs no additional run storage.
+
 Public queries do not use collider-local ignored physical layer masks. Query
 include masks are caller-owned; see [Query Services](QUERY_SERVICES.md).
 

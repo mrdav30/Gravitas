@@ -207,6 +207,16 @@ internal static partial class ContactNormalImpulse3D
 
     private static bool IsUnit(Fixed64 value) => value == Fixed64.One | value == -Fixed64.One;
 
+    // Each component along the normal must agree. A rounded dot product
+    // could hide a small difference. Unresolved witness normals fall back.
+    internal static bool HasNoNormalMotion(Vector3d normal, Vector3d linearA, Vector3d angularA,
+        Vector3d linearB, Vector3d angularB) =>
+        angularA == Vector3d.Zero & angularB == Vector3d.Zero
+        & (normal.X == Fixed64.Zero | linearA.X == linearB.X)
+        & (normal.Y == Fixed64.Zero | linearA.Y == linearB.Y)
+        & (normal.Z == Fixed64.Zero | linearA.Z == linearB.Z)
+        & normal.IsNormalized();
+
     internal static bool TryCalculateAccumulatedDeltaWithImpact(
         SolidBody? bodyA, Vector3d linearVelocityA, Vector3d angularVelocityA,
         Vector3d relativeContactPointA, SolidBody? bodyB, Vector3d linearVelocityB,
@@ -218,19 +228,14 @@ internal static partial class ContactNormalImpulse3D
     {
         // CCD may already have stopped the approach. Check each term so
         // rounding cannot hide motion. Friction still uses the cached load.
-        bool noSpinOrBounce = restitution == Fixed64.Zero & accumulatedImpulse >= Fixed64.Zero
-            & angularVelocityA == Vector3d.Zero & angularVelocityB == Vector3d.Zero;
-        if (noSpinOrBounce
-            & (normal.X == Fixed64.Zero | linearVelocityA.X == linearVelocityB.X)
-            & (normal.Y == Fixed64.Zero | linearVelocityA.Y == linearVelocityB.Y)
-            & (normal.Z == Fixed64.Zero | linearVelocityA.Z == linearVelocityB.Z)
-            & normal.IsNormalized())
+        bool inelastic = restitution == Fixed64.Zero & accumulatedImpulse >= Fixed64.Zero;
+        if (inelastic && HasNoNormalMotion(normal, linearVelocityA, angularVelocityA, linearVelocityB, angularVelocityB))
         {
             result = Zero(Fixed64.Zero);
             return true;
         }
 
-        if (noSpinOrBounce
+        if (inelastic && angularVelocityA == Vector3d.Zero && angularVelocityB == Vector3d.Zero
             && bodyA != null && bodyB != null
             && ((bodyA.FreezeAxes | bodyB.FreezeAxes) & BodyFreezeAxes3D.Position) == 0
             && TryCalculateCentralDelta(normal, relativeContactPointA, relativeContactPointB,

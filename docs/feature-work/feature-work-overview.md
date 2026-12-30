@@ -42,8 +42,8 @@ The target is a large horde converging on fighting agents.
 Measure movement, close combat, volleys and replacement together before
 claiming a supported population. Follow this order for the next decisions.
 
-1. **Sustain melee.** Reduce the remaining cost of [approach and clash](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-impact)
-   at 512 bodies. Protect the gains during sustained contact and keep
+1. **Sustain melee.** Reduce [clash misses](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-refinement-cost)
+   at 512 bodies. Separate early slow ticks from later combat and keep
    the 1,024-body stress case visible ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).
    Keep first-use costs separate under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
 2. **Scale volleys.** Pursue 1,024 synchronized shots while protecting the

@@ -530,7 +530,7 @@ public sealed class GravitasCollisionService
 
     private void DistributeCandidates()
     {
-        var order = new PartitionCandidate.Order(planar: false);
+        var order = new PartitionCandidate.Order();
         _candidates.SortInPlace(order);
         var initial = _candidates.AsReadOnlySpan();
         WorldVoxelIndex previous = default;

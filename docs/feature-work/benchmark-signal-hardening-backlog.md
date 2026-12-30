@@ -77,16 +77,19 @@ with the host and warmed volleys under [059](#grv-benchmark-059).
 Run `sustain measure melee-3d 512` and `melee-2d 512`, with matching
 replay. The [scan-cell handoff](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#standalone-physics-controls)
 and [island refinement](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-refinement)
-reduced sustained pressure. Against `4677e846` the [512-body comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-impact)
-reduced repeat clash medians from 16.00 to 13.35 ms spatial and
-17.04 to 12.93 ms planar with tiering disabled. Repeat physics allocated
-zero bytes. Hold misses fell from 27 to 3 and 91 to 4 per 288 ticks.
+reduced sustained pressure. The [512-body comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-impact)
+identified repeated spatial contact work and planar candidate sorting.
+Against `55bd7775`, [refinement and ordering](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-refinement-cost)
+reduced default-runtime repeat clash medians from 11.62 to 9.79 ms
+spatial and 10.65 to 9.93 ms planar. Total physics time fell in all
+four pairs per dimension. Repeat physics allocated zero bytes.
 
-**Still active.** With tiering disabled all 18 approaches and clashes per
-dimension exceeded 10 ms. Under default compilation approach misses fell
-from 36 to 16 spatial and 36 to 20 planar, but every clash still missed.
-Check early hold variability and the small movement difference under
-normal scheduling. Isolate work repeated on changing rows. Keep the
+**Still active.** Spatial and planar clashes missed 10 ms on 15 and 18
+of 36 repeats, down from 36 each. With tiering off, every clash missed.
+Even in cycles 6–10 under default settings, two clashes per dimension
+missed. At 256 spatial, repeat physics misses rose from 71 to 91 per
+7,680 ticks under default settings. Check early holds against runtime
+promotion, then live planar dispatch and changing normal impulses. Preserve
 six passes, exact fallback, support, displacement, ordered hits and replay.
 Compare first and pooled encounters, the split front, independent movement
 and the 1,024-body stress case. Retain the [longer reference](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#repeated-melee).
