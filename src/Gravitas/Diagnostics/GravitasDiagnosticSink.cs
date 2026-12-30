@@ -374,13 +374,20 @@ public sealed partial class GravitasDiagnosticSink
             hit: hit && hasContact);
     }
 
-    internal void EmitResponseImpulse(CollisionPair pair, Vector3d impulse, Fixed64 normalVelocity,
-        ManifoldContact? sample = null)
+    internal void EmitResponseImpulse(
+        CollisionPair pair,
+        Vector3d normal,
+        Fixed64 impulseScalar,
+        Fixed64 normalVelocity,
+        int? firstGroupContactIndex = null)
     {
         if (!Enabled)
             return;
 
-        ManifoldContact contact = sample ?? pair.Manifold.PrimaryContact;
+        Vector3d impulse = normal * impulseScalar;
+        ManifoldContact contact = firstGroupContactIndex.HasValue
+            ? pair.Manifold.GetGroup(0)[firstGroupContactIndex.Value]
+            : pair.Manifold.PrimaryContact;
         bool hasPointA = contact.TryGetPointA(out Vector3d pointA);
         bool hasPointB = contact.TryGetPointB(out Vector3d pointB);
 

@@ -201,6 +201,9 @@ checks the lever components directly. Any failed check leaves the ordinary
 dimensional solver and its exact fallback available.
 
 Each spatial velocity change applies the speed limits immediately.
+An impulse that leaves no angular change after axis locks preserves the
+body's existing spin. The linear change still takes effect before the
+next contact samples the body.
 Drag, replay and checkpoints derive the moving direction from the rounded
 velocity. When motion stops, the body retains the direction of the last
 moving velocity until the next movement or a sleep reset.

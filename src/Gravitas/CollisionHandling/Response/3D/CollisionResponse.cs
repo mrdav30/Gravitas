@@ -476,7 +476,7 @@ public static partial class CollisionResponse
     private static bool TryApplyNormalImpulse(
         CollisionPair pair,
         in SolverContact3D contact,
-        ContactNormalImpulseResult3D result)
+        in ContactNormalImpulseResult3D result)
     {
         if (result.LinearVelocityDeltaA == Vector3d.Zero
             && result.AngularVelocityDeltaA == Vector3d.Zero
@@ -504,11 +504,10 @@ public static partial class CollisionResponse
             && result.HasRepresentableNormalVelocity
             && result.AppliedImpulseScalar != Fixed64.Zero)
         {
-            Vector3d impulse =
-                contact.Normal * result.AppliedImpulseScalar;
             pair.Context.Diagnostics.EmitResponseImpulse(
                 pair,
-                impulse,
+                contact.Normal,
+                result.AppliedImpulseScalar,
                 result.NormalVelocity);
         }
         ApplyVelocityStates(

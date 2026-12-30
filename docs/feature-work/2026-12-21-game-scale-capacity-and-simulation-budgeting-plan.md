@@ -10198,6 +10198,169 @@ frames and probe settings together under `artifacts/melee-1e6e3fba`.
 The manifests identify the source bases. The patches identify changes
 relative to those revisions.
 
+<a id="melee-motion"></a>
+
+#### Spatial velocity application and motion refresh
+
+**2026-12-30 · [GRV-Benchmark-058](benchmark-signal-hardening-backlog.md#grv-benchmark-058) · Active.**
+Measure Gravitas `8dbdf7e3` with its pinned FixedMathSharp `e6f8fd3d`
+before editing. Use the [same melee front](#melee-central-response),
+Windows x64, .NET SDK 10.0.405 and CI source dependencies. Keep the
+Release runner and swap only the two library assemblies. Alternate
+process order. Exclude exploration, counters and replay from wall times.
+
+**What changed.** In the 512-body spatial clash, all 13,256 prepared
+velocity changes had zero projected angular delta. Of those, 12,744
+changed linear velocity. Return unrestricted vectors directly, preserve
+spin when the projected angular delta is zero and prepare both endpoints
+before committing either. Pass the normal result by reference, skip
+normalization checks on ineligible axes and build diagnostic vectors
+only for enabled events. Keep the six passes and [immediate speed
+limits](../site/guides/COLLISION_RESPONSE.md).
+
+The tick made 13,768 speed calculations including integration. It saw
+2,333 distinct squared speeds. No velocity cache was added.
+FixedMathSharp now starts integer Newton iteration with a shift, stops
+on the floor root and recovers any remaining 16 bits from the remainder.
+Keep the large-remainder adjustment and strict rounding threshold. A
+first version slowed exact squares. Skipping the extension division
+on a zero remainder addressed that cost.
+
+**Arithmetic controls.** In an isolated raw-value probe with tiering
+off, replay the clash inputs and separately cycle exact squares of
+integers 1–128. Compare the median of five batches of about 400,000
+calls after warmup, reversing order. The clash sample took 65.59 → 28.51 ns
+per call, exact squares 26.98 → 22.68 ns and a constant input of one 21.24 → 9.87 ns.
+These include delegate overhead. BenchmarkDotNet's default
+`Fixed64ArithmeticBenchmarks.Sqrt` job over 256 positive inputs took
+20.29 → 5.345 µs without managed allocation. Repeat on other CPU
+architectures before extrapolating integer division costs.
+
+**Spatial attribution.** Compare medians within cycles 6–10 in two
+opposite orders with tiering off. The instrumented clash had 5,864
+normal evaluations in both builds. Speed and limit work across the
+tick took 1.49–1.51 → 0.92–0.93 ms. Preparing both endpoint velocities
+took 0.32 → 0.22–0.23 ms. Applying normal impulses took 2.75–2.78 →
+2.08–2.10 ms. The full discrete response took 7.60–7.64 → 6.67–6.74 ms.
+These counters overlap.
+
+Change one assembly at a time on logical processor 6 with tiering
+off. Use the median of four process medians over cycles 2–6 in millions
+of thread cycles per clash. Run HEAD, math alone, Gravitas alone and
+both, then reverse. Repeat with Gravitas alone, HEAD, both and math
+alone, then reverse. Costs were 38.06 on HEAD, 37.25 with math alone,
+37.75 with Gravitas alone and 34.14 combined. The combined clash
+improved in all four pairs. Whole-cycle costs changed direction with
+run order. Treat the components as overlapping contributions.
+
+**Sustained fights.** Run `sustain measure melee-3d 512` and the
+planar counterpart for ten cycles, then replay separately. Use ten
+default-runtime pairs and two pairs with tiering off. At 256 bodies
+use four default pairs of 16 cycles. Separate the first encounter.
+Times are nearest-rank medians in ms except mean total physics per
+64-tick cycle. Misses count individual physics ticks above 10 ms.
+
+| Bodies and runtime | Last approach | Clash | Strike and hold | Cycle | Clash misses | All misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 512 spatial, cycles 2–10 | 7.14 → 6.92 | 9.30 → 8.32 | 5.17 → 5.20 | 236.36 → 242.29 | 32 → 21 / 90 | 163 → 201 / 5,760 |
+| 512 planar, cycles 2–10 | 9.12 → 8.59 | 8.92 → 8.32 | 5.22 → 5.18 | 159.60 → 160.69 | 31 → 29 / 90 | 171 → 200 / 5,760 |
+| 512 spatial, cycles 6–10 | 6.92 → 6.49 | 8.75 → 7.99 | 4.84 → 4.85 | 207.82 → 204.46 | 5 → 1 / 50 | 5 → 1 / 3,200 |
+| 512 planar, cycles 6–10 | 7.01 → 6.57 | 8.36 → 7.79 | 4.91 → 4.97 | 126.52 → 125.26 | 0 → 0 / 50 | 1 → 0 / 3,200 |
+| 512 spatial, tiering off, cycles 2–10 | 8.47 → 7.69 | 10.50 → 9.52 | 6.04 → 6.04 | 258.77 → 252.05 | 18 → 4 / 18 | 22 → 5 / 1,152 |
+| 512 planar, tiering off, cycles 2–10 | 8.94 → 8.60 | 10.68 → 9.98 | 6.51 → 6.50 | 168.22 → 165.92 | 18 → 9 / 18 | 19 → 9 / 1,152 |
+| 256 spatial, cycles 2–16 | 3.52 → 3.15 | 4.53 → 3.84 | 2.49 → 2.33 | 132.41 → 120.55 | 6 → 5 / 60 | 32 → 25 / 3,840 |
+| 256 planar, cycles 2–16 | 3.58 → 3.42 | 3.90 → 3.60 | 2.06 → 2.06 | 87.59 → 85.58 | 10 → 8 / 60 | 71 → 79 / 3,840 |
+
+**Timing tradeoff.** In the unpaced 512-body spatial runs, the first
+clash median fell from 62.89 to 51.88 ms. Mean first-cycle physics fell
+from 947 to 886 ms and the second cycle rose from 378 to 438 ms. The
+first two cycles together took about 1,324 ms on both builds. All ten
+pairs lost time in cycles 2–5. Nine gained in cycles 6–10. Including
+first use, the average cycle took 307.39 → 306.69 ms spatial and
+216.19 → 215.52 ms planar.
+
+Across cycles 2–10 spatial p95/p99/max went from 8.63/12.83/28.22
+to 8.76/14.66/28.28 ms. Planar went from 8.32/17.22/43.38 to
+8.63/14.43/39.11 ms. Strike and hold accounted for 107 → 141 spatial
+and 109 → 144 planar misses. Scenario overruns above 31.25 ms fell
+from 16 to 9 and 18 to 13 respectively. The timing shift is consistent
+with [runtime promotion](#phase-9). The measurements do not identify
+a compilation event.
+
+**32 Hz check.** Use four fresh process pairs per dimension at default
+settings for six cycles of 512 bodies. Keep all eight warmup ticks.
+Before each command, sleep to an absolute tick schedule from frame one,
+rounding positive waits up to the next millisecond. Never skip late
+steps. Record completion against the next deadline after observation.
+The modified runner reproduced all work rows and terminal hashes.
+The following counts cover cycles 2–6.
+
+| Dimension | Median clash (ms) | Clash misses / 20 | All physics misses / 1,280 | Physics per cycle (ms) | Late finishes / 1,280 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Spatial | 9.58 → 8.55 | 6 → 2 | 23 → 18 | 248.58 → 245.94 | 3 → 6 |
+| Planar | 8.87 → 8.30 | 3 → 2 | 16 → 14 | 151.82 → 150.52 | 9 → 5 |
+
+Spatial first-cycle physics averaged 837 → 794 ms and second-cycle
+physics 266 → 264 ms. The unpaced second-cycle loss did not recur.
+First-cycle late finishes went from 102 to 93 spatial and stayed at
+96 planar out of 256. Deadline misses include the wake delay. This
+synthetic loop omits host gameplay and cannot establish capacity.
+
+**Controls.** In two opposite-order short comparisons with tiering off,
+split-front impact at 512 averaged 10.20 → 9.16 ms. Shared impact at
+1,024 averaged 24.83 → 21.47 ms, still more than double the cap.
+Planar volley totals averaged 88.45 → 86.87 ms, planar arena
+79.10 → 79.43 ms, spatial arena 90.33 → 88.60 ms and planar
+formation 83.30 → 82.87 ms. The first two 512-shot spatial volleys
+averaged 183.62 → 192.29 ms total. Across six pairs with tiering
+off the median was 183.50 → 182.42 ms and neither build missed.
+At runtime defaults the median of twelve short runs rose from
+193.50 to 221.52 ms and misses rose from 44 to 90. Keep this
+[volley control](#volley-density) separate from steady projectile
+work. In four of those launches include the individual library
+swaps. Median totals were 197, 209, 188 and 223 ms for HEAD,
+math alone, Gravitas alone and both. Each run matched the trace
+and 2,284,944 physics bytes, all in the first half.
+
+In a separate inlining trial, run all six orders of HEAD, the candidate
+and a variant without the square-root inlining hint. Short volley totals
+reversed direction (248, 227 and 221 ms median respectively) but misses
+still rose from 32 to 40 and 48. Over ten spatial fights per process,
+including first use, those builds missed 318, 361 and 342 physics ticks
+out of 3,840. Removing the hint did not resolve both losses. Keep the
+original hint.
+
+Recheck propagation with four default-runtime pairs of
+`sustain measure volley-3d 512` for ten cycles and a separate
+`sustain replay volley-3d 512` pair. In cycles 2–10 mean physics per
+cycle was 182.46 → 181.17 ms, median impact 16.88 → 16.68 ms and
+total misses 160 → 143 out of 2,304. Repeat physics allocated zero
+bytes and replay matched. Keep the short-launch tradeoff open under
+[059](benchmark-signal-hardening-backlog.md#grv-benchmark-059).
+The longer runs still exceed budget.
+
+For 1,024 moving actors, measure the same 192 steps on logical
+processor 6 with tiering off. Simulation-thread cycles fell
+from 3.31 to 3.23 and 3.29 to 3.26 billion. Mean elapsed physics fell
+from 931 to 912 ms. Misses across the two runs fell from two to one.
+With normal placement and tiering the two totals were 767 → 759
+and 791 → 758 ms. Neither build missed the cap. At 512 with tiering
+off the total averaged 402 → 397 ms with one candidate miss.
+Keep movement as a control.
+
+**Verification.** Both FixedMathSharp targets matched the committed
+raw results on 9,240,608 inputs, including the three sampled ticks.
+Windows x64 Release and ReleaseLean passed 10,358 and 10,218 Gravitas
+tests, 7,779 and 7,757 FixedMathSharp tests and 49 Chronicler integration
+tests per profile. Both libraries covered every reported line, branch
+and executable method. The 14 shared replay fixtures matched prior
+captures and each other. Every one of the 640 sustained frames in
+each dimension matched HEAD across Release and Lean. Repeat physics
+allocated zero bytes. At 512 the initial six default pairs matched setup and
+first-cycle physics allocations at 4,615,072 and 7,238,128 B spatial,
+3,028,848 and 2,907,216 B planar.
+Local evidence is under `artifacts/melee-8dbdf7e3/`.
+
 #### Remaining Phase 8 work
 
 **2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
@@ -10224,13 +10387,15 @@ against uninstrumented controls. Separate commands, queries, motion,
 partition refresh, narrow phase, response, CCD and host work.
 
 1. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
-   Follow the [changing impulse comparison](#melee-central-response).
-   Profile the spatial clash in cycles 6–10. Separate applying velocity
-   changes and refreshing motion from contact preparation. Check early
-   holds against runtime promotion in both dimensions. Keep the 10 ms cap
-   on individual ticks. Retain the 256-body reference, split front,
-   movement, volleys and 1,024-body stress case.
+   Follow the [velocity comparison](#melee-motion). Trace early strike
+   and hold ticks against tier promotion and thread scheduling in both
+   dimensions. Start with cycles 1–3, matching elapsed time and commands
+   across paced and back-to-back runs. Separate wake delay from thread
+   cycles. Keep the 10 ms cap, 256-body reference, split front, movement,
+   volleys and 1,024-body stress case.
 2. **Synchronized volleys ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).**
+   Check the [short 512-shot slowdown](#melee-motion) against sustained
+   play and runtime promotion before drawing a new capacity boundary.
    Recount the 18,432 voxel visits in the [1,024-shot reference](#volley-density)
    alongside scan-cell visits and occupant checks. Reproduce the
    [coarse-voxel impact regression](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#physical-size-of-a-scan-cell)

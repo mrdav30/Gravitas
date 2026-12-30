@@ -232,7 +232,7 @@ internal static partial class ContactNormalImpulse3D
         & (normal.X == Fixed64.Zero | linearA.X == linearB.X)
         & (normal.Y == Fixed64.Zero | linearA.Y == linearB.Y)
         & (normal.Z == Fixed64.Zero | linearA.Z == linearB.Z)
-        & normal.IsNormalized();
+        && normal.IsNormalized();
 
     internal static bool TryCalculateAccumulatedDeltaWithImpact(
         SolidBody? bodyA, Vector3d linearVelocityA, Vector3d angularVelocityA,

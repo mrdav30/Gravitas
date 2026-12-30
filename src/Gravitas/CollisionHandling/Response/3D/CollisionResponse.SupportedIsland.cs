@@ -355,8 +355,8 @@ public static partial class CollisionResponse
         {
             pair.StoreWarmStartImpulse(group.Key, group[i].ContactId, rows[i].Normal, impulses[i],
                 rows[i].Tangent, rows[i].SecondaryTangent);
-            if (diagnostics.Enabled && impulses[i] != Fixed64.Zero)
-                diagnostics.EmitResponseImpulse(pair, rows[i].Normal * impulses[i], speeds[i], group[i]);
+            if (impulses[i] != Fixed64.Zero)
+                diagnostics.EmitResponseImpulse(pair, rows[i].Normal, impulses[i], speeds[i], firstGroupContactIndex: i);
         }
     }
 

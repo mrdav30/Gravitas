@@ -50,8 +50,8 @@ public partial class SolidBody
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal Vector3d ProjectLinearMotion(Vector3d value)
     {
-        if (value == Vector3d.Zero || IsPositionFullyFrozen)
-            return Vector3d.Zero;
+        if ((_freezeAxes & BodyFreezeAxes3D.Position) == 0)
+            return value;
 
         Fixed64 x = (_freezeAxes & BodyFreezeAxes3D.PositionX) == BodyFreezeAxes3D.PositionX ? Fixed64.Zero : value.X;
         Fixed64 y = (_freezeAxes & BodyFreezeAxes3D.PositionY) == BodyFreezeAxes3D.PositionY ? Fixed64.Zero : value.Y;
@@ -71,8 +71,8 @@ public partial class SolidBody
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal Vector3d ProjectAngularMotion(Vector3d value)
     {
-        if (value == Vector3d.Zero || IsRotationFullyFrozen)
-            return Vector3d.Zero;
+        if ((_freezeAxes & BodyFreezeAxes3D.Rotation) == 0)
+            return value;
 
         Fixed64 x = (_freezeAxes & BodyFreezeAxes3D.RotationX) == BodyFreezeAxes3D.RotationX ? Fixed64.Zero : value.X;
         Fixed64 y = (_freezeAxes & BodyFreezeAxes3D.RotationY) == BodyFreezeAxes3D.RotationY ? Fixed64.Zero : value.Y;
@@ -285,7 +285,7 @@ public partial class SolidBody
                 _linearVelocity,
                 linearVelocityDelta,
                 out linearVelocity);
-        bool angularVelocityFits = !CanRotate
+        bool angularVelocityFits = angularVelocityDelta.IsZero || !CanRotate
             || Vector3d.TryAdd(
                 _angularVelocity,
                 angularVelocityDelta,

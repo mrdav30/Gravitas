@@ -28,6 +28,35 @@ public sealed class SolidBodyMotionHardeningTests
     }
 
     [Fact]
+    public void CollisionVelocityState_WithFrozenTorque_ShouldKeepSpinAndLimitTranslation()
+    {
+        using PhysicsScenarioBuilder scenario = CreateMotionScenario();
+        scenario.Context.Environment.MaxSpeed = (Fixed64)2;
+        SolidBody body = scenario.CreateCuboid(Vector3d.Zero).Body;
+        body.FreezeAxes = BodyFreezeAxes3D.PositionY | BodyFreezeAxes3D.RotationZ;
+        body.ApplyCollisionAngularVelocityDelta(Vector3d.Up);
+
+        Vector3d translation = Vector3d.Right * (Fixed64)4;
+        body.TryPrepareCollisionVelocityState(
+            translation + Vector3d.Up,
+            new Vector3d(0, 0, 1),
+            out Vector3d linear,
+            out Vector3d angular).Should().BeTrue();
+
+        body.LinearVelocity.Should().Be(Vector3d.Zero);
+        linear.Should().Be(translation);
+        angular.Should().Be(Vector3d.Up);
+
+        body.ApplyCollisionVelocityState(linear, angular);
+
+        body.AngularVelocity.Should().Be(Vector3d.Up);
+        body.AngularSpeed.Should().Be(Fixed64.One);
+        body.LinearVelocity.Should().Be(Vector3d.Right * (Fixed64)2);
+        body.LinearSpeed.Should().Be((Fixed64)2);
+        body.LinearAcceleration.Should().Be(body.LinearVelocity / scenario.Context.DeltaTime);
+    }
+
+    [Fact]
     public void LateSimulate_WithAngularSpeedAboveLimit_ShouldClampToEnvironmentMaximum()
     {
         using PhysicsScenarioBuilder scenario = CreateMotionScenario();

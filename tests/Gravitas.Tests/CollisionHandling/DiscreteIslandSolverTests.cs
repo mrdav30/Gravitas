@@ -82,6 +82,7 @@ public sealed class DiscreteIslandSolverTests
         Assert.Equal(ContactManifold.MaxContactsPerGroup, pair.Manifold.Count);
 
         moving.Body.AddLinearImpulse(Vector3d.Down * moving.Body.Mass);
+        scenario.Context.Diagnostics.Enable();
         CollisionResponse.CalculateImpulse(pair);
 
         if (overhang)
@@ -90,6 +91,19 @@ public sealed class DiscreteIslandSolverTests
         {
             Assert.Equal(Vector3d.Zero, moving.Body.LinearVelocity);
             Assert.Equal(Vector3d.Zero, moving.Body.AngularVelocity);
+
+            // A centered load needs more than one corner. Each impulse must
+            // report its own witness even when the primary contact is unchanged.
+            var points = new System.Collections.Generic.HashSet<Vector3d>();
+            foreach (GravitasDiagnosticEvent item in scenario.Context.Diagnostics.Events)
+            {
+                if (item.TryAsResponseImpulse(out GravitasResponseImpulseDiagnosticView response))
+                {
+                    Assert.True(response.HasPointA);
+                    points.Add(response.PointA);
+                }
+            }
+            Assert.True(points.Count > 1);
         }
     }
 
