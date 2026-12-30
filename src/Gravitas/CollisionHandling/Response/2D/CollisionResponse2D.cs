@@ -108,7 +108,7 @@ public static partial class CollisionResponse2D
         return rebuild ? BuildContactBuffer(pair, a, b, incoming, groupIndex) : contacts;
     }
 
-    private static bool ResolveRow(CollisionPair2D pair, SolverContact2D contact,
+    private static bool ResolveRow(CollisionPair2D pair, in SolverContact2D contact,
         in ContactSolveState2D incoming, bool exactFallback)
     {
         Vector2d linearA = ResolveLinearVelocity(contact.A.Body), linearB = ResolveLinearVelocity(contact.B.Body);
@@ -117,7 +117,7 @@ public static partial class CollisionResponse2D
         Vector2d positionA = incoming.CenterA.Origin, positionB = incoming.CenterB.Origin;
         ContactNormalImpulseResult2D normal = default;
         bool resolved = !exactFallback && !contact.RelativeA.IsExact && !contact.RelativeB.IsExact
-            && CanUseCompactAxisResponse(contact, contact.Normal)
+            && CanUseCompactAxisResponse(contact, contact.Normal, linearA, angularA, linearB, angularB)
             && (TryGetBounceTarget(contact, incoming, threshold, out Fixed64 target)
                 & ContactNormalImpulse2D.TryCalculateAccumulatedDelta(
                     contact.A.Body, linearA, angularA, contact.RelativeA.Vector,
@@ -179,14 +179,16 @@ public static partial class CollisionResponse2D
         return valid & Fixed64.TryGetSignedRawRatio(speed, Signed192.Raw(Fixed64.One), out approach);
     }
 
-    private static bool ResolveFriction(CollisionPair2D pair, SolverContact2D contact,
+    private static bool ResolveFriction(CollisionPair2D pair, in SolverContact2D contact,
         in ContactSolveState2D incoming, Fixed64 load, bool representableLoad,
         Vector2d linearA = default, Fixed64 angularA = default,
         Vector2d linearB = default, Fixed64 angularB = default, bool coupled = false)
     {
-        if (!TrySolveFrictionImpulse(pair, contact, incoming.CenterA.Origin, incoming.CenterB.Origin,
+        Fixed64 tangent = default;
+        if (!contact.IsFrictionless
+            && !TrySolveFrictionImpulse(pair, contact, incoming.CenterA.Origin, incoming.CenterB.Origin,
                 linearA, angularA, linearB, angularB, pair.ColliderA.Context.Settings.RestitutionVelocityThreshold,
-                representableLoad, load, out Fixed64 tangent, coupled ? default : incoming))
+                representableLoad, load, out tangent, coupled ? default : incoming))
         {
             RejectResponse(pair, contact);
             return false;
@@ -399,7 +401,7 @@ public static partial class CollisionResponse2D
     }
 
     private static bool TryApplyNormalImpulse(
-        SolverContact2D contact,
+        in SolverContact2D contact,
         ContactNormalImpulseResult2D result)
     {
         if (result.LinearVelocityDeltaA == Vector2d.Zero
@@ -434,7 +436,7 @@ public static partial class CollisionResponse2D
 
     private static bool TrySolveFrictionImpulse(
         CollisionPair2D pair,
-        SolverContact2D contact,
+        in SolverContact2D contact,
         Vector2d responsePositionA,
         Vector2d responsePositionB,
         Vector2d normalLinearVelocityA,
@@ -448,12 +450,13 @@ public static partial class CollisionResponse2D
         in ContactSolveState2D incoming)
     {
         accumulated = default;
-        if (contact.IsFrictionless)
-            return true;
 
+        // Sample again for friction. The normal impulse may have changed either body.
+        Vector2d linearA = ResolveLinearVelocity(contact.A.Body), linearB = ResolveLinearVelocity(contact.B.Body);
+        Fixed64 angularA = ResolveAngularVelocity(contact.A.Body), angularB = ResolveAngularVelocity(contact.B.Body);
         if (contact.RelativeA.IsExact | contact.RelativeB.IsExact
             || !representableLoad
-            || !CanUseCompactAxisResponse(contact, contact.Tangent)
+            || !CanUseCompactAxisResponse(contact, contact.Tangent, linearA, angularA, linearB, angularB)
             || !Fixed64.TryMultiplyDivide(
                 normalImpulseScalar,
                 contact.StaticFriction,
@@ -487,19 +490,11 @@ public static partial class CollisionResponse2D
             Fixed64 tangentVelocity = default;
             bool tangentVelocityResolved =
                 ContactResponseArithmetic3D.TryGetRelativePointVelocity(
-                    ExactContactLever2D.ToSpatial(
-                        ResolveLinearVelocity(contact.A.Body)),
-                    new Vector3d(
-                        Fixed64.Zero,
-                        -ResolveAngularVelocity(contact.A.Body),
-                        Fixed64.Zero),
+                    ExactContactLever2D.ToSpatial(linearA),
+                    new Vector3d(Fixed64.Zero, -angularA, Fixed64.Zero),
                     ExactContactLever2D.ToSpatial(contact.RelativeA.Vector),
-                    ExactContactLever2D.ToSpatial(
-                        ResolveLinearVelocity(contact.B.Body)),
-                    new Vector3d(
-                        Fixed64.Zero,
-                        -ResolveAngularVelocity(contact.B.Body),
-                        Fixed64.Zero),
+                    ExactContactLever2D.ToSpatial(linearB),
+                    new Vector3d(Fixed64.Zero, -angularB, Fixed64.Zero),
                     ExactContactLever2D.ToSpatial(contact.RelativeB.Vector),
                     spatialTangent,
                     out Vector3d relativeVelocity)
@@ -698,19 +693,12 @@ public static partial class CollisionResponse2D
     }
 
     private static bool CanUseCompactAxisResponse(
-        SolverContact2D contact,
-        Vector2d axis) =>
+        in SolverContact2D contact,
+        Vector2d axis, Vector2d linearA, Fixed64 angularA, Vector2d linearB, Fixed64 angularB) =>
         !(HasPartialProjection(contact.A, axis) | HasPartialProjection(contact.B, axis))
         && ExactContactLever2D.CanUseCompactResponse(
-            contact.A.Body,
-            ResolveLinearVelocity(contact.A.Body),
-            ResolveAngularVelocity(contact.A.Body),
-            contact.RelativeA.Vector,
-            contact.B.Body,
-            ResolveLinearVelocity(contact.B.Body),
-            ResolveAngularVelocity(contact.B.Body),
-            contact.RelativeB.Vector,
-            axis);
+            contact.A.Body, linearA, angularA, contact.RelativeA.Vector,
+            contact.B.Body, linearB, angularB, contact.RelativeB.Vector, axis);
 
     private static bool TryApplyContactImpulseCombination(
         CollisionPair2D pair,
@@ -850,7 +838,7 @@ public static partial class CollisionResponse2D
     }
 
     private static bool TryApplyVelocityDeltas(
-        SolverContact2D contact,
+        in SolverContact2D contact,
         Vector2d linearA,
         Fixed64 angularA,
         Vector2d linearB,

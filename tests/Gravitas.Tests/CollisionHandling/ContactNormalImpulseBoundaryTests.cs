@@ -48,6 +48,35 @@ public sealed class ContactNormalImpulseBoundaryTests
     }
 
     [Fact]
+    public void CentralImpulse_ShouldSplitTheMostNegativeSpeedBeforeReversingItsSign()
+    {
+        var velocity = new Vector3d(Fixed64.Zero, Fixed64.Zero, Fixed64.MinValue);
+        Fixed64 halfRange = Fixed64.FromRaw(1L << 62);
+        ContactNormalImpulse3D.TryCalculateCentralDelta(Vector3d.Forward, default, default,
+            default, velocity, Fixed64.One, Fixed64.One, default, out var result).Should().BeTrue();
+
+        result.NormalVelocity.Should().Be(Fixed64.MinValue);
+        result.ImpulseScalar.Should().Be(halfRange);
+        result.LinearVelocityDeltaA.Should().Be(-Vector3d.Forward * halfRange);
+        result.LinearVelocityDeltaB.Should().Be(Vector3d.Forward * halfRange);
+    }
+
+    [Fact]
+    public void CentralImpulse_ShouldReleaseOnlySeparatingOverflow()
+    {
+        var velocity = Vector3d.Right * Fixed64.MaxValue;
+        bool Resolve(Vector3d motion, out ContactNormalImpulseResult3D result) =>
+            ContactNormalImpulse3D.TryCalculateCentralDelta(Vector3d.Right, default, default,
+                default, motion, default, Fixed64.Half, Fixed64.One, out result);
+
+        Resolve(-velocity, out _).Should().BeFalse();
+        Resolve(velocity, out var released).Should().BeTrue();
+        released.ImpulseScalar.Should().Be(-Fixed64.One);
+        released.LinearVelocityDeltaA.Should().Be(Vector3d.Zero);
+        released.LinearVelocityDeltaB.Should().Be(Vector3d.Left * Fixed64.Half);
+    }
+
+    [Fact]
     public void CentralImpulse_ShouldRespectMassAndPlanarScaleAndKeepTinyMoments()
     {
         using var scenario = PhysicsScenarioBuilder.Create();

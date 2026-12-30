@@ -71,11 +71,11 @@ internal static class ExactContactLever2D
             && ContactResponseArithmetic3D.CanUseFastAngularResponse(
                 leverA,
                 spatialAxis,
-                CreateInverseInertia(bodyA))
+                bodyA?.EffectiveInverseMomentOfInertia ?? Fixed64.Zero)
             && ContactResponseArithmetic3D.CanUseFastAngularResponse(
                 leverB,
                 spatialAxis,
-                CreateInverseInertia(bodyB));
+                bodyB?.EffectiveInverseMomentOfInertia ?? Fixed64.Zero);
     }
 
     internal static ExactContactResponseOperand3D CreateResponseOperand(

@@ -181,6 +181,20 @@ exactly a signed coordinate axis, both levers lie on that axis, neither
 body spins and translation is unrestricted. The compact calculation requires
 a zero bounce target and unit impulse scales. It still uses each body's
 inverse mass and updates the load whenever the impulse changes.
+Reuse the checked inverse mass sum for the division. If a separating
+speed calls for a reduction outside the scalar range, the contact can
+only release its cached load. A closing overflow needs the full solver.
+
+When both inverse masses are one, the change requested by such a contact
+is half the closing speed. Halve the signed relative speed before negating
+it so the most negative fixed-point value is safe. Round once to nearest,
+ties to even, then check the accumulated load and limit it to zero or more.
+A separating pair can release a previous impulse.
+
+The planar solver checks inverse yaw inertia directly. It samples
+both velocities again for friction after applying the normal impulse.
+A frictionless row still publishes its normal load and stores a zero
+tangent impulse.
 
 A tiny offset can produce a moment whose square rounds to zero. The solver
 checks the lever components directly. Any failed check leaves the ordinary

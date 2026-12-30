@@ -56,6 +56,12 @@ internal static class ContactResponseArithmetic3D
             | GetAggregateMagnitude(inverseInertia),
             SafeAngularResponseMagnitudeShift);
 
+    // In the planar embedding only the yaw entry of inverse inertia
+    // can be nonzero. It has the same bound as the full tensor.
+    internal static bool CanUseFastAngularResponse(Vector3d lever, Vector3d vector, Fixed64 inverseYawInertia) =>
+        IsSafeMagnitude(GetAggregateMagnitude(lever) | GetAggregateMagnitude(vector)
+            | GetRawMagnitude(inverseYawInertia), SafeAngularResponseMagnitudeShift);
+
     internal static bool TryGetRelativePointVelocity(
         Vector3d linearA,
         Vector3d angularA,

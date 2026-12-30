@@ -84,15 +84,19 @@ reduced default-runtime repeat clash medians from 11.62 to 9.79 ms
 spatial and 10.65 to 9.93 ms planar. Total physics time fell in all
 four pairs per dimension. Repeat physics allocated zero bytes.
 
-**Still active.** Spatial and planar clashes missed 10 ms on 15 and 18
-of 36 repeats, down from 36 each. With tiering off, every clash missed.
-Even in cycles 6–10 under default settings, two clashes per dimension
-missed. At 256 spatial, repeat physics misses rose from 71 to 91 per
-7,680 ticks under default settings. Check early holds against runtime
-promotion, then live planar dispatch and changing normal impulses. Preserve
-six passes, exact fallback, support, displacement, ordered hits and replay.
-Compare first and pooled encounters, the split front, independent movement
-and the 1,024-body stress case. Retain the [longer reference](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#repeated-melee).
+Against `1e6e3fba`, [central impulses and axial contacts](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-central-response)
+reduced repeat clash medians from 12.11 to 10.55 ms spatial and
+11.54 to 9.35 ms planar. Repeat physics allocated zero bytes.
+Compare within each capture because machine load differed.
+
+**Still active.** The 10 ms cap was exceeded on 23 spatial and 15
+planar clashes out of 36, down from 33 each. Even in cycles 6–10,
+nine spatial and two planar clashes missed out of 20 each. Separate
+early holds and runtime promotion from sustained spatial response.
+Preserve six passes, exact fallback, support, displacement, ordered hits
+and replay. Compare first and pooled encounters, the split front and
+the 1,024-body stress case. Recheck the conflicting 1,024-actor
+movement control with matched CPU placement. Retain the [longer reference](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#repeated-melee).
 Separate [first use](#grv-benchmark-061) from pooled combat and check
 the intermittent 24,624 B across setup and first-cycle physics.
 

@@ -175,13 +175,24 @@ internal static partial class ContactNormalImpulse3D
             || sum == Fixed64.Zero)
             return false;
 
-        // Planar accumulation requires a representable sum. On overflow
-        // each caller must use its own wide or exact fallback.
-        var denominator = new ContactEffectiveMassTerms3D(inverseMassA, inverseMassB, default, default);
-        if (!TryCalculateAccumulatedImpulseDelta(velocity, denominator, Fixed64.Zero, Fixed64.Zero,
-                cached, Fixed64.One, Fixed64.One, out Fixed64 delta))
-            return false;
+        // Central motion has no angular terms. Reuse the checked mass sum
+        // and round the requested impulse once. For two unit masses, halve
+        // before negating so even MinValue is representable.
+        bool unitMasses = inverseMassA == Fixed64.One & inverseMassB == Fixed64.One;
+        Fixed64 requested;
+        if (unitMasses)
+            requested = -(velocity * Fixed64.Half);
+        else if (!Fixed64.TryMultiplyDivide(velocity, -Fixed64.One, sum, out requested))
+        {
+            // A separating overflow can only release the entire cached load.
+            if (velocity < Fixed64.Zero)
+                return false;
+            requested = -cached;
+        }
 
+        if (!Fixed64.TryAdd(cached, requested, out Fixed64 load))
+            return false;
+        Fixed64 delta = load < Fixed64.Zero ? -cached : requested;
         if (delta == Fixed64.Zero)
         {
             result = Zero(velocity);
@@ -189,6 +200,12 @@ internal static partial class ContactNormalImpulse3D
         }
 
         Vector3d impulse = normal * delta;
+        if (unitMasses)
+        {
+            result = new ContactNormalImpulseResult3D(velocity, delta, -impulse, default, impulse, default);
+            return true;
+        }
+
         if (!(ContactResponseArithmetic3D.TryScale(-impulse, inverseMassA, out Vector3d changeA)
             & ContactResponseArithmetic3D.TryScale(impulse, inverseMassB, out Vector3d changeB)))
             return false;
