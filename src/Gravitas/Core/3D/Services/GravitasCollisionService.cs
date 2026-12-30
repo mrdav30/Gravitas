@@ -44,7 +44,6 @@ public sealed class GravitasCollisionService
     private readonly SwiftSparseSet _pendingPlanarRemovals = new();
     private readonly DynamicCcdCandidateIndex2D _planarQueryCandidates = new();
     private readonly Action<PhysicsPartition> _releaseRetainedPartition;
-    private readonly object _cullDistributorLock = new();
 
     private int _cullDistributor;
     private int _retainedPartitionRetirementCursor;
@@ -90,18 +89,13 @@ public sealed class GravitasCollisionService
 
     internal void AdjustStaticStyleMemberships(long delta) => StaticStyleMembershipCount += delta;
 
-    internal int CullDistributor
+    // Pairs advance this context's 0, +1, -1 sequence in collision dispatch order.
+    internal int NextCullBias()
     {
-        get
-        {
-            lock (_cullDistributorLock)
-            {
-                if (_cullDistributor > 1)
-                    _cullDistributor = -1;
+        if (_cullDistributor > 1)
+            _cullDistributor = -1;
 
-                return _cullDistributor++;
-            }
-        }
+        return _cullDistributor++;
     }
 
     /// <summary>

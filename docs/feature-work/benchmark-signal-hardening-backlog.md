@@ -59,9 +59,15 @@ matched replay and allocated zero physics bytes after the opening
 encounter. Track the [256-body process failure](issue-tracker.md#grv-issue-215)
 from the discarded early lookup experiment separately.
 
-**Next.** Gravitas should measure spatial cull scheduling on separated
-pairs against contact response. Check the 762 repeated distance-step
-calculations on the shared front. Recheck planar clash tails with
+Against `5527d590`, [spatial culling](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-culling)
+skipped 508 of 762 distance-step calculations and 508 velocity magnitudes
+per clash, strike and hold tick. All 16,000 replay rows matched HEAD.
+Over four pairs, clash misses fell from 30 to 21 out of 1,000.
+Scenario overruns rose from zero to two. The second process was faster
+in every pair, so the effect on whole fights remains uncertain.
+
+**Next.** Isolate spatial impulse calculation at first contact and
+candidate distribution during the press. Recheck planar clash tails with
 matched host load. Retain the 256-body control, short
 split-front and 1,024-body comparisons, all six passes, support,
 displacement, ordered hits and replay. Keep [first use](#grv-benchmark-061)

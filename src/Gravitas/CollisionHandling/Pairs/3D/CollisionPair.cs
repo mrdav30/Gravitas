@@ -650,13 +650,23 @@ public partial class CollisionPair
             int distanceMax = Context.Environment.CullDistanceMax;
             if (distanceMax > 0)
             {
-                int step = GetCullDistanceStep(World!);
-                distanceScore = Math.Clamp((int)(_fastDistance - _fastDistanceOffset) / step + Context.Collisions.CullDistributor, 0, distanceMax);
+                int delta = (int)(_fastDistance - _fastDistanceOffset);
+                int bias = Context.Collisions.NextCullBias();
+                // The step is positive, so two nonpositive terms always clamp to zero.
+                // Consume the distributor even when the grid lookup can be skipped.
+                if (delta > 0 || bias > 0)
+                    distanceScore = Math.Clamp(delta / GetCullDistanceStep(distanceMax) + bias, 0, distanceMax);
             }
 
             int cullVelocityStep = Context.Environment.CullVelocityStep;
             if (cullVelocityStep > 0)
-                velocityScore = Math.Clamp((int)(ColliderA.Velocity - ColliderB.Velocity).Magnitude / cullVelocityStep, 0, Context.Environment.CullVelocityMax);
+            {
+                Vector3d relative = ColliderA.Velocity - ColliderB.Velocity;
+                // Three components within ±0.5 give a squared speed of at most 0.75.
+                // The integer speed is then exactly zero, even with a unit step.
+                int speed = relative.FuzzyEqualAbsolute(Vector3d.Zero, Fixed64.Half) ? 0 : (int)relative.Magnitude;
+                velocityScore = Math.Clamp(speed / cullVelocityStep, 0, Context.Environment.CullVelocityMax);
+            }
         }
 
         int timeScore = 0;
@@ -671,12 +681,10 @@ public partial class CollisionPair
     /// Defines the step value for distance-based culling. The score is increased
     /// when the distance between objects increases. Higher values make the culling more aggressive for distant objects.
     /// </summary>
-    private int GetCullDistanceStep(GridWorld world)
+    private int GetCullDistanceStep(int distanceMax)
     {
-        int distanceMax = Context.Environment.CullDistanceMax;
-        Fixed64 cellEdge = GridTopologyMetricUtility.GetRepresentativeCellEdge(world);
-        int step = ((cellEdge + Fixed64.One * 2) * (cellEdge + Fixed64.One * 2) / distanceMax).CeilToInt();
-        return Math.Max(1, step);
+        Fixed64 paddedEdge = GridTopologyMetricUtility.GetRepresentativeCellEdge(World) + Fixed64.Two;
+        return Math.Max(1, (paddedEdge * paddedEdge / distanceMax).CeilToInt());
     }
 
     /// <summary>Clears transient contact and notification state before reuse.</summary>

@@ -11,6 +11,68 @@ namespace Gravitas.Tests.CollisionHandlingTests;
 public sealed class CollisionPairCullingTests
 {
     [Fact]
+    public void UpdateCollision_WithNegativeDistanceDelta_ShouldStillDistributeEveryEnabledCheck()
+    {
+        using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
+        var first = scenario.CreateSphere(Vector3d.Zero);
+        var second = scenario.CreateSphere(Vector3d.Right * Fixed64.FromFraction(3, 2));
+        scenario.Context.Environment.CullDistanceMax = 1;
+        scenario.Context.Environment.CullTimeStep = 0;
+
+        // The negative delta divides toward zero. Only the +1 turn defers a check.
+        foreach (short expected in new short[] { 0, 1, 0, 0, 1 })
+        {
+            CollisionPair pair = scenario.CreatePair(first.Collider, second.Collider);
+            pair.UpdateCollision();
+            pair.CullCounter.Should().Be(expected);
+        }
+    }
+
+    [Theory]
+    [InlineData(4, 8)]
+    [InlineData(5, 7)]
+    public void UpdateCollision_WithDiagonalVelocity_ShouldTruncateOnlyTheMagnitude(int eighths, int expected)
+    {
+        using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
+        var first = scenario.CreateSphere(Vector3d.Zero);
+        var second = scenario.CreateSphere(Vector3d.Right * Fixed64.FromFraction(7, 2));
+        scenario.Context.Environment.CullDistanceMax = 10;
+        scenario.Context.Environment.CullVelocityStep = 1;
+        Fixed64 component = Fixed64.FromFraction(eighths, 8);
+        first.Body.ApplyCollisionLinearVelocityDelta(new Vector3d(component, -component, component));
+        CollisionPair pair = scenario.CreatePair(first.Collider, second.Collider);
+
+        pair.UpdateCollision();
+
+        // The distance score is eight. Only the larger diagonal reaches one unit of speed.
+        pair.CullCounter.Should().Be((short)expected);
+    }
+
+    [Fact]
+    public void UpdateCollision_ShouldDistributeOnlyEnabledDistanceChecksWithinEachWorld()
+    {
+        using PhysicsScenarioBuilder left = PhysicsScenarioBuilder.Create();
+        using PhysicsScenarioBuilder right = PhysicsScenarioBuilder.Create();
+
+        // A gap of eight gives a base score of eight or four as the step changes.
+        Score(left, 10).Should().Be(8);
+        Score(left, 0).Should().Be(0);
+        Score(right, 6).Should().Be(4);
+        Score(left, 6).Should().Be(5);
+        Score(left, 6).Should().Be(3);
+
+        static short Score(PhysicsScenarioBuilder scene, int maximum)
+        {
+            scene.Context.Environment.CullDistanceMax = maximum;
+            var first = scene.CreateSphere(Vector3d.Zero);
+            var second = scene.CreateSphere(Vector3d.Right * Fixed64.FromFraction(7, 2));
+            CollisionPair pair = scene.CreatePair(first.Collider, second.Collider);
+            pair.UpdateCollision();
+            return pair.CullCounter;
+        }
+    }
+
+    [Fact]
     public void UpdateCollision_WithUnchangedMeshTrigger_ShouldRetainItsContactWithoutMovingBodies()
     {
         using PhysicsScenarioBuilder scene = PhysicsScenarioBuilder.Create();

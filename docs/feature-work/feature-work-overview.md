@@ -45,9 +45,9 @@ claiming a supported population. Follow this order for the next decisions.
 **Correctness risk.** Track the [isolated planar process failure](issue-tracker.md#grv-issue-215)
 alongside the melee comparison. Prioritize a recurrence over further tuning.
 
-1. **Reduce spatial melee spikes.** Use the [16,000-tick comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#sustained-melee-512)
-   to separate repeated checks on non-contact pairs from contact response
-   at 512 bodies. Retain the planar gains, 256-body control and short
+1. **Reduce spatial melee spikes.** After [spatial culling](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-culling),
+   isolate impulse calculation at first contact and candidate distribution
+   during sustained pressure. Retain the planar gains, 256-body control and short
    split-front and 1,024-body comparisons ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).
    Keep first-use costs separate under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
 2. **Scale volleys.** Pursue 1,024 synchronized shots while protecting the

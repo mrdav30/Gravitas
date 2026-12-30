@@ -10754,6 +10754,132 @@ those four x64 lanes. ARM64 remains outside this local comparison.
 Local logs, launch summaries, probes and the isolated process failure
 are under `artifacts/melee-433693fa/`.
 
+<a id="spatial-culling"></a>
+
+#### Spatial culling during dense melee
+
+**2026-12-30 · [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058).**
+Start with `5527d590` and the same CI revisions, Windows x64 Release
+runner and default JIT as the [512-body comparison](#sustained-melee-512).
+Run HEAD first. Exclude the first 16,000-tick timing from comparisons
+because it overlapped another .NET job. Use it to check work. Replace
+only `Gravitas.dll` in a copy of the runner for the measured change.
+
+**What the profile meant.** On HEAD, 331 of 2,095 hold samples landed
+in `CalculateCullScore`. Across the trace, most of its samples returned
+from monitor entry. Sampling there can overstate the cost. It does
+not establish lock contention. The [pair dispatch contract](../site/guides/COLLISION_BROAD_PHASE.md#pair-culling)
+already serializes checks within one world. Keep the 0, +1, −1 sequence
+on that world's collision service and advance it once per enabled
+distance check, including shortcuts. Independent worlds share no counter.
+
+**What can be skipped.** In a disposable build count scoring calls,
+signed integer distance deltas, biases, distance steps and relative
+velocity components. Over 18 encounters all 306 impact, strike and hold
+ticks scored 762 separated pairs apiece. Every step was 10.
+
+- A nonpositive delta divided by any positive step, plus a nonpositive
+  bias, clamps to zero. This avoids 508 grid selections and step
+  calculations per tick. Read the live grid and limit on the other 254.
+- If each relative velocity component has magnitude at most 0.5,
+  squared speed is at most 0.75. Integer speed is zero. This skips
+  508 magnitudes per tick. Retain the exact magnitude for larger
+  components. Time since contact can still contribute to the counter.
+
+The split probe put grid selection near the cost of reading the timer.
+The fixed-point step arithmetic cost more. A separate trial caching
+the step by grid edge and distance maximum saved about another 9 ns
+per score under load. That would be around 0.007 ms over 762 calls.
+Keep the simpler calculation without cache state.
+
+**Isolated cost.** Repeat both scores 30 times on every 53rd pair
+within each tick, alternating which runs first. Thirty calls return
+each distributor to its starting position. Then score the pair normally.
+After four of 24 encounters, take the median per-call time across ticks
+with samples. It fell from 81.67 to 41.67 ns overall, 81.43 to 45.48 ns
+at impact and 81.67 to 42.14 ns during strikes and holds. Repeating
+one input favors hot data. Keep these estimates separate from tick time.
+
+In two more disposable processes, switch the implementation for whole
+encounters in ABBA then BAAB order, inverting the order on the second
+launch. Discard 16 of 96 encounters. Mean stepping-thread cycles fell
+2.00% and 2.32% overall. The clash alone rose 2.02% in one and fell
+5.43% in the other. Both runs produced the same work and terminal state.
+
+**Sustained comparison.** Run `sustain measure melee-3d 512` with
+520 rehearsal frames and 250 encounters. Alternate HEAD first and
+change first in separate processes. Exclude the pair if either process
+overlaps another detected .NET job. Two-second polling can miss short
+jobs and other load. Each row compares HEAD → change over 16,000 ticks
+per build. Times are milliseconds. Misses use 10 ms for physics and
+31.25 ms for the scenario.
+
+| First build | Mean physics per encounter | Physics p99 | Physics misses | Clash median | Clash misses | Scenario misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| HEAD | 199.34 → 191.33 | 7.56 → 7.42 | 8 → 5 | 7.66 → 7.49 | 4 → 2 | 0 → 1 |
+| Change | 197.23 → 199.05 | 7.62 → 7.66 | 4 → 7 | 7.71 → 7.73 | 3 → 3 | 0 → 0 |
+| HEAD | 216.32 → 204.46 | 8.24 → 7.93 | 49 → 26 | 8.09 → 7.91 | 21 → 10 | 0 → 1 |
+| Change | 197.70 → 206.38 | 7.61 → 7.99 | 2 → 19 | 7.68 → 7.99 | 2 → 6 | 0 → 0 |
+
+Across 64,000 ticks per build, mean physics per encounter was
+202.65 → 200.31 ms. Physics misses went from 63 to 57 and clash
+misses from 30 to 21 out of 1,000. In all four pairs the second
+process ran faster with lower sampled machine utilization. Only
+the change exceeded the scenario ceiling, once on a strike (65.45 ms)
+and once during withdrawal (36.27 ms). Backlogs cleared within two
+ticks. Keep the simpler scoring work. A repeatable gain in whole
+fights or a change in rare stalls remains unproven.
+
+Opening physics allocated 7,237,800 B on both builds. Physics and
+scenario allocated zero bytes in encounters 2–250. Load through match
+warmup fell 64 B across two worlds in each timed comparison. The
+separate replay showed the intermittent 24,624 B spread during match
+warmup, partly offset by that 64 B saving. Keep it separate from
+recurring physics costs.
+
+**Controls.** Use fresh processes and reverse the order after each
+comparison. At 256 bodies with rehearsal and 48 encounters, mean physics
+per encounter fell from 101.76 to 93.83 ms and 98.16 to 91.25 ms.
+At 512 without rehearsal, eight pairs of four encounters showed
+similar mean physics per encounter (462.88 → 463.30 ms, three faster
+comparisons). Physics misses rose from 473 to 492 out of 2,048 ticks
+per build, including 20 → 24 of 32 clashes. Scenario overruns fell
+from 69 to 62. Both builds missed every clash in the first two
+encounters. In the third the median was 10.16 → 10.46 ms (four → seven
+misses) and in the fourth 8.96 → 8.44 ms (zero → one). Compare the
+same encounter on each launch when revisiting [early execution](#early-combat).
+
+For `melee-3d <size> <front> sync`, the median total physics time
+across 57 ticks changed as follows. All traces and work matched.
+
+| Bodies and front | HEAD → change (ms) | Faster comparisons |
+| --- | ---: | ---: |
+| 512 shared | 212.74 → 208.73 | 3/6 |
+| 512 split | 239.95 → 224.09 | 1/2 |
+| 1,024 shared | 445.95 → 435.27 | 5/6 |
+| 1,024 split | 480.39 → 426.56 | 2/2 |
+
+At 1,024 the first two shared-front clashes cost more (17.68 → 19.31
+and 21.72 → 22.31 ms). Four more pairs brought the comparison to three
+faster clashes out of six, median 18.78 → 18.32 ms. Both builds missed
+the physics budget on all six clashes. Keep 1,024 as a stress test.
+
+**Correctness.** Compare the old and new counters on every scored pair
+using separate distributors in a disposable build. All 1,550,872 decisions
+matched across 24 encounters. Separately run `sustain replay melee-3d 512`
+with 520 rehearsal frames and 250 encounters. Every recorded row matched
+HEAD, including order and state, with replay digest
+`70d92d9c3a1d6956ed34464b557a8f90`. Windows Release and ReleaseLean
+passed 10,362 and 10,222 tests with full reported line, branch and
+executable method coverage. Linux x64 under WSL passed 145 focused tests
+per profile. All 14 shared fixtures matched across the four x64 lanes.
+ARM64 and NativeAOT were outside this comparison. Local evidence is
+under `artifacts/melee-5527d590/`.
+
+**Next.** On HEAD, impulse calculation accounted for 62 of 268 clash
+samples. Candidate distribution accounted for 297 of 2,095 hold samples.
+Time each directly before deciding which work to remove.
+
 #### Remaining Phase 8 work
 
 **2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
@@ -10780,13 +10906,30 @@ against uninstrumented controls. Separate commands, queries, motion,
 partition refresh, narrow phase, response, CCD and host work.
 
 1. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
-   Start from the [512-body comparison](#sustained-melee-512).
-   Separate spatial cull scheduling from contact impulse work on
-   the last approach, clash and press. Recheck planar clash tails
-   with matched host load before revisiting dictionary lookups. Check 256 and 512 plus the
+   After [spatial culling](#spatial-culling), isolate impulse calculation
+   at the clash and candidate distribution during the press. Recheck
+   planar clash tails with matched host load before revisiting dictionary
+   lookups. Check 256 and 512 plus the
    short split and 1,024-body controls. Preserve command cadence,
    movement, strikes, support and all six passes. Sustained split
    or 1,024-body claims need matched longer workloads.
+
+   Two related experiments follow spatial culling. Neither is a
+   prerequisite for measuring supported capacity.
+
+   - **Mixed pair hashing.** Measure processed-set probes on a dense
+     cross-dimensional front with aligned and offset collider IDs.
+     The ID spaces are independent. Equal IDs in the packed key all
+     hash to zero with XOR. Compare the [planar hash](#sustained-melee-512)
+     against the default before sharing a comparer. Keep the 3D and 2D
+     halves in order, full-key equality, live pair order, callbacks,
+     replay and warm allocations intact.
+   - **Planar pair versioning.** Compare the processed set with marking
+     existing pairs as visited, as spatial distribution does. Account
+     for rejected candidates with no retained pair, sleeping neighbors,
+     expansion, recycled IDs and recursive callbacks. Verify the recorded
+     processed count and ordered notifications. Require a benefit on both
+     the short shared fight and sustained combat before adding state.
 2. **Synchronized volleys ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).**
    Keep the [short and sustained controls](#early-combat) separate.
    Measure warmed launch, flight, impact and retirement at both sizes.
