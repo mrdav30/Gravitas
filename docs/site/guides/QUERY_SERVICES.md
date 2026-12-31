@@ -500,6 +500,7 @@ same registration survives. To follow a carrier, keep `support.Registration`.
 Its `CurrentCollider` becomes null on removal or reuse. Query again after movement, material changes or
 part edits. `NoSupport` certifies a completed miss. `WorldNotReady` and
 `Unrepresentable` leave the result empty and cannot establish a miss.
+If host code runs before you use the result, [check the sampled pair](#check-support-after-a-callback).
 
 Automatic grounding updates the body during simulation using its configured
 probe and ground mask. It tests one geometric witness per owner. Explicit
@@ -554,8 +555,9 @@ same information.
 `SampledFrame` records when the probe ran. `IsCurrentLifetime` rejects
 removed, reset and recycled registrations. Keep `support.Registration`
 for a moving platform and check `CurrentCollider` before reading its pose.
-Resample after motion, material
-changes or part edits, even if the owner is still registered.
+Resample after motion, material changes or part edits, even if the owner
+is still registered. If host code runs between sampling and use,
+[check the sampled pair](#check-support-after-a-callback).
 
 `NoSupport` means a completed probe found no eligible surface.
 `WorldNotReady` and `Unrepresentable` leave the question open. Every
@@ -595,6 +597,20 @@ Discovery uses the existing 2D physics index at world Y = 0, independently of
 the actor's host Y. As with other indexed queries, targets must be represented
 by physical grid cells. Candidate buffers are reused but may grow; this is a
 synchronous query without a hard work or allocation ceiling.
+
+## Check support after a callback
+
+Suppose a callback replaces a platform's slippery top with a rough part.
+Its registration can survive the edit. Immediately after a successful
+probe, capture `new Physics3DSupportState(body.Collider, support.Hit.Collider)`
+or its planar counterpart `Physics2DSupportState`. After the callback,
+discard the sample if `IsCurrent` is false. Pass only the source collider
+when there is no selected surface to check.
+
+Use this check within one resolved frame. It verifies both registrations,
+their contact revisions and the pair's physical eligibility without
+another sweep. The host still owns the frame and body binding. If another
+floor could have entered the probe, repeat the query in a stable world.
 
 ## Bounded support queries
 

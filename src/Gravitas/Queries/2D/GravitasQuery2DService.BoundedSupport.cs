@@ -111,7 +111,7 @@ public sealed partial class GravitasQuery2DService
         {
             if (!_context.Physics2D.TryGetColliderById(id, out var collider)
                 || !collider!.IsActive || !collider.CoversVoxel(voxel)
-                || !request.Layers.Includes(collider.Layer) || !IsSupportCandidate(request, collider)
+                || !request.Layers.Includes(collider.Layer) || !IsSupportCandidate(request.Source, collider)
                 || collider.MaxX < min.X || collider.MinX > max.X
                 || collider.MaxY < min.Y || collider.MinY > max.Y)
                 continue;

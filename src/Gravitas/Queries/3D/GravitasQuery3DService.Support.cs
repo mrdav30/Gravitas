@@ -129,7 +129,7 @@ public sealed partial class GravitasQuery3DService
             && Vector3d.TryAdd(Vector3d.Max(request.Center, end), padding, out max);
     }
 
-    private bool IsPhysicalSupport(LSCollider source, LSCollider target) =>
+    internal bool IsPhysicalSupport(LSCollider source, LSCollider target) =>
         PhysicsHitSelectionPolicy.IsSupportTarget(target.IsTrigger, target.Body?.MotionType)
         && _context.Physics.RequireCollisionPair(source, target);
 

@@ -39,6 +39,12 @@ Hit `Distance` follows the producing query family, independently of witness
 materialization. See
 [hit data and distance metrics](QUERY_SERVICES.md#hit-data).
 
+For [support across a callback](QUERY_SERVICES.md#check-support-after-a-callback),
+`Physics2DSupportState(source, support)` and `Physics3DSupportState(source, support)`
+accept the query source and optional hit collider. `IsCurrent` rejects
+expired registrations, changed contact revisions and ineligible pairs.
+The default value returns false. These checks do not repeat discovery.
+
 ## Public Query Surface
 
 ### 3D

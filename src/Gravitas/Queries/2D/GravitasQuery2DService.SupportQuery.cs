@@ -44,8 +44,7 @@ public sealed partial class GravitasQuery2DService
             for (int i = 0; i < _queryCandidates.Count; i++)
             {
                 LSCollider2D collider = _queryCandidates[i];
-                if (!IsSupportCandidate(request, collider)
-                    || !_context.Physics2D.RequireCollisionPair(request.Source, collider))
+                if (!IsPhysicalSupport(request.Source, collider))
                     continue;
                 QueryDetection2D.ConsiderSupport(request, end, collider, ref support);
             }
@@ -73,8 +72,12 @@ public sealed partial class GravitasQuery2DService
             "Support source must be an active collider registered in this context.");
     }
 
-    private static bool IsSupportCandidate(in Physics2DSupportQuery request, LSCollider2D collider) =>
-        !ReferenceEquals(collider, request.Source)
+    internal bool IsPhysicalSupport(LSCollider2D source, LSCollider2D target) =>
+        IsSupportCandidate(source, target)
+        && _context.Physics2D.RequireCollisionPair(source, target);
+
+    private static bool IsSupportCandidate(LSCollider2D source, LSCollider2D collider) =>
+        !ReferenceEquals(collider, source)
         && PhysicsHitSelectionPolicy.IsSupportTarget(collider.IsTrigger, collider.Body?.MotionType);
 
     private static bool TryGetSupportBounds(in Physics2DSupportQuery request,

@@ -1,10 +1,11 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · Phases 1–11 verified · 12A measured · 12B implemented · 2026-12-30**
+**2026-12-19 · Phases 1–12 verified locally · 2026-12-30**
 
 [Physical support](#phase-12b) now selects the walkable floor and keeps
 the friction of the part underfoot. The [ramp anchor](#ramp-anchor) is
-fixed upstream. Next verify the [shared frame and continuation](#phase-12c).
+fixed upstream. Both adapters now check the [resolved frame](#phase-12c)
+before publishing contact. Next review [diagnostics](#phase-13).
 
 [Native CI](#native-verification) covers Phases 1–11 through `19a59d6f`.
 The separate [GRV-Issue-202](issue-tracker.md#grv-issue-202) fix is recorded.
@@ -18,9 +19,9 @@ Treat trajectory, event, record and replay changes as major-version work.
 ## Closeout order
 
 1. **Parity and integration.** The Trailblazer workstream owns Phases
-   12–15 across the two repositories. Use the [12A](#phase-12a)
-   comparisons and [12B](#phase-12b) selection rules in
-   [12C](#phase-12c). Continue with [diagnostics](#phase-13)
+   12–15 across the two repositories. Keep the [surface](#phase-12b)
+   and [continuation](#phase-12c) controls for the combined release run.
+   Continue with [diagnostics](#phase-13)
    and [scaling](#phase-14). Keep each change independently reviewable.
 2. **Capacity in parallel.** The [capacity workstream](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
    retains melee, volleys, replacement and integrated host budgets. Use
@@ -58,8 +59,8 @@ evidence is available. Capture controls before changing the relevant owners.
 | [10](#phase-10) | Geometry and continuous collision verification | [201](issue-tracker.md#grv-issue-201) and [203](issue-tracker.md#grv-issue-203) |
 | [11](#phase-11) | Spatial physical support queries | [New capability](#phase-11-evidence), [199](issue-tracker.md#grv-issue-199) |
 | [12A](#phase-12a) | Measured support selection and slope boundaries | Comparison retained below |
-| [12B](#phase-12b) | Preserved surface evidence and migrated both spatial probes | Recheck both adapters on the pinned graph |
-| [12C](#phase-12c) | Verify the complete host step | Accepted motion, recovery and cost |
+| [12B](#phase-12b) | Preserved surface evidence and migrated both spatial probes | Rechecked in 12C |
+| [12C](#phase-12c) | Verified one resolved frame and its continuation | Repeat on the combined Phase 15 stack |
 | [13](#phase-13) | Diagnose equivalent impacts in both dimensions | Observations and attachment decision |
 | [14A](#phase-14a) | Isolate joint traversal and replay hashing | [049](benchmark-signal-hardening-backlog.md#grv-benchmark-049) and [050](benchmark-signal-hardening-backlog.md#grv-benchmark-050) |
 | [14B](#phase-14b) | Reconcile remaining costs and controls | [051](benchmark-signal-hardening-backlog.md#grv-benchmark-051) and earlier signals |
@@ -2144,7 +2145,8 @@ at a zero limit. A positive incline must be at most the live limit
 minus `Fixed64.Epsilon` (256 raw degree units). Replacing Move
 reclassifies the same contact immediately. `IsOnSlope` also returns
 true at 45° and serves speed tuning. Track its conflicting description
-under TRB-Issue-197. Side-view accepts equality at its profile's up dot.
+under [TRB-Issue-197](https://github.com/mrdav30/Trailblazer/blob/develop/docs/feature-work/issue-tracker.md#trb-issue-197---spatial-slope-predicates-disagree-at-the-move-limit).
+Side-view accepts equality at its profile's up dot.
 
 A single raw dot threshold cannot preserve the spatial rule. On the
 pinned stack, probe downward from (0, 1, 0) with radius and travel 1/2
@@ -2252,7 +2254,7 @@ focused cases. Keep the [12A controls](#phase-12a) plus
 and scratch, exhaustion after a valid hit, stale views, overflow and
 reuse. A floor can physically block a descent even when the controller
 has no usable support. Compare both the request and the accepted pose.
-Keep callback replacement and frame freshness in [12C](#phase-12c).
+See [12C](#phase-12c) for callback replacement and frame freshness.
 
 **Verified on Windows x64, .NET 10.0.16.** The coordinated source build
 passed both raw gates at 100% per assembly and both DocFX builds with
@@ -2286,7 +2288,7 @@ Only the compound consistently improved across both run lengths.
 Its winner changed from the steep sphere to the floor. Median cycles
 fell 42% and 36% in the longer runs. Slope-only cycles moved by −4%
 and +0.2% in the shorter runs and +2.1% and +1.7% in the longer ones.
-Repeat the isolated slope with Slide enabled in 12C.
+[12C](#phase-12c) repeats the isolated slope with Slide enabled.
 
 Bounded side-view compound cycles rose 1.1% in short runs and 5.6%
 in longer runs. Frame p99 in the latter moved from 149 to 236 µs.
@@ -2294,8 +2296,8 @@ Isolating this scene gave mixed results. Alternate 1,200 calls to
 `RefreshSupport` with 1,200 complete frames for 18 blocks per process.
 Using the last ten blocks of six fresh pairs, median probe cycles fell
 0.4% and pooled frame cycles rose 2%. Four pairs had cheaper frames
-and two cost more. Recheck tails alongside ordinary travel in 12C
-before attributing a recurring cost to the supplier or carrier check.
+and two cost more. The [12C comparison](#phase-12c) includes these
+tails alongside ordinary travel.
 
 On six fresh .NET 10 process pairs, the first synchronous floor frame
 compiled 580 methods versus 545. Median current-thread compilation
@@ -2309,8 +2311,7 @@ In three more process pairs the host called synchronous `QuerySupport`
 on the same floor before the first frame. The probe compiled 138 → 140
 methods. The following frame compiled 452 → 440 and took 38.40 → 37.40 ms
 at the median. This moves setup work earlier. Keep the physical filters
-and leave warmup to the host. Separate first use from steady-state timing
-in 12C.
+and leave warmup to the host.
 
 **Integration order.** Land Gravitas first, then update Trailblazer's
 develop CI pins for Gravitas and its matching GridForge revision
@@ -2321,35 +2322,82 @@ develop CI pins for Gravitas and its matching GridForge revision
 
 ### 12C — Verify one resolved frame and its continuation
 
-Follow the [adapter guide](https://github.com/mrdav30/Trailblazer/blob/61d35beff2515fc468afc6f8b15405f3b0b841a6/docs/site/guides/Gravitas.md)
-and Phases 2 and 6 of Trailblazer's [turning plan](https://github.com/mrdav30/Trailblazer/blob/61d35beff2515fc468afc6f8b15405f3b0b841a6/docs/feature-work/done/2026-12-19-deterministic-turning-and-dimensional-parity-plan.md).
-Prepare two actors, resolve physics once and commit each accepted pose
-and facing once. Repeat in independently configured worlds.
+**Verified 2026-12-30.** With Trailblazer `ebcaba99` and Gravitas
+`ce8a78e6`, 26 of 27 focused callback cases failed. A lookup could
+recycle a platform, change the contact underfoot or move a resolved
+body before commit. Both clocks could even switch from 32 Hz to 16 Hz
+together, halving reported velocity. All cases pass with these changes.
 
-- Compare a stationary floor, translating and rotating carriers, blocked
-  and partial turns, clipped travel, launch, water and loss of contact.
-  Check actual carry and the next step with and without the motor.
-- Preserve spatial `ValidatePendingFrameMotion` and both adapters'
-  `GravitasMotionFrame` checks around host lookups. Verify the planar
-  read without a prepared request separately. Publish a new carrier
-  only after the last check succeeds.
-- Replace or recycle the support during a callback. Registration lifetime
-  alone cannot prove an unchanged pose. Reject stale evidence, exercise
-  abort and retry, and check for duplicate notifications or occupancy.
-- Restore a checkpoint between steps. Rebind host policy and scratch,
-  resample support and compare continuation with uninterrupted travel.
+- Capture [the support pair](../site/guides/QUERY_SERVICES.md#check-support-after-a-callback)
+  across a lookup. Recheck registration, contact revisions and physical
+  eligibility without another sweep. Spatial carry also reads the host
+  matrix, so check it even before a transform edit reaches the collider.
+  A side-view platform filtered out between steps stops carrying the actor.
+- Hold the prepared rate and collision pass through publication. A failed
+  spatial lookup leaves the proposal pending. Restore the resolved state
+  and retry once without resolving again. A planar commit consumes its
+  request on read. Restore the checkpoint on failure. A failed planar
+  refresh preserves the last binding. See the [adapter guide](https://github.com/mrdav30/Trailblazer/blob/develop/docs/site/guides/Gravitas.md#keep-contact-lookups-read-only).
+- Interleave two worlds at 32 and 16 Hz. Resolve two actors once per
+  world. The motor applies carry once and a motorless peer travels only
+  when asked. Check facing, occupancy and notifications across rejection,
+  abort and retry. Keep clipping, partial turns, rotating decks, launch
+  and swimming as controls.
+- Restore bodies before controllers. Rebind host policy and scratch.
+  The [planar replay](https://github.com/mrdav30/Trailblazer/blob/develop/tests/Trailblazer.Gravitas.Tests/Planar/GravitasNavigator2D.Support.Continuation.Tests.cs)
+  refreshes on a new registration lifetime and compares two more steps.
+  The [spatial replay](https://github.com/mrdav30/Trailblazer/blob/develop/tests/Trailblazer.Gravitas.Tests/GravitasNavigator3D.PlatformReplay.Tests.cs)
+  covers changed posture and takeoff. Run JSON in both builds and
+  MemoryPack in Release.
 
-**Exit.** Measure complete frames for ordinary movement, steep fallback,
-exhaustion and carrier changes. Separate first use, warm allocations,
-charged work and frame tails. Run both repositories' source gates,
-including adapter coverage in each profile. Update Query Services,
-Query Reference, Trailblazer's Gravitas guide, XML and both affected
-migration guides with tested examples and intentional differences.
+**Build order.** Land Gravitas first, then update Trailblazer's develop
+pin. The isolated source runs use GridForge `f5d025e`, FixedMathSharp
+`13911fc`, Chronicler `9cf9296` and SwiftCollections `a2e6b27`. Keep
+concurrent capacity edits out of this comparison. Recheck the combined
+stack in [Phase 15](#phase-15).
 
-Suggested commits after migration
+**Cost of one complete frame.** Compare Release on Windows x64 across
+six fresh process pairs, alternating order, with tiering disabled for
+steady code. Warm 1,000 frames and measure 3,000 per scene. Use one walker
+at a time, a scratch buffer of 128/16, 8,192 credits per category or
+zero for exhaustion. Reverse walking input over the floor. Keep Slide
+enabled at the smallest positive speed to hold the steep witness. Move
+the carrier back and forth by 1/32. Count from both world advances
+through the accepted step and navigation late phase.
 
-- Gravitas — `feat(queries): retain support suppliers and prefer walkable angles`
-- Trailblazer — `fix(gravitas)!: ground walkers on the selected physical surface`
+All ten runs matched final poses, support statuses and last probe work
+with **0 B per warm frame**. Work is discovery/candidates/geometry.
+Times are medians of process p99s in µs. Shared-machine tails varied.
+
+| Scene | 2D work | 3D work | 2D p99 | 3D p99 |
+| --- | --- | --- | --- | --- |
+| Walking | 29/23/175 | 56/53/58 | 234 → 227 | 42 → 47 |
+| Steep only | 26/17/139 | 83/71/6 | 57 → 52 | 38 → 28 |
+| Exhausted | 0/0/0 | 0/0/0 | 106 → 97 | 6 → 5 |
+| Moving platform | 23/15/175 | 56/53/58 | 252 → 203 | 46 → 53 |
+| Compound | 26/17/318 | 83/80/70 | 63 → 66 | 34 → 34 |
+
+The planar compound signal from 12B did not repeat consistently. Median
+cycles moved −0.1% and the tail moved in the opposite direction in four
+additional pairs with default .NET 10 tiering. First walking frames there
+took 64 → 67 ms planar and 74 → 73 ms spatial. First carrier use after
+the walk, slope and exhaustion took 2.09 → 2.50 ms and 2.41 → 2.92 ms
+respectively. These startup samples include compilation.
+
+**Accepted cost.** Isolate the spatial rider with tiering disabled.
+Rotate the three builds through all six orders. Run three blocks per
+launch, each with 2,000 warmup and 9,000 measured frames. Across the
+last two blocks the median moved from 71,150 to 72,256 cycles per frame
+(20.5 → 20.8 µs) and p99 from 62.0 to 62.2 µs. Comparing local pose
+and scale first on unparented platforms took 71,713 cycles (20.6 µs).
+Keep one matrix check across transform hierarchies. Revisit the extra
+branch if carrier-heavy crowds make this difference material.
+
+**Local gates.** Both source builds cover `netstandard2.1` and `net10.0`.
+Release / ReleaseLean passed 10,386 / 10,246 Gravitas tests,
+5,694 / 5,447 Trailblazer core tests and 348 / 324 adapter tests.
+Each assembly passed the raw line, branch and executable-method gate in
+both profiles. Both DocFX sites built with warnings treated as errors.
 
 <a id="phase-13"></a>
 

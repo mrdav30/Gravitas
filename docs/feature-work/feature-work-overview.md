@@ -62,8 +62,8 @@ alongside melee work. Keep the zero-byte replacement check.
    Report tested limits and identify any unavailable host trial explicitly.
    Keep the [128-player arena](benchmark-signal-hardening-backlog.md#grv-benchmark-060) as a control.
 5. **Finish [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#closeout-order).**
-   Coordinate the Phase 12 spatial support migration when Trailblazer is
-   ready. Follow with diagnostics, performance decisions for 049–051 and
+   Keep the [Phase 12 adapter checks](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12c)
+   for the combined run. Continue with diagnostics, performance decisions for 049–051 and
    cumulative verification. Bring 050 forward if scheduled hashing exhausts
    the host reserve.
 
