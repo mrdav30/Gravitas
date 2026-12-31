@@ -35,6 +35,7 @@ public sealed class GravitasCollision2DService
     private readonly SwiftList<PhysicsPartition2D> _retainedPartitions = new();
     private readonly SwiftList<PhysicsPartition2D> _emptyRetainedPartitions = new();
     private SwiftList<PartitionCandidate2D>? _candidates;
+    private readonly SwiftList<LSCollider2D> _distributionMembers = new();
     private readonly SwiftList<int> _distributionIndices = new();
     private readonly PartitionCoverage _queryCoverage = new();
     private readonly SwiftList<PhysicsPartition2D> _queryPartitions = new();
@@ -257,7 +258,9 @@ public sealed class GravitasCollision2DService
         }
     }
 
-    internal void CheckAndDistributeCollisions()
+    /// <summary>Distributes planar candidates before the response solve.</summary>
+    /// <returns>True if a callback could have changed a queued pair during distribution.</returns>
+    internal bool CheckAndDistributeCollisions()
     {
         _context.Physics2D.PublishCollisionPositionStates();
         RefreshDeferredColliderPartitions();
@@ -271,8 +274,9 @@ public sealed class GravitasCollision2DService
                 break;
             }
         if (!hasAwake)
-            return;
+            return false;
 
+        bool callbacksPossible = HasPlanarCallbacks();
         _isDistributing = true;
         try
         {
@@ -285,16 +289,30 @@ public sealed class GravitasCollision2DService
                 _coveragePublished = false;
                 candidates.FastClear();
                 foreach (var partition in _activePartitions)
-                    partition.CollectCandidates(candidates, _distributionIndices);
+                    partition.CollectCandidates(candidates, _distributionIndices, _distributionMembers,
+                        checkBounds: !callbacksPossible);
                 OrderCandidateRuns(candidates);
                 DispatchCandidates(candidates.AsReadOnlySpan(), ref previous);
             }
             while (_coveragePublished);
+            return callbacksPossible;
         }
         finally
         {
+            _distributionMembers.Clear();
             _isDistributing = false;
         }
+    }
+
+    // Response is deferred, but a callback anywhere in the pass can move
+    // a later partner, even within the same voxel. Check only active cells
+    // before dispatch. Keep the live path through any recollection.
+    private bool HasPlanarCallbacks()
+    {
+        foreach (var partition in _activePartitions)
+            if (partition.HasPlanarCallbacks())
+                return true;
+        return false;
     }
 
     // Each address has one owning cell. Its members already nominate pairs

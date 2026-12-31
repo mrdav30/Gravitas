@@ -41,10 +41,19 @@ public sealed partial class GravitasPhysics2DService
         ProcessCandidate(first!, second!, _context.FrameCount);
     }
 
+    // Either collider can own the link. Keep the service dictionary's
+    // enumeration order for separation and use the local links for lookup.
+    private static bool TryGetPair(
+        LSCollider2D first,
+        LSCollider2D second,
+        out CollisionPair2D? pair) =>
+        first.TryGetCollisionPair(second.Id, out pair)
+        || second.TryGetCollisionPair(first.Id, out pair);
+
     private void ProcessCandidate(LSCollider2D first, LSCollider2D second, long frame)
     {
         ulong key = CreatePairKey(first.Id, second.Id);
-        bool hasPair = _pairs.TryGetValue(key, out CollisionPair2D pair);
+        bool hasPair = TryGetPair(first, second, out CollisionPair2D? pair);
         bool hasAwakeMovableParticipant = HasAwakeMovableParticipant(first, second);
         // Partition distribution places a body-backed dynamic first; 2D triggers are bodyless static candidates.
         bool triggerPair = second.IsTrigger;
@@ -113,9 +122,6 @@ public sealed partial class GravitasPhysics2DService
 
     private void ExpandDiscreteResponsePairs(long frame)
     {
-        if (_discreteResponsePairs.Count == 0 || AllPairsProcessed())
-            return;
-
         _discreteResponseBodyKeys.Clear();
         _discreteResponseBodyQueue.FastClear();
 
@@ -188,11 +194,19 @@ public sealed partial class GravitasPhysics2DService
         _discreteResponseBodyQueue.Add(body.DynamicId);
     }
 
-    private bool IsCurrentResponsePair(ulong key, CollisionPair2D pair)
+    private bool IsCurrentResponsePair(CollisionPair2D pair, bool callbacksPossible)
     {
+        if (pair.ColliderA.IsTrigger || pair.ColliderB.IsTrigger)
+            return false;
+
+        // Without callbacks the registration, filters and geometry checked
+        // at admission are still current. A surface carrier may have no row.
+        if (!callbacksPossible)
+            return pair.HasResponse;
+
+        ulong key = CreatePairKey(pair.Id1, pair.Id2);
         if (!_pairs.TryGetValue(key, out CollisionPair2D currentPair)
             || !ReferenceEquals(currentPair, pair)
-            || pair.ColliderA.IsTrigger || pair.ColliderB.IsTrigger
             || !RequireCollisionPair(pair.ColliderA, pair.ColliderB)) return false;
         // Notifications may remove a supplier that has no pair of its own.
         // Rebuild from committed geometry before using the carrier's old rows.

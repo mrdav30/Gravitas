@@ -344,9 +344,14 @@ public sealed partial class GravitasPhysics2DService
         _processedPairKeys.Clear();
         _discreteResponsePairs.FastClear();
         long frame = _context.FrameCount;
-        _context.Collisions2D.CheckAndDistributeCollisions();
-        ExpandDiscreteResponsePairs(frame);
-        SolveDiscreteResponsePairs();
+        bool callbacksPossible = _context.Collisions2D.CheckAndDistributeCollisions();
+        if (_discreteResponsePairs.Count != 0 && !AllPairsProcessed())
+        {
+            // Expansion can notify colliders outside the original partitions.
+            ExpandDiscreteResponsePairs(frame);
+            callbacksPossible = true;
+        }
+        SolveDiscreteResponsePairs(callbacksPossible);
         RefreshGroundingFromDiscreteResponse(frame);
         CleanupUntouchedPairs(frame);
         _context.Collisions2D.RetireExpiredRetainedPartitions();

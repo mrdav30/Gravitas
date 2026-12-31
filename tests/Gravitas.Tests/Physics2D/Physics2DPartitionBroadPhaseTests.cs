@@ -16,6 +16,7 @@ using Xunit;
 
 namespace Gravitas.Tests.Physics2D;
 
+/// <summary>Checks planar partition membership, candidate admission and awake state.</summary>
 public sealed class Physics2DPartitionBroadPhaseTests
 {
     [Fact]
@@ -81,6 +82,24 @@ public sealed class Physics2DPartitionBroadPhaseTests
         dynamicBody.Collider.TryGetCollisionPair(staticBody.Collider.Id, out CollisionPair2D? pair).Should().BeTrue();
         pair!.Manifold.HasContact.Should().BeTrue();
         pair.LastFrame.Should().Be(context.FrameCount);
+    }
+
+    [Fact]
+    public void Distribution_StaleMemberIdsCannotPromoteAStaticTargetToASource()
+    {
+        using var context = CreateContext(extent: 32);
+        var mover = CreateCircle(context, new Vector2d(3, 3), immovable: false);
+        var wall = CreateCircle(context, new Vector2d(4, 3), immovable: true);
+        var secondWall = CreateCircle(context, new Vector2d(4, 3), immovable: true);
+        var partition = GetFirstPartition(context, mover.Collider);
+        partition.AddDynamicObject(999);
+        partition.AddStaticObject(1000);
+
+        Step(context);
+
+        context.Physics2D.LastBroadPhaseCandidateCount.Should().Be(2);
+        GetPair(mover, wall).IsColliding.Should().BeTrue();
+        GetPair(mover, secondWall).IsColliding.Should().BeTrue();
     }
 
     [Fact]

@@ -11,6 +11,7 @@ using Xunit;
 
 namespace Gravitas.Tests.Response;
 
+/// <content>Exercises grouped planar contacts, queue validation and retained response data.</content>
 public sealed partial class CollisionResponse2DManifoldTests
 {
     [Fact]
@@ -271,8 +272,7 @@ public sealed partial class CollisionResponse2DManifoldTests
         // Queue validation must also reject retired identity and trigger changes.
         pair.ContactDependenciesChanged.Should().Be(mutation is "filter" or "separated");
 
-        typeof(GravitasPhysics2DService).GetMethod("SolveDiscreteResponsePairs",
-            BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(context.Physics2D, null);
+        SolveWithQueueValidation(context);
 
         queued.Should().BeEmpty();
         moving.LinearVelocity.Should().Be(Vector2d.Right);
@@ -371,8 +371,7 @@ public sealed partial class CollisionResponse2DManifoldTests
         // The authored rows still describe the same pose after mobility changes.
         frozenPair.RefreshContactDependencies();
 
-        typeof(GravitasPhysics2DService).GetMethod("SolveDiscreteResponsePairs",
-            BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(context.Physics2D, null);
+        SolveWithQueueValidation(context);
 
         frozen.Position.Should().Be(Vector2d.Zero);
         frozen.LinearVelocity.Should().Be(Vector2d.Zero);
@@ -411,8 +410,7 @@ public sealed partial class CollisionResponse2DManifoldTests
                 new object[] { moving.Collider, right.Collider, context.FrameCount });
 
         // Pending overlaps are filtered only after all callbacks can transfer the carrier.
-        typeof(GravitasPhysics2DService).GetMethod("SolveDiscreteResponsePairs",
-            BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(context.Physics2D, null);
+        SolveWithQueueValidation(context);
         queued.Should().BeEmpty();
         noncarrier.IsColliding.Should().BeTrue();
         noncarrier.HasResponse.Should().BeFalse();
@@ -605,8 +603,7 @@ public sealed partial class CollisionResponse2DManifoldTests
             // queue validation exercises real pair identity and dependencies.
             QueueResponsePair(context, pair);
             QueueResponsePair(context, otherPair);
-            typeof(GravitasPhysics2DService).GetMethod("SolveDiscreteResponsePairs",
-                BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(context.Physics2D, null);
+            SolveWithQueueValidation(context);
         }
         else CollisionResponse2D.Resolve(pair);
 
@@ -618,4 +615,10 @@ public sealed partial class CollisionResponse2DManifoldTests
             (moving.LinearVelocity.X + Fixed64.One).Abs().Should().BeLessThan(Fixed64.FromFraction(1, 100));
     }
 
+    private static void SolveWithQueueValidation(GravitasWorldContext context)
+    {
+        // These tests build the queue directly, outside a callback-free distribution.
+        typeof(GravitasPhysics2DService).GetMethod("SolveDiscreteResponsePairs",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(context.Physics2D, new object[] { true });
+    }
 }

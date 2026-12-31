@@ -10,6 +10,10 @@ namespace Gravitas.Colliders;
 /// <content>Dispatches planar and mixed contact notifications to collider subscribers.</content>
 public abstract partial class LSCollider2D
 {
+    internal bool HasPlanarCallbacks =>
+        OnContact != null || OnContactEnter != null || OnContactExit != null
+        || OnTriggerEnter != null || OnTriggerStay != null || OnTriggerExit != null;
+
     internal void NotifyContact(LSCollider2D other, bool isColliding, bool isChanged) =>
         NotifyContact(
             other,

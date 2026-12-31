@@ -10,7 +10,7 @@ and quality level for each result.
 Follow [Active Coordination](feature-work-overview.md#active-coordination).
 The maximum-distance [sphere sweep](issue-tracker.md#grv-issue-209)
 and [raycast](issue-tracker.md#grv-issue-213) fixes are in place.
-[Dense melee](#sustained-melee-512) follows the GridForge [standalone handoff](#remaining-phase-8-work)
+[Dense melee](#planar-melee-distribution) follows the GridForge [standalone handoff](#remaining-phase-8-work)
 and [formation comparison across scan layouts](#formation-layouts).
 [Phase 10](#phase-10) owns integrated verification. The
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12) tracks Trailblazer integration separately.
@@ -11691,6 +11691,442 @@ method, registers, managed state, module hashes, compilation settings
 and launch order. Keep dumps private. A clean retry cannot explain a
 prior crash.
 
+<a id="planar-early-holds"></a>
+
+#### Planar physics during the second and third encounters
+
+**2026-12-31 · 512 bodies.** Keep the existing solver and the provisional
+targeting decision. The slowdown reproduced without scans. Running
+steps back to back exposed sustained stretches of slower code during
+startup. At 32 Hz the excess narrowed to isolated compilation spikes.
+None of the lookup or solver changes improved both conditions reliably.
+
+**Reference.** Start from `49b578b5` and its CI pins
+(FixedMathSharp `3c2ec5cb`). Use Windows x64 Release, SDK 10.0.405,
+.NET 10.0.16 and default JIT. Run `sustain measure melee-2d 512`
+with `GRAVITAS_STRATEGY_FRAME_CSV=1`, `GRAVITAS_STRATEGY_SOAK_CYCLES=12`
+and `GRAVITAS_STRATEGY_REHEARSAL_FRAMES=0`. Each fresh process runs
+one world with eight opening ticks and 768 measured ticks. Alternate
+process order. For the old targeting control restore only
+`QueryDetection2D.cs` and `GravitasQuery2DService.Overlap.cs` from
+`896546c4`. Both builds still make the same queries.
+
+Each encounter has 64 ticks. At phases 18, 22, 26 and 30, targeting
+runs **after** physics. The other 12 ticks through phase 33 hold
+contact without scans. Early holds are those in encounters two and
+three. Both eight-pair series reproduced the [provisional targeting
+tradeoff](#melee-scalar-recheck). Even before the first scan in each
+of those encounters, last approach and impact cost a median 14.19 /
+19.68 ms in the first series.
+
+| Old targeting / HEAD | First series | Repeat |
+| --- | ---: | ---: |
+| Early holds over 10 ms (192) | 20 / 76 | 69 / 91 |
+| Early scan ticks over 31.25 ms (64) | 5 / 0 | 12 / 2 |
+| Holds in encounters 4–12 over 10 ms (864) | 9 / 8 | 6 / 8 |
+| All physics misses (6,144 ticks) | 241 / 326 | 296 / 337 |
+| All scenario misses | 52 / 53 | 58 / 50 |
+| Peak backlog (ms) | 97.15 / 123.82 | 100.13 / 88.17 |
+| Longest stretch with backlog (ticks) | 16 / 22 | 18 / 15 |
+
+**Where the time went.** Use separate diagnostic runs. Align Windows
+stepping-thread counters and EventPipe samples to the physics interval
+by thread ID and performance counter timestamp. Resolve each sampled
+instruction against its loaded code version. Count the innermost
+resolved LSF library frame. Samples estimate where the thread spent time.
+
+| HEAD holds without scans | Mean stepping-thread cycles per tick, four launches | Instrumented quick-JIT samples / total, three traces |
+| --- | ---: | ---: |
+| Encounter 2 | 45.00 million | 114 / 194 |
+| Encounter 3 | 17.39 million | 49 / 117 |
+| Encounters 4–12 | 12.05 million | 36 / 590 |
+
+The stepping thread recorded no compilation or collections during the
+96 early holds. Process-wide compilation overlapped them. The extra
+CPU work and changing code versions are consistent with tier promotion.
+Scheduler delay alone cannot explain the cycles. Instrumentation changed
+the comparison itself, with 43 / 32 early hold misses in four pairs.
+Use uninstrumented launches for acceptance.
+
+**Time between steps matters.** In a disposable runner, wait before
+commands until each absolute 32 Hz deadline through tick 200, including
+the opening ticks. Never skip a step. With four launches each, the old
+code / HEAD missed 10 ms on 5 / 4 of the 96 early holds. Median
+physics was 3.36 / 3.51 ms. Neither exceeded 31.25 ms in either
+encounter. The wait sits outside the measured scenario. On HEAD,
+physics started up to 14.34 ms later than the nominal schedule on
+engagement ticks relative to the first physics start. This is a
+diagnostic control. It cannot establish host headroom.
+
+All eight paced launches paid for compilation on the stepping thread
+at frame 156. On HEAD this consumed 11.71–12.78 ms of a 14.98–16.51 ms
+hold. In two separate paced traces per build, match
+`Method/JittingStarted` to `OptimizedTier1OSR` by method ID and
+stepping thread inside physics. Compiling `SolvePreparedIslandRange`
+while the loop ran took 11.65–12.55 ms on frame 150 or 155. In three
+unpaced HEAD traces it moved to frames 222, 273 and 284. Trace timing
+varied, so the frame 156 counters alone cannot identify the method.
+With tiering disabled only as a control, both builds stayed below 10 ms
+through encounters two and three in four pairs. Both still missed
+31.25 ms 12 times during their first encounter.
+
+Two paced HEAD traces also caught `OrderCandidateRuns` and
+`DispatchCandidates` compiling on the simulation thread at frame 73 or 74.
+Check this earlier approach cost alongside the last approach at 1,024.
+
+**Pair lookup.** Count `SwiftDictionary<ulong, CollisionPair2D>` slot
+reads in `FindEntry` separately during distribution and solve. Both
+targeting builds produced identical counts across all 776 ticks.
+On every engagement tick in encounters 2–12, distribution made 1,654
+lookups reading 103,404 slots. Validating 892 queued pairs read another
+102,182 slots. The longest search took 311 slots. Many packed keys
+hash alike when the two IDs are XORed. This cost remains after promotion.
+Changing the live dictionary's hash would also change separation order.
+
+**Discarded lookup experiments.** The collider links used by replay
+can find a pair in either direction. They cannot replace the live
+registration check after callbacks. The removed and replaced contact
+tests both failed when the solver trusted the link alone.
+
+- Using links only for discovery lowered the median hold from 3.14
+  to 2.93 ms in encounters 4–12 across 12 pairs. After 520 rehearsal
+  ticks, mean physics per encounter fell from 88.19 to 84.55 ms
+  in two 64-encounter pairs. In four Windows x64 NativeAOT pairs,
+  total physics fell 2.4% with no misses. But early hold misses
+  were 104 / 106 and encounters two and three exceeded 31.25 ms
+  on 2 / 5 ticks. Short shared physics rose from 186 to 210 ms
+  on average despite improving in seven of twelve pairs. In four
+  1,024-body split pairs one impact reached 31.66 ms against a
+  26.10 ms maximum on HEAD.
+- Combining discovery through links with a dense scan of live
+  registrations reduced total physics 2.9% over ten pairs. The
+  extra flag cost 7,144 bytes during the first approach and clash.
+  Early holds took 200 / 213 ms per launch. Later hold misses doubled
+  from 6 to 12.
+  Keep the original registration and validation paths.
+
+**Discarded solver split.** Extracting one sweep kept the ordered
+constraint span and contact snapshots intact. In two paced traces,
+the optimized sweep loaded on another thread around frame 94 or 95.
+The step no longer paid for a replacement loop at frame 156. On
+HEAD the original loop also cost 13.45 and 13.68 ms to compile on
+frame 18. Exclude pairs with detected concurrent .NET work and
+repeat in the same order. Keep all other results including spikes.
+
+| HEAD / split | Early hold misses | All physics misses in encounters 2–3 | Opening scenario misses |
+| --- | ---: | ---: | ---: |
+| Paced, four pairs with counters | 6 / 0 | 10 / 3 | 14 / 17 |
+| Paced, six pairs without counters | 6 / 3 | 10 / 11 | 22 / 28 |
+| Unpaced, twelve pairs | 82 / 155 | 153 / 277 | 64 / 67 |
+
+Unpaced, encounters two and three exceeded 31.25 ms ten times
+against zero. Session scenario p99 rose from 25.93 to 29.29 ms,
+leaving 1.96 ms of headroom. Worst recovery improved from 16 to
+13 ticks and physics misses after encounter three fell from 28 to 3.
+Reject the split despite identical 16,000-tick replay and passing
+x64 tests.
+
+**Discarded combined solver.** The alternative kept preparation,
+sweeps and correction together in `SolveDiscreteIslandRange`. It used
+one read-only slice of the sorted constraints, preserving joint and
+contact order, snapshot lifetimes and the convergence test.
+Both paced traces showed a single optimized compilation of this
+method at frame 16, taking about 1.5 ms.
+
+In four 32 Hz pairs without counters, physics misses in encounters
+two and three fell from 12 to 6 in 512 ticks. Holds alone fell from
+4 to 1. Across both encounters, physics p99 fell from 14.64 to 10.28 ms
+and the maximum rose from 16.98 to 18.07 ms. Neither build missed
+31.25 ms in these encounters. Opening scenario misses rose from
+16 to 17. Worst accumulated delay fell from 81.77 to 65.71 ms
+and longest recovery from 12 to 9 ticks.
+
+Use the short `melee-2d <count> <front> sync` checks separately.
+They time the third world after two verifications. All four
+comparisons stayed within 31.25 ms. Lower p99 did not always
+reduce total cost, especially on the split front at 512.
+
+| Bodies / front | Pairs | Mean physics per 57 ticks (ms) | Physics misses | Scenario p99 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 512 shared | 8 | 190.54 / 175.39 | 70 / 21 | 22.48 / 20.04 |
+| 512 split | 6 | 171.79 / 177.34 | 19 / 9 | 19.88 / 18.25 |
+| 1,024 shared | 4 | 243.33 / 226.19 | 16 / 14 | 29.45 / 17.32 |
+| 1,024 split | 6 | 234.00 / 231.58 | 28 / 24 | 20.11 / 18.71 |
+
+At 512, two 48-encounter pairs after 520 rehearsal ticks split
+on total physics. Physics p99 was 5.31 / 5.53 ms with 1 / 0 misses.
+In four Windows x64 NativeAOT pairs without rehearsal, mean physics
+per 12 encounters was 1,620.94 / 1,621.17 ms with 0 / 1 misses.
+Neither control exceeded 31.25 ms or allocated after the opening
+encounter. Use the disposable sustained runner, published with
+`PublishAot=true`. It retains trimming and AOT warnings in the
+host and MemoryPack. This is workload evidence only.
+
+**Decision.** Retain `49b578b5`. Unpaced, the combined solver reduced the
+first scan's median physics from 36.88 to 24.73 ms in eight pairs
+at 512. All 16 complete ticks still exceeded 31.25 ms. Scenario
+p99 worsened in both series. Recovery and the larger control changed
+direction in the repeat. Compare HEAD / combined with 12 encounters
+per launch. Physics misses below cover encounters two and three only.
+Scenario columns cover all 768 ticks per launch.
+
+| Bodies · pairs | Physics misses | Scenario p99 (ms) | Scenario misses | Peak backlog (ms) | Recovery (ticks) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 512 · 8 | 111 / 110 | 26.04 / 27.23 | 43 / 42 | 85.66 / 117.94 | 13 / 16 |
+| 512 · 8 repeat | 103 / 160 | 26.81 / 28.83 | 41 / 46 | 88.67 / 75.62 | 13 / 13 |
+| 1,024 · 4 | 107 / 75 | 43.57 / 46.31 | 69 / 81 | 367.68 / 370.79 | 32 / 32 |
+| 1,024 · 4 repeat | 77 / 73 | 47.43 / 46.35 | 79 / 70 | 433.47 / 424.17 | 33 / 32 |
+
+At 1,024 the first series added ten scenario misses on opening
+holds alone. At 256 over four pairs both builds missed 31.25 ms
+eight times and recovered within three ticks. The combined solver
+matched all 16,000 replay rows at 512 after 520 rehearsal ticks.
+All 14 fixtures matched across Windows and Linux x64 Release and
+ReleaseLean. Keep targeting provisional and 058 active. Carry the
+paced and unpaced controls into the 1,024-body comparison.
+
+Local evidence in `artifacts/melee-49b578b5/` includes per-launch
+and per-stage headroom, misses and recovery, module hashes, timing
+order and the disposable probes. No product or runner changes retained.
+
+<a id="planar-melee-distribution"></a>
+
+#### 2026-12-31 · Planar distribution and response at 1,024 bodies
+
+**Reference.** Start from `49b578b5` on Windows x64, i7-9700K, SDK
+10.0.405, .NET 10.0.16, Release and default JIT. Build isolated archives
+with `UseLocalLsfStack=true`, FixedMathSharp `3c2ec5cb`, SwiftCollections
+`a2e6b27f`, GridForge `f5d025eb` and Chronicler `9cf9296f`. Change only
+Gravitas in each paired runner. Alternate launch order. Verify module
+hashes, non-timing trace, ordered query results and terminal state.
+Exclude two overlapping paced reference launches and repeat separately.
+
+Use the [synchronized shared front](../../tests/Gravitas.Benchmarks/SCENARIOS.md#sustained-load-and-recovery)
+at 32 Hz with six solver passes, four ranks, unit diameter, eight-unit
+horizontal voxels and default scan cells. Set `GRAVITAS_STRATEGY_FRAME_CSV=1`.
+Run `sustain measure melee-2d 1024` or `melee-3d` with
+`GRAVITAS_STRATEGY_SOAK_CYCLES=12` and
+`GRAVITAS_STRATEGY_REHEARSAL_FRAMES=0`. For paced launches wait outside
+the sample before commands until each absolute 32 Hz deadline through
+frame 200. Never skip steps. After eight warmup ticks, each encounter
+spans 64 ticks. The first final approach and impact are frames 16 and
+17. Targeting runs on 18, 22, 26 and 30.
+
+**Where time went.** Across two paced HEAD launches, planar physics took
+a median 12.00 ms at the last approach and 12.70 ms at impact during
+encounters 4–12. Even with 520 rehearsal frames, all 42 later approaches
+and all 42 impacts in two 24-encounter launches exceeded 10 ms. Medians
+were 11.21 and 11.92 ms. Neither rehearsed run missed 31.25 ms.
+
+In separate service probes time collection, ordering, dispatch, expansion
+and response. Compare matching work and terminal hashes. Medians below
+cover encounters 4–12 after rehearsal. Use for attribution only.
+
+| Dimension and tick | Nominations | Response pairs | Collect / order (ms) | Dispatch (ms) | Solve (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Planar last approach | 23,664 | 1,532 | 1.29 / 0.14 | 3.80 | 5.07 |
+| Planar impact | 19,728 | 1,788 | 1.17 / 0.09 | 2.18 | 7.78 |
+| Planar hold | 19,728 | 1,788 | 1.18 / 0.10 | 1.92 | 2.95 |
+| Spatial impact | 4,342 | 2,812 | 0.99 / 0.41 | 3.16 | 8.72 |
+| Spatial hold | 4,342 | 2,812 | 1.01 / 0.41 | 3.18 | 3.52 |
+| Spatial targeting | 4,342 | 2,812 | 1.00 / 0.41 | 3.11 | 3.69 |
+
+**Planar changes.** If no active cell has a planar contact or trigger
+listener, reject separated bounds before looking for a shared voxel.
+One listener anywhere keeps dispatch live across all cells. Resolve
+members once per cell in role and ID order. Keep IDs for dispatch.
+Look up pairs through either collider's links and preserve dictionary
+order for separation. Fully revalidate the queue whenever callbacks
+or expansion could have changed a contact. See the
+[distribution contract](../site/guides/COLLISION_BROAD_PHASE.md#active-partitions-and-pair-distribution).
+
+A count-only probe reduced nominations from 23,664 to 2,552 on
+the last approach and 19,728 to 3,318 at impact. Installing an
+empty contact listener on every body restored the original counts.
+Both traces matched the same physical and query work.
+
+In four fresh 12-encounter comparisons mean physics fell from 3,573 ms
+on HEAD to 3,095 ms with bounds rejection, 2,852 ms with local links
+and 2,629 ms with conditional revalidation. In two rehearsed pairs,
+resolving members once reduced 1,586 to 1,444 ms. Hoisting the service
+lookup alone took 1,568 ms and split the wins.
+
+**Why change the solver loop too?** Distribution alone reduced mean
+physics per 57 ticks from 246.63 to 160.66 ms in six short
+`melee-2d 1024 shared sync` pairs. But median impact rose from 13.63
+to 22.25 ms. Two impacts missed 31.25 ms against zero on HEAD.
+Split-front scenario p99 rose from 17.92 to 22.48 ms. These checks
+time a third world after two verification runs.
+
+Keep capture and refinement in one method with indexed constraint
+reads and the original stack and overflow storage. Two constraints
+and two captured contacts suffice to try the support seed. A joint
+still prevents early convergence. This differs from the [earlier
+solver trial](#planar-early-holds) that borrowed a span of constraints.
+
+Rotate launch order across HEAD, distribution alone and the combined
+change. Over six shared fronts at 1,024, median last approach took
+30.08 / 15.08 / 14.08 ms. Median impact took 13.55 / 22.66 / 10.97 ms.
+Scenario p99 was 30.10 / 22.67 / 16.00 ms. Over four split fronts,
+impact took 13.30 / 17.80 / 11.10 ms. Four shared fronts at 512
+showed higher scenario p99 at 16.71 / 16.29 / 17.85 ms without misses.
+
+Measure `JitInfo.GetCompilationTime(currentThread: true)` around physics
+in four more short 1,024-body shared launches per build. The stepping
+thread compiled for 11.00–11.88 ms at the final approach on HEAD and
+10.75–21.50 ms at impact with distribution alone. Of a 32.85 ms impact,
+21.50 ms went to compilation. With the combined change three impacts had
+no stepping-thread compilation and one had 7.68 ms. Three runs still
+paid over 10 ms on frame 19. These counters cannot identify a specific
+compiled method. No runtime settings changed in the library.
+
+**Default JIT, HEAD / combined.** Use 12 encounters per fresh launch,
+without rehearsal. Pool ticks for percentiles and misses. Report the
+worst launch for peak accumulated scenario delay and recovery. The
+10 ms physics and 31.25 ms partial scenario budgets do not measure
+the entire host.
+
+| Bodies · schedule · pairs | Mean physics per launch (ms) | Physics misses | Scenario p99 (ms) | Scenario misses | Peak delay (ms) | Recovery (ticks) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 256 · unpaced · 4 | 1,235 / 1,065 | 62 / 26 | 17.01 / 13.41 | 8 / 8 | 17.90 / 19.41 | 3 / 3 |
+| 512 · unpaced · 8 | 1,930 / 1,512 | 318 / 293 | 27.68 / 26.53 | 44 / 39 | 87.03 / 60.05 | 13 / 7 |
+| 1,024 · unpaced · 6 | 3,441 / 2,484 | 394 / 289 | 44.31 / 35.65 | 102 / 66 | 395.73 / 237.61 | 31 / 24 |
+| 512 · paced · 4 | 1,591 / 1,058 | 98 / 75 | 22.57 / 18.34 | 19 / 12 | 77.41 / 49.74 | 12 / 5 |
+| 1,024 · paced · 4 | 3,287 / 2,037 | 218 / 103 | 47.28 / 34.07 | 58 / 35 | 407.73 / 184.64 | 31 / 22 |
+
+**Encounters two and three.** In the unpaced pairs at 1,024,
+scenario p99 rose from 38.57 to 42.06 ms. The second approach and
+impact together missed 5 / 10 times, while targeting misses across
+both encounters fell from 11 to 3. At 512, median impact rose from
+18.56 to 22.86 ms. Scenario misses across both encounters fell from
+3 to 1. At 32 Hz neither build missed 31.25 ms over these encounters.
+Physics misses fell from 38 to 11 at 1,024 and 13 to 6 at 512.
+
+**Short controls.** In the final third-world checks, six pairs per
+front at 256 and 1,024 and ten at 512, no tick exceeded 31.25 ms.
+Mean physics over 57 ticks fell on both fronts. Scenario p99 at 512
+fell from 20.71 to 16.43 ms shared and 20.89 to 15.53 ms split.
+Shared impact still peaked at 16.52 ms against 13.81 ms on HEAD.
+At 1,024 scenario p99 fell from 30.02 to 18.29 ms shared and
+21.57 to 17.49 ms split. Only the shared front has sustained coverage.
+
+**First-use storage.** The reusable member list added 48 B through
+match warmup at 1,024. Physics allocated 5,901,464 / 2,976,928 B in
+the first encounter at 1,024 and 2,882,616 / 1,424,448 B at 512.
+Most candidate storage previously grew on frames 9 and 11. Rejecting
+separated bounds delays growth to frame 16, increasing that tick by
+409,480 B at 1,024 and 208,776 B at 512. Median physics there fell
+from 107.14 to 96.47 ms and 65.20 to 64.71 ms respectively.
+
+**Repeat the early checks.** Alternate another six pairs at 256 and
+512 and eight at 1,024. The final approach in the first encounter at
+256 took 48.57 / 50.27 ms in the original four pairs and 48.40 /
+50.25 ms in the repeat. It allocated 443,432 / 545,664 B. Peak debt
+rose to 19.52 / 21.68 ms in the repeat. Recovery stayed at three ticks
+and both builds missed 31.25 ms twice per launch.
+
+At 512 the second impact took 24.07 / 26.75 ms initially and 21.15 /
+26.57 ms in the repeat. Overall scenario p99 reversed to 26.15 /
+27.79 ms, with 32 / 28 overruns and 13 / 7 ticks to recover. At
+1,024 the second approach and impact together missed 2 / 4 times
+in the repeat, giving 7 / 14 misses across 28 ticks per build in
+the two sets. Scenario p99 across encounters two and three reversed
+to 35.93 / 31.71 ms. Both 1,024 series improved total scenario time
+in every pair.
+
+A separate four-pair probe places frame 80 at 1,217–1,232 / 934–1,030
+ms after measured play began at 1,024. In the slowest combined sample
+frames 80–81 took 92.81 ms, 334 million stepping-thread cycles, 2.97 ms
+of compilation on that thread, one context switch and no collections.
+Faster starts change the compilation time available before contact.
+The counters do not establish which code versions ran.
+
+In four more runs per condition, rotate both builds with and without
+a single wait outside the measured step before frame 80. At 1,024,
+with no wait, median combined physics on frames 80–81 was 71.97 /
+81.65 ms. With 250 ms requested it was 47.04 / 36.62 ms. Stepping
+thread cycles fell from 258 / 292 million to 168 / 131 million.
+At 512, requesting 150 ms changed 49.57 / 47.17 ms to 40.12 /
+44.24 ms. The direction depends on size and startup timing.
+Use these waits only to diagnose sensitivity.
+
+**Sustained shared fronts.** Two paired launches per size with 520
+rehearsal ticks and `GRAVITAS_STRATEGY_SOAK_CYCLES=250` gave 32,000
+measured ticks per build at each size. Both builds allocated zero
+measured bytes after the first encounter. At 512, mean physics fell
+from 21.67 to 14.22 seconds per launch. Each build missed 10 ms twice.
+Neither exceeded 31.25 ms. At 1,024, physics fell from 50.83 to 30.40
+seconds and misses fell from 1,038 to 173. Scenario maximum fell from
+34.29 to 24.79 ms. One withdrawal overrun cleared on the next tick on
+HEAD. The candidate had none.
+
+| 1,024 bodies | Ticks per build | Physics median (ms) | Physics p99 (ms) | Headroom at p99 (ms) | Physics misses |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Final approach | 500 | 11.43 / 8.25 | 13.53 / 9.94 | −3.53 / +0.06 | 500 / 4 |
+| Impact | 500 | 12.30 / 9.79 | 15.21 / 11.86 | −5.21 / −1.86 | 500 / 164 |
+| Targeting | 2,000 | 7.31 / 4.53 | 10.14 / 6.95 | −0.14 / +3.05 | 23 / 2 |
+| Other holds | 6,000 | 7.20 / 4.45 | 9.15 / 6.07 | +0.85 / +3.93 | 14 / 2 |
+
+Each build missed once outside the listed ticks. HEAD spent 34.05 ms
+withdrawing on frame 9,314. The candidate spent 21.47 ms earlier in
+the approach on frame 6,026.
+
+Impact accounts for 164 of 173 remaining physics misses. The overall
+physics p99 of 9.69 ms hides that concentration. Keep the 1,024 tier
+open. The scenario excludes game logic and networking.
+
+**With listeners.** In a disposable runner attach an empty `OnContact`
+handler to every body. Use 12 encounters after 520 rehearsal frames.
+In four pairs at 512 mean physics fell from 1,061 to 965 ms with zero
+misses. At 1,024 across four pairs it fell from 2,453 to 2,114 ms.
+One candidate launch missed the scenario ceiling on quiet frame 453
+and approach frame 464, peaking at 33.11 ms. Both recovered the next
+tick. Four repeat pairs took 2,455 / 2,121 ms and neither build missed.
+Keep both outliers. The cause is unresolved. Empty listeners exercise
+live dispatch without measuring game code or mutation.
+
+**Compilation controls.** In four Windows x64 NativeAOT pairs per size
+without rehearsal, mean physics time across 12 encounters fell from
+1,631 to 990 ms at 512 and 3,677 to 2,116 ms at 1,024. At 1,024 physics
+misses fell from 711 to 97. Scenario maximum rose from 20.69 to 23.92
+ms without overruns. The disposable runner published with
+`PublishAot=true` retains trimming and AOT warnings in the host and
+MemoryPack. This measures the workload only.
+
+At 1,024 the second impact took a median 18.07 / 14.37 ms under
+NativeAOT and 18.13 / 11.84 ms in four diagnostic pairs with
+`DOTNET_TieredCompilation=0`. Neither control missed 31.25 ms in
+encounters two or three. With tiering off, the worst opening scenario
+tick rose from 106.49 to 114.83 ms. Treat compilation history as a
+factor and keep runtime policy with the host.
+
+**2026-12-31 · Provisional acceptance.** The owner accepted the
+startup tradeoff subject to tracking the spikes. Keep first approach
+and growth under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
+Under [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)
+keep the second 512-body impact, the second 1,024-body approach
+and impact, and listener outliers. Repeat frames 16, 80 and 81
+at default settings against both this reference and current HEAD.
+Include the actual host cadence, direct entry, load time and recovery.
+Revisit if extra misses persist at 32 Hz, spread into sustained play,
+extend recovery or erase the sustained gains. Keep the earlier
+targeting decision provisional too.
+
+**Verification.** Both sizes matched every row of a separate 16,000-tick
+replay against HEAD. Managed memory at frame 16,008 was 8.15 / 7.41 MB
+at 512 and 12.72 / 11.23 MB at 1,024, within 300 B of frame 72 in
+each launch. The overlap tests cover late listeners, stale IDs,
+retained neighbors outside the active cells and equal local indices
+in different grids. Windows x64 Release / ReleaseLean passed 10,396 /
+10,256 tests with full reported line, branch and executable method
+coverage. Linux x64 passed 3,552 / 3,531 focused tests. All 14 shared
+fixtures agreed across those four lanes. ARM64 was untested here.
+DocFX passed with warnings treated as errors.
+
+Local evidence in `artifacts/melee-1024-49b578b5/` includes launch
+order, module hashes, per-stage headroom, individual misses, recovery
+and disposable probes. The benchmark and host defaults are unchanged.
+
 #### Remaining Phase 8 work
 
 **2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
@@ -11717,12 +12153,11 @@ against uninstrumented controls. Separate commands, queries, motion,
 partition refresh, narrow phase, response, CCD and host work.
 
 1. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
-   After the [scalar recheck](#melee-scalar-recheck), isolate planar
-   holds in encounters two and three at 512. Keep the last approach
-   and impact at 1,024 separate. Compare repeated 3D contact costs at
-   1,024 with targeting ticks. Recheck spatial pair dispatch, narrow phase and voxel
-   publication. Keep the 256 and 512
-   controls and both fronts. Preserve command cadence,
+   After [planar distribution and response](#planar-melee-distribution),
+   separate spatial pair dispatch from refinement at 1,024. Compare
+   impact, targeting and other holds. Recheck planar impact with
+   and without listeners. Keep both fronts, the 256 and 512 controls
+   and the early execution checks. Preserve command cadence,
    movement, strikes, support and all six passes. Sustained split
    or 1,024-body claims need matched longer workloads.
 

@@ -64,13 +64,13 @@ public sealed partial class GravitasPhysics2DService
 
     }
 
-    private void SolveDiscreteResponsePairs()
+    private void SolveDiscreteResponsePairs(bool callbacksPossible)
     {
         // Later pair callbacks can retire a previously queued row's supplier.
         for (int i = _discreteResponsePairs.Count - 1; i >= 0; i--)
         {
             CollisionPair2D pair = _discreteResponsePairs[i];
-            if (!IsCurrentResponsePair(CreatePairKey(pair.Id1, pair.Id2), pair))
+            if (!IsCurrentResponsePair(pair, callbacksPossible))
                 _discreteResponsePairs.RemoveAt(i);
         }
         bool hasJoints = _context.Constraints2D.HasActiveJoints;
@@ -234,21 +234,9 @@ public sealed partial class GravitasPhysics2DService
             if (constraint.Kind == DiscreteIslandConstraint2DKind.Contact)
                 incoming[count++] = CollisionResponse2D.CaptureIncoming(constraint.Pair);
         }
-        SolvePreparedIslandRange(start, end, incoming[..count]);
-    }
 
-    private Span<ContactSolveState2D> GetLargeIslandMotion(int capacity)
-    {
-        if (capacity > _largeIslandMotion.Length)
-            _largeIslandMotion = new ContactSolveState2D[Math.Max(capacity, _largeIslandMotion.Length * 2)];
-        return _largeIslandMotion;
-    }
-
-    private void SolvePreparedIslandRange(int start, int end, ReadOnlySpan<ContactSolveState2D> incoming)
-    {
-        bool seededNormals = end - start == 2
-            && _discreteIslandConstraints[start].Kind == DiscreteIslandConstraint2DKind.Contact
-            && _discreteIslandConstraints[start + 1].Kind == DiscreteIslandConstraint2DKind.Contact
+        incoming = incoming[..count];
+        bool seededNormals = end - start == 2 && count == 2
             && CollisionResponse2D.TrySeedSupportedIslandNormals(
                 _discreteIslandConstraints[start].Pair, _discreteIslandConstraints[start + 1].Pair);
         int iterations = _context.Settings.DiscreteSolverIterations;
@@ -282,5 +270,12 @@ public sealed partial class GravitasPhysics2DService
         if (seededNormals)
             CollisionResponse2D.CorrectSeededSupportPositions(
                 _discreteIslandConstraints[start].Pair, _discreteIslandConstraints[start + 1].Pair);
+    }
+
+    private Span<ContactSolveState2D> GetLargeIslandMotion(int capacity)
+    {
+        if (capacity > _largeIslandMotion.Length)
+            _largeIslandMotion = new ContactSolveState2D[Math.Max(capacity, _largeIslandMotion.Length * 2)];
+        return _largeIslandMotion;
     }
 }

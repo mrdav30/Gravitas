@@ -268,12 +268,20 @@ service adds the sleeping sources' remaining possibilities to the ordered
 traversal. It samples the gate once per physical address and never reopens
 an earlier address. Spatial contact notifications follow distribution.
 
-Planar distribution selects the first real shared X/Z/Y address per grid.
-Taking the minimum of each axis independently could point into a sparse
-hole. Planar callbacks can change a partner's pose within an address or
-activate a member in a later address. Evaluate overlap at the visit and
-refresh pending nominations after a membership change. Mixed pairs use
-their own dimension-tagged ID order.
+Planar distribution resolves each cell's members into a reusable list.
+Dynamic IDs come first, followed by the sorted kinematic and static IDs.
+Each dynamic source visits the remaining entries. The first real shared
+X/Z/Y address per grid determines where to visit the pair. Taking the
+minimum of each axis independently could point into a sparse hole.
+Dispatch resolves the IDs again and checks overlap at the visit.
+
+Planar response runs after distribution. When no member of any active
+cell has a planar contact or trigger listener, separated bounds can be
+rejected before searching for a shared voxel. Even one listener anywhere
+in those cells keeps the live path for the whole pass. It can move an
+unrelated partner within a voxel or activate a member at a later address.
+Finish the current address before collecting again after a coverage
+change. Mixed pairs use their own dimension-tagged ID order.
 
 ## Pair Filters
 
@@ -312,6 +320,15 @@ Before expanding the planar response to connected neighbors, the service
 checks whether every live pair key has already been processed. Matching
 counts alone would miss a retained neighbor if a different candidate
 passed the bounds check but failed the shape test.
+
+Planar discovery and replay look up existing pairs through either
+collider's local links. If a listener could have run, the solver verifies
+each queued pair against the service dictionary and rechecks eligibility
+and contact dependencies. Expanding to retained neighbors always requires
+this verification because a neighbor outside the original cells can
+notify a listener. Without either source of callbacks the original
+admission remains valid. Triggers and pairs without a response are still
+excluded from the solve.
 
 Planar cleanup snapshots keys in the original dictionary order. If all
 pairs were visited, cleanup ends there. Otherwise it checks each key

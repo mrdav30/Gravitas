@@ -113,9 +113,33 @@ Exclude the [failed candidate collection run](issue-tracker.md#grv-issue-216)
 on the committed control. [Both investigations](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-incident-checks)
 closed as unreproduced. A recurrence takes priority over timing work.
 
-**Next.** Profile planar holds without scans in encounters two and
-three at 512 against later holds. Then isolate the last planar approach
-and impact at 1,024 and sustained spatial contact work.
+The [early hold comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-early-holds)
+on `49b578b5` reproduced the 512-body cost in two sets of eight pairs.
+With old targeting / HEAD, holds without scans in encounters two and
+three exceeded 10 ms on 20 / 76 and then 69 / 91 of 192 ticks.
+At 32 Hz the counts were 5 / 4 of 96. All eight paced launches
+paid for compilation on frame 156. The combined solver reduced
+paced physics misses across both encounters from 12 to 6, but
+unpaced scenario p99 rose by 1.19 and 2.02 ms in two 512-body
+series. That standalone solver experiment was set aside.
+
+Against `49b578b5`, [planar distribution and response](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-melee-distribution)
+reduced sustained physics time by 34% at 512 and 40% at 1,024.
+Across 32,000 ticks at 1,024, physics misses fell from 1,038 to
+173 with no candidate scenario overruns or recurring allocations.
+Impact still missed 10 ms on 164 of 500 ticks. With listeners,
+two scenario misses in one rehearsed launch did not repeat.
+
+The owner provisionally accepted the startup spikes on 2026-12-31.
+Unpaced second impact cost 3–5 ms more at 512. The second approach
+and impact at 1,024 missed 31.25 ms on 7 / 14 of 28 ticks per build.
+At 32 Hz neither build missed in encounters two or three. Reassess
+if the extra misses persist at game cadence, reach later play,
+extend recovery or erase the sustained gains. Track first approach
+and memory under [061](#grv-benchmark-061).
+
+**Next.** Separate spatial dispatch from refinement during 1,024-body
+impacts, targeting and ordinary holds. Protect the planar controls.
 Retain 256 and 512, both fronts, all six passes, support,
 displacement, ordered hits and replay. Keep [first use](#grv-benchmark-061)
 and the intermittent 24,624 B allocation separate.
@@ -261,6 +285,13 @@ spread in load allocation before assigning it to a specific cause.
 In [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) verify first and later deadlines,
 loading time and memory on the shipping host. Keep runtime policy
 with the host and warmed volleys under [059](#grv-benchmark-059).
+
+In the [planar melee comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-melee-distribution)
+against `49b578b5`, the first 256-body approach before contact took
+about 1.8 ms longer in both unpaced series. Candidate storage grew
+later, increasing that tick by 102,232 B. Compare first contact
+and loading together at 256, 512 and 1,024. Keep encounters two
+and three with [058](#grv-benchmark-058).
 
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-061)
 

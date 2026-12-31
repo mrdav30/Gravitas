@@ -5,8 +5,10 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using System.Runtime.CompilerServices;
 using Gravitas.Colliders;
+using Gravitas.CollisionHandling;
 using GridForge.Grids;
 using GridForge.Spatial;
 using SwiftCollections;
@@ -77,30 +79,57 @@ public sealed class PhysicsPartition2D : ScanCellPartition, IRetainedPhysicsPart
     /// <exception cref="System.InvalidOperationException">PhysicsPartition2D is missing its owner collision service.</exception>
     protected override void OnAddToScanCell(ScanCell cell) => RequireOwner();
 
-    internal void CollectCandidates(SwiftList<PartitionCandidate2D> candidates, SwiftList<int> staticIds)
+    internal bool HasPlanarCallbacks() =>
+        HasCallbacks(ContainedDynamicObjects)
+        || HasCallbacks(ContainedKinematicObjects)
+        || HasCallbacks(ContainedStaticObjects);
+
+    private bool HasCallbacks(SwiftSortedList<int>? members)
     {
-        var dynamicIds = ContainedDynamicObjects!.AsReadOnlySpan();
+        if (members == null)
+            return false;
+
+        foreach (int id in members.AsReadOnlySpan())
+            if (Owner.Context.Physics2D.TryGetColliderById(id, out var collider) && collider!.HasPlanarCallbacks)
+                return true;
+        return false;
+    }
+
+    internal void CollectCandidates(SwiftList<PartitionCandidate2D> candidates, SwiftList<int> staticIds,
+        SwiftList<LSCollider2D> members, bool checkBounds)
+    {
+        // Keep role and ID order. Each source visits later dynamics, then
+        // all static-style targets. Only IDs survive into live dispatch.
+        members.Clear();
+        AppendMembers(ContainedDynamicObjects!.AsReadOnlySpan(), members);
+        int sources = members.Count;
         CopyStaticStyleColliderIds(staticIds);
-        for (int i = 0; i < dynamicIds.Length; i++)
+        AppendMembers(staticIds.AsReadOnlySpan(), members);
+
+        var ordered = members.AsReadOnlySpan();
+        for (int i = 0; i < sources; i++)
         {
-            if (!Owner.Context.Physics2D.TryGetColliderById(dynamicIds[i], out var first))
-                continue;
-            foreach (int id in dynamicIds.Slice(i + 1))
-                Nominate(first!, id, candidates);
-            foreach (int id in staticIds.AsReadOnlySpan())
-                Nominate(first!, id, candidates);
+            var first = ordered[i];
+            foreach (var second in ordered.Slice(i + 1))
+                if (!checkBounds || CollisionDetection2D.BoundsOverlap(first, second))
+                    Nominate(first, second, candidates);
         }
     }
 
-    private void Nominate(LSCollider2D first, int id, SwiftList<PartitionCandidate2D> candidates)
+    private void AppendMembers(ReadOnlySpan<int> ids, SwiftList<LSCollider2D> members)
     {
-        // Disjoint published voxel ranges have no witness. Do not filter
-        // by shape bounds here: an earlier callback can move either body.
-        if (Owner.Context.Physics2D.TryGetColliderById(id, out var second)
-            && first.Coverage.MayShareVoxel(second!.Coverage)
+        var physics = Owner.Context.Physics2D;
+        foreach (int id in ids)
+            if (physics.TryGetColliderById(id, out var member))
+                members.Add(member!);
+    }
+
+    private void Nominate(LSCollider2D first, LSCollider2D second, SwiftList<PartitionCandidate2D> candidates)
+    {
+        if (first.Coverage.MayShareVoxel(second.Coverage)
             && first.Coverage.TryFirstPlanar(second.Coverage, WorldIndex.GridIndex, out var address)
             && PartitionCandidate.Owns(Owner.Context.World, WorldIndex, address))
-            candidates.Add(new(address, first.Id, id));
+            candidates.Add(new(address, first.Id, second.Id));
     }
 
     internal bool HasAwakeMemberAt(WorldVoxelIndex address)

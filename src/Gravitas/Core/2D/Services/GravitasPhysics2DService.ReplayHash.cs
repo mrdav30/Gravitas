@@ -57,7 +57,7 @@ public sealed partial class GravitasPhysics2DService
             for (int j = i + 1; j < replayColliders.Count; j++)
             {
                 LSCollider2D other = replayColliders[j];
-                if (!TryGetReplayHashPair(collider, other, out CollisionPair2D? pair))
+                if (!TryGetPair(collider, other, out CollisionPair2D? pair))
                 {
                     continue;
                 }
@@ -95,11 +95,4 @@ public sealed partial class GravitasPhysics2DService
         writer.WriteInt32(LastContinuousCollisionIslandIterationCount);
         writer.WriteBool(LastContinuousCollisionIslandLimitReached);
     }
-
-    private static bool TryGetReplayHashPair(
-        LSCollider2D first,
-        LSCollider2D second,
-        out CollisionPair2D? pair) =>
-        first.TryGetCollisionPair(second.Id, out pair)
-        || second.TryGetCollisionPair(first.Id, out pair);
 }

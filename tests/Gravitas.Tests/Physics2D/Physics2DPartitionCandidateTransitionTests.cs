@@ -87,6 +87,38 @@ public sealed class Physics2DPartitionCandidateTransitionTests
     }
 
     [Fact]
+    public void OverlayWithMatchingLocalIndices_RequiresARealSharedVoxelBeforeContact()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        context.Settings.RuntimeMode = PhysicsRuntimeMode.TwoD;
+        context.Environment.Gravity = Fixed64.Zero;
+        var layout = new GridLayout(new GridDimensions(8));
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(
+            Vector3d.Zero, new Vector3d(7, 0, 7), layout), out ushort lower));
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(
+            new Vector3d(3, 0, 0), new Vector3d(10, 0, 7), layout), out _));
+        var mover = CreateCircle(context, new Vector2d(1, 1), PhysicsMobilityType.Dynamic);
+        var wall = CreateCircle(context, new Vector2d(4, 1), PhysicsMobilityType.Static);
+        int enters = 0;
+        mover.Collider.OnContactEnter += _ => enters++;
+
+        // In the lower cell the wall is three voxels away. Its overlay
+        // address has the mover's local indices but a different grid.
+        var source = mover.Collider.Coverage;
+        var target = wall.Collider.Coverage;
+        Assert.True(source.MayShareVoxel(target));
+        Assert.False(source.TryFirstPlanar(target, lower, out _));
+        Step(context);
+        Assert.Equal(0, context.Physics2D.LastBroadPhaseCandidateCount);
+        Assert.Equal(0, enters);
+
+        mover.ResetPosition(new Vector2d((Fixed64)4 - Fixed64.Half, Fixed64.One));
+        Step(context);
+        Assert.Equal(1, context.Physics2D.LastBroadPhaseCandidateCount);
+        Assert.Equal(1, enters);
+    }
+
+    [Fact]
     public void CandidateWhoseCoverageChangedBeforeDispatchIsRejectedInEitherOrder()
     {
         using var context = Physics2DTestWorld.CreateContext();
@@ -224,6 +256,60 @@ public sealed class Physics2DPartitionCandidateTransitionTests
 
         Assert.Equal(2, context.Physics2D.LastBroadPhaseCandidateCount);
         Assert.Equal(1, enters);
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(8, true)]
+    [InlineData(1, false)]
+    [InlineData(8, false)]
+    public void SoleListenerAddedAfterWarmup_CanMoveAnUnrelatedPairIntoContact(int edge, bool useTrigger)
+    {
+        using var context = Physics2DTestWorld.CreateContext();
+        var layout = new GridLayout(new GridDimensions(edge));
+        var metrics = GridTopologyMetrics.Rectangular((Fixed64)16, Fixed64.One, (Fixed64)16);
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(
+            new Vector3d(96, 0, 96), new Vector3d(128, 0, 128), layout, topologyMetrics: metrics), out _));
+        var first = CreateCircle(context, new Vector2d(100, 100), PhysicsMobilityType.Dynamic);
+        LSCollider2D listener;
+        if (useTrigger)
+        {
+            listener = new LSCircleCollider2D(Fixed64.Half) { IsTrigger = true };
+            var pose = new FixedTransform(new Vector3d(100, 0, 100), FixedQuaternion.Identity, Vector3d.One);
+            listener.InitializeWithNoBody(new TestMatterAgent(context, pose));
+        }
+        else
+        {
+            listener = CreateCircle(context, new Vector2d(101, 100), PhysicsMobilityType.Kinematic).Collider;
+        }
+
+        var mover = CreateCircle(context, new Vector2d(113, 116), PhysicsMobilityType.Dynamic);
+        var wall = CreateCircle(context, new Vector2d(119, 116), PhysicsMobilityType.Static);
+        Step(context);
+        Assert.Equal(1, context.Physics2D.LastBroadPhaseCandidateCount);
+
+        // Only the earlier static or kinematic member has a listener.
+        // The later pair shares a voxel both before and after the move.
+        int visits = 0;
+        var destination = new Vector2d((Fixed64)118 + Fixed64.Half, (Fixed64)116);
+        void Move(LSCollider2D other)
+        {
+            Assert.Same(first.Collider, other);
+            visits++;
+            mover.ResetPosition(destination);
+        }
+        if (useTrigger)
+            listener.OnTriggerStay += Move;
+        else
+            listener.OnContact += body => Move(body.Collider);
+
+        Step(context);
+
+        Assert.Equal(1, visits);
+        Assert.Equal(2, context.Physics2D.LastBroadPhaseCandidateCount);
+        Assert.True(mover.Collider.TryGetCollisionPair(wall.Collider.Id, out var pair));
+        Assert.True(pair!.IsColliding);
+        Assert.True(mover.Position.X < destination.X);
     }
 
     [Fact]

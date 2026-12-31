@@ -11,6 +11,7 @@ using Xunit;
 
 namespace Gravitas.Tests.Physics2D;
 
+/// <summary>Checks retained planar pairs as bodies and callbacks change during a step.</summary>
 public sealed class Physics2DPairLifecycleHardeningTests
 {
     [Fact]
@@ -174,6 +175,39 @@ public sealed class Physics2DPairLifecycleHardeningTests
         GetPair(bridge, retained).Should().BeSameAs(original);
         original.LastFrame.Should().Be(context.FrameCount);
         bridge.Collider.TryGetCollisionPair(diagonal.Collider.Id, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void ExpandedContact_OnlyListenerOutsidePartitions_CanInvalidateAnEarlierResponse()
+    {
+        using var context = CreateContext(extent: 32);
+        var offset = Vector2d.Right * Fixed64.FromFraction(3, 4);
+        var bridge = CreateCircle(context, Vector2d.Zero, immovable: false);
+        var retained = CreateCircle(context, offset, immovable: true);
+        Step(context);
+        bridge.SetPosition(Vector2d.Zero);
+        context.Collisions2D.ClearPartitionedCollider(retained.Collider, force: true).Should().BeTrue();
+
+        // The bridge's new contact pulls its retained neighbor into the solve.
+        // No member of the initial distribution has a callback.
+        CreateCircle(context, -offset, immovable: true);
+        var start = Vector2d.Right * (Fixed64)8;
+        var queued = CreateCircle(context, start, immovable: false);
+        var wall = CreateCircle(context, start + offset, immovable: true);
+        int visits = 0;
+        retained.Collider.OnContact += other =>
+        {
+            other.Should().BeSameAs(bridge);
+            GetPair(queued, wall).IsColliding.Should().BeTrue();
+            queued.Collider.IgnoredCollisionLayers = PhysicsLayerMask.All;
+            visits++;
+        };
+
+        Step(context);
+
+        visits.Should().Be(1);
+        queued.Position.Should().Be(start);
+        queued.LinearVelocity.Should().Be(Vector2d.Zero);
     }
 
     [Fact]
