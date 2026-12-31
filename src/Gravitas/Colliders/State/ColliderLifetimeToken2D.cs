@@ -10,13 +10,20 @@ namespace Gravitas.Colliders;
 /// <summary>
 /// Captures a planar collider registration lifetime so retained work can reject stale bindings.
 /// </summary>
-internal readonly struct ColliderLifetimeToken2D
+public readonly struct ColliderLifetimeToken2D
 {
-    internal ColliderLifetimeToken2D(LSCollider2D collider)
+    internal ColliderLifetimeToken2D(LSCollider2D collider) : this(collider, collider.LifetimeVersion) { }
+
+    internal ColliderLifetimeToken2D(LSCollider2D collider, long lifetimeVersion)
     {
         Collider = collider;
-        LifetimeVersion = collider.LifetimeVersion;
+        LifetimeVersion = lifetimeVersion;
     }
+
+    /// <summary>Gets the active owner of the captured registration, or null after removal or reuse.</summary>
+    /// <remarks>A live registration does not guarantee that the pose, geometry or material is unchanged.</remarks>
+    public LSCollider2D? CurrentCollider => Collider != null && IsRegisteredLifetime
+        && Collider.Context.Query2D.IsSupportSource(Collider) ? Collider : null;
 
     internal LSCollider2D Collider { get; }
 

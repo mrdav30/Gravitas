@@ -207,7 +207,7 @@ public sealed class SweptSphereQueryWorker
             if (dot < query.MinimumNormalDot) continue;
             if (best >= 0)
             {
-                int tier = PhysicsHitSelectionPolicy.PreferSupport(dot, bestDot, query.PreferredNormalDot);
+                int tier = query.ComparePreference(candidate.Normal, dot, hit.Normal, bestDot);
                 if (tier > 0 || tier == 0 && (distance > hit.Distance || distance == hit.Distance && index > best))
                     continue;
             }

@@ -41,19 +41,15 @@ public sealed partial class GravitasQuery2DService
             _context.Collisions2D.CollectBoundsCandidates(min, max, request.Layers,
                 NextRaycastVersion(), raycastQuery: true, _queryCandidates);
             LastQueryCandidateCount = _queryCandidates.Count;
-            Physics2DHit? closest = null;
             for (int i = 0; i < _queryCandidates.Count; i++)
             {
                 LSCollider2D collider = _queryCandidates[i];
                 if (!IsSupportCandidate(request, collider)
                     || !_context.Physics2D.RequireCollisionPair(request.Source, collider))
                     continue;
-                QueryDetection2D.ConsiderSupport(request, end, collider, ref closest);
+                QueryDetection2D.ConsiderSupport(request, end, collider, ref support);
             }
-            if (!closest.HasValue)
-                return Physics2DSupportQueryStatus.NoSupport;
-            support = new Physics2DSupportHit(closest.Value, _context.FrameCount);
-            return Physics2DSupportQueryStatus.Found;
+            return support.Hit.Collider == null ? Physics2DSupportQueryStatus.NoSupport : Physics2DSupportQueryStatus.Found;
         }
         finally
         {
@@ -61,12 +57,19 @@ public sealed partial class GravitasQuery2DService
         }
     }
 
+    /// <summary>Checks whether a collider can supply the source registration for a support probe.</summary>
+    /// <param name="source">The proposed probe source.</param>
+    /// <returns>True for an active collider registered here that has not begun deactivation.</returns>
+    /// <remarks>This checks source identity only. It does not guarantee that the world is ready to query.</remarks>
+    public bool IsSupportSource(LSCollider2D? source) =>
+        !_context.IsDisposed && source is { IsActive: true, IsDeactivationInProgress: false }
+        && _context.Physics2D.TryGetColliderById(source.Id, out var registered)
+        && ReferenceEquals(registered, source);
+
     private void ValidateSupportSource(in Physics2DSupportQuery request)
     {
         ChronicleGuard.ThrowIfNull(request.Source, nameof(request));
-        ChronicleGuard.ThrowIfArgument(!request.Source.IsActive
-            || !_context.Physics2D.TryGetColliderById(request.Source.Id, out var registered)
-            || !ReferenceEquals(registered, request.Source), nameof(request),
+        ChronicleGuard.ThrowIfArgument(!IsSupportSource(request.Source), nameof(request),
             "Support source must be an active collider registered in this context.");
     }
 

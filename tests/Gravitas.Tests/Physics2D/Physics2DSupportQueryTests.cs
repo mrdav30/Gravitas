@@ -3,6 +3,7 @@ using FixedMathSharp;
 using FluentAssertions;
 using Gravitas.Colliders;
 using Gravitas.Constraints;
+using Gravitas.Materials;
 using Gravitas.Queries;
 using Gravitas.Support;
 using Gravitas.Tests.Serialization;
@@ -16,7 +17,7 @@ using Xunit;
 
 namespace Gravitas.Tests.Physics2D;
 
-public sealed class Physics2DSupportQueryTests
+public sealed partial class Physics2DSupportQueryTests
 {
     public static TheoryData<GravitasSerializationTransport> Transports => GravitasSerializationTransportCases.All();
 
@@ -441,7 +442,7 @@ public sealed class Physics2DSupportQueryTests
         AssertSupportWitness(expected, actual);
     }
 
-    private static void AssertReadyBoundedWitness(GravitasWorldContext context, in Physics2DSupportQuery request)
+    private static Physics2DSupportHit AssertReadyBoundedWitness(GravitasWorldContext context, in Physics2DSupportQuery request)
     {
         context.Simulate();
         context.LateSimulate();
@@ -450,6 +451,7 @@ public sealed class Physics2DSupportQueryTests
             context.Query2D.QuerySupport(request, new PhysicsQueryBudget(8192, 8192, 8192),
                 new PhysicsQueryScratch(128, 8), out var bounded, out _));
         AssertSupportWitness(expected, bounded);
+        return expected;
     }
 
     private static void AssertSupportWitness(in Physics2DSupportHit expected, Physics2DSupportHit? actual)
@@ -461,6 +463,8 @@ public sealed class Physics2DSupportQueryTests
         Assert.Equal(expected.Hit.Anchor, support.Hit.Anchor);
         Assert.Equal(expected.Hit.Normal, support.Hit.Normal);
         Assert.Equal(expected.Hit.Distance, support.Hit.Distance);
+        Assert.Equal(expected.PartId, support.PartId);
+        Assert.Equal(expected.Material, support.Material);
         Assert.Equal(expected.SampledFrame, support.SampledFrame);
         Assert.True(support.IsCurrentLifetime);
     }
@@ -642,10 +646,19 @@ public sealed class Physics2DSupportQueryTests
         var request = Request(source, Vector2d.Forward, Fixed64.One);
         context.Query2D.QuerySupport(request, out var support).Should().Be(Physics2DSupportQueryStatus.Found);
         support.Hit.Body.Should().BeSameAs(floor);
+        var registration = support.Registration;
+        Assert.Same(floor.Collider, registration.CurrentCollider);
+        floor.Collider.IsActive = false;
+        Assert.Null(registration.CurrentCollider);
+        floor.Collider.IsActive = true;
+        Assert.Same(floor.Collider, registration.CurrentCollider);
         support.IsCurrentLifetime.Should().BeTrue();
         floor.Deactivate();
+        Assert.Null(registration.CurrentCollider);
         support.IsCurrentLifetime.Should().BeFalse();
         floor.Initialize(Vector2d.Zero, motionType: motionType);
+        Assert.Null(registration.CurrentCollider);
+        Assert.Null(support.Registration.CurrentCollider);
         support.IsCurrentLifetime.Should().BeFalse();
         context.Query2D.QuerySupport(request, out var fresh).Should().Be(Physics2DSupportQueryStatus.Found);
         fresh.IsCurrentLifetime.Should().BeTrue();
@@ -917,7 +930,7 @@ public sealed class Physics2DSupportQueryTests
     {
         using var context = Physics2DTestWorld.CreateContext();
         var source = Source(context);
-        var floor = CompoundColliderPart2D.Circle(Fixed64.Half, Vector2d.Zero);
+        var floor = CompoundColliderPart2D.Circle(Fixed64.Half, Vector2d.Zero, PhysicsMaterial.Frictionless);
         var slope = CompoundColliderPart2D.Circle(Fixed64.Half, new Vector2d(Fixed64.FromFraction(4, 5), Fixed64.One));
         var compound = floorFirst ? new LSCompoundCollider2D(floor, slope) : new LSCompoundCollider2D(slope, floor);
         Initialize(context, compound, Vector2d.Zero);
@@ -931,8 +944,12 @@ public sealed class Physics2DSupportQueryTests
 
         Assert.Equal(Physics2DSupportQueryStatus.Found, context.Query2D.QuerySupport(nearest, out var near));
         Assert.True(near.Hit.Distance < Fixed64.One);
+        Assert.Equal(compound.GetPartIdAt(floorFirst ? 1 : 0), near.PartId);
+        Assert.Equal(compound.Material, near.Material);
         Assert.Equal(Physics2DSupportQueryStatus.Found, context.Query2D.QuerySupport(preferred, out var hit));
         Assert.Same(compound, hit.Hit.Collider);
+        Assert.Equal(compound.GetPartIdAt(floorFirst ? 0 : 1), hit.PartId);
+        Assert.Equal(PhysicsMaterial.Frictionless, hit.Material);
         Assert.Equal(Fixed64.One, hit.Hit.Distance);
         Assert.Equal(Vector2d.Forward, hit.Hit.Normal);
         AssertReadyBoundedWitness(context, preferred);
@@ -961,6 +978,7 @@ public sealed class Physics2DSupportQueryTests
         context.LateSimulate();
         Assert.Equal(Physics2DSupportQueryStatus.Found, context.Query2D.QuerySupport(request, out hit));
         Assert.Same(first, hit.Hit.Collider);
+        Assert.Equal(first.GetPartIdAt(0), hit.PartId);
         Assert.True(hit.Hit.Normal.X < Fixed64.Zero);
 
         var scratch = new PhysicsQueryScratch(128, 8);

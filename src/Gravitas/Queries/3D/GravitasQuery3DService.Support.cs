@@ -98,12 +98,19 @@ public sealed partial class GravitasQuery3DService
         }
     }
 
+    /// <summary>Checks whether the collider can supply this context's physical probe filters.</summary>
+    /// <param name="source">Proposed source registration.</param>
+    /// <returns>True for a live, active registration in this context outside deactivation.</returns>
+    /// <remarks>This does not check query readiness or reserve the registration.</remarks>
+    public bool IsSupportSource(LSCollider? source) =>
+        !_context.IsDisposed && source is { IsActive: true, IsDeactivationInProgress: false }
+        && _context.Physics.TryGetColliderById(source.Id, out var registered)
+        && ReferenceEquals(registered, source);
+
     private void ValidateSupportSource(in Physics3DSupportQuery request)
     {
         ChronicleGuard.ThrowIfNull(request.Source, nameof(request));
-        ChronicleGuard.ThrowIfArgument(!request.Source.IsActive || request.Source.IsDeactivationInProgress
-            || !_context.Physics.TryGetColliderById(request.Source.Id, out var registered)
-            || !ReferenceEquals(registered, request.Source), nameof(request),
+        ChronicleGuard.ThrowIfArgument(!IsSupportSource(request.Source), nameof(request),
             "Support source must be active and registered in this context.");
     }
 
@@ -151,8 +158,7 @@ public sealed partial class GravitasQuery3DService
         var current = support.Hit;
         if (current.Collider != null)
         {
-            int tier = PhysicsHitSelectionPolicy.PreferSupport(
-                dot, Vector3d.Dot(current.Normal, request.Up), request.PreferredNormalDot);
+            int tier = request.ComparePreference(hit.Normal, dot, current.Normal, Vector3d.Dot(current.Normal, request.Up));
             if (tier > 0 || (tier == 0 && !PhysicsHitSelectionPolicy.SupportComesBefore(
                     hit.Distance, owner, current.Distance, current.Collider)))
                 return;

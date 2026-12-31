@@ -66,21 +66,21 @@ internal static partial class QueryDetection2D
     }
 
     internal static void ConsiderSupport(in Physics2DSupportQuery request, Vector2d end,
-        LSCollider2D collider, ref Physics2DHit? closest)
+        LSCollider2D collider, ref Physics2DSupportHit closest)
     {
         if (collider is not LSCompoundCollider2D compound)
         {
-            ConsiderLeaf(request, end, collider, collider, ref closest);
+            ConsiderLeaf(request, end, collider, collider, default, ref closest);
             return;
         }
 
         // Rank each part by its owner's registration order. Equal hits keep the first authored part.
         for (int i = 0; i < compound.PartCount; i++)
-            ConsiderLeaf(request, end, compound, compound.GetPartCollider(i), ref closest);
+            ConsiderLeaf(request, end, compound, compound.GetPartCollider(i), compound.GetPartIdAt(i), ref closest);
     }
 
     private static void ConsiderLeaf(in Physics2DSupportQuery request, Vector2d end,
-        LSCollider2D owner, LSCollider2D leaf, ref Physics2DHit? closest)
+        LSCollider2D owner, LSCollider2D leaf, CompoundPartId partId, ref Physics2DSupportHit closest)
     {
         if (!TryFindLeafSupport(request, end, leaf, out var hit))
             return;
@@ -89,13 +89,18 @@ internal static partial class QueryDetection2D
         if (dot < request.MinimumNormalDot)
             return;
 
-        var candidate = new Physics2DHit(owner, hit.Anchor, hit.Normal, hit.Distance);
-        if (closest is not { } current || ComesBefore(request, candidate, dot, current))
-            closest = candidate;
+        var current = closest.Hit;
+        if (current.Collider != null && !ComesBefore(request, owner, hit.Distance, dot, current))
+            return;
+
+        // The owner supplies registration and motion. Only the selected leaf knows its material.
+        closest = new Physics2DSupportHit(
+            new Physics2DHit(owner, hit.Anchor, hit.Normal, hit.Distance),
+            owner.Context.FrameCount, leaf.Material, partId);
     }
 
-    private static bool ComesBefore(in Physics2DSupportQuery request, Physics2DHit candidate,
-        Fixed64 dot, Physics2DHit current)
+    private static bool ComesBefore(in Physics2DSupportQuery request, LSCollider2D owner,
+        Fixed64 distance, Fixed64 dot, in Physics2DHit current)
     {
         if (request.PreferredNormalDot != request.MinimumNormalDot)
         {
@@ -105,7 +110,7 @@ internal static partial class QueryDetection2D
                 return tier < 0;
         }
 
-        return PhysicsHitSelectionPolicy.SupportComesBefore(candidate, current);
+        return PhysicsHitSelectionPolicy.SupportComesBefore(distance, owner, current.Distance, current.Collider);
     }
 
     private static bool TryFindLeafSupport(in Physics2DSupportQuery request, Vector2d end,

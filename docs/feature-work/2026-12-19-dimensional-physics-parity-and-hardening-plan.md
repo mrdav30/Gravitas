@@ -1,11 +1,10 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · Phases 1–11 verified · 12A measured · Awaiting 12B decisions · 2026-12-30**
+**2026-12-19 · Phases 1–11 verified · 12A measured · 12B implemented · 2026-12-30**
 
-[The walker comparison](#phase-12a) reproduced two independent problems.
-The spatial adapter can miss a walkable floor. Both adapters can apply
-the wrong friction on a compound. Resolve the [ramp anchor](#ramp-anchor)
-and agree the support rules before changing the adapters.
+[Physical support](#phase-12b) now selects the walkable floor and keeps
+the friction of the part underfoot. The [ramp anchor](#ramp-anchor) is
+fixed upstream. Next verify the [shared frame and continuation](#phase-12c).
 
 [Native CI](#native-verification) covers Phases 1–11 through `19a59d6f`.
 The separate [GRV-Issue-202](issue-tracker.md#grv-issue-202) fix is recorded.
@@ -19,9 +18,9 @@ Treat trajectory, event, record and replay changes as major-version work.
 ## Closeout order
 
 1. **Parity and integration.** The Trailblazer workstream owns Phases
-   12–15 across the two repositories. Review [12A](#phase-12a),
-   agree the support rules, then implement [12B](#phase-12b)
-   and verify [12C](#phase-12c). Continue with [diagnostics](#phase-13)
+   12–15 across the two repositories. Use the [12A](#phase-12a)
+   comparisons and [12B](#phase-12b) selection rules in
+   [12C](#phase-12c). Continue with [diagnostics](#phase-13)
    and [scaling](#phase-14). Keep each change independently reviewable.
 2. **Capacity in parallel.** The [capacity workstream](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
    retains melee, volleys, replacement and integrated host budgets. Use
@@ -58,8 +57,8 @@ evidence is available. Capture controls before changing the relevant owners.
 | [9](#phase-9) | Mixed friction and constrained response | [Intentional behavior change](#phase-9-evidence) |
 | [10](#phase-10) | Geometry and continuous collision verification | [201](issue-tracker.md#grv-issue-201) and [203](issue-tracker.md#grv-issue-203) |
 | [11](#phase-11) | Spatial physical support queries | [New capability](#phase-11-evidence), [199](issue-tracker.md#grv-issue-199) |
-| [12A](#phase-12a) | Measured support selection and slope boundaries | Review the proposed rules before migration |
-| [12B](#phase-12b) | Preserve surface evidence and migrate both spatial probes | Provider and adapter contracts |
+| [12A](#phase-12a) | Measured support selection and slope boundaries | Comparison retained below |
+| [12B](#phase-12b) | Preserved surface evidence and migrated both spatial probes | Recheck both adapters on the pinned graph |
 | [12C](#phase-12c) | Verify the complete host step | Accepted motion, recovery and cost |
 | [13](#phase-13) | Diagnose equivalent impacts in both dimensions | Observations and attachment decision |
 | [14A](#phase-14a) | Isolate joint traversal and replay hashing | [049](benchmark-signal-hardening-backlog.md#grv-benchmark-049) and [050](benchmark-signal-hardening-backlog.md#grv-benchmark-050) |
@@ -2160,25 +2159,26 @@ initial contact. Pass each normal into a Solid `NavMotor`.
 
 <a id="ramp-anchor"></a>
 
-**Resolve the ramp anchor first.** [FMS-Issue-049](https://github.com/mrdav30/FixedMathSharp/blob/develop/docs/feature-work/issue-tracker.md#fms-issue-049)
-isolates the same error in both public circle and
+**Ramp anchor resolved.** [FMS-Issue-049](https://github.com/mrdav30/FixedMathSharp/blob/develop/docs/feature-work/issue-tracker.md#fms-issue-049)
+isolated the same error in both public circle and
 zero-length capsule sweeps. Use its triangle at sizes 1, 2 and 3,
 a side-view capsule centered at (0, 11/8), radius 1/2, axis length 1,
 threshold 1/2, probe travel 1/4 and carrier (19, 1). After
-`RefreshSupport()`, the local anchor is the upper vertex (−3k, 4k)
+`RefreshSupport()`, the old local anchor was the upper vertex (−3k, 4k)
 instead of the tangent (−2/5, 8/15). Rotate the owner around Up by
 1/128 radian, update the collider and commit one idle frame. Raw
-travel grows from (134609573, 100137986) to (403828719, 300413958)
-as the same face triples in size. Verify size-independent carry after
-the math fix. Keep the witness calculation upstream.
+travel grew from (134609573, 100137986) to (403828719, 300413958)
+as the same face tripled in size. With FixedMathSharp `13911fc` the
+anchor is (−1717986918, 2290649224) and carry is (17947943, 13351731)
+in raw units at all three sizes, with both adapter sampling modes.
 
-**Decisions proposed for 12B**
+**Decisions adopted for 12B**
 
 1. Keep registered identity and carrier motion on the owner. Preserve
    the winning part and use its sampled friction in both dimensions.
 2. Use physical eligibility and live ordering for walker support. This
    changes the spatial mask contract. The standard adapter fixture
-   ignores its floor for collisions and still stands on it today.
+   previously ignored its floor for collisions and still stood on it.
    A physical probe misses until that ignore is removed. Audit host
    layers, make physical floors eligible and keep independent sensing
    available through generic sweeps. Never fall back to a sensor hit.
@@ -2201,8 +2201,7 @@ the math fix. Keep the witness calculation upstream.
 `Physics3DSupportQueryTests`, `SpatialSupportGeometryTests` and
 `Physics2DSupportQueryTests`. Requiring the preferred spatial owner or
 matching planar friction failed on the original adapter. The tests
-record current behavior for review. Replace those expectations with
-the agreed results in 12B. Retain the independent geometry checks.
+now require the agreed results and retain independent geometry checks.
 
 **Verification, Windows x64, .NET 10.0.16.** Both source graphs passed
 300 adapter tests in Release and 277 in ReleaseLean, plus 112 focused
@@ -2218,34 +2217,105 @@ runtime or package changes were needed for this comparison.
 
 ### 12B — Preserve the supplier and migrate both spatial probes
 
-1. Extend [planar support](../../src/Gravitas/Queries/2D/Support/Physics2DSupportHit.cs)
-   to preserve the winning part ID and sampled material as [3D does](../../src/Gravitas/Queries/3D/Support/Physics3DSupportHit.cs).
-   Use the registered owner for lifetime and carrier motion. Check
-   primitive defaults, overrides and part replacement in both overloads.
-   Keep generic sweeps and automatic grounding unchanged.
-2. Move both `GravitasContactTranslator` paths to [physical support](../site/guides/QUERY_SERVICES.md#physical-3d-support).
-   Use the supplier's friction in both adapters. Prefer walkable ground
-   and select any permitted steep fallback in the same traversal. Keep
-   launch, water precedence, departure and carrier policy in Trailblazer.
-   Validate the active registered source and probe radius in (0, 4,096]
-   before submitting spatial motion.
-3. Verify synchronous spatial sampling against the native index in each
-   supported mode. [Bounded probes](../site/guides/QUERY_SERVICES.md#bounded-support-queries)
-   require the corresponding pure world. Preserve unsupported-mode status
-   and charged work. Never silently retry without a budget. Top-down
-   returns `NotApplicable` without probing.
+[Planar support](../../src/Gravitas/Queries/2D/Support/Physics2DSupportHit.cs)
+now preserves the selected part ID and material just like
+[3D](../../src/Gravitas/Queries/3D/Support/Physics3DSupportHit.cs).
+Both adapters use that friction. Both hits expose a compact registration
+token so the host can follow a carrier without keeping the full sample.
+Removing and registering the same object again invalidates the old token.
+The original material stays a snapshot even when a part changes.
+
+Both spatial adapter paths use [physical support](../site/guides/QUERY_SERVICES.md#physical-3d-support).
+They validate the source before submission and require a radius in
+(0, 4,096]. `PreferAngle` compares competing surfaces before reducing
+a mesh or compound. It uses Move's inclusive angle cutoff and keeps
+the nearest upward-facing fallback in the same traversal. A live Move
+replacement changes the winner at the exact cutoff. Generic sweeps,
+dot-based selection and automatic grounding retain their own rules.
+
+Synchronous spatial probes use the native index in ThreeD, Both and Mixed.
+[Bounded probes](../site/guides/QUERY_SERVICES.md#bounded-support-queries)
+require the matching pure mode. Unsupported modes spend zero work and
+never retry. The planar adapter requires TwoD. Top-down skips support.
+Water and launch policy remain with Trailblazer. A departing rider
+can read the launch surface from the previous motor state.
 
 | Probe outcome | Adapter contract |
 | --- | --- |
 | Complete, usable witness | `Found` with current frame, owner lifetime and representable point. Apply departure policy separately. |
 | Complete miss | `NoSupport`. Clear old contact and carrier evidence. |
-| Incomplete or unusable evidence | `Unavailable`. Discard partial hits. Document the change from the synchronous spatial `NoSupport` result for an unrepresentable point. |
+| Incomplete or unusable evidence | `Unavailable`. Discard partial hits. This includes an unrepresentable point, formerly a synchronous spatial `NoSupport`. |
 
-**Exit.** Compare bounded and synchronous results with ample room. Test
-exact and one-short discovery, candidate, geometry and scratch limits,
-including exhaustion after seeing a valid hit. Verify a stale view,
-overflow, reset and scratch reuse. Land provider changes before consumers
-and record the downstream pin update needed after review.
+**Regression checks.** The original adapter failed 16 of the first 24
+focused cases. Keep the [12A controls](#phase-12a) plus
+`GravitasNavigator3DSupportBudgetTests` for exact and one-short work
+and scratch, exhaustion after a valid hit, stale views, overflow and
+reuse. A floor can physically block a descent even when the controller
+has no usable support. Compare both the request and the accepted pose.
+Keep callback replacement and frame freshness in [12C](#phase-12c).
+
+**Verified on Windows x64, .NET 10.0.16.** The coordinated source build
+passed both raw gates at 100% per assembly and both DocFX builds with
+warnings treated as errors. Adapter DLLs matched the sibling builds.
+
+| Profile | Gravitas | Trailblazer core | Adapter |
+| --- | ---: | ---: | ---: |
+| Release | 10,378 | 5,693 | 318 |
+| ReleaseLean | 10,238 | 5,446 | 295 |
+
+The planar adapter now holds a 16-byte registration token between frames.
+Its object size fell from 576 to 464 bytes. The temporary planar hit grew
+from 128 to 168 bytes and the spatial probe from 96 to 112 bytes.
+
+**Frame comparison.** Compare Gravitas `05ce8445` and Trailblazer
+`a915855d` against the coordinated change. Use the surface-selection
+scenes above with the floor collision enabled on both builds, one idle
+walker and no sliding motion. Repeat complete frames with and without
+ample budgets. Six alternating pairs of 2,000-frame runs and four longer
+pairs of 5,000-frame runs allocated 0 B on the warm thread. The longer
+runs measured the third pass after 1,500 warmup steps per case. These
+are local comparisons under variable machine load.
+
+| Spatial scene | Synchronous µs/frame | Bounded µs/frame |
+| --- | ---: | ---: |
+| Flat floor | 5.21 → 5.08 | 7.51 → 7.51 |
+| Steep sphere alone | 8.18 → 8.55 | 10.61 → 11.09 |
+| Both in one compound | 13.97 → 8.18 | 16.61 → 10.85 |
+
+Only the compound consistently improved across both run lengths.
+Its winner changed from the steep sphere to the floor. Median cycles
+fell 42% and 36% in the longer runs. Slope-only cycles moved by −4%
+and +0.2% in the shorter runs and +2.1% and +1.7% in the longer ones.
+Repeat the isolated slope with Slide enabled in 12C.
+
+Bounded side-view compound cycles rose 1.1% in short runs and 5.6%
+in longer runs. Frame p99 in the latter moved from 149 to 236 µs.
+Isolating this scene gave mixed results. Alternate 1,200 calls to
+`RefreshSupport` with 1,200 complete frames for 18 blocks per process.
+Using the last ten blocks of six fresh pairs, median probe cycles fell
+0.4% and pooled frame cycles rose 2%. Four pairs had cheaper frames
+and two cost more. Recheck tails alongside ordinary travel in 12C
+before attributing a recurring cost to the supplier or carrier check.
+
+On six fresh .NET 10 process pairs, the first synchronous floor frame
+compiled 580 methods versus 545. Median current-thread compilation
+rose from 46.75 to 48.90 ms and the containing frame from 48.99 to
+51.19 ms. Three more pairs confirmed the method counts. The next two
+frames compiled zero methods on the simulation thread in either mode.
+The compilation trace included physical filtering and support selection.
+The lone floor never reached the competing-angle comparison.
+
+In three more process pairs the host called synchronous `QuerySupport`
+on the same floor before the first frame. The probe compiled 138 → 140
+methods. The following frame compiled 452 → 440 and took 38.40 → 37.40 ms
+at the median. This moves setup work earlier. Keep the physical filters
+and leave warmup to the host. Separate first use from steady-state timing
+in 12C.
+
+**Integration order.** Land Gravitas first, then update Trailblazer's
+develop CI pins for Gravitas and its matching GridForge revision
+(`f5d025e` for this run). Rebuild all peers. See the
+[migration notes](../MIGRATION.md#read-the-surface-that-supports-a-walker).
 
 <a id="phase-12c"></a>
 
@@ -2278,7 +2348,7 @@ migration guides with tested examples and intentional differences.
 
 Suggested commits after migration
 
-- Gravitas — `fix(queries): preserve the selected planar support material`
+- Gravitas — `feat(queries): retain support suppliers and prefer walkable angles`
 - Trailblazer — `fix(gravitas)!: ground walkers on the selected physical surface`
 
 <a id="phase-13"></a>

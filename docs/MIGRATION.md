@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Read the surface that supports a walker
+
+Rebuild consumers that pass `Physics2DSupportHit` or `Physics3DSupportQuery`
+by value. For compound floors read `support.Material` and `support.PartId`
+in either dimension. Keep `support.Registration` for carrier identity and
+resample after geometry or material changes. Use `IsSupportSource` on
+the matching query service before submitting physical motion.
+
+Controllers using slope angles can opt into
+[`Physics3DSupportQuery.PreferAngle`](site/guides/QUERY_SERVICES.md#physical-3d-support).
+Existing dot thresholds still work. Update peers together when changing
+selection or friction. No saved records change.
+
 ### Resolve physics partitions on the scan cell
 
 `PhysicsPartition` and `PhysicsPartition2D` now derive from

@@ -112,6 +112,8 @@ public sealed class BoundedFloorProbe
 
 Only `Completed` certifies the answer. A null support then means a miss.
 Otherwise the hit follows [physical support selection](QUERY_SERVICES.md#physical-3d-support).
+Use `Physics3DSupportQuery.PreferAngle` for a controller with an inclusive
+angle cutoff in degrees. Both query overloads use the same preference.
 Every incomplete attempt clears support and reports the work charged.
 `WorkBudgetExceeded` and `ScratchCapacityExceeded` distinguish effort from
 storage. `WorldNotReady` requires a stable, reconciled world. `Stale` means
@@ -120,6 +122,10 @@ bounds exceed the coordinate range. `UnsupportedRuntimeMode` rejects other
 modes before discovery. Serialize calls with world mutation.
 
 ### 2D
+
+For [physical support](QUERY_SERVICES.md#physical-2d-support), use
+`support.Hit.Collider` for owner motion and `support.Material` for friction.
+The supplying part can override the owner's material.
 
 2D queries operate over `Vector2d` values in the X/Z plane. All-hit results sort
 by distance and collider ID.

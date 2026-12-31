@@ -64,6 +64,33 @@ public readonly struct Physics3DSupportQuery
         Layers = layers;
     }
 
+    /// <summary>Prefers surfaces within an angle from up while retaining a steeper fallback.</summary>
+    /// <remarks>Compares <see cref="Vector3d.Angle(Vector3d, Vector3d)"/> to the inclusive limit before
+    /// selecting a compound part or mesh triangle. The minimum dot still determines eligibility.</remarks>
+    /// <param name="source">Active registered collider whose physical collision filters apply.</param>
+    /// <param name="center">Sphere center in world coordinates.</param>
+    /// <param name="radius">Positive radius in world units, at most 4,096.</param>
+    /// <param name="up">Nonzero world-space direction opposite travel. The probe normalizes it.</param>
+    /// <param name="distance">Positive travel distance in world units.</param>
+    /// <param name="minimumNormalDot">Inclusive normal/up threshold in (0, 1].</param>
+    /// <param name="maximumPreferredAngle">Inclusive preferred angle in degrees from 0 through 180.</param>
+    /// <param name="layers">Included support layers in addition to physical collision filters.</param>
+    /// <returns>A probe preferring qualifying angles, then the nearest eligible hit.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <exception cref="System.ArgumentException">The radius, travel, up, minimum dot or angle is invalid.</exception>
+    public static Physics3DSupportQuery PreferAngle(LSCollider source, Vector3d center, Fixed64 radius,
+        Vector3d up, Fixed64 distance, Fixed64 minimumNormalDot, Fixed64 maximumPreferredAngle, PhysicsLayerMask layers)
+        => new(source, center, radius, up, distance, minimumNormalDot, layers, maximumPreferredAngle);
+
+    private Physics3DSupportQuery(LSCollider source, Vector3d center, Fixed64 radius,
+        Vector3d up, Fixed64 distance, Fixed64 minimumNormalDot, PhysicsLayerMask layers, Fixed64 maximumPreferredAngle)
+        : this(source, center, radius, up, distance, minimumNormalDot, layers)
+    {
+        ChronicleGuard.ThrowIfArgument(maximumPreferredAngle < Fixed64.Zero || maximumPreferredAngle > Fixed64.OneEighty,
+            nameof(maximumPreferredAngle), "Preferred angle must be in [0, 180] degrees.");
+        MaximumPreferredAngle = maximumPreferredAngle;
+    }
+
     /// <summary>Gets the registered collider whose physical collision policy applies.</summary>
     public LSCollider Source { get; }
     /// <summary>Gets the initial probe center in native physics coordinates.</summary>
@@ -77,8 +104,21 @@ public readonly struct Physics3DSupportQuery
     /// <summary>Gets the inclusive normal/up threshold in (0, 1].</summary>
     public Fixed64 MinimumNormalDot { get; }
     /// <summary>Gets the normal threshold preferred over nearer eligible hits.</summary>
-    /// <value>Defaults to <see cref="MinimumNormalDot"/> for ordinary nearest-hit selection.</value>
+    /// <value>Equals <see cref="MinimumNormalDot"/> for nearest-hit and angle-based selection.</value>
     public Fixed64 PreferredNormalDot { get; }
+    /// <summary>Gets the inclusive preferred angle from up in degrees, or null for dot-based selection.</summary>
+    public Fixed64? MaximumPreferredAngle { get; }
     /// <summary>Gets the included support layers, in addition to physical collision filters.</summary>
     public PhysicsLayerMask Layers { get; }
+
+    // Compare only competing hits. Quantized normals can have the same dot
+    // but different angles after accounting for their actual lengths.
+    internal int ComparePreference(Vector3d candidate, Fixed64 candidateDot, Vector3d current, Fixed64 currentDot)
+    {
+        if (MaximumPreferredAngle is not Fixed64 limit)
+            return PhysicsHitSelectionPolicy.PreferSupport(candidateDot, currentDot, PreferredNormalDot);
+        bool currentPreferred = current == Up || Vector3d.Angle(Up, current) <= limit;
+        bool candidatePreferred = candidate == Up || Vector3d.Angle(Up, candidate) <= limit;
+        return currentPreferred.CompareTo(candidatePreferred);
+    }
 }

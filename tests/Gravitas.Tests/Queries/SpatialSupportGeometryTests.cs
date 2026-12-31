@@ -27,6 +27,13 @@ public sealed class SpatialSupportGeometryTests
         var slope = Find(context, Probe(Fixed64.Half, Fixed64.Half));
         Assert.True(slope.Normal.Y > Fixed64.Half && slope.Normal.Y < walkable);
         Assert.True(slope.Distance < Fixed64.One);
+        Physics3DHit ByAngle(Fixed64 limit) => Find(context, Physics3DSupportQuery.PreferAngle(
+            source, new Vector3d(0, 3, 0), Fixed64.Half, Vector3d.Up, (Fixed64)3,
+            Fixed64.Half, limit, PhysicsLayerMask.All));
+
+        Fixed64 angle = Vector3d.Angle(Vector3d.Up, slope.Normal);
+        Assert.Equal(slope, ByAngle(angle));
+        Assert.Equal(Vector3d.Up, ByAngle(angle - Fixed64.MinIncrement).Normal);
         foreach (var min in new[] { Fixed64.Half, walkable })
         {
             var floor = Find(context, Probe(min, walkable));

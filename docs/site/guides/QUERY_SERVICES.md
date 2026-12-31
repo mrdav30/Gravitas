@@ -463,10 +463,23 @@ Initial contact has distance zero. Both thresholds are inclusive and must
 satisfy `0 < minimum <= preferred <= 1`. Omit the preference to choose
 the nearest qualifying surface.
 
+If the controller tests slope in degrees, use
+`Physics3DSupportQuery.PreferAngle` with its inclusive
+`maximumPreferredAngle` instead of `preferredNormalDot`. The minimum
+dot still filters hits. For example, with `minimumNormalDot` set to
+`Fixed64.MinIncrement` and a 45-degree preference, a floor beats a
+nearer 50-degree slope. If only the slope is present you still get
+its contact. This comparison uses `Vector3d.Angle` against the probe's
+up direction. Two fixed-point normals can share an up dot but have
+different lengths and angles.
+
 The synchronous call searches the native 3D index in any runtime mode,
 including `Both` and `Mixed`. It can reconcile pending grid changes and grow
 buffers. A planar slab belongs to the mixed service. The source must be
-active and registered in this context. Invalid arguments throw.
+active and registered in this context. Before submitting motion,
+`context.Query3D.IsSupportSource(collider)` checks the live registration,
+including whether deactivation has started. The query checks again
+at sampling time. Invalid arguments throw.
 Only bodyless, static and kinematic solid targets can supply support. At
 least one participant needs a body. The include mask, layer matrix, both
 physical ignore masks, hierarchy and linked-joint rules all apply.
@@ -483,7 +496,8 @@ On `Found`, `support.Hit` identifies the registered owner and preserves the
 target anchor, normal and travel. `Material` comes from the supplying shape.
 `PartId` identifies its part within a compound and is default for a single
 shape. `SampledFrame` dates the sample. `IsCurrentLifetime` checks whether the
-same registration survives. Query again after movement, material changes or
+same registration survives. To follow a carrier, keep `support.Registration`.
+Its `CurrentCollider` becomes null on removal or reuse. Query again after movement, material changes or
 part edits. `NoSupport` certifies a completed miss. `WorldNotReady` and
 `Unrepresentable` leave the result empty and cannot establish a miss.
 
@@ -530,13 +544,24 @@ var probe = new Physics2DSupportQuery(
 Physics2DSupportQueryStatus status = context.Query2D.QuerySupport(probe, out var support);
 ```
 
-`Found` returns a target-surface `Physics2DHit`, not the probe center, along
-with `SampledFrame` and `IsCurrentLifetime`. The lifetime check rejects default,
-removed, reset, and recycled registrations; it does not certify that a moving
-surface still occupies its sampled position. `NoSupport` means the complete
-probe found no eligible surface. `WorldNotReady` and `Unrepresentable` are not
-evidence of empty space; all non-`Found` results clear the hit. Invalid request
-arguments or a source not actively registered in this context throw.
+On `Found`, use `support.Hit` for the surface point and the registered
+collider that carries the walker. Use `support.Material` for the surface
+underfoot. For example, a slippery ramp inside a rough compound keeps its
+own friction. `support.PartId` identifies the part within that compound
+and is the default ID for a single shape. Both query overloads return the
+same information.
+
+`SampledFrame` records when the probe ran. `IsCurrentLifetime` rejects
+removed, reset and recycled registrations. Keep `support.Registration`
+for a moving platform and check `CurrentCollider` before reading its pose.
+Resample after motion, material
+changes or part edits, even if the owner is still registered.
+
+`NoSupport` means a completed probe found no eligible surface.
+`WorldNotReady` and `Unrepresentable` leave the question open. Every
+non-`Found` result clears the hit. Invalid requests throw. Before submitting
+motion, `context.Query2D.IsSupportSource(body.Collider)` checks that the
+source is active in this world and has not started deactivating.
 
 Support includes bodyless, static, and kinematic targets, but excludes triggers
 and dynamic carriers. It respects both colliders' physical ignore masks, the

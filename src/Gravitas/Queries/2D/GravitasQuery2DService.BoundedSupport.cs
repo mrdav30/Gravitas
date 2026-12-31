@@ -54,7 +54,7 @@ public sealed partial class GravitasQuery2DService
                 new Vector3d(max.X, Fixed64.Zero, max.Y), planar: true, ref meter, out voxelCount, out ulong sequence);
             if (status != PhysicsQueryExecutionStatus.Completed)
                 return status;
-            Physics2DHit? closest = null;
+            Physics2DSupportHit closest = default;
             for (int i = 0; i < voxelCount; i++)
             {
                 var voxel = scratch.Voxels[i]!;
@@ -72,8 +72,8 @@ public sealed partial class GravitasQuery2DService
             }
 
             status = PhysicsQueryScratch.CheckView(_context, sequence, ref meter);
-            if (status == PhysicsQueryExecutionStatus.Completed && closest.HasValue)
-                support = new Physics2DSupportHit(closest.Value, _context.FrameCount);
+            if (status == PhysicsQueryExecutionStatus.Completed && closest.Hit.Collider != null)
+                support = closest;
             return status;
         }
         finally
@@ -85,7 +85,7 @@ public sealed partial class GravitasQuery2DService
 
     private PhysicsQueryExecutionStatus VisitBoundedSupportPartition(
         WorldVoxelIndex voxel, PhysicsPartition2D partition, in Physics2DSupportQuery request,
-        Vector2d end, Vector2d min, Vector2d max, PhysicsQueryScratch scratch, ref PhysicsQueryMeter meter, ref Physics2DHit? closest)
+        Vector2d end, Vector2d min, Vector2d max, PhysicsQueryScratch scratch, ref PhysicsQueryMeter meter, ref Physics2DSupportHit closest)
     {
         var status = VisitBoundedSupportMembership(voxel, partition.ContainedDynamicObjects, request, end, min, max,
             scratch, ref meter, ref closest);
@@ -100,7 +100,7 @@ public sealed partial class GravitasQuery2DService
 
     private PhysicsQueryExecutionStatus VisitBoundedSupportMembership(
         WorldVoxelIndex voxel, SwiftSortedList<int>? membership, in Physics2DSupportQuery request,
-        Vector2d end, Vector2d min, Vector2d max, PhysicsQueryScratch scratch, ref PhysicsQueryMeter meter, ref Physics2DHit? closest)
+        Vector2d end, Vector2d min, Vector2d max, PhysicsQueryScratch scratch, ref PhysicsQueryMeter meter, ref Physics2DSupportHit closest)
     {
         if (membership == null || membership.Count == 0)
             return PhysicsQueryExecutionStatus.Completed;
@@ -131,7 +131,7 @@ public sealed partial class GravitasQuery2DService
 
     private PhysicsQueryExecutionStatus VisitBoundedSupportCandidate(
         LSCollider2D collider, in Physics2DSupportQuery request, Vector2d end,
-        ref PhysicsQueryMeter meter, ref Physics2DHit? closest)
+        ref PhysicsQueryMeter meter, ref Physics2DSupportHit closest)
     {
         if (!meter.ChargeCandidates(_context.Constraints2D.LinkedCollisionProbeLimit))
             return PhysicsQueryExecutionStatus.WorkBudgetExceeded;
