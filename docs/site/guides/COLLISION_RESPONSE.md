@@ -161,8 +161,11 @@ For example, a body sliding along a frictionless floor may need no
 further support impulse. After storing a single compact 3D row with no
 friction or bounce, the solver can keep its nonnegative load when neither
 body spins and the velocities agree on every component used by the unit
-normal. It checks again on every pass. A closing velocity or new spin
-from another contact sends the row back through the solver.
+normal. It checks again on every pass. If a neighboring contact changes
+the motion, the solver recalculates the impulse from the live velocities,
+the original moment arms and the latest stored load. It can release part
+or all of that load as the bodies separate. A fallback normal or a result
+outside compact arithmetic still goes through full contact preparation.
 
 For one 3D contact, the solver can reuse the prepared contact from the
 warm start for the velocity calculation. If the cached impulse cannot be

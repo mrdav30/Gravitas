@@ -17,8 +17,9 @@ internal struct ContactGroup
     internal int Count;
     private ManifoldContact _contact0, _contact1, _contact2, _contact3;
 
-    // Refinement only needs the normal, not the full witness and materials.
+    // Refinement reads the single row without copying both witness anchors.
     internal readonly Vector3d FirstNormal => _contact0.Normal;
+    internal readonly ulong FirstContactId => _contact0.ContactId;
 
     internal int Add(in ManifoldContact contact)
     {

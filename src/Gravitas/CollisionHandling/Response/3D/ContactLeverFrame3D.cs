@@ -15,7 +15,7 @@ internal readonly struct ContactLeverFrame3D
     internal readonly Vector3d Origin;
     private readonly FixedQuaternion _rotation;
     private readonly Vector3d _pivot;
-    private readonly ContactLever3D _first;
+    internal readonly ContactLever3D First;
 
     internal ContactLeverFrame3D(SolidBody? body, in ContactAnchor center, in ContactAnchor first)
     {
@@ -27,9 +27,9 @@ internal readonly struct ContactLeverFrame3D
         Origin = center.Origin;
         _rotation = center.Rotation;
         _pivot = center.LocalPoint;
-        _first = ContactLever3D.Create(first, center);
+        First = ContactLever3D.Create(first, center);
     }
 
     internal ContactLever3D Resolve(in ContactAnchor point, bool first) =>
-        first ? _first : ContactLever3D.Create(point, new ContactAnchor(Origin, _rotation, _pivot));
+        first ? First : ContactLever3D.Create(point, new ContactAnchor(Origin, _rotation, _pivot));
 }

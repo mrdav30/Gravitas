@@ -9,6 +9,63 @@ namespace Gravitas.Tests.CollisionHandlingTests;
 
 public sealed class ContactGroupResponseTests
 {
+    [Fact]
+    public void Refinement_ShouldUseExactResponseWhenRelativeVelocityOutgrowsCompactArithmetic()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        scenario.Context.Environment.MaxSpeed = Fixed64.MaxValue;
+        scenario.Context.Environment.MaxFallSpeed = Fixed64.MaxValue;
+        var first = scenario.CreateSphere(Vector3d.Zero);
+        var second = scenario.CreateSphere(Vector3d.Right);
+        first.Collider.Material = second.Collider.Material = PhysicsMaterial.Frictionless;
+        var pair = scenario.CreatePair(first.Collider, second.Collider);
+        pair.Manifold.SetContact(Vector3d.Zero, Vector3d.Right, Fixed64.Zero, Vector3d.Right);
+        CollisionResponse.PrepareSolve(pair);
+        CollisionResponse.CalculateImpulse(pair, true, true);
+
+        // Each endpoint and the resulting impulse fit. Their relative speed does not.
+        first.Body.ApplyCollisionLinearVelocityDelta(Vector3d.Right * Fixed64.MaxValue);
+        second.Body.ApplyCollisionLinearVelocityDelta(Vector3d.Left * Fixed64.MaxValue);
+        Assert.False(CollisionResponse.CalculateImpulse(pair, false, false));
+        Assert.Equal(Vector3d.Zero, first.Body.LinearVelocity);
+        Assert.Equal(Vector3d.Zero, second.Body.LinearVelocity);
+        Assert.True(pair.TryGetWarmStartImpulse(pair.Manifold.PrimaryContact.ContactId, out var load));
+        Assert.Equal(Fixed64.MaxValue, load.NormalImpulse);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Refinement_ShouldReleaseOnlyTheRemainingLoadWhenAnotherContactSeparatesTheBodies(bool useFallback)
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        var first = scenario.CreateSphere(Vector3d.Zero);
+        var second = scenario.CreateSphere(Vector3d.Right);
+        var pair = scenario.CreatePair(first.Collider, second.Collider);
+        pair.Manifold.AddContact(Vector3d.Zero, Vector3d.Right, Fixed64.Zero,
+            useFallback ? Vector3d.Zero : Vector3d.Right, PhysicsMaterial.Frictionless, PhysicsMaterial.Frictionless);
+        ulong id = pair.Manifold.PrimaryContact.ContactId;
+
+        first.Body.ApplyCollisionLinearVelocityDelta(Vector3d.Right);
+        second.Body.ApplyCollisionLinearVelocityDelta(Vector3d.Left);
+        CollisionResponse.PrepareSolve(pair);
+        CollisionResponse.CalculateImpulse(pair, true, true);
+        Assert.True(pair.TryGetWarmStartImpulse(id, out var initial));
+        Assert.Equal(Fixed64.One, initial.NormalImpulse);
+
+        second.Body.ApplyCollisionLinearVelocityDelta(Vector3d.Right * Fixed64.Two);
+        Assert.False(CollisionResponse.CalculateImpulse(pair, false, false));
+        Assert.Equal(Vector3d.Right, first.Body.LinearVelocity);
+        Assert.Equal(Vector3d.Right, second.Body.LinearVelocity);
+        Assert.True(pair.TryGetWarmStartImpulse(id, out var released));
+        Assert.Equal(Fixed64.Zero, released.NormalImpulse);
+
+        second.Body.ApplyCollisionLinearVelocityDelta(Vector3d.Right);
+        Assert.True(CollisionResponse.CalculateImpulse(pair, false, false));
+        Assert.Equal(Vector3d.Right, first.Body.LinearVelocity);
+        Assert.Equal(Vector3d.Right * Fixed64.Two, second.Body.LinearVelocity);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

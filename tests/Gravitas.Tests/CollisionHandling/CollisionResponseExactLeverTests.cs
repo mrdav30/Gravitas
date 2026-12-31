@@ -1255,8 +1255,10 @@ public sealed class CollisionResponseExactLeverTests
         replacement.NormalImpulse.Should().Be(Fixed64.Zero);
     }
 
-    [Fact]
-    public void CalculateImpulse_WhenNormalDeltaWouldOverflowCurrentVelocity_ShouldRejectPairedMutation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CalculateImpulse_WhenNormalDeltaWouldOverflowCurrentVelocity_ShouldRejectPairedMutation(bool refine)
     {
         using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();
         scenario.Context.Environment.MaxSpeed = Fixed64.MaxValue;
@@ -1267,11 +1269,6 @@ public sealed class CollisionResponseExactLeverTests
             scenario.CreateSphere(Vector3d.Right);
         left.Collider.Material = PhysicsMaterial.Frictionless;
         right.Collider.Material = PhysicsMaterial.Frictionless;
-        left.Body.ApplyCollisionLinearVelocityDelta(
-            Vector3d.Right * Fixed64.MaxValue);
-        right.Body.ApplyCollisionLinearVelocityDelta(
-            Vector3d.Right * Fixed64.MaxValue);
-        right.Body.ApplyCollisionAngularVelocityDelta(Vector3d.Forward);
         CollisionPair pair =
             scenario.CreatePair(left.Collider, right.Collider);
         pair.Manifold.SetContact(
@@ -1280,6 +1277,18 @@ public sealed class CollisionResponseExactLeverTests
                 right.Body.WorldCenterOfMass + Vector3d.Up),
             Fixed64.Zero,
             Vector3d.Right);
+        if (refine)
+        {
+            CollisionResponse.PrepareSolve(pair);
+            CollisionResponse.CalculateImpulse(pair, true, true);
+            Assert.True(pair.TryGetWarmStartImpulse(pair.Manifold.PrimaryContact.ContactId, out _));
+        }
+
+        left.Body.ApplyCollisionLinearVelocityDelta(
+            Vector3d.Right * Fixed64.MaxValue);
+        right.Body.ApplyCollisionLinearVelocityDelta(
+            Vector3d.Right * Fixed64.MaxValue);
+        right.Body.ApplyCollisionAngularVelocityDelta(Vector3d.Forward);
         Vector3d leftLinear = left.Body.LinearVelocity;
         Vector3d leftAngular = left.Body.AngularVelocity;
         Vector3d rightLinear = right.Body.LinearVelocity;

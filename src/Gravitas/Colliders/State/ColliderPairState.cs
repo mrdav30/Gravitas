@@ -73,16 +73,28 @@ internal struct ColliderPairState<TPair>
 
     public static ulong PartnerBit(int id) => 1UL << (id & 63);
 
-    // Built once per source before dispatch. Promoted storage cannot be
-    // scanned in bounded time. A set bit always requires an exact lookup.
+    // Bound the scan by physical slots, including holes left by removals.
+    // A set bit always requires an exact lookup in either direction.
     public ulong GetPartnerMask()
     {
         if (_storage == null)
             return 0;
-        if (_storage.Pairs != null || _storage.Holders != null)
+        if (_storage.Pairs is { Capacity: > FirstGrowth }
+            || _storage.Holders is { EnumerationSlotCount: > FirstGrowth })
             return ulong.MaxValue;
 
         ulong mask = 0;
+        if (_storage.Pairs is { } pairs)
+            foreach (var pair in pairs)
+                mask |= PartnerBit(pair.Key);
+        if (_storage.Holders is { } holders)
+            foreach (int id in holders)
+                mask |= PartnerBit(id);
+
+        // The two directions promote independently and may release Links.
+        if ((_ownedMask | _holderMask) == 0)
+            return mask;
+
         for (int i = 0; i < Slots; i++)
         {
             ref Link link = ref _storage.Links[i];

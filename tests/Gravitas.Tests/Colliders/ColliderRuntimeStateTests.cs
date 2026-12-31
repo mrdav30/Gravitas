@@ -26,7 +26,12 @@ public sealed class ColliderRuntimeStateTests
             if (holders) grown.TryAddCollisionPairHolder(id);
             else grown.TryAddCollisionPair(id, pair);
         grown.Clear(pool);
-        grown.GetPartnerMask().Should().Be(ulong.MaxValue);
+        grown.GetPartnerMask().Should().Be(0UL);
+        long reuseStart = GC.GetAllocatedBytesForCurrentThread();
+        for (int id = 0; id < 7; id++)
+            if (holders) grown.TryAddCollisionPairHolder(id);
+            else grown.TryAddCollisionPair(id, pair);
+        (GC.GetAllocatedBytesForCurrentThread() - reuseStart).Should().Be(0);
 
         // Warm the first closed-generic pop outside the measured interval.
         var warm = new ColliderPairState<object>();
@@ -179,7 +184,7 @@ public sealed class ColliderRuntimeStateTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void PairState_PartnerMask_ShouldFallBackAfterPromotion(bool holder)
+    public void PairState_PartnerMask_ShouldIncludeBothDirectionsAfterOnePromotes(bool holder)
     {
         var state = new ColliderPairState<object>();
         state.GetPartnerMask().Should().Be(0UL);
@@ -196,10 +201,45 @@ public sealed class ColliderRuntimeStateTests
             else state.TryRemoveCollisionPair(id, out _);
         }
 
-        state.GetPartnerMask().Should().Be(ulong.MaxValue);
+        if (holder) state.TryAddCollisionPair(11, new object());
+        else state.TryAddCollisionPairHolder(11);
+        state.GetPartnerMask().Should().Be((1UL << 7) | (1UL << 11));
         var cursor = state.Read();
         if (holder) cursor.NextHolder().Should().Be(7);
         else cursor.NextOwned().Should().NotBeNull();
+    }
+
+    [Fact]
+    public void PairState_PartnerMask_ShouldKeepAliasedPartnerAfterBothDirectionsPromote()
+    {
+        var state = new ColliderPairState<object>();
+        for (int id = 0; id < 8; id++)
+        {
+            state.TryAddCollisionPair(id, new object());
+            state.TryAddCollisionPairHolder(id + 64);
+        }
+
+        state.TryRemoveCollisionPair(3, out _);
+        state.GetPartnerMask().Should().Be(255UL);
+        state.TryRemoveCollisionPairHolder(67);
+        state.GetPartnerMask().Should().Be(247UL);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PairState_PartnerMask_ShouldFallBackForSparseOversizedStorage(bool holder)
+    {
+        var state = new ColliderPairState<object>();
+        for (int id = 0; id <= 40; id++)
+            if (holder) state.TryAddCollisionPairHolder(id);
+            else state.TryAddCollisionPair(id, new object());
+
+        for (int id = 0; id < 40; id++)
+            if (holder) state.TryRemoveCollisionPairHolder(id);
+            else state.TryRemoveCollisionPair(id, out _);
+
+        state.GetPartnerMask().Should().Be(ulong.MaxValue);
     }
 
     [Fact]

@@ -315,11 +315,13 @@ bounds. Exact touching remains eligible for narrow phase. Retained pairs
 still run through their normal update and retirement paths so separation
 and exit notifications can reach both endpoints.
 
-For a dynamic collider with compact pair storage, distribution can identify
-a lone existing partner even when the other collider owns the pair. Only
-that partner needs a separation check. All other candidates must overlap
-because response waits until distribution finishes. With several links or
-larger pair tables, the service checks ownership in both directions.
+Before spatial distribution, each dynamic source summarizes its existing
+partners in a 64-bit mask. Both ownership directions contribute. For
+separated bounds, a clear bit rules out a retained pair. A set bit still
+requires an exact lookup because IDs 64 apart share a bit. When scanning
+the partner tables would exceed the slot budget, the service checks
+ownership directly. Removed entries can leave holes, so the budget uses
+physical slots rather than the number of live pairs.
 
 Pair culling may delay checks only for non-colliding retained pairs according to
 stable distance, velocity, age, and size scores. It must not skip active

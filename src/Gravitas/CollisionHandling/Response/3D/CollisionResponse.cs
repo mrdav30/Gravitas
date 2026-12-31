@@ -74,11 +74,38 @@ public static partial class CollisionResponse
 
         if (!pair.ResponseSnapshot.IsValid) PrepareSolve(pair);
         ref ContactSolveState3D impact = ref pair.ResponseSnapshot;
-        if ((impact.CanRetainNormalImpulse & !applyCachedImpulse & !applyPositionCorrection)
-            && ContactNormalImpulse3D.HasNoNormalMotion(pair.Manifold.GetGroup(0).FirstNormal,
-                ResolveLinearVelocity(bodyA.Body), ResolveAngularVelocity(bodyA.Body),
-                ResolveLinearVelocity(bodyB.Body), ResolveAngularVelocity(bodyB.Body)))
-            return true;
+        if (impact.CanRetainNormalImpulse & !applyCachedImpulse & !applyPositionCorrection)
+        {
+            ref readonly ContactGroup row = ref pair.Manifold.GetGroup(0);
+            Vector3d normal = row.FirstNormal;
+            Vector3d linearA = ResolveLinearVelocity(bodyA.Body);
+            Vector3d angularA = ResolveAngularVelocity(bodyA.Body);
+            Vector3d linearB = ResolveLinearVelocity(bodyB.Body);
+            Vector3d angularB = ResolveAngularVelocity(bodyB.Body);
+            if (ContactNormalImpulse3D.HasNoNormalMotion(normal, linearA, angularA, linearB, angularB))
+                return true;
+
+            // A neighboring constraint can change motion but not this row's levers
+            // or material. Reuse only a stored, compact, frictionless, inelastic row.
+            // Unresolved normals and wide arithmetic still need full contact setup.
+            // A missing warm start has zero load, as in TryCreateContact.
+            pair.TryGetWarmStartImpulse(row.Key, row.FirstContactId, out var cached);
+            if (normal.IsNormalized()
+                && ContactNormalImpulse3D.TryCalculateAccumulatedDeltaWithImpact(
+                    bodyA.Body, linearA, angularA, impact.CenterA.First.Vector,
+                    bodyB.Body, linearB, angularB, impact.CenterB.First.Vector,
+                    normal, Fixed64.Zero, Fixed64.Zero, cached.NormalImpulse,
+                    impact.LinearA, impact.AngularA, impact.LinearB, impact.AngularB, out var result)
+                && TryApplyNormalImpulse(pair, bodyA.Body, bodyB.Body, normal, result))
+            {
+                if (result.ImpulseScalar == Fixed64.Zero)
+                    return true;
+
+                pair.StoreWarmStartImpulse(row.Key, row.FirstContactId, normal,
+                    cached.NormalImpulse + result.ImpulseScalar, Fixed64.Zero, Fixed64.Zero);
+                return false;
+            }
+        }
 
         // Re-establish eligibility only after a successful store.
         impact.CanRetainNormalImpulse = false;
@@ -130,7 +157,8 @@ public static partial class CollisionResponse
                 if (!resolved)
                     resolved = TryCalculateExactNormalResult(pair, contact, responsePositionA,
                         responsePositionB, threshold, Fixed64.One, out normalResult);
-                if (!resolved || !TryApplyNormalImpulse(pair, contact, normalResult))
+                if (!resolved || !TryApplyNormalImpulse(
+                        pair, bodyA.Body, bodyB.Body, contact.Normal, normalResult))
                 {
                     RejectResponse(pair, contact);
                     continue;
@@ -475,7 +503,9 @@ public static partial class CollisionResponse
 
     private static bool TryApplyNormalImpulse(
         CollisionPair pair,
-        in SolverContact3D contact,
+        SolidBody? bodyA,
+        SolidBody? bodyB,
+        Vector3d normal,
         in ContactNormalImpulseResult3D result)
     {
         if (result.LinearVelocityDeltaA == Vector3d.Zero
@@ -487,7 +517,7 @@ public static partial class CollisionResponse
         }
 
         if (!TryPrepareVelocityStates(
-                contact,
+                bodyA, bodyB,
                 result.LinearVelocityDeltaA,
                 result.AngularVelocityDeltaA,
                 result.LinearVelocityDeltaB,
@@ -506,12 +536,12 @@ public static partial class CollisionResponse
         {
             pair.Context.Diagnostics.EmitResponseImpulse(
                 pair,
-                contact.Normal,
+                normal,
                 result.AppliedImpulseScalar,
                 result.NormalVelocity);
         }
         ApplyVelocityStates(
-            contact,
+            bodyA, bodyB,
             linearA,
             angularA,
             linearB,
@@ -639,7 +669,8 @@ public static partial class CollisionResponse
     }
 
     private static bool TryPrepareVelocityStates(
-        in SolverContact3D contact,
+        SolidBody? bodyA,
+        SolidBody? bodyB,
         Vector3d linearA,
         Vector3d angularA,
         Vector3d linearB,
@@ -651,13 +682,13 @@ public static partial class CollisionResponse
     {
         preparedLinearA = preparedAngularA = preparedLinearB = preparedAngularB = default;
         bool firstPrepared =
-            contact.A.Body == null || contact.A.Body.TryPrepareCollisionVelocityState(
+            bodyA == null || bodyA.TryPrepareCollisionVelocityState(
                 linearA,
                 angularA,
                 out preparedLinearA,
                 out preparedAngularA);
         bool secondPrepared =
-            contact.B.Body == null || contact.B.Body.TryPrepareCollisionVelocityState(
+            bodyB == null || bodyB.TryPrepareCollisionVelocityState(
                 linearB,
                 angularB,
                 out preparedLinearB,
@@ -673,7 +704,7 @@ public static partial class CollisionResponse
         Vector3d angularB)
     {
         if (!TryPrepareVelocityStates(
-                contact,
+                contact.A.Body, contact.B.Body,
                 linearA,
                 angularA,
                 linearB,
@@ -687,7 +718,7 @@ public static partial class CollisionResponse
         }
 
         ApplyVelocityStates(
-            contact,
+            contact.A.Body, contact.B.Body,
             preparedLinearA,
             preparedAngularA,
             preparedLinearB,
@@ -696,14 +727,15 @@ public static partial class CollisionResponse
     }
 
     private static void ApplyVelocityStates(
-        in SolverContact3D contact,
+        SolidBody? bodyA,
+        SolidBody? bodyB,
         Vector3d linearA,
         Vector3d angularA,
         Vector3d linearB,
         Vector3d angularB)
     {
-        contact.A.Body?.ApplyCollisionVelocityState(linearA, angularA);
-        contact.B.Body?.ApplyCollisionVelocityState(linearB, angularB);
+        bodyA?.ApplyCollisionVelocityState(linearA, angularA);
+        bodyB?.ApplyCollisionVelocityState(linearB, angularB);
     }
 
     private static void GetExactLevers(

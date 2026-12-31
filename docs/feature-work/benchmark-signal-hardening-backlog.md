@@ -66,9 +66,20 @@ Over four pairs, clash misses fell from 30 to 21 out of 1,000.
 Scenario overruns rose from zero to two. The second process was faster
 in every pair, so the effect on whole fights remains uncertain.
 
-**Next.** Isolate spatial impulse calculation at first contact and
-candidate distribution during the press. Recheck planar clash tails with
-matched host load. Retain the 256-body control, short
+Against `cd60337b`, [spatial partner filtering and refinement](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-refinement)
+reduced full contact preparations from 5,864 to 1,404 at the clash.
+In two rehearsed 512-body comparisons, clash p99 fell from 10.43
+to 8.63 ms across 500 clashes per build. Physics misses fell from
+20 to 5 in 32,000 ticks with no scenario overruns. The size of the
+gain varied with CPU load. Both builds matched replay and allocated
+zero recurring physics bytes. Cold physics misses rose from 1,395
+to 1,469 across 24 pairs, with 12 wins in each direction. At 1,024
+both builds overran the scenario budget on the second strike scan
+in every short run.
+
+**Next.** Recheck planar clash tails with matched host load. For
+spatial scaling, separate retained pair dispatch from narrow-phase
+work and voxel publication. Retain the 256-body control, short
 split-front and 1,024-body comparisons, all six passes, support,
 displacement, ordered hits and replay. Keep [first use](#grv-benchmark-061)
 and the intermittent 24,624 B allocation separate.
