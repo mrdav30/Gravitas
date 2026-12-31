@@ -11008,6 +11008,175 @@ focused tests per profile. All 14 shared fixtures agreed across the
 four x64 lanes. ARM64 and NativeAOT were outside this comparison.
 Local evidence is under `artifacts/melee-cd60337b/`.
 
+<a id="planar-refinement"></a>
+
+#### Planar clashes and retained neighbors
+
+**2026-12-30 · [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058).**
+Start at `48c5309a` with the [spatial comparison](#spatial-refinement)
+runner, CI revisions and default JIT. Run `sustain measure melee-2d 512`
+with 520 rehearsal frames, eight warmup ticks and 250 encounters of
+64 ticks. The first reference missed 10 ms on one of 250 clashes.
+Clash p99 was 9.17 ms, well below the [earlier 12.8 ms](#sustained-melee-512).
+Use matched runs to separate the effect of the change from host load.
+
+**Where the work repeats.** In a separate 64-encounter trace, 121 of
+247 clash samples landed in the prepared island solve. During the hold,
+201 of 1,718 landed in `TryAddExistingResponsePair`. Count calls at
+each stage in two disposable builds over eight encounters. Check the
+recorded work, final state and per-tick candidate, registration, live
+pair, queue, contact preparation and solve counts against the reference.
+
+| Operation at the second clash (frame 81) | Reference | Change |
+| --- | ---: | ---: |
+| Processed candidates | 1,654 | 1,654 |
+| New pairs | 128 | 128 |
+| Live contacts | 892 | 892 |
+| Neighbor visits during expansion | 1,784 | 0 |
+| Cleanup lookups after the snapshot | 892 | 0 |
+| Two-point buffer builds | 5,352 | 892 |
+| Contact rows rebuilt and solved | 5,352 | 5,352 |
+
+Keep the existing pair lookup and callback checks. Skip expansion only when
+every live key is in the processed set. A bounds overlap can miss
+the shape and hide a different unvisited contact in a count comparison.
+Keep the cleanup snapshot for replay. If any visit stamp is missing,
+recheck every entry in order. On withdrawal at frame 98 both builds
+checked all 892 entries.
+
+During single-point refinement, rebuild the row directly. A correction
+can reverse its live normal. Keep incoming arms, refreshed load, paired
+velocity checks, friction and exact fallback in the same solver. Leave
+warm starts, corrections and multi-point groups on the buffered path.
+The broader single-point rewrite offered no clear advantage over this
+small branch. Removing additional velocity checks gave mixed results.
+
+**Rejected combinations.** Also looking up contacts via the two
+colliders cut rehearsed physics time by 21% across 64,000 ticks per
+build. On the short 512-body shared front it won 19 of 32 comparisons
+but median total physics rose from 143.91 to 161.29 ms. Seven scenario
+overruns appeared on the second strike scan against zero on HEAD.
+At 1,024 split, total physics improved in all ten comparisons, but
+median clash rose from 16.22 to 25.10 ms. Separating the buffered
+solver into another method reduced the latter spike in four of six
+pairs but lost ten of twelve short 512-body fights against HEAD.
+
+**Default JIT, sustained.** Run two pairs in opposite order, in
+fresh processes, with the same benchmark binaries and only the Gravitas
+assembly changed. Exclude pairs overlapping other active .NET work.
+Pool 500 encounters per build for nearest-rank p99. Both pairs improved
+on total physics, last approach and clash median.
+
+| 512 shared, milliseconds | HEAD | Retained |
+| --- | ---: | ---: |
+| Mean physics per 64 ticks | 104.09 | 87.08 |
+| Last approach p99 | 6.60 | 5.46 |
+| Clash median / p99 | 6.67 / 7.91 | 5.33 / 6.57 |
+| Strike p99 | 4.98 | 4.14 |
+| Hold p99 | 4.78 | 3.80 |
+| Physics p99 across 32,000 ticks | 6.63 | 5.29 |
+
+Two hold ticks exceeded 10 ms on HEAD. The change missed once on a
+10.31 ms clash. Neither build exceeded 31.25 ms for the scenario.
+Opening physics allocated 2,906,592 → 2,881,992 B. Both physics and
+scenario allocated zero after the first encounter. The small number of
+misses does not establish a reliable change in miss rate.
+
+**Early play.** With no rehearsal and four encounters per process,
+median opening physics fell from 654.31 to 567.69 ms, including
+49.91 → 42.99 ms on the first clash. Across 14 pairs all four fights
+together improved in every pair. Physics misses fell from 574 to 507
+and scenario overruns from 130 to 105 per 3,584 ticks. Peak backlog
+fell from 144.59 to 103.00 ms. Keep [first use](#early-combat) open.
+
+The short command times 57 ticks in a third world after two checks.
+Across 28 alternating pairs of `melee-2d 512 shared sync`, median
+physics fell from 188.52 to 131.20 ms (21 wins). Median clash fell
+from 14.61 to 9.02 ms (23 wins). Physics misses rose from 11 to 36
+in the first 12 pairs, then totaled 70 → 56 over all 28. Two candidate
+processes alone contributed 31 misses. Keep the early result separate
+from sustained capacity.
+Median total scenario time fell from 222.94 to 196.91 ms, but its
+per-tick p99 rose from 24.07 to 27.31 ms. Overruns rose from zero
+to three in 1,596 ticks. Frame 22 took 35.62 and 32.16 ms and
+frame 30 took 33.83 ms. All recovered on the next tick. Each spent
+10.10–10.85 ms in physics. Track the command and scan portion too.
+The short-run tradeoff remains open for owner review. Keep 058 active
+and repeat the same third-world comparison alongside a single-world
+run before claiming a reduction in full-tick spikes.
+
+**Controls.** At 256 over two pairs of 16,000 rehearsed ticks, mean
+physics per encounter fell from 44.28 to 38.95 ms, clash p99 from
+3.69 to 3.03 ms and scenario overruns from two to zero. The short
+`volley-2d 128 sync continuous` control stayed within both budgets in
+all four pairs with unchanged physics allocation.
+
+For the remaining short `melee-2d` controls use synchronized attacks
+and report median physics in milliseconds. All 1,024-body clashes
+exceeded 10 ms. Every run at that size overran on frame 22. The
+additional misses were on the last approach. Keep 1,024 as a stress
+workload pending longer runs.
+
+| Bodies and front | Total | Clash | Faster totals | Scenario overruns |
+| --- | ---: | ---: | ---: | ---: |
+| 512 split | 163.34 → 130.74 | 25.47 → 20.16 | 3/4 | 1 → 0 |
+| 1,024 shared | 291.81 → 238.61 | 16.53 → 12.88 | 4/4 | 8 → 5 |
+| 1,024 split | 268.71 → 224.32 | 16.75 → 13.41 | 8/8 | 8 → 8 |
+
+**Where an early spike can come from.** In four metered runs of the
+discarded collider lookup on the 1,024-body split front, the slowest
+clash took 25.34 ms. The stepping thread spent 12.64 ms compiling one
+method with no collection during physics. The other three clashes took
+11.53–13.45 ms. Instrumentation changed when compilation happened.
+Do not assign that cause to every spike.
+
+The second strike scan also showed up in the [spatial runs](#spatial-refinement).
+In separate planar split traces, align the third world's physics windows
+with EventPipe method loads on the simulation thread. After physics on
+frame 22 the runtime compiled optimized versions of two loops while they
+were running. Repeat with the unchanged runner, using the runtime provider
+`Microsoft-Windows-DotNETRuntime:0x19:5`. Match `Method/JittingStarted`
+to `OptimizedTier1OSR` loads by thread and method. Across two traces
+each of HEAD and the retained build, `MeleeWorkload.Query` took
+15.76–17.15 ms to compile and `OverlapCircleAllBatch` took
+15.52–15.97 ms. Repeat at 1,024 in a single world to separate early
+compilation from recurring scan cost.
+
+Moving cleanup outside the request loop reduced split-front overruns
+from eight to six in eight 1,024-body pairs. At 512 shared, median
+physics rose from 151.08 to 167.22 ms and scenario overruns from one
+to three in 16 pairs. It also delayed release of internal hit references.
+Keep the per-request lifetime. An earlier prototype runner omitted
+the query file. Exclude those runs and check the assembly and source
+for each variant. A five-way screen with verified builds
+also showed a 26.15 ms median split clash for the physics change against
+16.27 ms on HEAD over three trials. The short split gain varied with
+launch conditions.
+
+**Attribution.** In two disposable 96-encounter processes, rotate
+through four configurations, once each per four encounters. Reverse
+the order every 16 encounters and start the second process in reverse.
+Discard the first 16 in each. The table gives median stepping-thread
+cycles in millions per tick, with 20 encounters per configuration per
+process. Both processes matched the reference workload and state.
+
+| Stage | Reference | Pair changes | Single row | Both |
+| --- | ---: | ---: | ---: | ---: |
+| Last approach | 19.85 / 19.82 | 17.57 / 17.21 | 18.50 / 18.67 | 15.99 / 16.12 |
+| Clash | 23.18 / 23.29 | 20.31 / 20.06 | 21.58 / 21.58 | 18.71 / 18.71 |
+| Hold | 13.71 / 13.90 | 10.76 / 10.70 | 13.32 / 13.60 | 10.56 / 10.51 |
+
+**Verification.** In a separate `sustain replay melee-2d 512` run all
+16,000 rows matched, including state and query order. Both builds
+produced replay digest `67c690f289d998c147339877e2399643`.
+Windows Release and ReleaseLean passed 10,371 and 10,231 tests with
+full reported line, branch and executable method coverage. Linux x64
+under WSL passed 1,589 Release tests. The [spatial pool guard](benchmark-signal-hardening-backlog.md#grv-benchmark-063)
+reported 24 B in ReleaseLean on both HEAD and the change. After a fresh
+build of the change, all 1,583 tests passed twice. All 14 shared fixtures
+matched across the four x64 lanes. ARM64 and NativeAOT were outside
+this comparison. Local evidence is under `artifacts/melee-48c5309a/`.
+
 #### Remaining Phase 8 work
 
 **2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
@@ -11034,11 +11203,14 @@ against uninstrumented controls. Separate commands, queries, motion,
 partition refresh, narrow phase, response, CCD and host work.
 
 1. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
-   After [spatial refinement](#spatial-refinement), recheck planar
-   clash tails with matched host load before revisiting dictionary
-   lookups. For spatial scaling, separate retained pair dispatch from
-   narrow-phase work and voxel publication. Check 256 and 512 plus the
-   short split and 1,024-body controls. Preserve command cadence,
+   After [planar clashes](#planar-refinement) and
+   [spatial refinement](#spatial-refinement), isolate the second
+   synchronized strike scan at 1,024 in both dimensions. Time commands,
+   queries and runtime compilation separately on frames 18, 22, 26 and
+   30. Compare short runs with sustained play before changing the query
+   service. Recheck spatial pair dispatch, narrow phase and voxel
+   publication if the physics step dominates. Keep the 256 and 512
+   controls and both fronts. Preserve command cadence,
    movement, strikes, support and all six passes. Sustained split
    or 1,024-body claims need matched longer workloads.
 
@@ -11052,8 +11224,10 @@ partition refresh, narrow phase, response, CCD and host work.
      against the default before sharing a comparer. Keep the 3D and 2D
      halves in order, full-key equality, live pair order, callbacks,
      replay and warm allocations intact.
-   - **Planar pair versioning.** Compare the processed set with marking
-     existing pairs as visited, as spatial distribution does. Account
+   - **Planar pair versioning.** The [planar comparison](#planar-refinement)
+     screened a per-neighbor visit check. Checking live keys once also
+     avoids building the queue and retains the existing processed set.
+     Revisit replacing that set only if its probes still dominate. Account
      for rejected candidates with no retained pair, sleeping neighbors,
      expansion, recycled IDs and recursive callbacks. Verify the recorded
      processed count and ordered notifications. Require a benefit on both

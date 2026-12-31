@@ -1,11 +1,11 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · Phases 1–11 verified · Phase 12A ready · Reviewed 2026-12-30**
+**2026-12-19 · Phases 1–11 verified · 12A measured · Awaiting 12B decisions · 2026-12-30**
 
-Start with [the floor under a walker](#phase-12a). A nearby wall can hide
-a walkable surface from Trailblazer's spatial probe. A planar probe can
-find the right surface and still lose the material that determines how
-the walker slides. Test both directions before changing either adapter.
+[The walker comparison](#phase-12a) reproduced two independent problems.
+The spatial adapter can miss a walkable floor. Both adapters can apply
+the wrong friction on a compound. Resolve the [ramp anchor](#ramp-anchor)
+and agree the support rules before changing the adapters.
 
 [Native CI](#native-verification) covers Phases 1–11 through `19a59d6f`.
 The separate [GRV-Issue-202](issue-tracker.md#grv-issue-202) fix is recorded.
@@ -19,8 +19,8 @@ Treat trajectory, event, record and replay changes as major-version work.
 ## Closeout order
 
 1. **Parity and integration.** The Trailblazer workstream owns Phases
-   12–15 across the two repositories. Start [12A](#phase-12a) on a
-   pinned baseline, agree the support rules, then implement [12B](#phase-12b)
+   12–15 across the two repositories. Review [12A](#phase-12a),
+   agree the support rules, then implement [12B](#phase-12b)
    and verify [12C](#phase-12c). Continue with [diagnostics](#phase-13)
    and [scaling](#phase-14). Keep each change independently reviewable.
 2. **Capacity in parallel.** The [capacity workstream](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
@@ -58,7 +58,7 @@ evidence is available. Capture controls before changing the relevant owners.
 | [9](#phase-9) | Mixed friction and constrained response | [Intentional behavior change](#phase-9-evidence) |
 | [10](#phase-10) | Geometry and continuous collision verification | [201](issue-tracker.md#grv-issue-201) and [203](issue-tracker.md#grv-issue-203) |
 | [11](#phase-11) | Spatial physical support queries | [New capability](#phase-11-evidence), [199](issue-tracker.md#grv-issue-199) |
-| [12A](#phase-12a) | Reproduce support differences and agree selection rules | Compound floor and slope boundaries |
+| [12A](#phase-12a) | Measured support selection and slope boundaries | Review the proposed rules before migration |
 | [12B](#phase-12b) | Preserve surface evidence and migrate both spatial probes | Provider and adapter contracts |
 | [12C](#phase-12c) | Verify the complete host step | Accepted motion, recovery and cost |
 | [13](#phase-13) | Diagnose equivalent impacts in both dimensions | Observations and attachment decision |
@@ -2096,48 +2096,129 @@ Gravitas selects a physical surface. Trailblazer decides whether to
 walk, slide, launch, swim or leave a platform. The adapter translates
 the evidence once the host resolves motion. Keep both cores independent.
 
-**Baseline, 2026-12-30.** Trailblazer `61d35bef` pins Gravitas `8948e50b`,
-which already includes [Phase 11](#phase-11-evidence). Start with that
-[CI stack](https://github.com/mrdav30/Trailblazer/blob/61d35beff2515fc468afc6f8b15405f3b0b841a6/.github/workflows/build-and-test.yml).
-Gravitas `cd60337b` uses newer FixedMathSharp and GridForge pins and
-includes both melee optimizations. Record the executing revisions for
-each comparison. Repeat the unchanged adapter on the newer stack
-before attributing differences to the migration.
+**Baseline, 2026-12-30.** Run the same Trailblazer `61d35bef` adapter
+with `UseLocalLsfStack=true` and the new characterization tests. Keep
+each stack in its own directory. Both use SwiftCollections `a2e6b27`
+and Chronicler `9cf9296`. Uncommitted capacity work is outside the comparison.
+
+| Source graph | Gravitas | FixedMathSharp | GridForge |
+| --- | --- | --- | --- |
+| [Trailblazer CI](https://github.com/mrdav30/Trailblazer/blob/61d35beff2515fc468afc6f8b15405f3b0b841a6/.github/workflows/build-and-test.yml) | `8948e50b` | `f038d79` | `7efa433` |
+| [Gravitas CI](../../.github/workflows/build-and-test.yml) at review | `7ff51475` | `142a0dd` | `f5d025e` |
 
 <a id="phase-12a"></a>
 
 ### 12A — Prove which surface the walker uses
 
-Build one compound with a steep face closer than a walkable floor.
-Give the floor different friction from the parent. Compare the same
-geometry as separate colliders and as a compound. Use public queries
-and both Navigators with synchronous and bounded sampling.
+**The same ramp can move the same walker half as far.** Both adapters
+look up friction on the registered owner. A frictionless part inside
+a compound with friction 1 produces half the downhill travel of the
+same surface on its own. Spatial selection also misses a reachable floor.
+Synchronous and bounded probes agree on each result.
 
-| Observation to reproduce | Evidence to collect |
-| --- | --- |
-| [Spatial adapter](https://github.com/mrdav30/Trailblazer/blob/61d35beff2515fc468afc6f8b15405f3b0b841a6/src/Trailblazer.Gravitas/GravitasContactTranslator.cs) filters the closest sphere hit after selection. | Repeat the 0.6 up component and 0.75 preference from Phase 11. Compare the selected floor, normal and next accepted step with `Query3D.QuerySupport`. |
-| [Planar selection](../../src/Gravitas/Queries/2D/Detection/QueryDetection2D.SupportQuery.cs) ranks the part but keeps only its owner. | Compare [side-view friction](https://github.com/mrdav30/Trailblazer/blob/61d35beff2515fc468afc6f8b15405f3b0b841a6/src/Trailblazer.Gravitas/GravitasNavigator2D.cs) with the winning material. Remove the floor, override the slope material and check the next downhill step with Slide enabled. |
-| A closer surface may be ineligible. | Include a trigger, wall, dynamic target, ignored layer and linked body. Reverse registration order and recycle a lower ID. For eligible ties check live order, then authored part order. |
+| Scene | Public physical probe | Committed adapter result |
+| --- | --- | --- |
+| Spatial sphere beside a floor | At up component 3/5 the sphere is nearer. A 3/4 preference picks the floor at (0, 0, 0) with friction 1/4. | The [sweep](https://github.com/mrdav30/Trailblazer/blob/61d35beff2515fc468afc6f8b15405f3b0b841a6/src/Trailblazer.Gravitas/GravitasContactTranslator.cs) picks the sphere at (1/5, 19/160, 0). At 32 Hz the next step is approximately (−3, −4, 0)/160 separately and half that inside the compound. The floor alone holds still. |
+| Side-view ramp above a floor | With the same 3/4 preference, pass the ramp at 1/24 travel and find the floor at 3/8. | The walker stands at rest over (0, 0) in both arrangements. Floor friction changes from 1/2 to 1 inside the compound. |
+| Side-view ramp alone | Both arrangements return the same slope normal (4/5, 3/5). | With Slide at 16 Hz and no input the first step is approximately (3, −4)/40 separately and half that in the compound. |
+| Spatial wall, trigger, dynamic body or physically ignored target above valid ground | The eligible floor wins. | A wall yields `NoSupport`. Each other nearer target becomes the carrier. Both paths skip a joint-suppressed target and an excluded query layer. |
+| Equal-distance floors | The first live registration wins even after the lower ID is recycled. Equal parts retain authored order. | The spatial sweep switches to the replacement with the lower ID. Side-view keeps the surviving floor. |
 
-**Settle the slope boundary first.** Spatial `NavMotor.IsTooSteep`
-treats a nonzero incline at the active Move limit as steep. Gravitas
-compares inclusive normal dots. Compare the fixed-point values on both
-sides of the limit and at equality, a flat floor with a zero limit and
-a profile replacement. Derive the preference from the existing policy
-so the query and motor agree. Keep the planar profile's dot contract.
-Verify what a motorless host can observe and decide when a steep-only
-result is useful with Slide disabled. Avoid a second slope setting.
+**Ownership matters.** The spatial carrier resolver sees the sphere
+when separate and the registered compound when combined. Only the
+[3D support result](../../src/Gravitas/Queries/3D/Support/Physics3DSupportHit.cs)
+also identifies the supplying part and material. The
+[planar selector](../../src/Gravitas/Queries/2D/Detection/QueryDetection2D.SupportQuery.cs)
+discards that information after comparing leaves. Changing only the
+[side-view adapter](https://github.com/mrdav30/Trailblazer/blob/61d35beff2515fc468afc6f8b15405f3b0b841a6/src/Trailblazer.Gravitas/GravitasNavigator2D.cs)
+cannot recover the supplier reliably.
 
-**Exit.** Record the old and intended outcomes, including carrier identity,
-contact point, material, support status and motion. Keep failing cases as
-focused regressions in the owning suites. Agree any behavior change
-before expanding the implementation.
+To repeat the planar tie check, use the motorless ramp case on the
+pinned stack. Add two identical 4 × 1 boxes centered at (0, −1/2).
+Call `RefreshSupport()`, retire the first box, register a third in
+its lower ID and refresh again. Both sampling modes pass the first
+then the second box to the carrier resolver.
+
+**The slope cutoff is observable.** 3/4 is the Phase 11 comparison
+preference. Spatial Move defaults to 45°. A flat floor remains walkable
+at a zero limit. A positive incline must be at most the live limit
+minus `Fixed64.Epsilon` (256 raw degree units). Replacing Move
+reclassifies the same contact immediately. `IsOnSlope` also returns
+true at 45° and serves speed tuning. Track its conflicting description
+under TRB-Issue-197. Side-view accepts equality at its profile's up dot.
+
+A single raw dot threshold cannot preserve the spatial rule. On the
+pinned stack, probe downward from (0, 1, 0) with radius and travel 1/2
+against a sphere of radius 1/2. Place the sphere at the probe center
+minus (3037000250, y, 0) in raw Q32.32 units. Both overloads report
+initial contact. Pass each normal into a Solid `NavMotor`.
+
+| Raw y | Raw normal (X, Y) | Angle relative to 45° (raw) | Grounded |
+| --- | --- | ---: | --- |
+| 3037000256 | (3037000497, 3037000503) | −229 | No |
+| 3037000257 | (3037000496, 3037000503) | −401 | Yes |
+
+<a id="ramp-anchor"></a>
+
+**Resolve the ramp anchor first.** [FMS-Issue-049](https://github.com/mrdav30/FixedMathSharp/blob/develop/docs/feature-work/issue-tracker.md#fms-issue-049)
+isolates the same error in both public circle and
+zero-length capsule sweeps. Use its triangle at sizes 1, 2 and 3,
+a side-view capsule centered at (0, 11/8), radius 1/2, axis length 1,
+threshold 1/2, probe travel 1/4 and carrier (19, 1). After
+`RefreshSupport()`, the local anchor is the upper vertex (−3k, 4k)
+instead of the tangent (−2/5, 8/15). Rotate the owner around Up by
+1/128 radian, update the collider and commit one idle frame. Raw
+travel grows from (134609573, 100137986) to (403828719, 300413958)
+as the same face triples in size. Verify size-independent carry after
+the math fix. Keep the witness calculation upstream.
+
+**Decisions proposed for 12B**
+
+1. Keep registered identity and carrier motion on the owner. Preserve
+   the winning part and use its sampled friction in both dimensions.
+2. Use physical eligibility and live ordering for walker support. This
+   changes the spatial mask contract. The standard adapter fixture
+   ignores its floor for collisions and still stands on it today.
+   A physical probe misses until that ignore is removed. Audit host
+   layers, make physical floors eligible and keep independent sensing
+   available through generic sweeps. Never fall back to a sensor hit.
+3. Retain both native slope rules. Let Trailblazer derive the spatial
+   angle preference from Move. Evaluate it with the same
+   `Vector3d.Angle` semantics before reducing parts or mesh triangles.
+   Keep existing dot queries intact. Check cost on flat and sloped
+   scenes before choosing the implementation.
+4. Preserve the distinction between contact and permission to move.
+   With only the steep surface, spatial reports `Found` without Slide
+   or without a motor. Neither actor moves on the idle, zero-gravity
+   control. Side-view reports `NoSupport` in both cases because the
+   profile still defines walkability. Keep that contract. For motorless
+   spatial hosts, prefer the default Move limit without installing a
+   motor and report a steep-only contact without granting propulsion.
+
+**Recheck.** In Trailblazer run `GravitasNavigator3DSurfaceSelectionTests`,
+`GravitasNavigator3DSupportEligibilityTests`, `GravitasNavigator2DSupportTests`,
+`NavMotorSlopeLimitTests` and `NavMotor2DSlideTests`. In Gravitas run
+`Physics3DSupportQueryTests`, `SpatialSupportGeometryTests` and
+`Physics2DSupportQueryTests`. Requiring the preferred spatial owner or
+matching planar friction failed on the original adapter. The tests
+record current behavior for review. Replace those expectations with
+the agreed results in 12B. Retain the independent geometry checks.
+
+**Verification, Windows x64, .NET 10.0.16.** Both source graphs passed
+300 adapter tests in Release and 277 in ReleaseLean, plus 112 focused
+Gravitas support and geometry tests in Release. Trailblazer's pinned
+graph passed 5,692 core tests in Release and 5,445 in Lean. Both raw
+coverage gates reached 100% for core and adapter after adding an R6
+control for publication on return to the original support. The newer
+graph passed 16 Release and 15 Lean motor and recovery controls.
+Adapter dependencies matched the sibling DLLs in each build. No
+runtime or package changes were needed for this comparison.
 
 <a id="phase-12b"></a>
 
 ### 12B — Preserve the supplier and migrate both spatial probes
 
-1. If 12A confirms the material loss, extend [planar support](../../src/Gravitas/Queries/2D/Support/Physics2DSupportHit.cs)
+1. Extend [planar support](../../src/Gravitas/Queries/2D/Support/Physics2DSupportHit.cs)
    to preserve the winning part ID and sampled material as [3D does](../../src/Gravitas/Queries/3D/Support/Physics3DSupportHit.cs).
    Use the registered owner for lifetime and carrier motion. Check
    primitive defaults, overrides and part replacement in both overloads.
@@ -2195,7 +2276,7 @@ including adapter coverage in each profile. Update Query Services,
 Query Reference, Trailblazer's Gravitas guide, XML and both affected
 migration guides with tested examples and intentional differences.
 
-Suggested commits if 12A confirms both changes
+Suggested commits after migration
 
 - Gravitas — `fix(queries): preserve the selected planar support material`
 - Trailblazer — `fix(gravitas)!: ground walkers on the selected physical surface`

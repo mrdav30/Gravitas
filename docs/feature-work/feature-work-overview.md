@@ -45,10 +45,13 @@ claiming a supported population. Follow this order for the next decisions.
 **Correctness risk.** Track the [isolated planar process failure](issue-tracker.md#grv-issue-215)
 alongside the melee comparison. Prioritize a recurrence over further tuning.
 
-1. **Reduce melee spikes.** After [spatial refinement](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-refinement),
-   recheck planar clashes under matched load. Separate spatial pair dispatch,
-   narrow phase and voxel publication when scaling up. Retain the 256-body control and short
-   split-front and 1,024-body comparisons ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).
+**Validation.** Isolate the [intermittent Linux link pool allocation](benchmark-signal-hardening-backlog.md#grv-benchmark-063)
+alongside melee work. Keep the zero-byte replacement check.
+
+1. **Reduce melee spikes.** After the [planar clash comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-refinement),
+   isolate the second synchronized strike scan at 1,024 bodies in both
+   dimensions. Separate query work from runtime compilation. Retain the
+   256 and 512 controls and both fronts ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).
    Keep first-use costs separate under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
 2. **Scale volleys.** Pursue 1,024 synchronized shots while protecting the
    512-shot workload ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).

@@ -308,6 +308,15 @@ Planar and mixed services record accepted pair keys. Sharing additional
 cells cannot cause a second response in that pass. A regional neighbor
 alone cannot wake a dormant pair across a sparse hole.
 
+Before expanding the planar response to connected neighbors, the service
+checks whether every live pair key has already been processed. Matching
+counts alone would miss a retained neighbor if a different candidate
+passed the bounds check but failed the shape test.
+
+Planar cleanup snapshots keys in the original dictionary order. If all
+pairs were visited, cleanup ends there. Otherwise it checks each key
+again because a separation callback can retire a later pair.
+
 ## Pair Culling
 
 New 3D discrete pairs require inclusive overlap of the current collider

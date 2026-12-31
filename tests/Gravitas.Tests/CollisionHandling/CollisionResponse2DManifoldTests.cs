@@ -382,6 +382,28 @@ public sealed partial class CollisionResponse2DManifoldTests
     }
 
     [Fact]
+    public void ResolvePrepared_WhenCorrectionMovesTheBodyPastTheWall_ShouldUseTheLiveNormal()
+    {
+        using GravitasWorldContext context = Physics2DTestWorld.CreateContext();
+        SolidBody2D moving = CreateBox(context, Vector2d.Zero);
+        SolidBody2D wall = CreateBox(context, Vector2d.Right, immovable: true);
+        moving.Collider.Material = wall.Collider.Material = PhysicsMaterial.Frictionless;
+        moving.ApplyCollisionLinearVelocityDelta(Vector2d.Left);
+        var pair = new CollisionPair2D(moving.Collider, wall.Collider);
+        pair.Manifold.SetContact(Vector2d.Right, Vector2d.Right, Fixed64.Zero, Vector2d.Right);
+        ContactSolveState2D incoming = CollisionResponse2D.CaptureIncoming(pair);
+
+        moving.ApplyCollisionPositionState(Vector2d.Right * Fixed64.Two);
+        CollisionResponse2D.ResolvePrepared(pair, incoming, applyCachedImpulse: false, applyPositionCorrection: false)
+            .Should().BeFalse();
+
+        moving.LinearVelocity.Should().Be(Vector2d.Zero);
+        moving.AngularVelocity.Should().Be(Fixed64.Zero);
+        pair.TryGetWarmStartImpulse(default, pair.Manifold[0].ContactId, out var impulse).Should().BeTrue();
+        impulse.NormalImpulse.Should().Be(Fixed64.One);
+    }
+
+    [Fact]
     public void Resolve_WithOffCenterSingleContact_ShouldStillIntroduceAngularVelocity()
     {
         using GravitasWorldContext context = Physics2DTestWorld.CreateContext();
@@ -462,6 +484,8 @@ public sealed partial class CollisionResponse2DManifoldTests
 
         pair.MarkColliding(context.FrameCount);
 
+        CollisionResponse2D.ResolvePrepared(pair, CollisionResponse2D.CaptureIncoming(pair),
+            applyCachedImpulse: false, applyPositionCorrection: false).Should().BeFalse();
         first.LinearVelocity.Should().Be(firstVelocityBefore);
         second.LinearVelocity.Should().Be(secondVelocityBefore);
     }

@@ -51,6 +51,13 @@ public static partial class CollisionResponse2D
         if (!TryCreateBodyPair(pair, out ResponseBody2D a, out ResponseBody2D b))
             return false;
 
+        // A lone refinement row needs no group buffer. Rebuild it from the
+        // live centers and cached load because another constraint can move
+        // either endpoint or reverse the direction of the contact.
+        if (!applyCachedImpulse && !applyPositionCorrection && pair.Manifold.Count == 1)
+            return TryCreateContact(pair, a, b, incoming, 0, 0, out SolverContact2D row)
+                && ResolveRow(pair, row, incoming, exactFallback: false);
+
         int groups = pair.Manifold.GroupCount;
         int iterations = standalone && pair.Manifold.Count > 1
             ? pair.ColliderA.Context.Settings.DiscreteSolverIterations : 1;

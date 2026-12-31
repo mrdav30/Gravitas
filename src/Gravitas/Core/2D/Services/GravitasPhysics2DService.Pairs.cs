@@ -96,9 +96,24 @@ public sealed partial class GravitasPhysics2DService
         pair.ColliderB.TryAddCollisionPairHolder(pair.Id1);
     }
 
+    // Expansion can only add unprocessed live keys. Counts alone cannot
+    // prove coverage because misses also enter the processed set and
+    // notifications can retire pairs before expansion.
+    private bool AllPairsProcessed()
+    {
+        if (_processedPairKeys.Count < _pairs.Count)
+            return false;
+
+        foreach (var entry in _pairs)
+            if (!_processedPairKeys.Contains(entry.Key))
+                return false;
+
+        return true;
+    }
+
     private void ExpandDiscreteResponsePairs(long frame)
     {
-        if (_discreteResponsePairs.Count == 0)
+        if (_discreteResponsePairs.Count == 0 || AllPairsProcessed())
             return;
 
         _discreteResponseBodyKeys.Clear();
@@ -204,9 +219,18 @@ public sealed partial class GravitasPhysics2DService
 
     private void CleanupUntouchedPairs(long frame)
     {
+        // Keep the full snapshot for solver-cache replay. Once any pair
+        // needs cleanup, separation callbacks can change later entries.
         _pairsToRemove.FastClear();
+        bool allVisited = true;
         foreach (var pairEntry in _pairs)
+        {
             _pairsToRemove.Add(pairEntry.Key);
+            allVisited &= pairEntry.Value.LastVisitToken == _context.LateSimulateToken;
+        }
+
+        if (allVisited)
+            return;
 
         for (int i = 0; i < _pairsToRemove.Count; i++)
         {

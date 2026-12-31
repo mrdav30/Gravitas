@@ -149,6 +149,34 @@ public sealed class Physics2DPairLifecycleHardeningTests
     }
 
     [Fact]
+    public void Simulate_WhenAMissBalancesAnUnvisitedPair_ShouldStillExpandTheRetainedContact()
+    {
+        using GravitasWorldContext context = CreateContext(extent: 32);
+        SolidBody2D bridge = CreateCircle(context, Vector2d.Zero, immovable: false);
+        Vector2d offset = Vector2d.Right * Fixed64.FromFraction(3, 4);
+        SolidBody2D retained = CreateCircle(context, offset, immovable: true);
+        Step(context);
+        CollisionPair2D original = GetPair(bridge, retained);
+        bridge.SetPosition(Vector2d.Zero);
+        context.Collisions2D.ClearPartitionedCollider(retained.Collider, force: true).Should().BeTrue();
+
+        // The diagonal circle overlaps the bounds but misses the disc.
+        // Two processed keys and two live pairs cover different neighbors.
+        SolidBody2D fresh = CreateCircle(context, -offset, immovable: true);
+        SolidBody2D diagonal = CreateCircle(context, Vector2d.One * Fixed64.FromFraction(7, 8), immovable: true);
+        var contacts = new List<SolidBody2D>();
+        bridge.Collider.OnContact += other => contacts.Add(other);
+
+        Step(context);
+
+        context.Physics2D.LastBroadPhaseCandidateCount.Should().Be(2);
+        contacts.Should().Equal(fresh, retained);
+        GetPair(bridge, retained).Should().BeSameAs(original);
+        original.LastFrame.Should().Be(context.FrameCount);
+        bridge.Collider.TryGetCollisionPair(diagonal.Collider.Id, out _).Should().BeFalse();
+    }
+
+    [Fact]
     public void Simulate_WhenExpandedPairCallbackDeactivatesQueuedBodies_ShouldSkipStaleResponseState()
     {
         using GravitasWorldContext context = CreateContext(extent: 32);

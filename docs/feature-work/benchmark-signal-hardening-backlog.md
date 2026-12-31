@@ -14,7 +14,7 @@ the work order across plans.
   of the same miss. Resolve any regression introduced by a change within
   that change.
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
-  `GRV-Benchmark-063`. Keep IDs and anchors through promotion and closure.
+  `GRV-Benchmark-064`. Keep IDs and anchors through promotion and closure.
 - Require a benchmark, profiler trace, allocation guard, or repeated validation
   run. Record the revision, profile, command, affected workload, measurements,
   impact, and smallest experiment that could change the decision. Link the
@@ -35,7 +35,8 @@ the work order across plans.
 ## Active Signals
 
 **2026-12-30 review.** Follow [Active Coordination](feature-work-overview.md#active-coordination).
-Finish 058, 059 and 057, then check 061 with the integrated host.
+Isolate the intermittent Linux allocation failure in 063 alongside
+058. Finish 058, 059 and 057, then check 061 with the integrated host.
 Parity Phase 14 retains 049–051. The separate NativeAOT plan owns 062
 after those closeouts. Earlier measurements link to the full records before
 consolidation. They are also available locally with
@@ -77,10 +78,18 @@ to 1,469 across 24 pairs, with 12 wins in each direction. At 1,024
 both builds overran the scenario budget on the second strike scan
 in every short run.
 
-**Next.** Recheck planar clash tails with matched host load. For
-spatial scaling, separate retained pair dispatch from narrow-phase
-work and voxel publication. Retain the 256-body control, short
-split-front and 1,024-body comparisons, all six passes, support,
+Against `48c5309a`, [planar response and cleanup](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-refinement)
+cut mean physics per 512-body encounter from 104.09 to 87.08 ms.
+Clash p99 fell from 7.91 to 6.57 ms over 500 clashes per build. Two
+hold ticks missed 10 ms on HEAD and one clash missed with the change.
+Neither build exceeded 31.25 ms in 32,000 ticks or allocated after
+the first encounter. The short 512-body shared fight improved on
+physics in 21 of 28 pairs but recorded three scenario overruns on
+targeting ticks against zero on HEAD. The tradeoff remains open.
+
+**Next.** Isolate commands, queries and compilation during the second
+synchronized strike at 1,024 in both dimensions. Compare all four scans
+with sustained play. Retain 256 and 512, both fronts, all six passes, support,
 displacement, ordered hits and replay. Keep [first use](#grv-benchmark-061)
 and the intermittent 24,624 B allocation separate.
 
@@ -107,6 +116,31 @@ hold with scheduled ticks in both dimensions. Retain the
 [longer reference](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#repeated-melee).
 
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-058)
+
+<a id="grv-benchmark-063"></a>
+
+#### GRV-Benchmark-063 — Intermittent allocation in the spatial link pool guard
+
+**Active · 2026-12-30 · Gravitas validation.** On Linux x64 under WSL,
+the [1,024-collider replacement test](../../tests/Gravitas.Tests/Colliders/ColliderRuntimeStateTests.cs)
+measured 24 B instead of zero while reacquiring pooled holder links.
+At `48c5309a` the same ReleaseLean selection passed all 1,581 tests,
+then failed only this guard on the second run. The same failure occurred
+while verifying [planar melee](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-refinement).
+This is distinct from the earlier 24,624 B variation.
+
+Use the linked comparison's CI sources and repeat in fresh test processes
+with the default JIT and no coverage collector.
+
+```sh
+dotnet test tests/Gravitas.Tests/Gravitas.Tests.csproj -c ReleaseLean -p:UseLocalLsfStack=true --filter 'FullyQualifiedName~Physics2D|FullyQualifiedName~CollisionResponse2D|FullyQualifiedName~ContactNormalImpulse2D|FullyQualifiedName~ContactManifold2D|FullyQualifiedName~ColliderRuntimeStateTests|FullyQualifiedName~WarmStart|FullyQualifiedName~StaticSurfaceContinuityContract2D|FullyQualifiedName~SharedReplayFixtureTests'
+```
+
+**Next.** Compare the selection with
+`SpatialPool_ShouldReuseCompactLinksAcrossWholeFormationReplacement`
+alone. Count pool misses and locate the first allocating iteration
+before deciding whether the source is storage or measurement. Keep
+the zero-byte guard and verify both profiles before closing.
 
 <a id="grv-benchmark-059"></a>
 

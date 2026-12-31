@@ -395,6 +395,11 @@ and above, the target is zero. Later sweeps use live velocity to measure
 the remaining error against that same target. A cached impulse that
 would exceed the speed limit is discarded before solving its row.
 
+For a single planar sample, refinement builds the row directly from
+the incoming moment arms and the latest cached impulses. It still
+checks the normal against the current centers when the pair supplies
+its own geometry. A position correction can reverse that direction.
+
 At exactly zero normal speed, the exact solver can retain the load for friction
 without computing effective mass if there is no saved impact or restitution is
 zero. A speed that rounds to zero can still require an impulse. A saved impact
