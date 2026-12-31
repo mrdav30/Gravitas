@@ -42,10 +42,10 @@ The target is a large horde converging on fighting agents.
 Measure movement, close combat, volleys and replacement together before
 claiming a supported population. Follow this order for the next decisions.
 
-**Correctness risk.** Track the isolated planar failures during
-[candidate collection](issue-tracker.md#grv-issue-216) and
-[contact response](issue-tracker.md#grv-issue-215) separately.
-Prioritize a recurrence over further tuning.
+**Correctness risk.** The [planar melee investigations](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-incident-checks)
+closed as unreproduced. Reopen the affected issue before tuning if
+either recurs. Keep the second Windows host check in
+[Phase 15](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-15).
 
 **Validation.** Isolate the [intermittent Linux link pool allocation](benchmark-signal-hardening-backlog.md#grv-benchmark-063)
 alongside melee work. Keep the zero-byte replacement check.

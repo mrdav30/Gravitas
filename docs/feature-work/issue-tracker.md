@@ -21,11 +21,24 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
+None.
+
+## Resolved Issues
+
+Dates retain the recorded resolution/closure, which may precede the commit date.
+Outcomes include documented later superseding corrections; in particular, 021
+and 044 retain their original closure dates. Verification and remaining limits
+are historical, not a claim of a fresh rerun or package release.
+
+**Closeout** links point to maintained completion records or pin pre-compaction
+entries in committed Git history, preserving reproducers, root causes,
+validation, tradeoffs and links to focused records.
+
 <a id="grv-issue-216"></a>
 
 ### GRV-Issue-216 — Planar melee exited during dynamic candidate collection
 
-**P1 · Open 2026-12-31 · Gravitas runtime investigation.** One Windows
+**P1 · Investigation closed 2026-12-31 · Not reproduced.** One Windows
 x64 Release process exited during the [058 scalar recheck](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-scalar-recheck).
 At 02:14:49 local, stderr and .NET Runtime event 1026 reported an
 unhandled `NullReferenceException` at the dynamic `Nominate` call in
@@ -52,30 +65,36 @@ the payload, symbols, hashes, event and stderr. Eight additional runs
 and four fresh CDB runs with first-chance access violation capture
 matched the trace without a fault. These checks do not establish the cause.
 
-**Next check.** Repeat the archived payload with first-chance capture
-on a second Windows x64 host. On recurrence preserve the instruction,
-stack, frame, partition membership and both collider lookups. Compare
-with the identical Gravitas binary on `13911fc0` before attributing
-the failure to the registry, arithmetic or generated code.
+**Disposition.** [253 debugger launches and separate lookup checks](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-incident-checks)
+matched, including the original launch sequence and the identical
+Gravitas binary on `13911fc0`. The optimized loop can inline several
+reference reads at line 89. A failed ID lookup already skips nomination.
+No evidence supports skipping a live contact or changing arithmetic.
+No fix claimed. A second Windows host remains untested.
+
+Reopen on recurrence, missing or inconsistent live membership, or a trace
+mismatch. Capture the verification world, frame, scan cell, sorted IDs,
+both registry slots, coverage and candidate buffer at the fault.
 
 <a id="grv-issue-215"></a>
 
 ### GRV-Issue-215 — One planar melee process exited in contact response
 
-**P1 · Open 2026-12-30 · Gravitas runtime investigation.** One Windows
+**P1 · Opened 2026-12-30 · Investigation closed 2026-12-31 · Not reproduced.** One Windows
 x64 Release process terminated with `0xC0000005` during the
 [256-body control](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#sustained-melee-512).
 The process used `433693fa` plus the first experiment, which changed
 the planar processed-set hash and checked membership before live
-lookup. The proposed hash-only build omits that early check.
+lookup. The hash-only change in `5527d590` omitted that early check.
 The .NET Runtime event 1026 at 15:09:22 and stderr report
 `System.AccessViolationException` in `CollisionResponse2D.ResolvePrepared`
 from `SolvePreparedIslandRange`. There was no native dump. The runner
 had printed only its header, so the tick and whether it was rehearsing
 or measuring are unknown. Exclude this launch from timings.
 
-Use the linked CI source graph, SDK 10.0.405, .NET 10.0.16 and default
-JIT. In a fresh process set `GRAVITAS_STRATEGY_FRAME_CSV=1`,
+Use FixedMathSharp `142a0ddc`, SwiftCollections `a2e6b27f`, GridForge
+`f5d025eb`, Chronicler `9cf9296f`, SDK 10.0.405, .NET 10.0.16 and
+default JIT. In a fresh process set `GRAVITAS_STRATEGY_FRAME_CSV=1`,
 `GRAVITAS_STRATEGY_REHEARSAL_FRAMES=520` and
 `GRAVITAS_STRATEGY_SOAK_CYCLES=250`. Run
 `dotnet Gravitas.Benchmarks.dll sustain measure melee-2d 256`. Expect
@@ -96,24 +115,16 @@ a cause nor a fix.
 The hash-only build completed the 256-body control and both replay
 starts. It shares the comparer, so this does not rule out a connection.
 
-**Next check.** Repeat the archived failing build and the hash-only
-build on a second Windows x64 machine with first-chance access
-violation capture. Preserve exception context, native instruction,
-loaded modules and compilation state on recurrence. Compare the same
-builds before isolating the solver, runtime or lookup change. See
-[125](done/2026-10-30-benchmark-host-and-native-crash-closeout.md#grv-issue-125)
-for capture precedent only. No common cause is established.
+**Disposition.** [36 full and 168 shortened debugger launches](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-incident-checks)
+matched their respective controls. The separate lifetime checks found no
+stale row or invalid endpoint. No fix claimed. A second Windows host
+remains untested. [125](done/2026-10-30-benchmark-host-and-native-crash-closeout.md#grv-issue-125)
+is capture precedent only.
 
-## Resolved Issues
-
-Dates retain the recorded resolution/closure, which may precede the commit date.
-Outcomes include documented later superseding corrections; in particular, 021
-and 044 retain their original closure dates. Verification and remaining limits
-are historical, not a claim of a fresh rerun or package release.
-
-**Closeout** links point to maintained completion records or pin pre-compaction
-entries in committed Git history, preserving reproducers, root causes,
-validation, tradeoffs and links to focused records.
+Reopen on recurrence, invalid contact state or work/state divergence.
+Capture `SustainedRun.Rehearsing`, the last completed frame, context
+frame, island range, incoming span, contact index, pair lifetime and
+both endpoints before isolating the solver or pair lookup.
 
 <a id="grv-issue-214"></a>
 

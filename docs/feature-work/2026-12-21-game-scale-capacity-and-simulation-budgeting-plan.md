@@ -11598,6 +11598,99 @@ The earlier NativeAOT results use the prior scalars.
 Local evidence under `artifacts/targets-fb51836/` includes `windows.csv`,
 `stage.csv`, `encounters.csv`, binary hashes and the incident capture.
 
+<a id="planar-incident-checks"></a>
+
+#### Planar melee process investigations
+
+**2026-12-31 · Closed separately as unreproduced.** Neither failure
+recurred on the original Windows x64 machine. The cause of each remains
+unknown. Keep both failed launches out of timing evidence. Resume 058
+without a solver change, a skipped contact or a runtime setting change.
+The targeting decision remains provisional.
+
+Start with clean `17ce79a0` and its CI pins, including FixedMathSharp
+`3c2ec5cb`. Both tracker commands matched in fresh Release processes
+on SDK 10.0.405, .NET 10.0.16 and default JIT. The original logs
+put both exits within roughly two seconds of startup. For 215 this still
+leaves both rehearsal and the start of measurement possible.
+
+**Windows x64 debugger runs.** Each count is a fresh process. Checks
+covered loaded module paths, DLL hashes, completion, expected hashes
+and every reported frame field except time and bytes. Shortened sessions
+matched the earlier ten-cycle control with the same 520-frame rehearsal.
+
+| [215 · 256 bodies](issue-tracker.md#grv-issue-215) | 16,000 ticks | 640 ticks |
+| --- | ---: | ---: |
+| Archived early lookup and hash experiment | 12 | 56 |
+| Original `433693fa` control | 4 | 0 |
+| Hash only | 10 | 56 |
+| `17ce79a0` | 10 | 56 |
+
+Both replays of the original experiment, control, control, experiment
+sequence passed. The original and hash-only controls each change only
+`Gravitas.dll` among the archived DLLs.
+Separate diagnostic builds of the experiment and current source checked
+4,941,216 prepared row visits **each** across rehearsal and measurement.
+The probes checked the incoming index and validity, pair reference and
+lifetime, live endpoints and single-contact manifold. Each forced 214
+compacting collections between capture and solve. All 4,902 prepared
+ranges used the context array (190–444 rows), outside the 32-row stack path.
+
+| [216 · 512 bodies](issue-tracker.md#grv-issue-216) | 65-frame verifications |
+| --- | ---: |
+| Archived `896546c4` on `fb518366` | 80 |
+| Same Gravitas DLL on `13911fc0` | 79 |
+| Targeting comparison on each scalar revision | 15 + 15 |
+| `17ce79a0` | 64 |
+
+The original 29-launch sequence included consecutive starts of the
+failing variant. All launches matched the trace and 57 measured
+rows. A successful optimized `CollectCandidates` loop inlined the dynamic
+lookup and coverage reads. The source line cannot identify a null operand.
+Separate checks on the incident revision and current source each verified
+76,464 source and 7,737,960 target lookups against live service entries,
+including ID order, active state, context and access to coverage.
+Each produced 1,128,960 nominations across the three worlds. The fixture
+keeps all 512 colliders registered and dispatches after collection.
+
+**Limits.** Of 457 launches, 361 covered serial order checks and startup
+stress with up to four processes at once, all on default JIT.
+Another 96 compared compilation with 24 launches each at defaults and
+with `DOTNET_TieredPGO=0`, `DOTNET_TieredCompilation=0` or
+`DOTNET_TC_QuickJit=0` separately. The first pass in each group
+captured disassembly. No first-chance access violation or unhandled
+exception appeared in these runs. The instrumented state checks above
+are separate. Totals for `17ce79a0` combine two builds of the same
+pinned sources. Linux x64 on WSL also matched on .NET 10.0.16 using
+the second build and the archived controls, one run per table row
+except the targeting variants. This exercises
+another platform on the same hardware. The second Windows x64 host
+comparison remains outstanding for [Phase 15](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-15).
+
+**Recheck.** Local `artifacts/planar-incidents-17ce79a0/` contains
+`windows-inputs.zip` with symbols, hashes and launch orders, plus
+`runs.csv` and `logs.zip`. A separate extraction check verified the
+manifest and ran all eight workload directories successfully.
+Use the tracker settings and a fresh x64 CDB session per launch.
+For example, use this command file with
+`cdb -G -cf <file> dotnet.exe Gravitas.Benchmarks.dll <arguments>`
+from the payload directory. Choose a writable, unique dump path per
+launch with forward slashes and no spaces.
+
+```text
+sxe -c ".dump /ma C:/captures/run-av.dmp; .exr -1; r; u @rip L8; k; lm; gn" av
+sxd -c2 ".dump /ma C:/captures/run-clr.dmp; .exr -1; k; lm; gn" clr
+g
+```
+
+Verify capture first with a deliberately caught null read. Here the
+reopened full-memory dump showed the faulting read at address 8 and
+the managed catch completed. On a workload failure stop the batch,
+reopen the relevant issue before tuning, preserve the full native
+method, registers, managed state, module hashes, compilation settings
+and launch order. Keep dumps private. A clean retry cannot explain a
+prior crash.
+
 #### Remaining Phase 8 work
 
 **2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)

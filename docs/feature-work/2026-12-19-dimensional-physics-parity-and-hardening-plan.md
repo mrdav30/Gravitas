@@ -30,8 +30,8 @@ Treat trajectory, event, record and replay changes as major-version work.
    hashing consumes the host reserve. Share the measurements across plans.
 3. **One final baseline.** Bring both workstreams together for
    [Phase 15](#phase-15). Repeat affected checks on the same revisions
-   before handing off for release planning. Keep [the planar process
-   failure](issue-tracker.md#grv-issue-215) visible throughout. A recurrence
+   before handing off for release planning. A recurrence of either
+   [planar process failure](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-incident-checks)
    takes priority over tuning.
 
 The deferred 500-actor combined host experiment remains separate from
@@ -2535,13 +2535,14 @@ phase decision, issue and benchmark signal.
 | Continuation and cost | Compare uninterrupted and restored worlds, supported old records, rejected incompatible loads and warm-cache continuation. Separate cold recovery, warm controls, tails and retained capacity. Report intentional physics changes apart from equivalent-work timings. |
 | Host guidance | Check README, AGENTS, XML and runnable examples against public APIs. Build DocFX with warnings as errors and validate rendered links and anchors. Reconcile the [migration guide](../MIGRATION.md) with actual API, trajectory, event, save and replay changes. |
 
-**Release risk.** [GRV-Issue-215](issue-tracker.md#grv-issue-215) records
-one unexplained Windows x64 access violation during planar melee. Follow
-the issue's second-machine comparison of the archived experiment and
-hash-only build with first-chance capture. Preserve a recurrence before
-further tuning. Record what was tested and what remains unknown. Clean
-retries alone cannot close the issue. Require a disposition or explicit
-owner acceptance of residual risk before shipping.
+**Release risk.** [215](issue-tracker.md#grv-issue-215) and
+[216](issue-tracker.md#grv-issue-216) closed as unreproduced after
+[debugger and state checks](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-incident-checks)
+on one machine. Neither cause is known. At Phase 15 compare the archived
+experiment with hash only and the unchanged candidate collector across
+both scalar revisions on a second Windows x64 host with first-chance
+capture. Record that evidence or obtain explicit owner acceptance of
+the remaining risk before shipping. Reopen on recurrence before tuning.
 
 ### Hand off to stack release planning
 

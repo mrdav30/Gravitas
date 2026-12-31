@@ -57,8 +57,8 @@ to 128.81 ms. Clashes over budget fell from 324 to 226 out of 1,500.
 Clash p99 stayed near 12.8 ms. Scenario overruns fell from 14 to 10
 but worst recovery grew from three ticks to five. Both dimensions
 matched replay and allocated zero physics bytes after the opening
-encounter. Track the [256-body process failure](issue-tracker.md#grv-issue-215)
-from the discarded early lookup experiment separately.
+encounter. Exclude the [failed 256-body launch](issue-tracker.md#grv-issue-215)
+from the discarded early lookup experiment.
 
 Against `5527d590`, [spatial culling](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-culling)
 skipped 508 of 762 distance-step calculations and 508 velocity magnitudes
@@ -109,8 +109,9 @@ misses. The rehearsed checks stayed inside both budgets at 512.
 Keep acceptance provisional while Gravitas investigates that early
 cost. Reassess if it persists into later encounters, recovery worsens
 or sustained gains disappear.
-Track the [candidate collection failure](issue-tracker.md#grv-issue-216)
-on the committed control separately.
+Exclude the [failed candidate collection run](issue-tracker.md#grv-issue-216)
+on the committed control. [Both investigations](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-incident-checks)
+closed as unreproduced. A recurrence takes priority over timing work.
 
 **Next.** Profile planar holds without scans in encounters two and
 three at 512 against later holds. Then isolate the last planar approach
