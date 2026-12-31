@@ -50,8 +50,9 @@ either recurs. Keep the second Windows host check in
 **Validation.** Isolate the [intermittent Linux link pool allocation](benchmark-signal-hardening-backlog.md#grv-benchmark-063)
 alongside melee work. Keep the zero-byte replacement check.
 
-1. **Reduce melee spikes.** After the [planar comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-melee-distribution),
-   separate spatial dispatch and refinement at 1,024. Keep planar
+1. **Reduce melee spikes.** After the [spatial comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-dispatch),
+   isolate the cost of applying changed impulses in later passes at
+   1,024. Keep planar
    impact, listener, early execution and targeting checks. Retain the
    256 and 512 controls and both fronts ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).
    Keep first-use costs separate under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).

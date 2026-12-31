@@ -10,7 +10,7 @@ and quality level for each result.
 Follow [Active Coordination](feature-work-overview.md#active-coordination).
 The maximum-distance [sphere sweep](issue-tracker.md#grv-issue-209)
 and [raycast](issue-tracker.md#grv-issue-213) fixes are in place.
-[Dense melee](#planar-melee-distribution) follows the GridForge [standalone handoff](#remaining-phase-8-work)
+[Dense melee](#spatial-melee-dispatch) follows the GridForge [standalone handoff](#remaining-phase-8-work)
 and [formation comparison across scan layouts](#formation-layouts).
 [Phase 10](#phase-10) owns integrated verification. The
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12) tracks Trailblazer integration separately.
@@ -12127,6 +12127,227 @@ Local evidence in `artifacts/melee-1024-49b578b5/` includes launch
 order, module hashes, per-stage headroom, individual misses, recovery
 and disposable probes. The benchmark and host defaults are unchanged.
 
+<a id="spatial-melee-dispatch"></a>
+
+#### 2026-12-31 · Spatial contact geometry at 1,024
+
+**Question.** How much of the clash comes from finding pairs, building
+contacts and refining their impulses? Compare Gravitas `aece0034` with
+FixedMathSharp `3c2ec5cb` against the same Gravitas binary with only
+FixedMathSharp replaced. Hold GridForge `f5d025eb`, SwiftCollections
+`a2e6b27f` and Chronicler `9cf9296f` fixed. Use Windows x64, i7-9700K,
+SDK 10.0.405, .NET 10.0.16, Release and default runtime settings unless
+specified. Reverse launch order in successive pairs. Repeat a pair if
+another dotnet job overlaps a timed sample.
+
+**Where the time went.** A disposable instrumented build separated
+collection, ordering, dispatch and response. On impact, targeting
+and ordinary holds it dispatched 4,342 candidates, checked 3,318
+sphere pairs and 1,024 sphere contacts against the floor and admitted
+2,812 pairs. The first HEAD probe measured 0.32 ms in lookup, 1.51 ms
+in sphere checks and 1.05 ms in floor checks inside 3.60 ms of impact
+dispatch. Instrumentation adds overhead. Use uninstrumented launches
+for budget decisions.
+
+Impact needed all six passes. Of 14,060 visits after the first pass,
+8,940 changed the normal impulse. On ordinary holds all 2,812 second
+visits found the normal motion unchanged and the existing solver
+stopped at its fixed point. This explains why faster contact geometry
+helps every occupied tick while a separate impact spike remains.
+
+**What changed.** FixedMathSharp computes exact signed clearance for
+identity-oriented boxes. It rejects gaps beyond the radius before
+narrowing the difference and keeps face ties in X, Y, Z order.
+Edges, corners and rotated boxes keep the wide geometry path.
+A second change shares the unit-length check across vectors and
+quaternions. Each square still rounds separately. Bounding its integer
+part at two is safe for this predicate because every term is nonnegative
+and two already exceeds the tolerance. Magnitudes and normalization
+results keep their existing contract.
+
+A shortcut for the identity quaternion alone slowed other rotations,
+so it was discarded. The shared check improved both. In four paired
+microbenchmark launches, median time across the last three passes
+fell from 10.51 to 6.41 ns for identity and 10.61 to 6.40 ns for a
+rotated quaternion. Sphere tangency against a box face fell from
+548 to 180 ns and a one-raw-unit miss from 365 to 91 ns. The rotated
+box and edge controls measured 2.11 / 1.89 and 2.52 / 2.38 µs.
+All stored fields of the results matched HEAD across 12,000 seeded
+cases, including extreme coordinates. Reading contact samples by
+reference, splitting solver setup and changing impulse capture gave
+mixed screening results. Keep Gravitas dispatch, response and
+simulation order unchanged.
+
+**Paired profiles.** In two reversed pairs, floor checks fell from
+1.05–1.07 to 0.51–0.52 ms on impact. Dispatch fell from 3.74–3.85
+to 2.82–3.04 ms. On holds it fell from 3.66–3.75 to 3.00 ms
+and on targeting ticks from 3.72–3.76 to 3.01–3.04 ms. The five
+later solver passes on impact still consumed 4.83–5.55 ms. Candidate,
+pair and impulse counts agreed. The floor
+accounts for the most repeatable saving. The response work remaining
+after the first pass is larger than all dispatch.
+
+**Rehearsed reference.** The lower-load comparison used
+`sustain measure melee-3d 1024` and `512` with
+`GRAVITAS_STRATEGY_REHEARSAL_FRAMES=520` and
+`GRAVITAS_STRATEGY_SOAK_CYCLES=32`. Two reversed pairs per size
+give 4,096 measured ticks per build at each size. Rehearsal uses
+another world. The measured world still grows on first use.
+
+| Spatial bodies | Mean total physics per launch | Physics p99 | Physics misses across both launches | Scenario misses across both launches |
+| --- | ---: | ---: | ---: | ---: |
+| 1,024 | 13,718 / 12,418 ms | 15.50 / 14.89 ms | 1,080 / 571 | 2 / 2 |
+| 512 | 5,892 / 5,413 ms | 6.86 / 6.44 ms | 0 / 1 | 0 / 0 |
+
+At 1,024, total physics fell 9.5%. The median ordinary hold fell
+from 10.76 to 9.86 ms and targeting from 10.85 to 9.97 ms. They
+still exceeded 10 ms on 318 and 123 candidate ticks respectively.
+All 64 final approaches and 64 impacts exceeded 10 ms in both
+builds. Median impact fell from 15.67 to 15.00 ms. The first impact
+in each launch exceeded 31.25 ms on both builds and recovered on
+the next tick. At 512, total physics fell 8.1%. The candidate's
+single physics miss was a 10.13 ms first approach. Neither build
+allocated scenario bytes after the first encounter at either size.
+These are timing samples, distinct from the longer replay checks.
+Keep 058 open.
+
+**Default runtime.** Use `sustain measure melee-3d 1024` with 12
+encounters, no rehearsal and the normal eight opening ticks before
+measurement. Times are HEAD / candidate. Across four pairs, all four
+fights used less physics time. Other applications were active during
+the experiment. Compare within paired series only. These measurements
+cannot establish a quiet-machine capacity boundary.
+
+| Spatial workload | Mean total physics per launch | Physics misses across four launches | Scenario misses across four launches |
+| --- | ---: | ---: | ---: |
+| 1,024, all 768 ticks | 7,848 / 7,346 ms | 1,327 / 1,110 | 91 / 89 |
+| 1,024, encounters 4–12 | 5,069 / 4,707 ms | 897 / 727 | 0 / 0 |
+| 512, all 768 ticks | 3,990 / 3,855 ms | 279 / 276 | 47 / 45 |
+| 512, encounters 4–12 | 2,224 / 2,090 ms | 25 / 14 | 0 / 0 |
+
+At 1,024 the median impact without rehearsal took 20.90 / 19.94 ms, targeting
+14.66 / 13.62 and ordinary holds 14.21 / 13.35. Physics p99 across
+all ticks **rose** from 47.53 to 53.01 ms. Scenario p99 was
+69.67 / 68.45 ms and the maximum was 160.57 / 172.72 ms. The worst
+opening backlog reached 733 / 764 ms with 57 consecutive ticks in
+debt on both builds. Encounters two and three missed the scenario
+ceiling 13 / 17 times. Keep this separate from later play.
+
+**Short fronts.** The 57-tick benchmark times a third world after
+two verification worlds. At 1,024 spatial bodies, mean total physics
+fell from 549 to 518 ms on the shared front and from 525 to 492 ms
+on the split front. At 512 it fell from 276 to 236 and from 218 to
+201 ms. Each comparison used four pairs. Neither build missed the
+scenario ceiling. Split-front scenario p99 at 1,024 rose from
+26.36 to 27.75 ms.
+
+At 256, eight pairs per layout exposed the risk of a short sample.
+The first two shared-front pairs cost 123 / 170 ms and the next six
+147 / 148 ms. Across all eight, shared averaged 141 / 154 ms and
+split 129 / 127 ms. Neither build missed either budget. Across two
+12-encounter pairs at 256, mean total physics fell from 2,235 to 2,152
+ms and scenario misses from seven to six.
+
+**Planar controls.** The 512-body shared front initially took
+120 / 135 ms across 17 pairs. In the next pair and six three-build
+comparisons, the direction changed. Across all 24 pairs it took
+137 / 131 ms. The candidate won 13 pairs and neither build missed
+31.25 ms. In the 12-encounter planar control at 512, mean physics
+rose 1.8% while scenario misses fell from 31 to 20. At 1,024 the
+candidate used less total physics time in four of four continuous
+fights, with 65 / 66 scenario misses, all during the first three
+encounters. The two sizes need separate early checks.
+
+At 1,024 the first 16 short shared-front pairs favored HEAD in 11
+cases. Mean physics took 180 / 201 ms, with 57 / 84 physics misses
+and 0 / 1 scenario misses. Six of these pairs included the box
+change alone as a third build. In those six the three means were
+186 / 194 / 204 ms for HEAD / box / both. In four diagnostic
+comparisons with `DOTNET_TieredCompilation=0`, the means were
+172.74 / 172.23 / 172.94 ms. Neither the geometry-only control
+nor the compilation control isolates a repeatable arithmetic cost.
+The box path does not execute in the pure planar fight. Keep runtime
+configuration with the consuming host.
+
+In eight subsequent 1,024-body shared-front pairs with lower CPU
+load, total planar physics averaged 158 / 161 ms. The candidate won
+five pairs. Physics misses were 29 / 30 and scenario misses 0 / 0.
+The busy-host penalty deserves a separate repeat. Its size and
+direction were not stable across execution histories. At 512 the
+control with tiering disabled took 76 / 80 ms across four pairs. Keep both
+populations and the short three-world sequence as controls.
+
+**Opening and cadence.** A second set of four fresh 1,024-body
+spatial pairs, limited to three encounters, reversed the increase
+in scenario misses during encounters two and three (19 / 12).
+Worst first-encounter debt still rose from 548 to 613 ms. A disposable
+host scheduled the first 200 frames at 32 Hz, including the eight
+opening ticks. All times below cover encounters two and three, with
+the normal runtime and no rehearsal.
+
+| Dimension and bodies | Pairs | Mean physics across 128 ticks | Physics misses across pairs | Scenario misses across pairs |
+| --- | ---: | ---: | ---: | ---: |
+| Spatial 1,024 | 4 | 1,188 / 1,198 ms | 208 / 190 | 5 / 5 |
+| Spatial 512 | 4 | 476 / 442 ms | 10 / 8 | 0 / 0 |
+| Planar 1,024 | 4 | 352 / 350 ms | 18 / 19 | 0 / 0 |
+| Planar 512 | 3 | 211 / 211 ms | 9 / 6 | 0 / 0 |
+
+First encounters remain costly. In the paced 1,024-body spatial
+runs the worst opening backlog rose from 531 to 699 ms and the
+longest stretch with debt rose from 50 to 54 ticks. In the planar
+runs first-encounter scenario misses rose from 36 to 39 while
+peak debt fell from 206 to 193 ms. Some timing windows crossed
+changes in background load. Keep the opening and short-front
+results provisional under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061)
+and [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058).
+Repeat at fixed load and record thread cycles and tier transitions
+before attributing the spikes to a particular change. The normal
+benchmark and consuming applications retain their runtime policy.
+
+In four more 32 Hz spatial pairs at 1,024 under lower load,
+mean total physics over three encounters fell from 2,366 to
+2,164 ms and worst opening backlog from 505 to 489 ms. Both builds
+missed 58 opening deadlines and eight more in encounters two and
+three. In three pairs the second clash spike moved a tick earlier.
+Frame 80 took 32–33 ms on the candidate versus 14–15 ms on HEAD,
+while frame 81 took 16 ms versus 36–37 ms. Check both adjacent
+ticks. In the third encounter, frame 145 stayed below 19 ms of
+physics on both builds. Pacing is outside the measured interval.
+
+**NativeAOT.** The disposable Windows x64 host ran the same
+12-encounter workload. Three complete pairs at 1,024 and four at
+512 favored the candidate for total physics (8,120 / 7,644 and
+3,612 / 3,316 ms respectively). At 1,024, scenario misses fell
+from 143 to 93. Two targeting spikes at frames 146 and 150 in one
+candidate launch extended the worst recovery from two to ten
+ticks. Of the 63.23 ms maximum, 27.91 ms was physics. At 512 neither
+build exceeded 31.25 ms, although the scenario maximum rose from
+22.43 to 24.52 ms. Publishing emitted trimming and AOT warnings in
+the runner and dependencies. This is a workload comparison only.
+
+**Correctness and repeatability.** The new tangent, tie, clamping and
+normalization boundary cases passed against the original library
+before final verification. Separate 16,000-tick spatial replays at
+512 and 1,024 matched every row, work digest and terminal hash.
+At frame 16,008 the candidate retained 14.15 and 24.53 MB of managed
+memory respectively, within 300 bytes of frame 72. Four million
+predicate comparisons per target agreed with the previous arithmetic
+on .NET 10 and .NET Standard 2.1 assemblies running on .NET 10.
+
+Windows x64 Release / ReleaseLean passed 10,396 / 10,256 Gravitas
+tests and 7,804 / 7,782 FixedMathSharp tests, plus 49 Chronicler adapter
+tests per profile. The two core suites reported full line, branch
+and executable method coverage in both profiles. Linux x64 passed
+5,209 / 5,188 focused Gravitas tests and 844 / 842 focused math tests.
+All 14 shared replay fixtures matched across those four lanes. ARM64
+was untested here.
+
+Local evidence in `artifacts/melee-3d-aece0034/` includes module hashes,
+per-launch rows, missed ticks, recovery, rejected runs, candidate
+sources and disposable probes. The simulation, benchmark and host
+defaults are unchanged. Recheck with the committed dependency pin
+before claiming a release capacity.
+
 #### Remaining Phase 8 work
 
 **2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
@@ -12153,9 +12374,10 @@ against uninstrumented controls. Separate commands, queries, motion,
 partition refresh, narrow phase, response, CCD and host work.
 
 1. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
-   After [planar distribution and response](#planar-melee-distribution),
-   separate spatial pair dispatch from refinement at 1,024. Compare
-   impact, targeting and other holds. Recheck planar impact with
+   After [spatial dispatch](#spatial-melee-dispatch), isolate velocity
+   application and warm-start updates on the changing normal impulses
+   in passes two through six at 1,024. Compare impact with the settled
+   second pass on targeting and other holds. Recheck planar impact with
    and without listeners. Keep both fronts, the 256 and 512 controls
    and the early execution checks. Preserve command cadence,
    movement, strikes, support and all six passes. Sustained split

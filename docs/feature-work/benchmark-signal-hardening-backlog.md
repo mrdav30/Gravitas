@@ -138,9 +138,35 @@ if the extra misses persist at game cadence, reach later play,
 extend recovery or erase the sustained gains. Track first approach
 and memory under [061](#grv-benchmark-061).
 
-**Next.** Separate spatial dispatch from refinement during 1,024-body
-impacts, targeting and ordinary holds. Protect the planar controls.
-Retain 256 and 512, both fronts, all six passes, support,
+**2026-12-31 · Spatial contacts.** Against `aece0034`, the
+[FixedMathSharp comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-dispatch)
+halved floor contact time during a 1,024-body clash. With rehearsal,
+physics fell 9.5% over two 32-encounter pairs. Physics misses fell
+from 1,080 to 571 in 4,096 ticks. Every impact exceeded 10 ms
+(median 15.00 ms). The two scenario misses on each build were first
+impacts. At 512, physics fell 8.1% with one new 10.13 ms opening
+approach and no scenario misses.
+
+Without rehearsal, mean physics time over 12 encounters fell 6.4%.
+Median impact still took 19.94 ms.
+Scenario misses fell from 91 to 89 across four pairs, but encounters
+two and three rose from 13 to 17. Physics p99 rose from 47.53 to
+53.01 ms across all ticks. Retain first-use tracking under
+[061](#grv-benchmark-061). Across four more three-encounter
+pairs, second and third encounter misses instead fell from 19 to 12.
+Keep the short planar shared-front checks at both sizes. The first
+16 pairs at 1,024 took 180 / 201 ms total physics per fight. Eight
+lower-load pairs took 158 / 161 ms. At 32 Hz both builds met the
+scenario ceiling in planar encounters two and three. Repeat the
+second spatial approach and impact together. In three of four
+lower-load 32 Hz pairs the spike shifted from frame 81 to 80.
+Recheck NativeAOT spatial targeting spikes at frames 146 and 150. The
+worst recovery stretched from two to ten ticks in one run.
+
+**Next.** Isolate velocity application and warm-start storage for the
+8,940 changing normal impulses after the first pass on impact. Compare
+targeting and ordinary holds, where the second pass found no changes.
+Retain the planar controls, 256 and 512, both fronts, all six passes, support,
 displacement, ordered hits and replay. Keep [first use](#grv-benchmark-061)
 and the intermittent 24,624 B allocation separate.
 
@@ -292,6 +318,15 @@ about 1.8 ms longer in both unpaced series. Candidate storage grew
 later, increasing that tick by 102,232 B. Compare first contact
 and loading together at 256, 512 and 1,024. Keep encounters two
 and three with [058](#grv-benchmark-058).
+
+In the [spatial contact comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-dispatch)
+against `aece0034`, the highest opening debt at 1,024 bodies rose
+from 733 to 764 ms at full speed and from 531 to 699 ms in the first
+32 Hz comparison. Both paced builds missed 63 opening scenario
+deadlines across four launches. Four further 32 Hz pairs under
+lower load reversed the debt increase (505 / 489 ms) with 58
+opening misses per build. Recheck the distribution of opening
+costs, recovery, tier transitions and background load together.
 
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-061)
 
