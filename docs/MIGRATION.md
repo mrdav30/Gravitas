@@ -10,6 +10,11 @@ in either dimension. Keep `support.Registration` for carrier identity and
 resample after geometry or material changes. Use `IsSupportSource` on
 the matching query service before submitting physical motion.
 
+If a callback runs before you commit the result, capture
+[`Physics2DSupportState` or `Physics3DSupportState`](site/guides/QUERY_SERVICES.md#check-support-after-a-callback)
+immediately after the probe. Check `IsCurrent` on return. Keep this
+value local to the resolved frame and out of saved data.
+
 Controllers using slope angles can opt into
 [`Physics3DSupportQuery.PreferAngle`](site/guides/QUERY_SERVICES.md#physical-3d-support).
 Existing dot thresholds still work. Update peers together when changing

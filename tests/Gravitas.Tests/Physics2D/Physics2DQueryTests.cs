@@ -13,6 +13,67 @@ namespace Gravitas.Tests.Physics2D;
 public sealed class Physics2DQueryTests
 {
     [Fact]
+    public void OverlapCircleAll_ShouldPreserveExactAdmissionAndRoundedPointCoreDistance()
+    {
+        using GravitasWorldContext context = Create2DContext();
+        SolidBody2D circle = CreateCircle(context, Vector2d.Zero);
+        SolidBody2D capsule = CreateCapsule(context, Vector2d.Zero, Fixed64.Half, Fixed64.One);
+        capsule.SetRotation(FixedMath.DegToRad((Fixed64)45));
+        var hits = new SwiftList<Physics2DHit>();
+        Fixed64 raw = Fixed64.FromRaw(1);
+
+        context.Query2D.OverlapCircleAll(new Vector2d(Fixed64.One, Fixed64.Zero), Fixed64.Half, hits)
+            .Should().Be(2);
+        hits[0].Distance.Should().Be(Fixed64.Half);
+        hits[1].Distance.Should().Be(Fixed64.Half);
+
+        // Just outside both circles, even though the surface gap rounds to zero.
+        var outside = new Vector2d(Fixed64.Half, raw);
+        context.Query2D.OverlapCircleAll(outside, Fixed64.Zero, hits).Should().Be(0);
+        context.Query2D.OverlapCircleAll(outside, raw, hits).Should().Be(2);
+        hits[0].Distance.Should().Be(Fixed64.Zero);
+        hits[1].Distance.Should().Be(Fixed64.Zero);
+
+        context.Query2D.OverlapCircleAll(Vector2d.Zero, Fixed64.One, hits).Should().Be(2);
+        hits[0].Distance.Should().Be(Fixed64.Zero);
+        hits[1].Distance.Should().Be(Fixed64.Zero);
+
+        context.Query2D.OverlapCircleAll(Vector2d.One, Fixed64.One + raw, hits).Should().Be(2);
+        hits[0].Collider.Should().BeSameAs(circle.Collider);
+        hits[1].Collider.Should().BeSameAs(capsule.Collider);
+        // Nearest raw unit to sqrt(2) minus the half-unit target radius.
+        hits[0].Distance.Should().Be(Fixed64.FromRaw(3926517352));
+        hits[1].Distance.Should().Be(hits[0].Distance);
+    }
+
+    [Fact]
+    public void TryOverlapCircle_ShouldKeepWideContactWhenRadiusSumExceedsScalarRange()
+    {
+        using GravitasWorldContext context = Create2DContext();
+        SolidBody2D circle = CreateCircle(context, -Vector2d.Right);
+        var center = new Vector2d(Fixed64.MaxValue - Fixed64.FromFraction(3, 4), Fixed64.Zero);
+
+        // The centers are MaxValue + 1/4 apart. Saturating the reach would miss the hit.
+        QueryDetection2D.TryOverlapCircle(center, Fixed64.MaxValue, circle.Collider, out Physics2DHit hit)
+            .Should().BeTrue();
+        hit.Distance.Should().Be(Fixed64.MaxValue - Fixed64.FromFraction(1, 4));
+    }
+
+    [Fact]
+    public void OverlapCircleAll_ShouldRoundFiniteAxisSurfaceGapIndependentlyOfDepth()
+    {
+        using GravitasWorldContext context = Create2DContext();
+        Fixed64 raw = Fixed64.FromRaw(1);
+        _ = CreateCapsule(context, Vector2d.Zero, Fixed64.One, (Fixed64)2 + raw);
+        var hits = new SwiftList<Physics2DHit>();
+
+        // The half-raw gap and half-raw penetration both round to even zero.
+        var center = new Vector2d(Fixed64.Zero, Fixed64.One + raw);
+        context.Query2D.OverlapCircleAll(center, raw, hits).Should().Be(1);
+        hits[0].Distance.Should().Be(Fixed64.Zero);
+    }
+
+    [Fact]
     public void OverlapCircleAll_ShouldUsePure2DShapeMathAndStableOrdering()
     {
         using GravitasWorldContext context = Create2DContext();

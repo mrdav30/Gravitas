@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-30 · Phase 8 active · Dense melee · Phase 9 complete**
+**2026-12-31 · Phase 8 active · Dense melee · Phase 9 complete**
 
 How many agents can move, fight and fire together while the host still has
 time for the rest of the game? Report the largest passing population tested,
@@ -13,7 +13,7 @@ and [raycast](issue-tracker.md#grv-issue-213) fixes are in place.
 [Dense melee](#sustained-melee-512) follows the GridForge [standalone handoff](#remaining-phase-8-work)
 and [formation comparison across scan layouts](#formation-layouts).
 [Phase 10](#phase-10) owns integrated verification. The
-[parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12) remains on hold for Trailblazer.
+[parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12) tracks Trailblazer integration separately.
 
 ## Closeout order
 
@@ -120,6 +120,22 @@ including first use. Show backlog after each tick as
 window and report ticks to recover. Partial windows give a lower bound.
 Use the host's declared tail, burst and recovery limits for acceptance.
 Leave a window unassessed when its budget or workload is missing.
+
+**Regression check.** Compare against both the last reference before the
+suspected change and current HEAD. Match dependencies, runner, inputs and
+startup history. Alternate launch order and retain adverse runs. Identify
+overlapping jobs and repeat the entire affected comparison separately.
+Report signed headroom (window budget minus p99), maxima, miss counts and
+recovery for each size and stage. Keep first use, short checks and sustained
+play separate. For periodic work, compare each occurrence at the same
+point in the cycle. Use same-tick differences to locate time outside
+physics and a separate probe to attribute it. Never subtract percentiles.
+
+Investigate new overruns or a material loss of headroom even if p99 fits.
+A gain in physics, total time or another size cannot offset a repeatable
+regression. Resolve it or record explicit owner acceptance, the affected
+workload and the reopening condition. Keep noisy evidence open until
+matched repeats distinguish the change from run-to-run variation.
 
 For each scene and rate, retain one row per launch, stage and window.
 Only count a tier as passing when the required work, physical checks,
@@ -11101,9 +11117,8 @@ per-tick p99 rose from 24.07 to 27.31 ms. Overruns rose from zero
 to three in 1,596 ticks. Frame 22 took 35.62 and 32.16 ms and
 frame 30 took 33.83 ms. All recovered on the next tick. Each spent
 10.10–10.85 ms in physics. Track the command and scan portion too.
-The short-run tradeoff remains open for owner review. Keep 058 active
-and repeat the same third-world comparison alongside a single-world
-run before claiming a reduction in full-tick spikes.
+This triggered the [targeting investigation](#melee-targeting) comparing
+the same third-world workload with a single-world run.
 
 **Controls.** At 256 over two pairs of 16,000 rehearsed ticks, mean
 physics per encounter fell from 44.28 to 38.95 ms, clash p99 from
@@ -11177,6 +11192,412 @@ build of the change, all 1,583 tests passed twice. All 14 shared fixtures
 matched across the four x64 lanes. ARM64 and NativeAOT were outside
 this comparison. Local evidence is under `artifacts/melee-48c5309a/`.
 
+<a id="melee-targeting"></a>
+
+#### Synchronized melee targeting
+
+**2026-12-30 · [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058).**
+Reopen the [planar comparison](#planar-refinement) under the revised
+[budget contract](#budget-contract). In its 28 pairs, scenario p99 rose
+from 24.07 to 27.31 ms. Headroom fell from 7.18 to 3.94 ms with three
+new overruns. Subtract physics on each scan tick. Time outside physics
+rose on 106 of 112 comparisons, from a mean 41.87 to 62.90 ms summed
+over all four scans. Treat the recurring cost and the second scan's
+extra delay separately.
+
+**Controls.** Use Windows x64, i7-9700K, SDK 10.0.405, runtime 10.0.16,
+Release, default JIT and the unchanged
+`melee-2d` and `melee-3d` short verifier. Compare `48c5309a`, `05ce8445`
+and the change with identical benchmark and dependency binaries within
+each comparison. Use the latter revision's CI graph (FixedMathSharp
+`13911fc0`, SwiftCollections `a2e6b27f`, GridForge `f5d025eb`, Chronicler
+`9cf9296f`). Also repeat 512 planar with the original runner and
+FixedMathSharp `142a0ddc`. Rotate and reverse fresh process order.
+Run `dotnet Gravitas.Benchmarks.dll melee-2d 512 shared sync` with
+`GRAVITAS_STRATEGY_FRAME_CSV=1`. Vary dimension, count and front.
+Record frames 9–65 after two verification worlds. Retain all six
+passes, synchronous commands, ordered hits, strikes and state checks.
+The 10 ms physics cap and 31.25 ms scenario ceiling exclude any
+additional host work.
+
+**Attribution.** In separate builds sample elapsed time and stepping-thread
+`JitInfo.GetCompilationTime(true)` before commands, on both sides of
+physics, after request construction, after the batch and after selection.
+In a second probe time collection, shape checks, sorting and range copies.
+At 512 planar, copying took about 0.1 ms per scan. The batch checked
+3,804 candidates for 1,276 hits. At 1,024 it checked 7,644 for 2,556.
+The second scan in the third world incurred 18.74 and 40.23 ms of
+compilation during request construction and batch execution in two
+HEAD probes. A two-second pause before that world still left 31.84 ms
+of compilation in another run.
+
+At 1,024 planar, the optimized code generated mid-loop for the host's
+`Query` and the planar `OverlapCircleAllBatch` shrank from 11,119 and
+11,374 bytes to 2,018 and 1,194. In separate probes the stepping
+thread's compilation time from request construction through selection
+on frame 22 fell from 36.18 to 5.65 ms in 2D and 21.39 to 5.55 ms in
+3D. These probes explain a mechanism. Use uninstrumented timings below
+for the size of the improvement.
+
+Keep the 2D masked overlap and 3D batch request as separate calls.
+The compiler could otherwise inline the unused spatial traversal into
+the planar host and duplicate the planar traversal in the batch loop.
+Keep per-request cleanup and the internal static sweep path intact.
+For point cores, reject separated circles with FixedMathSharp's exact
+distance comparison when the summed radius fits. Reuse contact depth
+for accepted hits. A finite capsule axis admits half-raw ties and
+still needs independent surface rounding. No runtime switch, extra
+rehearsal or attack rescheduling is required.
+
+**Short planar checks.** Each triple is `48c5309a` / `05ce8445` / change.
+Use nearest-rank p99 over all measured ticks. Count every tick above
+its budget. The scan column is the median full scenario time on frame
+22, in ms. Keep that separate from the overall scenario percentile.
+
+| Bodies, front and launches per build | Second scan | Physics p99 | Physics misses | Scenario p99 | Scenario misses |
+| --- | --- | --- | --- | --- | --- |
+| 512 shared, 12 | 26.74 / 25.96 / 17.48 | 11.49 / 20.04 / 15.08 | 11 / 77 / 85 | 26.23 / 26.00 / 22.27 | 2 / 1 / 0 |
+| 1,024 shared, 6 | 52.93 / 52.39 / 18.11 | 41.12 / 32.64 / 32.16 | 107 / 34 / 28 | 56.19 / 51.81 / 32.22 | 15 / 12 / 5 |
+| 512 split, 3 | 21.82 / 24.66 / 17.89 | 28.89 / 21.72 / 22.45 | 5 / 3 / 3 | 28.96 / 24.66 / 22.57 | 0 / 0 / 0 |
+| 1,024 split, 3 | 50.15 / 47.66 / 17.71 | 29.68 / 24.93 / 17.26 | 54 / 12 / 11 | 50.15 / 47.66 / 17.71 | 4 / 4 / 0 |
+
+Shared 512 headroom rose from 5.25 to 8.98 ms against `05ce8445`.
+In six comparisons with the original dependencies the three p99s
+were 30.21 / 27.39 / 18.61 ms with 3 / 1 / 0 overruns. The original
+ordering between the baselines reversed. The dependency change alone
+does not explain the earlier loss. At 1,024 all five remaining misses
+were on frame 16, before targeting. The worst took 40.17 ms and the
+next tick cleared the backlog. The worst targeting tick took 21.96 ms.
+
+**Early physics remains variable.** In the 12 shared 512-body comparisons
+against `05ce8445`, median total physics rose from 187.48 to 197.29 ms.
+The change won six pairs. Hold misses rose from 56 to 72. In six more
+triples the median fell from 175.51 to 148.60 ms but physics misses
+rose from 3 to 20. Scenario p99 fell from 27.48 to 18.22 ms.
+The three 512 split pairs all took longer in physics, with unchanged
+miss counts. Both short 256-body spatial checks took longer in physics
+too. Repeat those controls with the combined change.
+
+In eight pairs on `ce8a78e6` the 512 shared workload missed the physics
+budget on 41 / 95 ticks. Median physics on the last approach rose
+from 10.02 to 16.65 ms across eight launches. The difference was already
+visible before the first timed scan. Earlier verification worlds
+had executed both queries and physics. Scenario p99 fell from 28.69 to
+20.36 ms. At 1,024, four planar pairs reduced scenario misses from eight
+to four. Six spatial triples with the projected sphere change below
+reduced them from seven to one.
+
+Record method loads with the [same tracing procedure](#planar-refinement)
+and align them with the start of the first timed batch. In nine separate
+traces the optimized `IsCurrentResponsePair` loaded before that batch in
+four of the five faster holds and none of the four slower holds.
+The two fastest first scans were on `48c5309a`. Both had optimized
+`OverlapCircleAllCore` before the batch. This illustrates different
+startup histories. It cannot assign each slow tick to a particular method.
+
+**Single-world planar checks.** Run `sustain measure melee-2d 512`
+and repeat at 1,024 with `GRAVITAS_STRATEGY_REHEARSAL_FRAMES=520`.
+Set `GRAVITAS_STRATEGY_SOAK_CYCLES` to the encounter count. Use two
+balanced pairs at each size. Each launch
+records 250 encounters at 512 and 64 at 1,024. The scan column is
+median same-tick time outside physics across the four targeting ticks.
+Each pair is `05ce8445` / change. Both runs at both sizes recorded
+zero recurring physics and scenario bytes after the first encounter.
+
+| Bodies and ticks per build | Scan (ms) | Physics p99 (ms) | Physics misses | Scenario p99 (ms) | Scenario misses |
+| --- | --- | --- | --- | --- | --- |
+| 512 · 32,000 | 3.66 / 2.12 | 6.23 / 5.88 | 18 / 10 | 8.56 / 6.72 | 0 / 1 |
+| 1,024 · 8,192 | 7.77 / 4.51 | 13.69 / 12.25 | 406 / 319 | 17.85 / 13.94 | 8 / 0 |
+
+The new 512 overrun was a 31.54 ms impact on frame 3,089, including
+31.48 ms of physics. It recovered in one tick. At 1,024 the baseline
+maximum reached 132.79 ms. Keep both outliers. With zero rehearsal
+and two 12-encounter launches, scenario misses fell from 18 to 11 at
+512 and stayed at 44 at 1,024. At 1,024 physics misses rose from 164
+to 198 while targeting misses fell from 19 to 12. Keep cold entry
+under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
+
+**Spatial tradeoff.** At 1,024 the Gravitas changes alone reduced the
+median second scan tick from 41.16 to 26.84 ms in four shared runs.
+Frames 26 and 30 were slower outside physics in all four. Two 32-cycle
+rehearsed pairs confirmed the median scan cost rose from 9.50 to
+10.08 ms. At 512, five scenario overruns replaced one, including
+three during settling. In two zero-rehearsal 1,024-body runs of
+12 encounters, physics misses rose from 554 to 656 and scenario misses
+from 49 to 52. Keep that result separate from the follow-up.
+
+**2026-12-31 · Projected spheres.** FixedMathSharp used the full
+zero-length capsule calculation for each separated projected sphere
+within reach. Reuse the rounded center distance minus its radius,
+retaining exact admission, containment and the wide fallback when
+the center distance exceeds scalar range. Compare `05ce8445` /
+Gravitas alone / both libraries. Change only the FixedMathSharp binary
+between the latter two. Repeat the short shared fight four times and
+reverse the order in two rehearsed runs per size. Keep short and
+rehearsed results separate.
+
+| 3D bodies | Median frame 22 (ms), short | Median outside physics per scan (ms), rehearsed | Scenario p99 (ms), rehearsed | Physics / scenario misses for both changes |
+| --- | --- | --- | --- | --- |
+| 512 · 4,096 rehearsed ticks | 16.83 / 12.72 / 11.63 | 3.95 / 4.29 / 3.03 | 10.44 / 11.05 / 9.71 | 5 / 0 |
+| 1,024 · 2,048 rehearsed ticks | 44.29 / 29.18 / 27.84 | 10.61 / 11.50 / 8.26 | 25.41 / 26.61 / 22.44 | 606 / 0 |
+
+The four short 1,024-body launches still had one targeting overrun
+with both changes (31.99 ms). The next tick recovered. Median total
+physics rose from 532.15 to 548.06 ms in this set. Mean physics per
+encounter fell from 515.30 to 510.64 ms in the longer runs.
+Do not infer a physics speedup from cheaper queries.
+
+**Fresh check on `896546c4`.** Compare its committed graph with both
+edits. Keep synchronized attacks in the short third-world verifier.
+
+| Bodies, dimension and launches per build | Physics p99 (ms) | Physics misses | Scenario p99 (ms) | Scenario misses |
+| --- | --- | --- | --- | --- |
+| 512 · 2D shared, 24 | 11.72 / 14.19 | 28 / 88 | 30.43 / 19.63 | 9 / 0 |
+| 512 · 2D split, 8 | 26.27 / 24.48 | 11 / 35 | 29.43 / 24.58 | 0 / 0 |
+| 1,024 · 2D shared, 6 | 39.51 / 35.97 | 69 / 71 | 51.89 / 36.05 | 12 / 6 |
+| 256 · 3D shared, 6 | 8.40 / 9.63 | 1 / 3 | 10.98 / 11.14 | 0 / 0 |
+| 512 · 3D shared, 4 | 10.15 / 10.09 | 3 / 3 | 16.64 / 12.31 | 0 / 0 |
+| 1,024 · 3D shared, 6 | 39.27 / 27.64 | 171 / 143 | 70.54 / 32.40 | 18 / 4 |
+
+At 512 planar every shared launch improved the second scan. Four
+launches accounted for 69 of 88 physics misses including 61 of the
+62 hold misses. Non-targeting hold misses rose from 4 to 45. Disabling
+tiering only in a disposable comparison host left one versus three
+physics misses over four pairs. This small control does not establish
+the cause. Keep the default runtime for decisions.
+
+At 1,024, four pairs with no rehearsal and 12 encounters each reduced
+targeting overruns from 42 to 28 in 2D and 41 to 30 in 3D. Scenario
+overruns moved from 91 to 99 in 2D and 101 to 95 in 3D. Physics
+misses rose from 325 to 385 and 1,000 to 1,028 respectively.
+
+**Smaller controls.** Repeat the 256-body 3D check in 14 pairs.
+Each build won seven on total physics. Physics p99 fell from 8.46 to
+7.69 ms and scenario p99 from 14.56 to 11.88 ms, with no scenario
+misses. In four `volley-2d 128 sync continuous` pairs, physics p99
+fell from 5.17 to 4.04 ms with one miss on the baseline and none
+with the change.
+
+Using the 16 requests in `QueryBatchBenchmarks` against 64 colliders,
+time individual masked planar circles. Use a separate probe for
+FixedMathSharp's projected sphere relation. Warm eight blocks and
+measure seven per launch, using 20,000 calls per block for individual
+queries and 80,000 for the relation. Across four reversed comparisons
+changing Gravitas alone reduced the median of launch medians from
+7.75 to 4.08 microseconds per query. Holding that build fixed and
+changing only FixedMathSharp reduced the relation from 1.35 to 0.34
+microseconds. Hit counts and distance checksums matched with zero
+measured bytes.
+
+**Contact ordering.** Keep the sorted pair snapshot used by grounding.
+The island rows often inherit this order when the front stays connected.
+Compare adjacent rows with the existing comparer, including the root,
+kind, collider IDs and joint ID. Skip the second sort only if the full
+sequence is strictly increasing. A tie or inversion still takes the
+original sort. A late inversion costs almost one extra pass.
+
+In 16 rotating four-way comparisons at 512 on `896546c4`, the complete
+targeting change alone had fewer physics misses this time. Dropping
+the early circle rejection gave no consistent advantage. Check the
+ordering change on a fresh sample before attributing fewer misses to it.
+
+| Shared 2D workload | Physics p99 (ms) | Hold misses | All physics misses | Scenario p99 (ms) | Scenario misses |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 14.83 | 29 | 50 | 30.16 | 9 |
+| Targeting | 12.95 | 23 | 41 | 19.22 | 2 |
+| Targeting without early rejection | 13.78 | 30 | 45 | 19.12 | 0 |
+| Targeting and ordering | 11.10 | 5 | 15 | 18.63 | 0 |
+
+Reject the ordering variant for this change. In eight fresh shared
+pairs it missed the physics cap 92 times against 24, including 79
+hold ticks against 16. Scenario p99 fell from 26.61 to 20.93 ms.
+Six split pairs had three scenario misses each and physics p99 rose
+from 23.43 to 26.14 ms. At 1,024 in six pairs the second scan
+improved every time but physics misses rose from 44 to 50.
+In four zero-rehearsal pairs, scenario misses rose from 80 to 88.
+In a separate counting build, all 54 shared sorts across three worlds
+had strictly increasing keys at each size. At 512 the first hold
+needed 891 comparisons in place of 6,186. On the split front all
+54 checks fell back to sorting. Comparisons on the first hold rose
+from 7,452 to 7,832. Keep the original sort.
+
+**Separating compilation from planar geometry.** Keep both overlap
+call boundaries and the projected sphere change. Restore the original
+planar geometry code. Over 20 shared pairs at 512, the second scan
+improved outside physics in 19 pairs and the complete tick improved
+in 17. Scenario p99 fell from 29.83 to 26.48 ms.
+Two overruns replaced six, but the worst tick rose from 36.68 to
+57.52 ms. Physics misses rose from 16 to 66, including 44 hold
+misses against one. At 1,024 in six pairs, scenario p99 fell from
+53.31 to 33.69 ms and physics misses from 41 to 39. In two
+zero-rehearsal pairs at 1,024, scenario misses fell from 48 to 39
+but physics misses rose from 196 to 219. At 512 in two rehearsed
+32-encounter pairs, median time outside physics on scan ticks was
+3.85 / 3.79 ms. Removing the planar shortcut alone did not resolve
+early physics variability.
+
+**2026-12-31 · Provisional acceptance.** The owner accepted the early
+planar tradeoff for the targeting changes in Gravitas and FixedMathSharp.
+Keep the original solver order. The recurring scan savings and shorter
+second scan justify retaining the change while Gravitas investigates
+the 512-body physics misses on both fronts and the 1,024-body cold
+scenario misses under 058. Neither population has cleared all budgets.
+
+Use the [matched scalar recheck](#melee-scalar-recheck) to compare
+the same workloads with and without targeting on each scalar revision.
+Revisit acceptance if extra misses persist, recovery worsens or the
+sustained gains disappear. Keep 058 active until the affected stages
+are explained and the remaining limits have an explicit decision.
+
+**NativeAOT control.** Use the [Windows x64 probe](2026-12-30-nativeaot-reference-and-allocation-hardening-plan.md)
+with two reversed launches per build, 520 rehearsal frames and 32 or
+16 encounters per launch. Compare `05ce8445` with the Gravitas change
+in 2D and both changes in 3D. The disposable host retains trimming
+warnings. Compare ordered work and terminal state here. Keep replay
+and package readiness separate.
+
+| Bodies and dimension | Median outside physics per scan (ms) | Physics p99 (ms) | Physics misses | Scenario p99 (ms) | Scenario misses |
+| --- | --- | --- | --- | --- | --- |
+| 512 · 2D | 5.26 / 3.08 | 9.18 / 9.39 | 23 / 27 | 12.12 / 10.31 | 0 / 0 |
+| 1,024 · 2D | 11.24 / 6.61 | 20.85 / 21.48 | 576 / 576 | 25.83 / 22.17 | 1 / 0 |
+| 512 · 3D | 6.91 / 5.25 | 12.73 / 12.21 | 261 / 141 | 17.07 / 14.88 | 0 / 0 |
+| 1,024 · 3D | 18.99 / 15.72 | 28.66 / 23.98 | 1,523 / 1,199 | 40.51 / 35.16 | 136 / 103 |
+
+Both planar physics tails rose slightly in this sample. At 1,024 in 3D,
+97 of the 103 remaining scenario misses were targeting ticks. All four
+workloads recorded zero recurring bytes after the first encounter.
+
+**Verification.** Against `05ce8445` the separate planar replay runs
+matched all 16,000 and 4,096 ticks at 512 and 1,024. Spatial replay
+matched all 4,096 and 2,048 ticks with Gravitas alone and again with
+both changes. Compare per-tick work, state, order and final digests.
+Keep replay outside the timing window.
+
+The support-query commits landed during measurement. Repeating verification
+on `896546c4` with both changes, Windows x64 Release and ReleaseLean
+passed 10,389 and 10,249 tests with full reported line, branch and
+executable method coverage. Focused Linux x64 runs under WSL passed
+2,940 and 2,931. All 14 replay fixtures agreed across the four lanes.
+ARM64 was outside this check. FixedMathSharp passed 7,789 and 7,767
+core tests and 49 Chronicler tests in each profile on Windows, with
+full reported core coverage.
+
+Local evidence is under `artifacts/targets-05ce8445/`. See `README.md`
+for the workload key, `overview.csv` for complete windows and
+`stage.csv` for per-launch timings, misses, allocations and headroom.
+Keep the raw overlapping runs out of the tables and repeat each
+affected set.
+
+<a id="melee-scalar-recheck"></a>
+
+#### Melee after the FixedMathSharp scalar changes
+
+**2026-12-31 · [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058).**
+Hold Gravitas at `896546c4`. Repeat the [targeting comparison](#melee-targeting)
+with FixedMathSharp `13911fc0` and `fb518366`. On each revision compare
+the committed runtime with the full proposal, including the projected
+sphere change. Keep the runner and all other dependencies identical.
+Use Windows x64 Release and default JIT. Rotate and reverse launch order
+in fresh processes. Compare within each set before interpreting the
+difference between scalar revisions.
+
+One 512-body launch on `fb518366` without targeting exited during
+candidate collection in the first verification world. Exclude the
+incomplete set and repeat its order. [GRV-Issue-216](issue-tracker.md#grv-issue-216)
+owns the failure independently of the performance decision. Prioritize
+a recurrence over tuning.
+
+**Short planar verifier.** Each entry compares targeting off / on.
+Count ticks over 10 ms in physics and over 31.25 ms for the whole
+scenario. Compute p99 over all 57 measured ticks per launch pooled
+within each build. The scan column is the median full tick on frame 22.
+
+| Bodies, front and launches per build | Scalars | Scan (ms) | Physics p99 (ms) | Physics misses | Scenario p99 (ms) | Scenario misses |
+| --- | --- | --- | --- | --- | --- | --- |
+| 512 shared, 24 | `13911fc0` | 26.78 / 16.33 | 10.74 / 12.89 | 29 / 125 | 26.91 / 20.51 | 3 / 0 |
+| 512 shared, 24 | `fb518366` | 26.67 / 18.98 | 11.21 / 13.56 | 23 / 205 | 26.67 / 21.35 | 1 / 0 |
+| 512 split, 8 | `13911fc0` | 25.32 / 14.38 | 20.50 / 20.08 | 11 / 21 | 25.60 / 20.92 | 1 / 0 |
+| 512 split, 8 | `fb518366` | 25.96 / 14.63 | 19.00 / 19.55 | 19 / 16 | 25.38 / 19.62 | 2 / 0 |
+| 1,024 shared, 6 | `13911fc0` | 45.59 / 17.07 | 30.01 / 30.34 | 26 / 27 | 45.03 / 30.40 | 7 / 2 |
+| 1,024 shared, 6 | `fb518366` | 47.03 / 16.60 | 29.21 / 28.81 | 30 / 23 | 47.00 / 28.90 | 7 / 1 |
+
+On the new scalars, 512 shared gained scenario headroom at p99
+from 4.58 to 9.90 ms. Time outside physics fell on all 96 scans.
+But median total physics per fight rose from 132.96 to 209.80 ms.
+Eleven launches with targeting had at least ten physics misses,
+against one without. The longest burst reached 18 consecutive ticks.
+Of the 205 misses, 170 were in the hold, including 126 on ticks
+without a scan. The median last approach rose from 8.18 to 12.76 ms.
+The split result did not reproduce the earlier increase in miss count.
+At 1,024 the sole remaining scenario overrun was frame 16 (35.73 ms).
+The next tick cleared the debt.
+
+**First world.** At 512 on `fb518366`, start one world per process
+with zero rehearsal. Run eight reversed pairs of 12 encounters.
+Scenario p99 fell from 28.54 to 26.29 ms, scenario misses from 54
+to 44 and the longest run of late ticks from 17 to 13. Physics
+misses rose from 244 to 303 in 6,144 ticks per build.
+
+| Encounter | Physics misses off / on | Scenario misses off / on |
+| --- | --- | --- |
+| First | 156 / 163 | 47 / 43 |
+| Second | 63 / 96 | 7 / 1 |
+| Third | 8 / 28 | 0 / 0 |
+| Fourth through twelfth | 17 / 16 | 0 / 0 |
+
+The second and third encounters account for 53 of the 59 extra physics
+misses. During those encounters the hold ticks without scans contributed
+37 of the extra misses (34 / 71). The early cost also occurs without
+constructing three worlds. Keep the two startup histories separate.
+
+At 1,024, use four launches per build, 12 planar
+encounters each, with zero rehearsal. Scenario misses fell from 83 to
+62 on the earlier scalars and 88 to 67 on the new ones. The earlier
+91 to 99 increase did not recur. Physics misses rose on both revisions,
+240 to 254 and 252 to 267 respectively. On `fb518366` scenario p99
+fell from 48.75 to 44.27 ms and the longest run of late ticks fell
+from 32 to 31. In encounters two and three, hold misses without scans
+rose from 45 to 58. In encounters four through twelve, all 36 last
+approaches and all 36 impacts exceeded 10 ms in both builds.
+
+**Rehearsed controls.** On `fb518366`, compare targeting off / on
+after 520 rehearsal frames in two launches per build. Use 32
+encounters per launch at 512 and 16 at 1,024. The scan column
+measures median time outside physics on targeting ticks. These short
+controls do not replace the 16,000-tick session check.
+
+| Bodies and dimension | Scan (ms) | Physics p99 (ms) | Physics misses | Scenario p99 (ms) | Scenario misses |
+| --- | --- | --- | --- | --- | --- |
+| 512 · 2D | 3.47 / 1.92 | 5.16 / 5.20 | 0 / 0 | 6.91 / 5.47 | 0 / 0 |
+| 512 · 3D | 3.71 / 2.70 | 6.46 / 6.59 | 0 / 0 | 8.52 / 7.63 | 0 / 0 |
+| 1,024 · 2D | 6.99 / 4.21 | 11.60 / 11.61 | 69 / 68 | 14.91 / 12.54 | 2 / 0 |
+| 1,024 · 3D | 8.90 / 8.04 | 14.85 / 14.30 | 303 / 207 | 20.37 / 19.14 | 2 / 0 |
+
+All four controls recorded zero recurring physics and scenario bytes
+after the first encounter. The 3D controls used only the new scalars.
+Do not attribute differences between sessions to arithmetic alone.
+
+**Disposition.** Keep the provisional acceptance and 058 active.
+The scalar change did not clear the early shared-front physics losses.
+Profile the second and third encounters before further optimization.
+On the same binary compare hold ticks with and without scans. Align
+stepping-thread CPU time, compilation, method promotions and scheduling
+with each physics window. Compare with encounters four through twelve
+and an uninstrumented repeat. The measurements do not establish a
+compiler or scalar arithmetic defect. Keep the independent 1,024-body
+approach and impact costs visible even if startup improves.
+
+**Verification.** On `fb518366` with targeting, Windows x64 Release
+and ReleaseLean passed 10,389 and 10,249 tests with full reported
+coverage. The focused WSL runs passed 2,940 and 2,931. All 14 replay
+fixtures matched across the four x64 lanes. Separate replay runs
+compared the former scalar control with both changes on the new scalars.
+All 2,048 rows at 512 and 1,024 rows at 1,024 matched in each dimension,
+including state and query order. This scalar recheck covers default JIT.
+The earlier NativeAOT results use the prior scalars.
+Local evidence under `artifacts/targets-fb51836/` includes `windows.csv`,
+`stage.csv`, `encounters.csv`, binary hashes and the incident capture.
+
 #### Remaining Phase 8 work
 
 **2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
@@ -11203,13 +11624,11 @@ against uninstrumented controls. Separate commands, queries, motion,
 partition refresh, narrow phase, response, CCD and host work.
 
 1. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
-   After [planar clashes](#planar-refinement) and
-   [spatial refinement](#spatial-refinement), isolate the second
-   synchronized strike scan at 1,024 in both dimensions. Time commands,
-   queries and runtime compilation separately on frames 18, 22, 26 and
-   30. Compare short runs with sustained play before changing the query
-   service. Recheck spatial pair dispatch, narrow phase and voxel
-   publication if the physics step dominates. Keep the 256 and 512
+   After the [scalar recheck](#melee-scalar-recheck), isolate planar
+   holds in encounters two and three at 512. Keep the last approach
+   and impact at 1,024 separate. Compare repeated 3D contact costs at
+   1,024 with targeting ticks. Recheck spatial pair dispatch, narrow phase and voxel
+   publication. Keep the 256 and 512
    controls and both fronts. Preserve command cadence,
    movement, strikes, support and all six passes. Sustained split
    or 1,024-body claims need matched longer workloads.

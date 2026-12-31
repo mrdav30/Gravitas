@@ -48,7 +48,7 @@ consolidation. They are also available locally with
 
 [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Melee commands](../../tests/Gravitas.Benchmarks/SCENARIOS.md#opposing-armies-and-melee-at-32-hz)
 
-**Active · 2026-12-30.** In two [16,000-tick runs](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#sustained-melee-512)
+**Active · 2026-12-31.** In two [16,000-tick runs](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#sustained-melee-512)
 on `433693fa`, rehearsed spatial strike p99 reached 10.90 and 10.94 ms
 at 512 bodies. Clashes exceeded 10 ms on 99 and 35 of 250 attempts.
 Across six paired planar runs (96,000 ticks per build), changing only
@@ -85,11 +85,37 @@ hold ticks missed 10 ms on HEAD and one clash missed with the change.
 Neither build exceeded 31.25 ms in 32,000 ticks or allocated after
 the first encounter. The short 512-body shared fight improved on
 physics in 21 of 28 pairs but recorded three scenario overruns on
-targeting ticks against zero on HEAD. The tradeoff remains open.
+targeting ticks against zero on HEAD.
 
-**Next.** Isolate commands, queries and compilation during the second
-synchronized strike at 1,024 in both dimensions. Compare all four scans
-with sustained play. Retain 256 and 512, both fronts, all six passes, support,
+Against `05ce8445`, [targeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-targeting)
+reduced short planar scenario p99 from 26.00 to 22.27 ms at 512
+and 51.81 to 32.22 ms at 1,024. All five remaining 1,024-body misses
+came before the first scan. Rehearsed 3D scenario p99 with the
+FixedMathSharp projected sphere change fell from 25.41 to 22.44 ms
+at 1,024. Physics still exceeded 10 ms on 606 of 2,048 ticks.
+
+On `896546c4` the same proposal eliminated nine scenario overruns
+in 24 shared planar fights at 512. Physics misses rose from 28 to 88
+there and from 11 to 35 in eight split fights. At 1,024, starting
+without rehearsal, planar scenario misses rose from 91 to 99 in
+3,072 ticks. The owner provisionally accepted these early execution
+costs on 2026-12-31 for the targeting gains. The solver is unchanged.
+The [matched scalar recheck](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-scalar-recheck)
+on `fb518366` still showed 23 / 205 physics misses in 24 short
+shared fights with targeting off / on. Split misses fell from 19 to
+16 and cold 1,024-body scenario misses from 88 to 67. In one world
+at 512, encounters two and three accounted for 53 of 59 extra physics
+misses. The rehearsed checks stayed inside both budgets at 512.
+Keep acceptance provisional while Gravitas investigates that early
+cost. Reassess if it persists into later encounters, recovery worsens
+or sustained gains disappear.
+Track the [candidate collection failure](issue-tracker.md#grv-issue-216)
+on the committed control separately.
+
+**Next.** Profile planar holds without scans in encounters two and
+three at 512 against later holds. Then isolate the last planar approach
+and impact at 1,024 and sustained spatial contact work.
+Retain 256 and 512, both fronts, all six passes, support,
 displacement, ordered hits and replay. Keep [first use](#grv-benchmark-061)
 and the intermittent 24,624 B allocation separate.
 

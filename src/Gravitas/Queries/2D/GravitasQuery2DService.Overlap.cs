@@ -6,6 +6,7 @@
 //=======================================================================
 
 using System;
+using System.Runtime.CompilerServices;
 using FixedMathSharp;
 using Gravitas.Colliders;
 using Gravitas.Support;
@@ -42,6 +43,8 @@ public sealed partial class GravitasQuery2DService
     /// <param name="results">Caller-owned list cleared and filled with hits in deterministic query order.</param>
     /// <exception cref="System.ArgumentException">A circle radius is outside the inclusive range 0 through 4,096 world units.</exception>
     /// <exception cref="System.ArgumentNullException">The result list is null.</exception>
+    // Keep the full traversal out of both the batch loop and its callers.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public int OverlapCircleAll(
         Vector2d center,
         Fixed64 radius,

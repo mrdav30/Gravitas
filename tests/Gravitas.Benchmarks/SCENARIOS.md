@@ -705,7 +705,7 @@ for the defaults below. Every run starts with eight warmup steps.
 | Arguments after the pass | Rate | Default cycles | Measured ticks |
 | --- | ---: | ---: | ---: |
 | `formation 20`, `formation 30`, `formation 32` | 20, 30, 32 Hz | 25 × 20 seconds | 10,000 / 15,000 / 16,000 |
-| `melee-2d 256`, `melee-3d 128` (either dimension accepts 128, 256 or 512) | 32 Hz | 250 × 2 seconds | 16,000 |
+| `melee-2d 256`, `melee-3d 128` (either dimension accepts 128, 256, 512 or 1024) | 32 Hz | 250 × 2 seconds | 16,000 |
 | `volley-2d`, `volley-3d 512`, `volley-3d 1024` | 32 Hz | 250 × 2 seconds | 16,000 |
 | `arena-2d 64 dispersed`, `arena-3d 128 objective` (either dimension, size and layout) | 60 Hz | 56 × 3 seconds | 10,080 |
 
@@ -727,6 +727,12 @@ Approach for eight ticks, impact on tick nine and press for 16 ticks.
 Scan on ticks 10, 14, 18 and 22. Withdraw for eight ticks and rest
 through tick 64. Check floor support in 3D, opposing files, connected
 fronts, penetration, ordered attacks, withdrawal and sleep every cycle.
+For targeting comparisons, keep the four scans separate. With eight warmup
+ticks they fall on frames 18, 22, 26 and 30 of the first encounter.
+Compare the same scan across cycles and sizes. Subtract physics time from
+scenario time on each row to locate costs outside physics, including
+commands. The short verifier times a third world after two checks.
+Use `sustain measure` with zero rehearsal to see the first world instead.
 
 **Volley.** Repeat a [synchronized burst](#projectile-volleys-at-32-hz)
 with continuous detection. Reuse the 256-unit formation, range and

@@ -6,6 +6,7 @@
 //=======================================================================
 
 using System;
+using System.Runtime.CompilerServices;
 using FixedMathSharp;
 using Gravitas.Colliders;
 using SwiftCollections;
@@ -305,6 +306,8 @@ public sealed partial class GravitasQuery3DService
         return found;
     }
 
+    // Keep the full traversal out of both the batch loop and its callers.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private int OverlapCircleAllBatchRequest(PhysicsOverlapCircle3DRequest request, SwiftList<Physics3DHit> results)
     {
         _currentLayerMask = request.LayerMask;

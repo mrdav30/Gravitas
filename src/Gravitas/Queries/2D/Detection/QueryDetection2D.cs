@@ -106,6 +106,16 @@ internal static partial class QueryDetection2D
         LSCollider2D target,
         out Physics2DHit hit)
     {
+        // Point cores can reject AABB corner misses without constructing
+        // capsule witnesses. Retain the wide path if the radius sum overflows.
+        bool pointCore = targetAxisLength == Fixed64.Zero;
+        if (pointCore && Fixed64.TryAdd(queryRadius, targetRadius, out Fixed64 reach)
+            && !queryCenter.CheckDistance(targetCenter, reach))
+        {
+            hit = default;
+            return false;
+        }
+
         if (!FixedSegment2d.TryGetCenteredCapsulesContact(
                 queryCenter,
                 Fixed64.Zero,
@@ -122,12 +132,13 @@ internal static partial class QueryDetection2D
             return false;
         }
 
-        Fixed64 distance = FixedSegment2d.GetDistanceToCenteredCapsule(
-            queryCenter,
-            targetCenter,
-            targetRotation,
-            targetAxisLength,
-            targetRadius);
+        // For two point cores the raw centre distance is the square root of an
+        // integer, never a half-raw tie. Subtracting the rounded depth therefore
+        // preserves the surface distance. A finite axis can produce exact ties.
+        Fixed64 distance = pointCore
+            ? FixedMath.Max(Fixed64.Zero, queryRadius - contact.Depth)
+            : FixedSegment2d.GetDistanceToCenteredCapsule(
+                queryCenter, targetCenter, targetRotation, targetAxisLength, targetRadius);
 
         hit = new Physics2DHit(
             target,

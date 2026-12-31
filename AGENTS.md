@@ -583,6 +583,12 @@ across repeats. If attribution stalls, record the remaining gap and what
 evidence would justify another pass in the owning plan. Follow the [benchmark intake rules](docs/feature-work/benchmark-signal-hardening-backlog.md#intake-rules)
 for independently actionable findings.
 
+Check each affected stage against the reference and current HEAD. Report
+physics and complete scenario tails, time left at p99 and every overrun.
+Investigate lost headroom even when both builds fit. Faster totals or
+next-tick recovery cannot clear a repeatable stage regression. Resolve it
+or obtain explicit owner acceptance before retaining the tradeoff.
+
 ## Serialization
 
 Serialization is explicit deterministic state-transfer infrastructure. Read

@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-216`. Check Git history before correcting the counter and leave
+  `GRV-Issue-217`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -20,6 +20,43 @@ plans. Send measured timing and allocation signals to the
   unreproduced investigations. Confirm any release claim separately.
 
 ## Active Issues
+
+<a id="grv-issue-216"></a>
+
+### GRV-Issue-216 — Planar melee exited during dynamic candidate collection
+
+**P1 · Open 2026-12-31 · Gravitas runtime investigation.** One Windows
+x64 Release process exited during the [058 scalar recheck](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-scalar-recheck).
+At 02:14:49 local, stderr and .NET Runtime event 1026 reported an
+unhandled `NullReferenceException` at the dynamic `Nominate` call in
+`PhysicsPartition2D.CollectCandidates` (line 89), via
+`GravitasCollision2DService.CheckAndDistributeCollisions` (line 287).
+`MeleeWorkload.Verify` line 191 places it in the first verification
+world, before measurement. No tick or null operand was captured.
+The exit code was `0xC0000005`. There is no dump from that launch.
+Keep this distinct from [215](#grv-issue-215) unless evidence links them.
+
+Use Gravitas `896546c4` with FixedMathSharp `fb518366`, SwiftCollections
+`a2e6b27f`, GridForge `f5d025eb` and Chronicler `9cf9296f`. Neither
+targeting edit was present. Use SDK 10.0.405, runtime 10.0.16 and default
+JIT. In a fresh process set `GRAVITAS_STRATEGY_FRAME_CSV=1`,
+`GRAVITAS_STRATEGY_REHEARSAL_FRAMES=0` and
+`GRAVITAS_STRATEGY_SOAK_CYCLES=250`. Run
+`dotnet Gravitas.Benchmarks.dll melee-2d 512 shared sync`. Expect
+65 matched frames with trace `a4c0e268d477c0cdcf5144ba62534fcd`.
+The eighth launch of this variant failed. Discard the incomplete
+comparison and repeat its launch order.
+
+Local evidence under `artifacts/targets-fb51836/incident/` includes
+the payload, symbols, hashes, event and stderr. Eight additional runs
+and four fresh CDB runs with first-chance access violation capture
+matched the trace without a fault. These checks do not establish the cause.
+
+**Next check.** Repeat the archived payload with first-chance capture
+on a second Windows x64 host. On recurrence preserve the instruction,
+stack, frame, partition membership and both collider lookups. Compare
+with the identical Gravitas binary on `13911fc0` before attributing
+the failure to the registry, arithmetic or generated code.
 
 <a id="grv-issue-215"></a>
 

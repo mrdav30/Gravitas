@@ -42,15 +42,18 @@ The target is a large horde converging on fighting agents.
 Measure movement, close combat, volleys and replacement together before
 claiming a supported population. Follow this order for the next decisions.
 
-**Correctness risk.** Track the [isolated planar process failure](issue-tracker.md#grv-issue-215)
-alongside the melee comparison. Prioritize a recurrence over further tuning.
+**Correctness risk.** Track the isolated planar failures during
+[candidate collection](issue-tracker.md#grv-issue-216) and
+[contact response](issue-tracker.md#grv-issue-215) separately.
+Prioritize a recurrence over further tuning.
 
 **Validation.** Isolate the [intermittent Linux link pool allocation](benchmark-signal-hardening-backlog.md#grv-benchmark-063)
 alongside melee work. Keep the zero-byte replacement check.
 
-1. **Reduce melee spikes.** After the [planar clash comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-refinement),
-   isolate the second synchronized strike scan at 1,024 bodies in both
-   dimensions. Separate query work from runtime compilation. Retain the
+1. **Reduce melee spikes.** After the [scalar recheck](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-scalar-recheck),
+   profile planar holds in encounters two and three at 512. Then check
+   the last approach and impact at 1,024 and sustained 3D contact costs.
+   Track each scan and the full tick. Retain the
    256 and 512 controls and both fronts ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).
    Keep first-use costs separate under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
 2. **Scale volleys.** Pursue 1,024 synchronized shots while protecting the
