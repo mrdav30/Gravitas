@@ -5,21 +5,21 @@
 How large a zombie horde can converge on armed agents, fight under fire and
 replace casualties while the game keeps up? Report the last passing
 and first stressed populations, what limits them and how much time the
-host has left. **Combined capacity is unverified.** Keep 1,024 active
+host has left. **Host capacity is unverified.** Keep 1,024 active
 combatants as the engineering target even if the first limit is lower.
 
 ## Closeout order
 
 Follow [Active Coordination](feature-work-overview.md#active-coordination).
 Phases 1–7 established isolated controls and Phase 9 established the
-runtime comparisons. Bring the scripted battle forward from Phase 10
-so it can guide Phase 8. The real host trial stays in Phase 10.
+runtime comparisons. The scripted battle now guides Phase 8.
+The real host trial stays in Phase 10.
 
 | Order | Objective | Evidence required for owner review |
 | --- | --- | --- |
-| 1 | [Stabilize the reference](#reference-and-validation) | A disposition for [063](benchmark-signal-hardening-backlog.md#grv-benchmark-063), verified dependency identities and reproducible controls. |
-| 2 | [Measure the battle](#horde-combat-and-scale-targets) | Matched pursuit, melee, shooting and replacement in one world, including a scheduled hashing comparison. Identify the first limiting stage. |
-| 3 | [Finish Phase 8](#remaining-phase-8-work) | Decide 058, 059 and 057 against the combined and isolated workloads. Bring the parity 050 investigation forward only when the measured impact warrants it. |
+| 1 | [Stabilize the reference](#reference-and-validation) | Closed [063](benchmark-signal-hardening-backlog.md#grv-benchmark-063). Matched the pinned replays and one-library controls. |
+| 2 | [Measure the battle](#scripted-battle-baseline) | Screened 256–1,024 with and without scheduled hashing. Spatial replacement repeatedly missed the physics cap. |
+| 3 | [Finish Phase 8](#remaining-phase-8-work) | Decide 057, 059 and 058 against the combined and isolated workloads. Bring the parity 050 investigation forward only when the measured impact warrants it. |
 | 4 | [Finish Phase 10](#phase-10) | Strategy and action capacity matrix, first use and recovery decision for 061, host guidance and explicit limits on claims. |
 | 5 | [Finish parity](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#closeout-order) | Diagnostics, scaling decisions and joint validation on the same candidate revisions. |
 
@@ -53,22 +53,16 @@ for dispositions. A closed investigation can still leave an unmet target.
 
 ## Reference and validation
 
-**First task — [063](benchmark-signal-hardening-backlog.md#grv-benchmark-063)**
-
-On Linux x64 compare the recorded ReleaseLean selection with the spatial
-pool test alone in fresh uninstrumented processes. Reproduce on the cited
-revision and check current HEAD. Locate the first allocating iteration,
-pool misses and allocating caller in a separate pass. Keep the zero-byte
-assertion and verify both profiles. Distinguish a library defect, a
-measurement effect and an unreproduced incident. A passing rerun alone
-cannot resolve the intermittent 24 B. Keep the 24,624 B startup variation
-separate. Stop for a recurrence of the [planar](done/capacity-melee-evidence.md#planar-incident-checks)
+**[063 resolved](benchmark-signal-hardening-backlog.md#link-pool-first-use).**
+The Linux guard charged deferred generic initialization to steady reuse.
+Keep the zero-byte checks and isolate each fixture on any recurrence.
+Keep the 24,624 B startup variation separate. Stop for a recurrence of the [planar](done/capacity-melee-evidence.md#planar-incident-checks)
 or [spatial](done/capacity-melee-evidence.md#spatial-incident-checks)
 failures or a replay mismatch.
 
-**Proposed source comparison, 2027-01-01.** Record full commits and
-loaded assembly identities before timing. These revisions are comparison
-inputs. The combined graph still needs a build and adapter replay.
+**Verified source comparison, 2027-01-01.** Isolated Windows x64 builds,
+with loaded assembly identities checked against source outputs. The
+battle uses the Gravitas reference. The joint graph checks compatibility.
 
 | Library | Gravitas reference | Trailblazer reference | Joint source candidate |
 | --- | --- | --- | --- |
@@ -76,11 +70,11 @@ inputs. The combined graph still needs a build and adapter replay.
 | FixedMathSharp | `d35a8113` | `d35a8113` | `d35a8113` |
 | SwiftCollections | `825ac4dd` | `825ac4dd` | `825ac4dd` |
 | GridForge | `f5d025eb` | `cfb494fb` | `cfb494fb` |
-| Gravitas | `192612c5` | `0a792ccd` | `192612c5` |
-| Trailblazer and adapter | Outside the scripted reference | `4547fe2d` | `4547fe2d` |
+| Gravitas | `f8dbb9ba` | `0a792ccd` | `f8dbb9ba` |
+| Trailblazer and adapter | Outside the scripted reference | `baad2ba3` | `baad2ba3` |
 
 Freeze the [Gravitas pins](../../.github/workflows/build-and-test.yml)
-and [Trailblazer pins](https://github.com/mrdav30/Trailblazer/blob/4547fe2d38391102d316e3bf5aa1087c09b5eeb0/.github/workflows/build-and-test.yml)
+and [Trailblazer pins](https://github.com/mrdav30/Trailblazer/blob/baad2ba3dffdb9c566dd87bfc7d5b10e44d18e47/.github/workflows/build-and-test.yml)
 separately. Change only GridForge in the Gravitas control, then change
 only Gravitas in the adapter control. Compare each with its own reference.
 Refresh the joint candidate for the final accepted revisions.
@@ -89,6 +83,18 @@ separate output trees and exclusive timing windows. Measure the original
 and changed runtime against the same inputs. For a new workload, run the
 same driver on the unmodified library before tuning. Record any unavailable
 comparison. Leave dependency promotion, pins and publication to their owners.
+
+**Control results.** On `f8dbb9ba`, the 512 and 1,024 shared melee
+checks matched for 65 frames in each dimension. The spatial 512-shot
+continuous range matched for 136 frames (768 hits, 256 misses across
+two volleys). Swapping GridForge alone preserved both 512 melee traces
+and work. Each of the
+three Gravitas / GridForge combinations passed 15 replay checks per
+profile with identical captures across 14 fixtures and 79 frames.
+Trailblazer `baad2ba3` passed 348 Release and 324 ReleaseLean adapter
+tests before and after changing only Gravitas. The same controlled
+comparisons passed on `4547fe2d`, whose own workflow pins older libraries.
+These checks ran under shared load and establish correctness only.
 
 **Ownership across the stack.** Keep navigation and the adapter with
 Trailblazer. Route storage, tracing and resident scan findings to GridForge,
@@ -102,12 +108,12 @@ registration dominates.
 
 ## Horde combat and scale targets
 
-**Proposed scripted reference.** Use public APIs in one world per
-launch. Start with spatial bodies on supported terrain and a matched
-planar scene using its native movement and contact rules. Use scripted
-intent so Gravitas can establish the scenario cost independently of
-Trailblazer. Test agents fighting the horde and each other separately.
-The GridForge 500-actor trial remains deferred.
+**Scripted reference.** Each match runs in one world using public APIs.
+Two equal teams close on fixed routes. Both strike and only defenders
+shoot. Spatial bodies use supported terrain. The matched planar scene
+uses native movement and contacts. Leave asymmetric horde sizes,
+fire from both sides, Trailblazer navigation and the GridForge
+500-actor trial for separate checks.
 
 Start at 32 Hz. Use 256 active combatants as the ordinary control,
 512 as the primary target, 1,024 as the engineering target and 2,048
@@ -121,8 +127,8 @@ shots or simultaneous contacts.
 1. **Freeze the scene.** Before timing, record the seed, team split,
    spawn slots, routes, front width, obstacle and support geometry, unit
    voxels and scan dimensions, speed limits, layers, materials and damage
-   rules. Keep six solver passes. Reconcile the different world speed
-   limits in [melee](../../tests/Gravitas.Benchmarks/Support/MeleeWorkload.cs)
+   rules. Keep six solver passes. Use the battle's 128 units/s cap when combining
+   the different speed limits in [melee](../../tests/Gravitas.Benchmarks/Support/MeleeWorkload.cs)
    and [volleys](../../tests/Gravitas.Benchmarks/Support/VolleyWorkload.cs).
    Check actual travel and impacts so a clipped shot cannot look cheaper.
 2. **Exercise one repeated wave.** Pursue across open ground, converge on
@@ -147,23 +153,104 @@ shots or simultaneous contacts.
 5. **Attribute the cost.** Use matched movement-only, melee without
    fire, no-replacement and full battle cases. Keep the same commanded
    inputs wherever possible. Record changes in resulting work explicitly.
-   Use a fixed replay of the retirement schedule when comparing fresh
-   construction with reuse. Compare the same battle with scheduled
+   Check identical retirement and replacement frames when comparing
+   fresh construction with reuse. Compare the same battle with scheduled
    hashing off and on. Record cadence, hash mode and tick alignment.
    Until a host supplies its cadence, label those runs as sensitivity
    tests. Measure hash alone on a fixed post-step state separately.
 
-The existing [sustained runner](../../tests/Gravitas.Benchmarks/Support/SustainedRun.cs)
-uses separate workloads. Its detailed and final replay observations
-occur outside [step timing](../../tests/Gravitas.Benchmarks/Support/StrategyWorkload.cs).
-Extend the scenario window through combat bookkeeping and any scheduled
-gameplay digest. Keep diagnostic replay and profiling outside timing.
-Assign the new schedule its own identity. No combined runner exists yet.
+### Scripted battle baseline
 
-**Exit.** Deliver a reproducible scripted reference and a first capacity
-matrix with the largest passing and nearest stressed tiers where measured.
-Rank the stages by lost headroom, frequency and recovery. Record what
-remains unassessed. Establish the next optimization from those results.
+**2027-01-01 · Start with 057.** In the 1,024-combatant open 3D battle,
+physics exceeded 10 ms on every replacement tick across 24 waves.
+The initial clash crossed that line twice. Isolate the work after
+registration before attributing the cost to construction or pooling.
+
+[Run the battle](../../tests/Gravitas.Benchmarks/SCENARIOS.md#scripted-horde-battle-at-32-hz)
+with the Gravitas reference above and the `26b6e1fa` driver. Windows x64,
+i7-9700K, High performance, SDK 10.0.405, .NET 10.0.16, Release, default
+JIT. Use `reuse`, two 64-tick waves, two fresh replay processes per
+schedule and four fresh timed processes per row in off/on/on/off order.
+Rehearse 264 frames for measurement only. Repeat the complete 3D 256
+open block after overlapping validation (original physics misses 4 / 2).
+The choke halves the front, shots and turnover. Use `deep` to separate
+funneling from load.
+
+Each cell compares digest off / on except the last, which shows the two
+on-run medians. Times are milliseconds. The scheduled physics and roster
+digest runs every eighth tick, including replacement and excluding impact.
+No external host reserve was deducted. All 6,144 scenario ticks fit
+31.25 ms. The worst left only 2.25 ms for the rest of the game.
+Work and terminal state matched replay in all 48 measurements. Repeat
+replays matched, and scheduling the digest preserved frame states and
+counts. Physics and scenario allocated zero measured bytes in wave two.
+All 24 schedules matched across Release and ReleaseLean on Windows x64.
+An initial choke mismatch came from a stale incremental Lean build.
+Verify the driver source checksums in both PDBs before comparing profiles.
+
+| Scene | Physics over 10 ms per 256 | Peak physics | Peak scenario | Digest medians |
+| --- | ---: | ---: | ---: | ---: |
+| 2D 256 open | 0 / 0 | 4.27 / 5.26 | 4.33 / 5.29 | 0.980/1.658 |
+| 2D 256 choke | 0 / 0 | 3.32 / 2.11 | 3.90 / 2.70 | 0.977/0.945 |
+| 2D 512 open | 2 / 0 | 13.14 / 6.58 | 15.70 / 6.65 | 2.104/2.218 |
+| 2D 512 choke | 0 / 0 | 6.08 / 4.39 | 6.18 / 4.58 | 2.111/2.032 |
+| 2D 1,024 open | 4 / 4 | 25.46 / 20.80 | 25.71 / 20.91 | 5.105/4.746 |
+| 2D 1,024 choke | 2 / 2 | 16.64 / 16.67 | 16.73 / 16.73 | 5.358/4.378 |
+| 3D 256 open | 2 / 4 | 12.31 / 13.98 | 12.58 / 16.72 | 2.109/2.093 |
+| 3D 256 choke | 0 / 0 | 5.25 / 5.95 | 5.43 / 9.78 | 3.619/1.940 |
+| 3D 512 open | 4 / 4 | 16.01 / 12.48 | 16.37 / 16.21 | 3.405/3.445 |
+| 3D 512 choke | 1 / 2 | 10.24 / 10.84 | 10.49 / 14.34 | 3.226/3.287 |
+| 3D 1,024 open | 9 / 4 | 18.15 / 13.12 | 19.48 / 27.70 | 9.754/9.791 |
+| 3D 1,024 choke | 4 / 2 | 13.26 / 11.98 | 13.56 / 29.00 | 10.323/9.601 |
+
+**Repeat check.** Two fresh open launches at each size, 520 rehearsal
+frames, 12 waves each, hashing off. All 6,144 scenario ticks fit and
+there were no measured allocations after wave one. Work and terminal
+state repeated. The short runs expose early costs even at 256 in 3D.
+They cannot establish a reliable physics boundary or sustained tails.
+
+| Open | Physics misses per 1,536 | Physics p99 by launch (ms) | Peak scenario (ms) | First wave scenario bytes per launch |
+| --- | ---: | ---: | ---: | ---: |
+| 2D 512 | 0 | 3.93 / 4.87 | 6.65 | 1,251,448 |
+| 2D 1,024 | 3 | 4.97 / 5.74 | 19.57 | 2,485,632 |
+| 3D 512 | 3 | 7.01 / 6.92 | 11.24 | 2,679,296 |
+| 3D 1,024 | 98 | 14.66 / 12.37 | 29.10 | 5,293,024 |
+
+Planar misses were all impacts. Spatial 512 missed once each at strike,
+withdrawal and settling. Spatial 1,024 missed 72 then 26 times, up to
+four in a row.
+
+At 1,024 in 3D, 128 shots produced 96 hits, 32 misses and 96 replacements
+per wave. Physics medians by launch were 13.04 / 12.09 ms at refill,
+10.59 / 9.91 at impact (14 misses) and 7.31 / 6.62 at clash. Settling
+also missed 19 times. Compare `fire`, `reuse` and `fresh` across ticks
+23–24 and recovery at fixed fire volume. Protect 512 and both dimensions.
+Separate command time from physics. Then vary the burst and front width.
+
+**Quality limit.** At 128, both `packed reuse digest` controls stopped
+on frame 29 at the configured 64 CCD handoffs. Keep these rejected runs
+with 059 and 058. Inspect receiver continuation before changing density
+or limits. The ordinary ranks leave a 1/16-unit gap.
+
+**Hash sensitivity (050).** In one two-wave open stress run per setting
+at 2,048 (136 rehearsal frames), 3D scenario misses rose from 6 to 20
+and peaks from 63.71 to 91.97 ms. Peak backlog rose from 35.40 to
+84.88 ms with 31.85 ms outstanding at the end. Planar misses held at
+two, peaks 55.94 / 34.33 ms. Repeat before attributing the difference.
+
+For a separate diagnostic, freeze `open reuse off` after frame 32
+(refill) or 72 (idle). Warm `ComputeReplayHash` 40 times and time 64
+calls without changing state. Repeat in reverse size order in fresh
+processes. Hashes held with zero measured bytes. Refill medians at 1,024
+were 5.25–5.57 ms planar and 12.29–13.46 spatial. At 2,048 they reached
+19.99–20.37 and 51.88–52.11 ms respectively. Even idle 3D hashing cost
+48.40–52.18 ms there. This measures physics alone on fixed state.
+Retain 050 for parity unless the host needs that tier, its reserve is
+lost or scheduled hashing repeatedly causes misses at target scale.
+
+**Still open.** Verify sustained sessions, cold starts, adjacent sizes,
+digest alignment with impacts, retained memory, actual navigation and AI,
+networking and the integrated host reserve before making capacity claims.
 
 <a id="phase-8"></a>
 
@@ -175,10 +262,10 @@ neighboring controls and soak after each retained candidate.
 
 | Signal | Decision and stopping condition |
 | --- | --- |
-| [058 · Dense melee](benchmark-signal-hardening-backlog.md#grv-benchmark-058) | Vary simultaneous contacts at fixed population. Separate approach, clash, hold and targeting. At 1,024 isolate repeated lever, axis and mass checks from velocity updates in passes 2–6. Retain changing spin, ordered responses, listeners on and off, both fronts and 256/512 controls in both dimensions. Report the sustainable contact density and first failing stage. |
-| [050 · Scheduled hashing](benchmark-signal-hardening-backlog.md#grv-benchmark-050) | Measure with the first battle. If scheduled work consumes the reserve or causes a repeatable miss, bring [Phase 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a) forward before smaller optimizations. Otherwise retain the evidence for parity. Preserve the schema and ordered sections in every mode. |
+| [057 · Replacement](benchmark-signal-hardening-backlog.md#grv-benchmark-057) | Isolate the 96 arrivals in the 1,024-body spatial battle first. Measure continuous churn, whole waves and batches. Separate retirement, construction, registration, next wake and recovery. Keep the original 2,048-body planar control, check 20 Hz allocations and repeat in both battle dimensions. Report sustainable replacement rate, burst limit, bytes and retained memory plateau. |
 | [059 · Synchronized volleys](benchmark-signal-hardening-backlog.md#grv-benchmark-059) | Rebaseline launch, flight, impact and retirement at 512 and 1,024 shots on the original range and under fire in the battle. Compare automatic and continuous policies at fixed geometry. Separate voxel visits, scan lookups and unique checks. Keep 128-shot and planar controls. Verify the range's 384/128 and 768/256 hits/misses and report battle outcomes independently. |
-| [057 · Replacement](benchmark-signal-hardening-backlog.md#grv-benchmark-057) | Measure continuous churn, whole waves and batches. Separate retirement, construction, registration, next wake and recovery. Keep the original 2,048-body planar control, check 20 Hz allocations and repeat in both battle dimensions. Report sustainable replacement rate, burst limit, bytes and retained memory plateau. |
+| [058 · Dense melee](benchmark-signal-hardening-backlog.md#grv-benchmark-058) | Vary simultaneous contacts at fixed population. Separate approach, clash, hold and targeting. At 1,024 isolate repeated lever, axis and mass checks from velocity updates in passes 2–6. Retain changing spin, ordered responses, listeners on and off, both fronts and 256/512 controls in both dimensions. Report the sustainable contact density and first failing stage. |
+| [050 · Scheduled hashing](benchmark-signal-hardening-backlog.md#grv-benchmark-050) | Recheck at host cadence. If scheduled work consumes the reserve or causes a repeatable miss, bring [Phase 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a) forward before smaller optimizations. Otherwise retain the evidence for parity. Preserve the schema and ordered sections in every mode. |
 
 Keep distributed wake at 1,024, supported movement at 512 and 1,024
 and off-center rotation as controls. Change scan dimensions at fixed
@@ -261,7 +348,7 @@ tiers pass after a miss, investigate the reversal before reporting a limit.
 
 | Scene, build and host | Stage and window | Registered / awake / moving | Samples | Budget (ms) | p50 / p95 / p99 / max (ms) | Misses / longest run / recovery ticks | Quality and replay | Decision |
 | --- | --- | --- | ---: | ---: | --- | --- | --- | --- |
-| Scripted battle, both dimensions | Full scenario | Pending | — | Pending reserve | — | — | Pending | Unassessed |
+| Integrated battle, both dimensions | Full host | Pending host trial | — | Pending reserve | — | — | [Scripted checks](#scripted-battle-baseline) | Host unassessed |
 
 ## Measurement rules
 

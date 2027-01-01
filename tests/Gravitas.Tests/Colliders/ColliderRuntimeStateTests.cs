@@ -76,6 +76,12 @@ public sealed class ColliderRuntimeStateTests
             retired.Clear(pool);
         }
 
+        // The first pop can initialize SwiftStack's per-type empty array.
+        // Return the buffer so all 1,024 fresh holders still have to rent.
+        var warm = new ColliderPairState<CollisionPair>();
+        pool.Rent(ref warm);
+        warm.Clear(pool);
+
         long start = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < replacements.Length; i++)
             replacements[i].TryAddCollisionPairHolder(i, pool);
@@ -92,6 +98,9 @@ public sealed class ColliderRuntimeStateTests
         using var context = Physics2DTestWorld.CreateContext();
         context.Settings.RuntimeMode = PhysicsRuntimeMode.Both;
         context.Environment.Gravity = Fixed64.Zero;
+        RetirePair();
+        // Exercise the first pop for both closed storage types. Keep the
+        // disabled interval between prewarming and the measured fresh pair.
         RetirePair();
         // A disabled interval must leave the existing pool untouched.
         context.Settings.PoolingEnabled = false;

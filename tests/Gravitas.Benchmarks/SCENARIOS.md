@@ -706,6 +706,7 @@ for the defaults below. Every run starts with eight warmup steps.
 | --- | ---: | ---: | ---: |
 | `formation 20`, `formation 30`, `formation 32` | 20, 30, 32 Hz | 25 × 20 seconds | 10,000 / 15,000 / 16,000 |
 | `melee-2d 256`, `melee-3d 128` (either dimension accepts 128, 256, 512 or 1024) | 32 Hz | 250 × 2 seconds | 16,000 |
+| [Scripted battle](#scripted-horde-battle-at-32-hz) in 2D or 3D | 32 Hz | 250 × 2 seconds | 16,000 |
 | `volley-2d`, `volley-3d 512`, `volley-3d 1024` | 32 Hz | 250 × 2 seconds | 16,000 |
 | `arena-2d 64 dispersed`, `arena-3d 128 objective` (either dimension, size and layout) | 60 Hz | 56 × 3 seconds | 10,080 |
 
@@ -906,6 +907,89 @@ These samples include preallocated observation storage. The runner
 checks that the disposed world context can be collected, then repeats
 the first cycle in a new world with the same pools and compares every
 frame. A final collection checks the new context too.
+
+### Scripted horde battle at 32 Hz
+
+Use the default JIT in a fresh shell. This short screen runs two waves
+per match. Rehearse four complete waves plus warmup before each timed
+match. Remove the cycle override for a 16,000-tick session.
+
+```powershell
+$dll = 'tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll'
+$env:GRAVITAS_STRATEGY_FRAME_CSV = '1'
+$env:GRAVITAS_STRATEGY_SOAK_CYCLES = '2'
+foreach ($pass in 'replay', 'measure') {
+    $env:GRAVITAS_STRATEGY_REHEARSAL_FRAMES = if ($pass -eq 'measure') { '264' } else { '0' }
+    foreach ($schedule in 'off', 'digest', 'digest', 'off') {
+        dotnet $dll sustain $pass battle-3d 512 open reuse $schedule
+        if ($LASTEXITCODE) { throw "Battle failed for $pass $schedule" }
+    }
+}
+```
+
+Use `battle-2d` or `battle-3d` and 128, 256, 512, 1024 or 2048 combatants,
+including both teams. Each launch has one active world. The opposing
+teams follow fixed routes without random choices or a navigation service.
+The spatial scene has gravity and a floor. Both use unit voxels, default
+8³ scan dimensions, six solver passes and a speed cap of 128 units/s.
+The shared CCD iteration budget is half the population. A limit stop
+rejects the run. These are scenario choices, not changes to library defaults.
+
+| Layout | Ranks per team | What changes |
+| --- | ---: | --- |
+| `open` | 4 | Opposing files meet on open ground with a 1/16-unit gap behind each fighter during pressure. |
+| `deep` | 8 | Halves the front width, shot count and casualty count at fixed population. |
+| `choke` | 8 | Starts wider and funnels through a gate. Compare with `deep` for the same combat load. |
+| `packed` | 4 | Requests overlap between successive ranks. This stress control can exhaust CCD handoffs. Retain failures separately from successful timings. |
+
+**One 64-tick wave.** After eight initial quiet ticks, close over ticks
+1–8. Both fronts press from tick 9. Everyone queries for an enemy within
+¾ unit of their center every four ticks from 10 through 22. Each first
+rank strikes once per query. Each successful strike costs one of five
+health points. The fourth defending rank fires simultaneously on tick
+20. Each ⅛-radius shot weighs 1/64, travels three units per tick and
+ignores allies and other shots. Three in four lanes hit the opposing
+front on tick 21. The fourth fires through a gap. Check flight, one
+time of impact per hit, separation and receiver recoil. Retire shots
+before tick 22.
+
+Apply damage at the next command boundary. Resolve ties by attacker
+slot and shots by file. Retire defeated units on tick 23 and fill their
+vacancies on 24. Check pending damage before advancing the generation
+of a reused slot. Withdraw by 32, brake on 33 and require idle by 64.
+Restore health on the next wave. Replay checks support using public
+queries outside timing. Both passes check motion, contact, penetration,
+retirement, registration and sleep.
+
+| Mode | Control |
+| --- | --- |
+| `march` | Stop short of contact and withdraw without attacks. |
+| `melee` | Engage without projectiles. |
+| `fire` | Include shots and damage. Leave zero-health actors registered for this wave. |
+| `reuse` | Full battle with pooled actors and projectiles. |
+| `fresh` | Same retirement schedule, construct replacement actors anew. |
+| `half` | Reuse with half the firing files and resulting casualties. |
+| `track` | Reuse with sensing every tick from 10 through 22. Strike cadence stays fixed. |
+
+The last argument, `off` or `digest`, controls a scheduled authoritative
+physics and roster hash every eighth wave tick inside scenario timing.
+This sensitivity check samples refill and the last approach, leaving
+launch and impact unsampled. Its separate timer includes the host roster.
+The replay observer records health, outstanding damage, slot generations,
+live shots and physics separately outside timing. Compare `Work` and
+terminal state within one schedule and `Replay` between replay processes.
+Across digest settings compare raw work fields and frame states. The
+schedule ID affects aggregate hashes and scheduled ticks also mix the
+digest into `order`.
+
+In the frame CSV, `registered`, `awake`, `commanded` and `moving` count
+combatants. `pairs` counts opposing front contacts, `occupants` their
+participants, `queries` enemy searches and `seen` successful strikes.
+`live` on launch is the firing count and remains the projectile count
+through impact. `hits`, `misses` and `toi` describe that impact.
+`cleared` and `replaced` count casualties and new arrivals. Keep these
+window and work definitions separate from the isolated melee and range
+commands. Report scripted results separately from integrated host budgets.
 
 ### Opt-in evolving strategy soak
 

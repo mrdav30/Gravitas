@@ -41,52 +41,50 @@ the work order across plans.
 
 ## Active Signals
 
-**2027-01-01 · Nine assigned decisions.** Start with 063, then
-[measure the combined battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#horde-combat-and-scale-targets)
-including 050. Use the results to prioritize 058, 059 and 057. Decide
-061 at host verification. Parity retains 049–051 and the NativeAOT plan
+**2027-01-01 · Eight assigned decisions.** The [battle baseline](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
+puts 057 first, then 059 and 058. Preserve the [063](#grv-benchmark-063)
+zero-byte guard. Decide 061 at host verification. Parity retains 049–051 and the NativeAOT plan
 owns 062. Follow [Active Coordination](feature-work-overview.md#active-coordination)
 for sequencing. The [investigation records](done/capacity-signal-evidence.md)
 preserve the full comparisons, including adverse runs.
 
-<a id="grv-benchmark-063"></a>
+<a id="grv-benchmark-057"></a>
 
-#### GRV-Benchmark-063 — Intermittent allocation in the spatial link pool guard
+#### GRV-Benchmark-057 — Replacing a formation in one tick can exhaust the scenario budget
 
-**Active · 2026-12-30 · Gravitas validation.** On Linux x64 under WSL,
-the [1,024-collider replacement test](../../tests/Gravitas.Tests/Colliders/ColliderRuntimeStateTests.cs)
-measured 24 B instead of zero while reacquiring pooled holder links.
-At `48c5309a` the same ReleaseLean selection passed all 1,581 tests,
-then failed only this guard on the second run. The same failure occurred
-while verifying [planar melee](done/capacity-melee-evidence.md#planar-refinement).
-This is distinct from the earlier 24,624 B variation.
+[Capacity Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-057)
 
-Use the linked comparison's CI sources and repeat in fresh test processes
-with the default JIT and no coverage collector.
+At 32 Hz on `ce0ed519`, full 2,048-body planar replacement missed
+31.25 ms on 15/50 ticks versus 1/200 in four batches of 512. Either
+schedule allocated about 372 MB per launch including host construction.
+Compare construction with reuse, preserving retirement order and work.
+Separate entry, wake and recovery. Check the 20 Hz march allocation
+difference and report the sustainable rate, burst limit and memory
+plateau under fire. Keep [063](#grv-benchmark-063) independent.
 
-```sh
-dotnet test tests/Gravitas.Tests/Gravitas.Tests.csproj -c ReleaseLean -p:UseLocalLsfStack=true --filter 'FullyQualifiedName~Physics2D|FullyQualifiedName~CollisionResponse2D|FullyQualifiedName~ContactNormalImpulse2D|FullyQualifiedName~ContactManifold2D|FullyQualifiedName~ColliderRuntimeStateTests|FullyQualifiedName~WarmStart|FullyQualifiedName~StaticSurfaceContinuityContract2D|FullyQualifiedName~SharedReplayFixtureTests'
-```
+[Scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
 
-**Next.** Compare the selection with
-`SpatialPool_ShouldReuseCompactLinksAcrossWholeFormationReplacement`
-alone. Count pool misses and locate the first allocating iteration
-before deciding whether the source is storage or measurement. Keep
-the zero-byte guard and verify both profiles before closing.
+All 24 spatial refill ticks exceeded 10 ms at 1,024. Isolate physics
+after 96 arrivals from commands and recovery at fixed fire volume.
 
-<a id="grv-benchmark-050"></a>
+<a id="grv-benchmark-059"></a>
 
-#### GRV-Benchmark-050 — Sparse Mixed replay visits the collider cross product
+#### GRV-Benchmark-059 — Projectile impacts exceed the 32 Hz physics budget
 
-[Parity Phase 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-050)
+[Capacity Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-059)
 
-Measure scheduled hashing in the scripted battle. On `ce0ed519`
-the planar digest alone took 3.57–3.71 ms at 1,024 and 14.43–14.86 ms
-at 2,048. Sparse Mixed replay adds cross-dimensional probes to native
-pair scans. Separate fixed-state hashing from the cost at gameplay
-cadence. Verify actual pair counts, complete frames and ordered sections
-in every mode and schema. Advance traversal work if hashing consumes
-the reserve or repeatedly causes misses. Otherwise decide at parity.
+Against `798c3cf7`, median repeat spatial impacts took 6.96 ms at
+512 shots and 13.17 ms at 1,024. All 152 upper-tier reference impacts
+missed 10 ms. Coarse-voxel impact regressions remain open. Compare
+both CCD policies on fixed geometry through launch, impact and
+retirement. Verify hits, misses, retained memory and cold as well as
+repeated costs. Protect 512 synchronized shots and establish the first
+limiting burst in the battle separately from range capacity.
+
+[Scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
+
+At 1,024 in open 3D, 14 of 24 impacts exceeded 10 ms with 128 shots.
+Check the packed ranks that exhausted CCD handoffs in both dimensions.
 
 <a id="grv-benchmark-058"></a>
 
@@ -106,33 +104,28 @@ then the next targeting tick. Report the sustainable front, first
 limit and recovery. Keep [startup](#grv-benchmark-061) separate.
 Reopen any recurring process failure before tuning.
 
-<a id="grv-benchmark-059"></a>
+[Scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
 
-#### GRV-Benchmark-059 — Projectile impacts exceed the 32 Hz physics budget
+The initial clash missed twice in 24 open spatial waves at 1,024.
+Retain the isolated dense front and packed-rank quality controls.
 
-[Capacity Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-059)
+<a id="grv-benchmark-050"></a>
 
-Against `798c3cf7`, median repeat spatial impacts took 6.96 ms at
-512 shots and 13.17 ms at 1,024. All 152 upper-tier reference impacts
-missed 10 ms. Coarse-voxel impact regressions remain open. Compare
-both CCD policies on fixed geometry through launch, impact and
-retirement. Verify hits, misses, retained memory and cold as well as
-repeated costs. Protect 512 synchronized shots and establish the first
-limiting burst in the battle separately from range capacity.
+#### GRV-Benchmark-050 — Sparse Mixed replay visits the collider cross product
 
-<a id="grv-benchmark-057"></a>
+[Parity Phase 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-050)
 
-#### GRV-Benchmark-057 — Replacing a formation in one tick can exhaust the scenario budget
+On `ce0ed519` the planar digest alone took 3.57–3.71 ms at 1,024 and 14.43–14.86 ms
+at 2,048. Sparse Mixed replay adds cross-dimensional probes to native
+pair scans. Separate fixed-state hashing from the cost at gameplay
+cadence. Verify actual pair counts, complete frames and ordered sections
+in every mode and schema. Advance traversal work if hashing consumes
+the reserve or repeatedly causes misses. Otherwise decide at parity.
 
-[Capacity Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-057)
+[Scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
 
-At 32 Hz on `ce0ed519`, full 2,048-body planar replacement missed
-31.25 ms on 15/50 ticks versus 1/200 in four batches of 512. Either
-schedule allocated about 372 MB per launch including host construction.
-Compare construction with reuse, preserving retirement order and work.
-Separate entry, wake and recovery. Check the 20 Hz march allocation
-difference and report the sustainable rate, burst limit and memory
-plateau under fire. Keep [063](#grv-benchmark-063) independent.
+Scheduled hashes fit the scenario window through 1,024. At 2,048,
+fixed-state spatial hashing alone exceeded a tick. Recheck at host cadence.
 
 <a id="grv-benchmark-061"></a>
 
@@ -375,6 +368,7 @@ signal anchors remain on the rows below.
 
 | Signal                                                                                                                                                                                                    | Closed     | Outcome                                                                                                                                                                                                                        | Evidence                                                                                                                                 |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="grv-benchmark-063"></a>GRV-Benchmark-063 — Intermittent allocation in the spatial link pool guard | 2027-01-01 | Warm the first removal for each closed storage type. All 1,024 fresh rentals and the first contact of fresh replacements still require zero bytes. Reopen on a warm allocation or missed rental. | [Linux isolation](#link-pool-first-use) |
 | <a id="grv-benchmark-033"></a>GRV-Benchmark-033 — Distributed spatial wake and first-contact cost | 2026-12-29 | Deferred sleeping cells and compact contact reuse removed the repeated allocation and reduced unit-world first wake from 14,553,952 to 103,120 B. Retain as a 60 Hz control. Reopen on recurring growth, replay drift or repeated physics overruns attributable to distribution. | [Results and remaining tails](done/capacity-movement-evidence.md#distributed-wake-closeout) · [Original sizes](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#matched-1024-actor-3d-xz-cell-sizes) |
 | <a id="grv-benchmark-055"></a>GRV-Benchmark-055 — Off-center discrete rotation | 2026-12-29 | Synchronized crossings at 1,024 bodies now replace 160 regional memberships per step, down from 9,216 voxel memberships. Keep both pivot layouts and the shifted controls. Reopen on renewed departure cost, repeated motion overruns, warm allocations or replay drift. | [Rotation and remaining tails](done/capacity-movement-evidence.md#regional-rotation) · [Earlier evidence](https://github.com/mrdav30/Gravitas/blob/68c5b417ccdba8b376e08d3edbbfb13105036643/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-055) |
 | <a id="grv-benchmark-056"></a>GRV-Benchmark-056 — Supported 3D formation movement | 2026-12-29 | Close the repeated coverage and distribution cost. On unit voxels with default scans and compilation, 512 missed 0/768 steps. At 1,024, misses fell from 115 to 6 of 768. Keep host replacement under [057](#grv-benchmark-057). Reopen on a repeatable support or partition bottleneck, new warm allocations or replay drift. | [Formation across layouts](done/capacity-movement-evidence.md#formation-layouts) · [Earlier evidence](https://github.com/mrdav30/Gravitas/blob/2011ca82ecdfb6028d6ae530b872f639ae07bbce/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-056) |
@@ -419,6 +413,53 @@ signal anchors remain on the rows below.
 | <a id="grv-benchmark-007--3d-dynamic-shape-exact-bdn-allocation-signal"></a>GRV-Benchmark-007 — 3D dynamic shape-exact BDN allocation signal                                                              | 2026-06-23 | Added exact-sweep bounds rejection to remove the dynamic false-positive allocation/time scaling signal.                                                                                                                        | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-007--3d-dynamic-shape-exact-bdn-allocation-signal)                |
 | <a id="grv-benchmark-003--3d-full-runtime-ccd-allocation"></a>GRV-Benchmark-003 — 3D full-runtime CCD allocation                                                                                          | 2026-06-23 | Adopted GridForge's caller-owned, allocation-free line tracing for full-runtime CCD.                                                                                                                                           | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-003--3d-full-runtime-ccd-allocation)                              |
 | <a id="grv-benchmark-004--grounding-raycast-probe-allocation"></a>GRV-Benchmark-004 — Grounding raycast probe allocation                                                                                  | 2026-06-23 | Applied the same tracing fix to eliminate automatic grounding-ray allocation.                                                                                                                                                  | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-004--grounding-raycast-probe-allocation)                          |
+
+### Link pool first use
+
+**063 · Measurement corrected.** In fresh Linux x64 processes under WSL,
+use `48c5309a` and `f8dbb9ba` with each revision's workflow pins. At
+both revisions the [spatial test](../../tests/Gravitas.Tests/Colliders/ColliderRuntimeStateTests.cs)
+failed alone with 24 B under ReleaseLean but passed in Release.
+The adjacent `FirstContact_ShouldReuseRetiredBuffersForFreshCollidersInBothDimensions`
+failed alone with 48 B under Lean. The `48c5309a` Lean selection failed
+that adjacent check with 24 B once and passed all 1,581 on repeat.
+At `f8dbb9ba` the Lean selection passed all 1,604 twice. Test order
+could hide first use for either type.
+
+Use the pinned sources and repeat in fresh test processes
+with the default JIT and no coverage collector.
+
+```sh
+dotnet test tests/Gravitas.Tests/Gravitas.Tests.csproj -c ReleaseLean -p:UseLocalLsfStack=true --filter 'FullyQualifiedName~Physics2D|FullyQualifiedName~CollisionResponse2D|FullyQualifiedName~ContactNormalImpulse2D|FullyQualifiedName~ContactManifold2D|FullyQualifiedName~ColliderRuntimeStateTests|FullyQualifiedName~WarmStart|FullyQualifiedName~StaticSurfaceContinuityContract2D|FullyQualifiedName~SharedReplayFixtureTests'
+```
+
+Repeat in Release and isolate each guard with its full method name as
+the only filter. The spatial method is `SpatialPool_ShouldReuseCompactLinksAcrossWholeFormationReplacement`.
+For the separate diagnostic, sample thread allocation around each
+acquisition from 1,024 returned buffers. The first successful pop
+accounted for 24 B and the remaining 1,023 for zero. Requesting one
+more needed 192 B. Pre-initializing the exact storage type's
+`Array.Empty<T>()` removed 24 B. Warming an unrelated array did
+nothing. Warming only one dimension reduced the adjacent result to
+24 B, and warming both reduced it to zero.
+
+[SwiftStack](https://github.com/mrdav30/SwiftCollections/blob/825ac4dd11b5dcdd757093a75830d4a27c1218c6/src/SwiftCollections/Collection/Stack/SwiftStack.cs)
+initializes its empty array and slot clearing policy together. The Lean
+type allows deferred initialization until the first pop reads that policy.
+Release initializes the type earlier with MemoryPack registration.
+Return one rented buffer before measuring the spatial guard. In the
+two-dimensional fixture exercise both pools before disabling pooling.
+The measured replacements are still fresh. Keep the zero-byte assertions
+and report first use separately. No runtime or pooling policy changed.
+The 24,624 B startup variation in [058](done/capacity-signal-evidence.md#grv-benchmark-058)
+remains separate.
+
+**Verification on 2027-01-01.** On Ubuntu 24.04 WSL2 x64 with SDK
+10.0.405 and .NET 10.0.16, both isolated tests and the broad selection
+passed twice per profile in fresh processes. Release ran 1,610 selected
+tests and ReleaseLean ran 1,604. Loaded dependencies matched the pinned
+builds. On Windows x64 each profile passed the two solo checks and all
+19 collider runtime state cases.
 
 ### Spatial free fall allocation evidence
 
