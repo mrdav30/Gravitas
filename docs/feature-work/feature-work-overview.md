@@ -35,9 +35,8 @@ target. The [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budget
 owns the protocol and the [tracker](benchmark-signal-hardening-backlog.md#active-signals)
 owns the disposition of each signal.
 
-1. **Stabilize the reference.** Investigate the intermittent Linux
-   [24 B allocation](benchmark-signal-hardening-backlog.md#grv-benchmark-063)
-   with the zero-byte assertion intact. Freeze and verify the
+1. **Protect the reference.** The [Linux allocation guard](benchmark-signal-hardening-backlog.md#link-pool-first-use)
+   now isolates first use and still requires zero warm bytes. Verify the
    [comparison revisions](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#reference-and-validation).
 2. **Measure the [scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#horde-combat-and-scale-targets).**
    Combine pursuit, melee, fire and replacement in one world before

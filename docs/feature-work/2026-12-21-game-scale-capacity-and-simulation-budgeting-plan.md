@@ -17,7 +17,7 @@ so it can guide Phase 8. The real host trial stays in Phase 10.
 
 | Order | Objective | Evidence required for owner review |
 | --- | --- | --- |
-| 1 | [Stabilize the reference](#reference-and-validation) | A disposition for [063](benchmark-signal-hardening-backlog.md#grv-benchmark-063), verified dependency identities and reproducible controls. |
+| 1 | [Stabilize the reference](#reference-and-validation) | Closed [063](benchmark-signal-hardening-backlog.md#grv-benchmark-063). Verify dependency identities and reproduce controls. |
 | 2 | [Measure the battle](#horde-combat-and-scale-targets) | Matched pursuit, melee, shooting and replacement in one world, including a scheduled hashing comparison. Identify the first limiting stage. |
 | 3 | [Finish Phase 8](#remaining-phase-8-work) | Decide 058, 059 and 057 against the combined and isolated workloads. Bring the parity 050 investigation forward only when the measured impact warrants it. |
 | 4 | [Finish Phase 10](#phase-10) | Strategy and action capacity matrix, first use and recovery decision for 061, host guidance and explicit limits on claims. |
@@ -53,16 +53,10 @@ for dispositions. A closed investigation can still leave an unmet target.
 
 ## Reference and validation
 
-**First task — [063](benchmark-signal-hardening-backlog.md#grv-benchmark-063)**
-
-On Linux x64 compare the recorded ReleaseLean selection with the spatial
-pool test alone in fresh uninstrumented processes. Reproduce on the cited
-revision and check current HEAD. Locate the first allocating iteration,
-pool misses and allocating caller in a separate pass. Keep the zero-byte
-assertion and verify both profiles. Distinguish a library defect, a
-measurement effect and an unreproduced incident. A passing rerun alone
-cannot resolve the intermittent 24 B. Keep the 24,624 B startup variation
-separate. Stop for a recurrence of the [planar](done/capacity-melee-evidence.md#planar-incident-checks)
+**[063 resolved](benchmark-signal-hardening-backlog.md#link-pool-first-use).**
+The Linux guard charged deferred generic initialization to steady reuse.
+Keep the zero-byte checks and isolate each fixture on any recurrence.
+Keep the 24,624 B startup variation separate. Stop for a recurrence of the [planar](done/capacity-melee-evidence.md#planar-incident-checks)
 or [spatial](done/capacity-melee-evidence.md#spatial-incident-checks)
 failures or a replay mismatch.
 
