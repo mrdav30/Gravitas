@@ -9,13 +9,13 @@ internal abstract partial class FormationWorkload
 {
     // Four five-second traversals. Keep the order of slots, the wake time
     // and the route fixed when comparing the two replacement schedules.
-    internal static void Sustain(SustainedRun run)
+    internal static void Sustain(SustainedRun run, bool reuse)
     {
         var scale = new FormationScale(2048, "shared", false, 8);
         var formation = (PlanarFormation)Create(run.World, false, scale, run.Rate);
         var scenes = new[] { formation };
         var order = default(Traversal);
-        Action<PlanarFormation, int> command = (scene, frame) => order.Apply(scene, scale, frame);
+        Action<PlanarFormation, int> command = (scene, frame) => order.Apply(scene, scale, frame, reuse);
         for (int frame = 1; frame <= run.Last; frame++)
         {
             int elapsed = frame - Warmup - 1;
@@ -46,13 +46,13 @@ internal abstract partial class FormationWorkload
             Marching ? "march" : Travel == Hz + 1 ? "stop" :
             Travel <= Hz + 16 ? "settle" : "quiet";
 
-        internal void Apply(PlanarFormation scene, FormationScale scale, int frame)
+        internal void Apply(PlanarFormation scene, FormationScale scale, int frame, bool reuse)
         {
             if (Reset)
                 scene.Spawn();
             int replaced = Replaced(scale.Count);
             if (replaced != 0)
-                scene.Replace(frame, (Tick - 1) * replaced, replaced);
+                scene.Replace(frame, (Tick - 1) * replaced, replaced, reuse);
             if (!Marching && Travel != Hz + 1)
                 return;
 

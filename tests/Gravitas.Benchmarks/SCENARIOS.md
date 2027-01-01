@@ -704,7 +704,7 @@ for the defaults below. Every run starts with eight warmup steps.
 
 | Arguments after the pass | Rate | Default cycles | Measured ticks |
 | --- | ---: | ---: | ---: |
-| `formation 20`, `formation 30`, `formation 32` | 20, 30, 32 Hz | 25 × 20 seconds | 10,000 / 15,000 / 16,000 |
+| `formation 20`, `formation 30`, `formation 32` (optional `reuse` suffix) | 20, 30, 32 Hz | 25 × 20 seconds | 10,000 / 15,000 / 16,000 |
 | `melee-2d 256`, `melee-3d 128` (either dimension accepts 128, 256, 512 or 1024) | 32 Hz | 250 × 2 seconds | 16,000 |
 | [Scripted battle](#scripted-horde-battle-at-32-hz) in 2D or 3D | 32 Hz | 250 × 2 seconds | 16,000 |
 | `volley-2d`, `volley-3d 512`, `volley-3d 1024` | 32 Hz | 250 × 2 seconds | 16,000 |
@@ -715,8 +715,15 @@ with 8-unit cells. Each cycle contains four five-second passages.
 Use the initial sleepers on the first passage and reset the same actors
 on subsequent cycles. On passage two replace everyone at once. On three
 reset in place. On four replace two ranks per tick for four ticks.
-Each replacement retires the selected slots before constructing their
-successors. All actors sleep until the same half-second boundary.
+Each replacement retires the selected slots before registering successors
+in slot order. By default, construct fresh actors. Append `reuse` to both
+passes (for example, `sustain measure formation 32 reuse`) to reinitialize
+the retired bodies and colliders. Both modes start new registrations.
+Only the in-place resets retain registrations. Compare frame states,
+query results and work counts at the same rate across modes. The different
+scenario IDs affect aggregate hashes.
+
+All actors sleep until the same half-second boundary.
 Drive all eight ranks for one second, brake once and allow natural sleep.
 Sample the 32 Hz waypoints at elapsed simulation time with linear
 interpolation. Use even raw Z coordinates so the selection midpoint

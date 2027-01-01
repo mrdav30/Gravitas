@@ -18,7 +18,7 @@ internal readonly record struct SustainedWork(int Registered, int Awake, int Com
 // belong to replay. Both passes observe ordered work and the terminal state.
 internal sealed class SustainedRun
 {
-    internal const string Usage = "sustain replay|measure (formation 20|30|32 | volley-2d | volley-3d 512|1024 | melee-2d|melee-3d 128|256|512|1024 | arena-2d|arena-3d 64|128 dispersed|objective [no-fire|stagger] | " + BattleWorkload.Usage + ")";
+    internal const string Usage = "sustain replay|measure (formation 20|30|32 [reuse] | volley-2d | volley-3d 512|1024 | melee-2d|melee-3d 128|256|512|1024 | arena-2d|arena-3d 64|128 dispersed|objective [no-fire|stagger] | " + BattleWorkload.Usage + ")";
     private const int Warmup = FormationWorkload.Warmup;
     private readonly record struct Row(string Stage, FrameTiming Timing, SustainedWork Work, ChronicleHash State);
     private readonly Row[] _rows;
@@ -69,8 +69,9 @@ internal sealed class SustainedRun
                     "march" or "melee" or "fire" or "reuse" or "fresh" or "half" or "track", "off" or "digest"]:
                     return Run(32, 64, 250, run => BattleWorkload.Sustain(run, args));
                 case ["formation", "20" or "30" or "32"]:
+                case ["formation", "20" or "30" or "32", "reuse"]:
                     int rate = int.Parse(args[3], CultureInfo.InvariantCulture);
-                    return Run(rate, rate * 20, 25, FormationWorkload.Sustain);
+                    return Run(rate, rate * 20, 25, run => FormationWorkload.Sustain(run, reuse: args.Length == 5));
                 case ["melee-2d" or "melee-3d", "128" or "256" or "512" or "1024"]:
                     return Run(32, 64, 250, run => MeleeWorkload.Sustain(run, args[2] == "melee-3d",
                         int.Parse(args[3], CultureInfo.InvariantCulture)));

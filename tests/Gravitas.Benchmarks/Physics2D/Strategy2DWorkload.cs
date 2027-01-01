@@ -98,7 +98,7 @@ internal static class Strategy2DWorkload
         }
     }
 
-    internal static void RetireActors(Span<SolidBody2D> actors, int firstSlot, int frame)
+    internal static void RetireActors(Span<SolidBody2D> actors, int firstSlot, int frame, bool retain = false)
     {
         for (int slot = firstSlot; slot < actors.Length; slot++)
         {
@@ -106,7 +106,8 @@ internal static class Strategy2DWorkload
             retired.Deactivate();
             if (retired.Active || retired.Collider.Id >= 0)
                 Require(false, frame, $"slot {slot} remained registered");
-            actors[slot] = null;
+            if (!retain)
+                actors[slot] = null;
         }
     }
 
