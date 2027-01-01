@@ -19,7 +19,7 @@ The real host trial stays in Phase 10.
 | --- | --- | --- |
 | 1 | [Stabilize the reference](#reference-and-validation) | Closed [063](benchmark-signal-hardening-backlog.md#grv-benchmark-063). Matched the pinned replays and one-library controls. |
 | 2 | [Measure the battle](#scripted-battle-baseline) | Screened 256–1,024 with and without scheduled hashing. Spatial replacement repeatedly missed the physics cap. |
-| 3 | [Finish Phase 8](#remaining-phase-8-work) | Decide 057, 059 and 058 against the combined and isolated workloads. Bring the parity 050 investigation forward only when the measured impact warrants it. |
+| 3 | [Finish Phase 8](#remaining-phase-8-work) | Keep the 057 replacement boundary. Protect 059 and decide 058 against the combined and isolated workloads. Bring the parity 050 investigation forward only when the measured impact warrants it. |
 | 4 | [Finish Phase 10](#phase-10) | Strategy and action capacity matrix, first use and recovery decision for 061, host guidance and explicit limits on claims. |
 | 5 | [Finish parity](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#closeout-order) | Diagnostics, scaling decisions and joint validation on the same candidate revisions. |
 
@@ -161,10 +161,10 @@ shots or simultaneous contacts.
 
 ### Scripted battle baseline
 
-**2027-01-01 · Start with 057.** In the 1,024-combatant open 3D battle,
+**2027-01-01 · Initial screen.** In the 1,024-combatant open 3D battle,
 physics exceeded 10 ms on every replacement tick across 24 waves.
-The initial clash crossed that line twice. Isolate the work after
-registration before attributing the cost to construction or pooling.
+The initial clash crossed that line twice. The [follow-up](done/capacity-volley-and-replacement-evidence.md#replacing-actors) separates combat response from
+construction and registration.
 
 [Run the battle](../../tests/Gravitas.Benchmarks/SCENARIOS.md#scripted-horde-battle-at-32-hz)
 with the Gravitas reference above and the `26b6e1fa` driver. Windows x64,
@@ -223,14 +223,12 @@ four in a row.
 At 1,024 in 3D, 128 shots produced 96 hits, 32 misses and 96 replacements
 per wave. Physics medians by launch were 13.04 / 12.09 ms at refill,
 10.59 / 9.91 at impact (14 misses) and 7.31 / 6.62 at clash. Settling
-also missed 19 times. Compare `fire`, `reuse` and `fresh` across ticks
-23–24 and recovery at fixed fire volume. Protect 512 and both dimensions.
-Separate command time from physics. Then vary the burst and front width.
+also missed 19 times. See the [fixed-fire comparison](done/capacity-volley-and-replacement-evidence.md#replacing-actors) for retirement,
+arrival and recovery.
 
 **Quality limit.** At 128, both `packed reuse digest` controls stopped
-on frame 29 at the configured 64 CCD handoffs. Keep these rejected runs
-with 059 and 058. Inspect receiver continuation before changing density
-or limits. The ordinary ranks leave a 1/16-unit gap.
+on frame 29 at the configured 64 CCD handoffs. The [packed stress probe](done/capacity-volley-and-replacement-evidence.md#packed-stress) follows handoffs
+through additional receiver motion. The ordinary ranks leave a 1/16-unit gap.
 
 **Hash sensitivity (050).** In one two-wave open stress run per setting
 at 2,048 (136 rehearsal frames), 3D scenario misses rose from 6 to 20
@@ -256,14 +254,14 @@ networking and the integrated host reserve before making capacity claims.
 
 ## Remaining Phase 8 work
 
-Use these investigations in order unless the combined measurement
-identifies a different limiting stage. Recheck the boundary tiers,
+[057](done/capacity-volley-and-replacement-evidence.md#replacing-actors) and [059](done/capacity-volley-and-replacement-evidence.md#synchronized-shots) have measured
+boundaries. Keep 1,024 as the target. Next measure dense melee and
+the effect of contact density on the rejected packed battle.
+Recheck the boundary tiers,
 neighboring controls and soak after each retained candidate.
 
 | Signal | Decision and stopping condition |
 | --- | --- |
-| [057 · Replacement](benchmark-signal-hardening-backlog.md#grv-benchmark-057) | Isolate the 96 arrivals in the 1,024-body spatial battle first. Measure continuous churn, whole waves and batches. Separate retirement, construction, registration, next wake and recovery. Keep the original 2,048-body planar control, check 20 Hz allocations and repeat in both battle dimensions. Report sustainable replacement rate, burst limit, bytes and retained memory plateau. |
-| [059 · Synchronized volleys](benchmark-signal-hardening-backlog.md#grv-benchmark-059) | Rebaseline launch, flight, impact and retirement at 512 and 1,024 shots on the original range and under fire in the battle. Compare automatic and continuous policies at fixed geometry. Separate voxel visits, scan lookups and unique checks. Keep 128-shot and planar controls. Verify the range's 384/128 and 768/256 hits/misses and report battle outcomes independently. |
 | [058 · Dense melee](benchmark-signal-hardening-backlog.md#grv-benchmark-058) | Vary simultaneous contacts at fixed population. Separate approach, clash, hold and targeting. At 1,024 isolate repeated lever, axis and mass checks from velocity updates in passes 2–6. Retain changing spin, ordered responses, listeners on and off, both fronts and 256/512 controls in both dimensions. Report the sustainable contact density and first failing stage. |
 | [050 · Scheduled hashing](benchmark-signal-hardening-backlog.md#grv-benchmark-050) | Recheck at host cadence. If scheduled work consumes the reserve or causes a repeatable miss, bring [Phase 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a) forward before smaller optimizations. Otherwise retain the evidence for parity. Preserve the schema and ordered sections in every mode. |
 
@@ -286,6 +284,27 @@ Use default JIT for routine comparisons. Check significant shared changes
 on NativeAOT against its own baseline. Leave [062](2026-12-30-nativeaot-reference-and-allocation-hardening-plan.md)
 with its queued owner unless a deployment decision or regression changes
 its priority.
+
+### Replacement and volley decisions
+
+**2027-01-01.** Close 057 and 059 at measured limits. Retain 512 as
+the control and 1,024 as the target. Use the [comparison protocol and results](done/capacity-volley-and-replacement-evidence.md)
+to check future changes.
+
+- **057.** Reusing 2,048 planar fighters removed repeat replacement
+  allocations. In the spatial battle, 48 arrivals every two seconds
+  at 512 fit all 320 refills. At 1,024, 96 arrivals exceeded 10 ms on
+  34 of 320 refills. Recheck after changes to contact arithmetic or churn.
+- **059.** The spatial range missed 3 of 320 impacts at 512, all during
+  startup. At 1,024, misses fell from 320 to 79. Keep the larger burst
+  outside the passing tier. Reopen for greater demand or lost reserve.
+- **061 stays open.** The owner accepted the [startup tradeoff](done/capacity-volley-and-replacement-evidence.md#final-volley-check)
+  for review. Repeat at host cadence. At 512 the early impact median
+  rose 0.80 ms despite fewer misses. At 1,024 early scenario p99 rose
+  1.03 ms and misses rose from eight to ten across 14 launches.
+- **058 is next.** Measure the effect of contact density and trace the
+  [packed battle](done/capacity-volley-and-replacement-evidence.md#packed-stress)
+  through all receiver handoffs. Keep existing safety limits.
 
 ## Budget contract
 

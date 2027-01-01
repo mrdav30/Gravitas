@@ -29,20 +29,21 @@ and coordinate cross-system work in a dated plan.
 ## Active Coordination
 
 **2027-01-01 · Finish game-scale capacity, then dimensional parity.**
-The [scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
-fit the 32 Hz scenario window through 1,024 in the first screen.
-Every 1,024-body open spatial refill missed the 10 ms physics cap in
-the longer check. Keep 512 as the primary control and 1,024 as the target.
+The [replacement comparison](done/capacity-volley-and-replacement-evidence.md#replacing-actors)
+found a spatial boundary at 32 Hz. All 320 refills fit at 512 fighters.
+At 1,024, 34 of 320 refills missed the physics cap. Retain 512 as the
+primary control and 1,024 as the engineering target.
 The [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
 owns the protocol and the [tracker](benchmark-signal-hardening-backlog.md#active-signals)
 owns each decision.
 
-1. **Isolate replacement (057).** Compare no retirement, reuse and fresh
-   construction at fixed fire volume. Separate command work, physics
-   after registration and recovery. Preserve the [reference checks](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#reference-and-validation).
-2. **Verify volleys (059) and melee (058).** Check impact and contact
-   density, including the packed ranks that exhausted CCD handoffs.
-   Keep isolated controls and match the battle's useful work.
+1. **Measure dense melee (058).** Vary contact density at fixed load.
+   Verify cumulative impacts and receiver continuation in the rejected
+   packed ranks before changing limits.
+2. **Protect the [replacement](benchmark-signal-hardening-backlog.md#grv-benchmark-057)
+   and [volley](benchmark-signal-hardening-backlog.md#grv-benchmark-059) boundaries.**
+   Repeat the scripted battle and [reference checks](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#reference-and-validation)
+   after contact changes. Retain the 512-shot startup check with 061.
 3. **Close [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).**
    Establish passing and stressed tiers. Advance scheduled hashing (050)
    from parity if host reserve or repeated misses warrant it.
