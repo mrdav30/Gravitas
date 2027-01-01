@@ -162,6 +162,9 @@ public sealed class ColliderRuntimeStateTests
     [InlineData(true)]
     public void PairState_FirstContact_ShouldPrepareBothRoles(bool holderFirst)
     {
+        // The first instrumented Gravitas call initializes Coverlet's hit counters.
+        // Leave construction and the first cursor read inside the measured interval.
+        _ = default(ColliderPairState<object>).CollisionPairCount;
         long start = GC.GetAllocatedBytesForCurrentThread();
         var state = new ColliderPairState<object>();
         var empty = state.Read();
