@@ -222,10 +222,37 @@ internal sealed class PartitionCoverage
 
     // Every resident contributes to these extrema, even across grid overlays.
     // Disjoint ranges rule out a shared index. Overlap still needs an exact check.
-    internal bool MayShareVoxel(PartitionCoverage other) =>
-        _min.VoxelIndex.x <= other._max.x && _max.x >= other._min.VoxelIndex.x
-        && _min.VoxelIndex.y <= other._max.y && _max.y >= other._min.VoxelIndex.y
-        && _min.VoxelIndex.z <= other._max.z && _max.z >= other._min.VoxelIndex.z;
+    internal bool MayShareVoxel(PartitionCoverage other) => MayShareVoxel(other._min.VoxelIndex, other._max);
+
+    private bool MayShareVoxel(VoxelIndex min, VoxelIndex max) =>
+        _min.VoxelIndex.x <= max.x && _max.x >= min.x
+        && _min.VoxelIndex.y <= max.y && _max.y >= min.y
+        && _min.VoxelIndex.z <= max.z && _max.z >= min.z;
+
+    // GridForge resident bounds and segment traces contain unique addresses.
+    // Within one grid, a run fills its enclosing box iff the counts match.
+    internal static bool IsCompleteBox(ReadOnlySpan<Voxel> run, out VoxelIndex min, out VoxelIndex max)
+    {
+        min = max = run[0].Index;
+        for (int i = 1; i < run.Length; i++)
+        {
+            VoxelIndex index = run[i].Index;
+            min = Minimum(min, index);
+            max = Maximum(max, index);
+        }
+        return Volume(min, max) == run.Length;
+    }
+
+    internal bool SharesAddress(ReadOnlySpan<Voxel> run, bool complete, VoxelIndex min, VoxelIndex max)
+    {
+        if (complete && !Irregular)
+            return _count != 0 && SameGrid(run[0].WorldIndex) && MayShareVoxel(min, max);
+
+        foreach (Voxel voxel in run)
+            if (CoversVoxel(voxel.WorldIndex))
+                return true;
+        return false;
+    }
 
     internal bool CoversVoxel(WorldVoxelIndex index)
     {

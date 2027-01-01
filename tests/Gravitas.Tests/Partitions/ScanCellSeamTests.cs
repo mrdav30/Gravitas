@@ -17,6 +17,41 @@ namespace Gravitas.Tests.Partitions;
 public sealed class ScanCellSeamTests
 {
     [Fact]
+    public void BoxQueries_RespectHolesWorldLifetimesAndClearedCoverage()
+    {
+        using var world = new GridWorld();
+        using var other = new GridWorld();
+        var configuration = new GridConfiguration(Vector3d.Zero, new Vector3d(4, 0, 0));
+        Assert.True(world.TryAddGrid(configuration, out ushort slot));
+        Assert.True(other.TryAddGrid(configuration, out ushort foreign));
+        var run = new[] { At(world, slot, 1), At(world, slot, 2) };
+        Assert.True(PartitionCoverage.IsCompleteBox(run, out var min, out var max));
+        var cells = new SwiftList<ScanCell>();
+        var collider = new LSSphereCollider();
+        Assert.False(Shares());
+
+        var coverage = collider.Coverage;
+        coverage.Update(other, new[] { At(other, foreign, 1) }, cells);
+        Assert.False(Shares());
+        coverage.Update(world, new[] { At(world, slot, 0), At(world, slot, 3) }, cells);
+        Assert.False(Shares());
+        coverage.Update(world, new[] { At(world, slot, 0), run[1] }, cells);
+        Assert.True(Shares());
+        coverage.Update(world, run, cells);
+        Assert.True(Shares());
+        coverage.Clear();
+        Assert.False(Shares());
+
+        bool Shares() => collider.SharesAddress(run, true, min, max);
+
+        static Voxel At(GridWorld source, ushort id, int x)
+        {
+            Assert.True(source.ActiveGrids[id].TryGetVoxel(new VoxelIndex(x, 0, 0), out var voxel));
+            return voxel!;
+        }
+    }
+
+    [Fact]
     public void FirstCornerCrossing_ReusesStorageAndDropsDepartedCells()
     {
         using var world = new GridWorld();

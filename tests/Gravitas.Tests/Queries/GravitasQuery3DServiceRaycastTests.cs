@@ -18,6 +18,25 @@ public sealed class GravitasQuery3DServiceRaycastTests
 {
     private static readonly PhysicsLayerMask IncludeLayerZero = PhysicsLayerMask.FromLayer(0);
 
+    [Fact]
+    public void Raycast_DiagonalThroughOneCell_VisitsOnlyCollidersSharingAnActualVoxel()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        Vector3d end = new(7, 0, 7);
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(Vector3d.Zero, end), out _));
+        var corner = CreateSeamSphere(context, new Vector3d(0, 0, 7));
+        var target = CreateSeamSphere(context, new Vector3d(4, 0, 4));
+        var hits = new SwiftList<Physics3DHit>();
+
+        // Both colliders are inside the enclosing box. Even though the corner
+        // would miss geometrically, it must never receive this query's stamp.
+        var previous = corner.RaycastVersion;
+        Assert.Equal(1, context.Query3D.RaycastAll(Vector3d.Zero, end, PhysicsLayerMask.All, hits));
+        Assert.Same(target, hits[0].Collider);
+        Assert.Equal(previous, corner.RaycastVersion);
+        Assert.Equal(context.Query3D.RaycastVersion, target.RaycastVersion);
+    }
+
     [Theory]
     [InlineData(false, 0)]
     [InlineData(false, 1)]
