@@ -910,20 +910,21 @@ frame. A final collection checks the new context too.
 
 ### Scripted horde battle at 32 Hz
 
-Use the default JIT in a fresh shell. The following short screen uses
-two waves per match. Run each command twice in separate processes.
-For timing with rehearsal, set `GRAVITAS_STRATEGY_REHEARSAL_FRAMES` to
-`264` for four complete practice waves plus warmup. Remove the cycle
-override for a 16,000-tick session.
+Use the default JIT in a fresh shell. This short screen runs two waves
+per match. Rehearse four complete waves plus warmup before each timed
+match. Remove the cycle override for a 16,000-tick session.
 
 ```powershell
 $dll = 'tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll'
 $env:GRAVITAS_STRATEGY_FRAME_CSV = '1'
 $env:GRAVITAS_STRATEGY_SOAK_CYCLES = '2'
-dotnet $dll sustain replay battle-3d 512 open reuse off
-dotnet $dll sustain measure battle-3d 512 open reuse off
-dotnet $dll sustain replay battle-3d 512 open reuse digest
-dotnet $dll sustain measure battle-3d 512 open reuse digest
+foreach ($pass in 'replay', 'measure') {
+    $env:GRAVITAS_STRATEGY_REHEARSAL_FRAMES = if ($pass -eq 'measure') { '264' } else { '0' }
+    foreach ($schedule in 'off', 'digest', 'digest', 'off') {
+        dotnet $dll sustain $pass battle-3d 512 open reuse $schedule
+        if ($LASTEXITCODE) { throw "Battle failed for $pass $schedule" }
+    }
+}
 ```
 
 Use `battle-2d` or `battle-3d` and 128, 256, 512, 1024 or 2048 combatants,

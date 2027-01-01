@@ -29,23 +29,23 @@ and coordinate cross-system work in a dated plan.
 ## Active Coordination
 
 **2027-01-01 · Finish game-scale capacity, then dimensional parity.**
-The next decision is how much of a scripted horde battle fits at 32 Hz.
-Keep 512 active combatants as the primary test and 1,024 as the engineering
-target. The [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
+The [scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
+fit the 32 Hz scenario window through 1,024 in the first screen.
+Every 1,024-body open spatial refill missed the 10 ms physics cap in
+the longer check. Keep 512 as the primary control and 1,024 as the target.
+The [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
 owns the protocol and the [tracker](benchmark-signal-hardening-backlog.md#active-signals)
-owns the disposition of each signal.
+owns each decision.
 
-1. **Protect the reference.** The [Linux allocation guard](benchmark-signal-hardening-backlog.md#link-pool-first-use)
-   now isolates first use and still requires zero warm bytes. Verify the
-   [comparison revisions](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#reference-and-validation).
-2. **Measure the [scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#horde-combat-and-scale-targets).**
-   Combine pursuit, melee, fire and replacement in one world before
-   another tuning pass. Measure scheduled hashing (050) here. Accelerate
-   parity work on it if it consumes the reserve or repeatedly causes misses.
-3. **Finish [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).**
-   Start with melee (058), volleys (059) and replacement (057) in that
-   order unless measured limits change the priority. Report passing and
-   stressed tiers, quality, remaining costs and when to reopen.
+1. **Isolate replacement (057).** Compare no retirement, reuse and fresh
+   construction at fixed fire volume. Separate command work, physics
+   after registration and recovery. Preserve the [reference checks](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#reference-and-validation).
+2. **Verify volleys (059) and melee (058).** Check impact and contact
+   density, including the packed ranks that exhausted CCD handoffs.
+   Keep isolated controls and match the battle's useful work.
+3. **Close [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).**
+   Establish passing and stressed tiers. Advance scheduled hashing (050)
+   from parity if host reserve or repeated misses warrant it.
 4. **Verify [host budgets](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10).**
    Decide first use and recovery (061) for strategy and action. Keep
    the 128-player arena (060) as a control. Name any missing host trial,

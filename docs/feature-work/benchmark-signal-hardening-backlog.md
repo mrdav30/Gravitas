@@ -41,27 +41,50 @@ the work order across plans.
 
 ## Active Signals
 
-**2027-01-01 · Eight assigned decisions.** With [063](#grv-benchmark-063) resolved,
-[measure the combined battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#horde-combat-and-scale-targets)
-including 050. Use the results to prioritize 058, 059 and 057. Decide
-061 at host verification. Parity retains 049–051 and the NativeAOT plan
+**2027-01-01 · Eight assigned decisions.** The [battle baseline](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
+puts 057 first, then 059 and 058. Preserve the [063](#grv-benchmark-063)
+zero-byte guard. Decide 061 at host verification. Parity retains 049–051 and the NativeAOT plan
 owns 062. Follow [Active Coordination](feature-work-overview.md#active-coordination)
 for sequencing. The [investigation records](done/capacity-signal-evidence.md)
 preserve the full comparisons, including adverse runs.
 
-<a id="grv-benchmark-050"></a>
+<a id="grv-benchmark-057"></a>
 
-#### GRV-Benchmark-050 — Sparse Mixed replay visits the collider cross product
+#### GRV-Benchmark-057 — Replacing a formation in one tick can exhaust the scenario budget
 
-[Parity Phase 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-050)
+[Capacity Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-057)
 
-Measure scheduled hashing in the scripted battle. On `ce0ed519`
-the planar digest alone took 3.57–3.71 ms at 1,024 and 14.43–14.86 ms
-at 2,048. Sparse Mixed replay adds cross-dimensional probes to native
-pair scans. Separate fixed-state hashing from the cost at gameplay
-cadence. Verify actual pair counts, complete frames and ordered sections
-in every mode and schema. Advance traversal work if hashing consumes
-the reserve or repeatedly causes misses. Otherwise decide at parity.
+At 32 Hz on `ce0ed519`, full 2,048-body planar replacement missed
+31.25 ms on 15/50 ticks versus 1/200 in four batches of 512. Either
+schedule allocated about 372 MB per launch including host construction.
+Compare construction with reuse, preserving retirement order and work.
+Separate entry, wake and recovery. Check the 20 Hz march allocation
+difference and report the sustainable rate, burst limit and memory
+plateau under fire. Keep [063](#grv-benchmark-063) independent.
+
+[Scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
+
+All 24 spatial refill ticks exceeded 10 ms at 1,024. Isolate physics
+after 96 arrivals from commands and recovery at fixed fire volume.
+
+<a id="grv-benchmark-059"></a>
+
+#### GRV-Benchmark-059 — Projectile impacts exceed the 32 Hz physics budget
+
+[Capacity Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-059)
+
+Against `798c3cf7`, median repeat spatial impacts took 6.96 ms at
+512 shots and 13.17 ms at 1,024. All 152 upper-tier reference impacts
+missed 10 ms. Coarse-voxel impact regressions remain open. Compare
+both CCD policies on fixed geometry through launch, impact and
+retirement. Verify hits, misses, retained memory and cold as well as
+repeated costs. Protect 512 synchronized shots and establish the first
+limiting burst in the battle separately from range capacity.
+
+[Scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
+
+At 1,024 in open 3D, 14 of 24 impacts exceeded 10 ms with 128 shots.
+Check the packed ranks that exhausted CCD handoffs in both dimensions.
 
 <a id="grv-benchmark-058"></a>
 
@@ -81,33 +104,28 @@ then the next targeting tick. Report the sustainable front, first
 limit and recovery. Keep [startup](#grv-benchmark-061) separate.
 Reopen any recurring process failure before tuning.
 
-<a id="grv-benchmark-059"></a>
+[Scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
 
-#### GRV-Benchmark-059 — Projectile impacts exceed the 32 Hz physics budget
+The initial clash missed twice in 24 open spatial waves at 1,024.
+Retain the isolated dense front and packed-rank quality controls.
 
-[Capacity Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-059)
+<a id="grv-benchmark-050"></a>
 
-Against `798c3cf7`, median repeat spatial impacts took 6.96 ms at
-512 shots and 13.17 ms at 1,024. All 152 upper-tier reference impacts
-missed 10 ms. Coarse-voxel impact regressions remain open. Compare
-both CCD policies on fixed geometry through launch, impact and
-retirement. Verify hits, misses, retained memory and cold as well as
-repeated costs. Protect 512 synchronized shots and establish the first
-limiting burst in the battle separately from range capacity.
+#### GRV-Benchmark-050 — Sparse Mixed replay visits the collider cross product
 
-<a id="grv-benchmark-057"></a>
+[Parity Phase 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-050)
 
-#### GRV-Benchmark-057 — Replacing a formation in one tick can exhaust the scenario budget
+On `ce0ed519` the planar digest alone took 3.57–3.71 ms at 1,024 and 14.43–14.86 ms
+at 2,048. Sparse Mixed replay adds cross-dimensional probes to native
+pair scans. Separate fixed-state hashing from the cost at gameplay
+cadence. Verify actual pair counts, complete frames and ordered sections
+in every mode and schema. Advance traversal work if hashing consumes
+the reserve or repeatedly causes misses. Otherwise decide at parity.
 
-[Capacity Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-057)
+[Scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
 
-At 32 Hz on `ce0ed519`, full 2,048-body planar replacement missed
-31.25 ms on 15/50 ticks versus 1/200 in four batches of 512. Either
-schedule allocated about 372 MB per launch including host construction.
-Compare construction with reuse, preserving retirement order and work.
-Separate entry, wake and recovery. Check the 20 Hz march allocation
-difference and report the sustainable rate, burst limit and memory
-plateau under fire. Keep [063](#grv-benchmark-063) independent.
+Scheduled hashes fit the scenario window through 1,024. At 2,048,
+fixed-state spatial hashing alone exceeded a tick. Recheck at host cadence.
 
 <a id="grv-benchmark-061"></a>
 
