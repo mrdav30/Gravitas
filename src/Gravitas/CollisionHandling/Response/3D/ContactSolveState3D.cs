@@ -22,7 +22,7 @@ internal struct ContactSolveState3D
 
     internal ContactSolveState3D(CollisionPair pair, in ContactResponseSnapshot incoming)
     {
-        ManifoldContact first = pair.Manifold.GetGroup(0)[0];
+        ref readonly var first = ref ContactGroup.ReadUnchecked(pair.Manifold.GetGroup(0), 0);
         CenterA = new ContactLeverFrame3D(pair.ColliderA.Body, incoming.CenterA, first.AnchorA);
         CenterB = new ContactLeverFrame3D(pair.ColliderB.Body, incoming.CenterB, first.AnchorB);
         LinearA = incoming.LinearA;

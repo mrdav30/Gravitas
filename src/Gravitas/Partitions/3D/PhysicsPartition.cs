@@ -93,42 +93,61 @@ public sealed class PhysicsPartition : ScanCellPartition, IRetainedPhysicsPartit
     // Expand the remaining possibilities once, before publishing that wake.
     internal bool HasDeferredSources { get; private set; }
 
-    internal void CollectCandidates(SwiftList<PartitionCandidate> candidates, SwiftList<int> staticIds, bool deferred = false)
+    internal void CollectCandidates(SwiftList<PartitionCandidate> candidates, SwiftList<int> staticIds,
+        SwiftList<LSCollider> members, bool deferred = false)
     {
         HasDeferredSources = !deferred && AwakeDynamicObjectCount == 0;
         if (HasDeferredSources)
             return;
 
         ReadOnlySpan<int> current = ContainedDynamicObjects!.AsReadOnlySpan();
-        bool skipDynamics = current.Length > 1 && AllDynamicsIgnoreGroup(current);
+        // Resolve each live member once, preserving the ID order within each role.
+        // Only candidate IDs survive into dispatch. Wakes can reuse this scratch.
+        members.Clear();
+        AddMembers(current, members);
+        int sources = members.Count;
+        bool skipDynamics = sources > 1 && sources == current.Length
+            && AllDynamicsIgnoreGroup(members.AsReadOnlySpan());
         // Preserve the linear scan for mutually ignored groups. Comparing
         // every sleeper to every awake body could cost more than that scan.
         bool filterSources = !skipDynamics && !deferred && AwakeDynamicObjectCount < current.Length;
         CopyStaticStyleColliderIds(staticIds);
-        GravitasPhysicsService physics = Owner.Context.Physics;
-        for (int i = 0; i < current.Length; i++)
+        AddMembers(staticIds.AsReadOnlySpan(), members);
+        var ordered = members.AsReadOnlySpan();
+        for (int i = 0; i < sources; i++)
         {
-            if (!physics.TryGetColliderById(current[i], out LSCollider? source))
-                continue;
-
-            if (deferred && ContainsAwakeDynamicObject(source!.Id))
+            var source = ordered[i];
+            if (deferred && ContainsAwakeDynamicObject(source.Id))
                 continue;
 
             WorldVoxelIndex firstAwake = default;
-            if (filterSources && !ContainsAwakeDynamicObject(source!.Id))
+            if (filterSources && !ContainsAwakeDynamicObject(source.Id))
             {
                 HasDeferredSources = true;
                 if (!TryFirstAwakeVoxel(source, out firstAwake))
                     continue;
             }
 
-            ulong retained = source!.GetCollisionPartnerMask();
-            if (!skipDynamics)
-                foreach (int id in current.Slice(i + 1))
-                    Nominate(physics, source, firstAwake, retained, id, false, candidates);
-            foreach (int id in staticIds.AsReadOnlySpan())
-                Nominate(physics, source, firstAwake, retained, id, true, candidates);
+            ulong retained = source.GetCollisionPartnerMask();
+            for (int j = skipDynamics ? sources : i + 1; j < ordered.Length; j++)
+            {
+                var target = ordered[j];
+                // Retained pairs still need separation updates. IDs 64 apart
+                // share a bit, so check ownership in both directions on a hit.
+                if (CollisionPair.BoundsOverlapInclusive(source, target)
+                    || ((retained & ColliderPairState<CollisionPair>.PartnerBit(target.Id)) != 0
+                        && (source.TryGetCollisionPair(target.Id, out _) || target.TryGetCollisionPair(source.Id, out _))))
+                    Nominate(source, firstAwake, target, j >= sources, candidates);
+            }
         }
+    }
+
+    private void AddMembers(ReadOnlySpan<int> ids, SwiftList<LSCollider> members)
+    {
+        var physics = Owner.Context.Physics;
+        foreach (int id in ids)
+            if (physics.TryGetColliderById(id, out var member))
+                members.Add(member!);
     }
 
     // A third body can make two sleeping neighbors eligible. Use the
@@ -147,25 +166,14 @@ public sealed class PhysicsPartition : ScanCellPartition, IRetainedPhysicsPartit
         return first.WorldSpawnToken != 0;
     }
 
-    private void Nominate(GravitasPhysicsService physics, LSCollider source, in WorldVoxelIndex firstAwake,
-        ulong retained, int id, bool staticStyle, SwiftList<PartitionCandidate> candidates)
+    private void Nominate(LSCollider source, in WorldVoxelIndex firstAwake,
+        LSCollider target, bool staticStyle, SwiftList<PartitionCandidate> candidates)
     {
-        if (!physics.TryGetColliderById(id, out LSCollider? target))
-            return;
-
-        // An existing pair still needs its separation update. IDs 64 apart
-        // share a bit, so a possible match must check both ownership directions.
-        if (!CollisionPair.BoundsOverlapInclusive(source, target!))
-        {
-            if ((retained & ColliderPairState<CollisionPair>.PartnerBit(id)) == 0
-                || !source.TryGetCollisionPair(id, out _) && !target!.TryGetCollisionPair(source.Id, out _))
-                return;
-        }
-
+        int id = target.Id;
         // An awake source published in every covered cell admits a fully
         // published partner at their first shared voxel. Only that cell
         // nominates the pair. Direct removals invalidate publication.
-        if (source.PublishedPartitionAwake == true && target!.PublishedPartitionAwake.HasValue
+        if (source.PublishedPartitionAwake == true && target.PublishedPartitionAwake.HasValue
             && source.Coverage.TryFirstBox(target.Coverage, WorldIndex.GridIndex, out var first))
         {
             if (PartitionCandidate.Owns(Owner.Context.World, WorldIndex, first))
@@ -175,12 +183,12 @@ public sealed class PhysicsPartition : ScanCellPartition, IRetainedPhysicsPartit
 
         // If this partner also covers the first awake voxel, the pair cannot
         // meet earlier unless another contact wakes a body during distribution.
-        if (firstAwake.WorldSpawnToken != 0 && target!.CoversVoxel(firstAwake))
+        if (firstAwake.WorldSpawnToken != 0 && target.CoversVoxel(firstAwake))
             candidates.Add(new(firstAwake, source.Id, id, staticStyle));
         else if (!ContainsAwakeDynamicObject(source.Id) && !ContainsAwakeDynamicObject(id))
-            source.Coverage.SharedAddresses(target!.Coverage, Owner.Context.World, WorldIndex, out _,
+            source.Coverage.SharedAddresses(target.Coverage, Owner.Context.World, WorldIndex, out _,
                 visits: candidates, pair: new(default, source.Id, id, staticStyle));
-        else if (source.Coverage.SharedAddresses(target!.Coverage, Owner.Context.World, WorldIndex, out var address))
+        else if (source.Coverage.SharedAddresses(target.Coverage, Owner.Context.World, WorldIndex, out var address))
             candidates.Add(new(address, source.Id, id, staticStyle));
     }
 
@@ -194,18 +202,15 @@ public sealed class PhysicsPartition : ScanCellPartition, IRetainedPhysicsPartit
         return false;
     }
 
-    private bool AllDynamicsIgnoreGroup(ReadOnlySpan<int> current)
+    private static bool AllDynamicsIgnoreGroup(ReadOnlySpan<LSCollider> current)
     {
         // The layer union can only grow and the common exclusions can only
         // shrink. Fall back to pair checks as soon as the proof fails.
-        GravitasPhysicsService physics = Owner.Context.Physics;
         int layers = 0;
         int ignored = -1;
-        foreach (int id in current)
+        foreach (var collider in current)
         {
-            if (!physics.TryGetColliderById(id, out var collider))
-                return false;
-            layers |= collider!.Layer.MaskBit;
+            layers |= collider.Layer.MaskBit;
             ignored &= collider.IgnoredCollisionLayers.Bits;
             if ((layers & ignored) != layers)
                 return false;

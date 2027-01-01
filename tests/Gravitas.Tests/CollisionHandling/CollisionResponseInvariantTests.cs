@@ -379,6 +379,23 @@ public sealed class CollisionResponseInvariantTests
     }
 
     [Fact]
+    public void CalculateImpulse_WithImmovableAndBodylessParticipants_ShouldLeaveBothInPlace()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        var fixedBody = scenario.CreateSphere(Vector3d.Zero, immovable: true);
+        var position = Vector3d.Right * Fixed64.FromFraction(3, 4);
+        var wall = scenario.CreateStaticSphere(position);
+        var pair = CreateDetectedPair(scenario, fixedBody.Collider, wall);
+
+        CollisionResponse.CalculateImpulse(pair);
+
+        fixedBody.Body.Position3d.Should().Be(Vector3d.Zero);
+        fixedBody.Body.LinearVelocity.Should().Be(Vector3d.Zero);
+        wall.Center.Should().Be(position);
+        pair.TryGetWarmStartImpulse(pair.Manifold.PrimaryContact.ContactId, out _).Should().BeFalse();
+    }
+
+    [Fact]
     public void CalculateImpulse_WithFrozenPairs_ShouldNotMutateBodies()
     {
         using PhysicsScenarioBuilder scenario = PhysicsScenarioBuilder.Create();

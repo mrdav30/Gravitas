@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-217`. Check Git history before correcting the counter and leave
+  `GRV-Issue-219`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -21,7 +21,89 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-None.
+<a id="grv-issue-217"></a>
+
+### GRV-Issue-217 — Spatial melee exited while checking an active pair
+
+**P1 · Opened 2027-01-01.** One unmodified Windows x64 Release process
+exited during [058](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-clash).
+At 01:11:53 local, stderr and .NET Runtime event 1026 reported an
+unhandled `NullReferenceException` in `GravitasPhysicsService.RequireCollisionPair`
+(line 51), called by `ProcessActiveCollisionPairs` (line 251) during
+`LateSimulate`. Exit code `0xC0000005`. `SustainedRun.Capture` line 143
+places it in the match after rehearsal. The optimized line spans several
+reference reads. No dump, tick or null operand was captured. Keep distinct
+from [215](#grv-issue-215) and [216](#grv-issue-216) pending evidence.
+
+Use Gravitas `4175c049`, FixedMathSharp `d35a8113`, SwiftCollections
+`825ac4dd`, GridForge `f5d025eb` and Chronicler `9cf9296f`, SDK 10.0.405,
+runtime 10.0.16 and default JIT. In a fresh process set
+`GRAVITAS_STRATEGY_FRAME_CSV=1`, `GRAVITAS_STRATEGY_REHEARSAL_FRAMES=520`
+and `GRAVITAS_STRATEGY_SOAK_CYCLES=32`. Run
+`dotnet Gravitas.Benchmarks.dll sustain measure melee-3d 1024`.
+Expect 2,048 rows, work `f99235bfbec05960706b59750ded335d` and terminal
+`0ba1e9151f0cb18f0c52bde754100d90`. The failed launch followed another
+HEAD run. The exact HEAD and screening payloads, symbols, event, logs
+and hashes are local in `artifacts/melee-clash-4175c049/incident/`.
+
+The original five-launch order and 18 additional HEAD launches passed
+with first-chance access violation capture enabled. A deliberate
+caught fault verified the dump setup.
+Two additional instrumented HEAD matches checked all 8,868,424 active
+pair visits per match against the captured endpoint identities, live
+registrations and context. Each reused 10,710 pairs. Two diagnostic
+matches without reuse agreed on physical rows and work. Their terminal
+hash differed consistently because replay records the pool count.
+These checks do not identify a cause or establish a fix.
+
+**Next.** Repeat on a second Windows x64 host with first-chance capture.
+At the fault record the instruction, registers, match frame, lifetime
+token, pair endpoints, live registry slots, layer matrix and constraint
+state. Preserve the original payload. A missing contact would change
+the simulation, so do not suppress the exception or skip the pair.
+
+<a id="grv-issue-218"></a>
+
+### GRV-Issue-218 — NativeAOT spatial melee failed a floor support check
+
+**P1 · Opened 2027-01-01.** A Windows x64 NativeAOT process using
+committed `4175c049` failed the sustained quality gate at frame 691
+during [058](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-clash).
+This was a caught benchmark exception. No evidence links it to
+[217](#grv-issue-217). Keep the quality gate and exclude the incomplete
+pair from timings.
+
+Use the same source revisions and SDK as 217. The standalone Release
+host calls `SustainedRun.Execute` directly. Set
+`GRAVITAS_STRATEGY_FRAME_CSV=1`, `GRAVITAS_STRATEGY_REHEARSAL_FRAMES=0`
+and `GRAVITAS_STRATEGY_SOAK_CYCLES=12`. Run
+`Gravitas.Benchmarks.exe sustain measure melee-3d 1024` in a fresh
+process. Expect 768 rows, work `732fcb71d23242bd02395392b9b0c0cf`
+and terminal `fd26a306ccbf57c12d2c98536241f720`. The failing log
+ends with `Frame 691: unit lost floor support` before row output.
+The executables, symbols, logs, source and hashes are local in
+`artifacts/melee-clash-4175c049/support/`.
+
+Encounter 11 had returned home horizontally. On its tenth settling
+tick, `MeleeWorkload.Observe` requires the center to be within 1/16
+of height 1/2. An awake unit also needs an active floor pair on
+either owner with current frame and a nonempty manifold. The failure
+does not identify the unit or which condition failed. The reported
+pair count excludes floor pairs.
+
+Seven further timing pairs passed. Six additional launches of the
+same HEAD executable and six with failure-only logging of the slot,
+raw height, sleep and both pair lookups matched the reference work
+and terminal hash. Two separate replay launches per build agreed
+on all 768 rows and replay `73360df976f1c65fb99fc9151a706d00`.
+The failed check remains unexplained.
+
+**Next.** Repeat the archived executable on a second Windows x64
+host. Break on the caught exception. Capture slot, raw height,
+velocity and sleep state, both owner lookups, endpoints, active
+state, contact and dispatch stamps, partition version, awake
+coverage and manifold. Compare frames 681–691 with the equivalent
+withdrawal and settling ticks in earlier encounters.
 
 ## Resolved Issues
 

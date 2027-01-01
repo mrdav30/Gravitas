@@ -248,6 +248,11 @@ collider, even if every member sleeps. Pair generation checks for an awake
 dynamic when the ordered traversal reaches the voxel. An earlier contact can
 wake a body during the same pass.
 
+Both dimensions resolve each cell's members into a reusable list.
+Dynamic IDs come first, followed by the sorted kinematic and static IDs.
+Each dynamic source visits the remaining entries. Only IDs and the
+physical address travel to dispatch.
+
 Spatial distribution orders touching bounds and retained pairs by grid and
 physical X/Y/Z address, then by source ID, dynamic before static-style
 partner, and target ID. A third awake body can admit two sleeping neighbors
@@ -260,6 +265,13 @@ live awake bit is sufficient. Otherwise the gate checks the other members.
 A direct edit can make a later cell the first eligible one, so incomplete
 publication retains the per-cell checks.
 
+When all sources have been considered, spatial distribution orders
+contiguous runs of nominations by voxel. One cell owns each voxel and
+already visits partners in the required order. Breaking ties by original
+run position preserves that order even when other addresses intervene.
+With deferred sources the service sorts individual nominations so it
+can merge new work as bodies wake.
+
 A sleeping cell can wait until its first wake. In a partly awake cell,
 a sleeping source can start at its earliest intersection with an awake
 member if the partner covers that voxel too. A retained contact can wake
@@ -268,9 +280,7 @@ service adds the sleeping sources' remaining possibilities to the ordered
 traversal. It samples the gate once per physical address and never reopens
 an earlier address. Spatial contact notifications follow distribution.
 
-Planar distribution resolves each cell's members into a reusable list.
-Dynamic IDs come first, followed by the sorted kinematic and static IDs.
-Each dynamic source visits the remaining entries. The first real shared
+In planar distribution the first real shared
 X/Z/Y address per grid determines where to visit the pair. Taking the
 minimum of each axis independently could point into a sparse hole.
 Dispatch resolves the IDs again and checks overlap at the visit.

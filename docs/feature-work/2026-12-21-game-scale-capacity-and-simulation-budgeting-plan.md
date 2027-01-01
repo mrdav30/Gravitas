@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**2026-12-31 · Phase 8 active · Dense melee · Phase 9 complete**
+**2027-01-01 · Phase 8 active · Dense melee · Phase 9 complete**
 
 How many agents can move, fight and fire together while the host still has
 time for the rest of the game? Report the largest passing population tested,
@@ -10,7 +10,7 @@ and quality level for each result.
 Follow [Active Coordination](feature-work-overview.md#active-coordination).
 The maximum-distance [sphere sweep](issue-tracker.md#grv-issue-209)
 and [raycast](issue-tracker.md#grv-issue-213) fixes are in place.
-[Dense melee](#spatial-melee-targeting) follows the GridForge [standalone handoff](#remaining-phase-8-work)
+[Dense melee](#spatial-melee-clash) follows the GridForge [standalone handoff](#remaining-phase-8-work)
 and [formation comparison across scan layouts](#formation-layouts).
 [Phase 10](#phase-10) owns integrated verification. The
 [parity plan](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12) tracks Trailblazer integration separately.
@@ -12789,6 +12789,230 @@ headroom, maxima, misses, allocation, longest run and recovery.
 The launch log retains discarded overlaps. The traces, input hashes,
 source patches, module manifest and diagnostic drivers are local.
 
+<a id="spatial-melee-clash"></a>
+
+#### 2027-01-01 · Sustained spatial approach and impact
+
+**[058](benchmark-signal-hardening-backlog.md#grv-benchmark-058) · Active.**
+Benchmarked `4175c049` first on Windows x64, i7-9700K, SDK 10.0.405,
+runtime 10.0.16, Release and default JIT. Isolated source builds used
+FixedMathSharp `d35a8113`, SwiftCollections `825ac4dd`, GridForge
+`f5d025eb` and Chronicler `9cf9296f`. The first 32 shared encounters
+at 1,024 after 520 rehearsal ticks put every last approach and first
+clash above the 10 ms physics budget. Medians were 13.36 and 16.75 ms.
+The corresponding 12-encounter reference at 512 gave 5.65 and 7.41 ms.
+Keep the 31.25 ms partial scenario separate from physics and host cost.
+
+**Investigation.** On the original build both ticks nominated 4,342
+candidates. The response queue grew from 2,556 to 2,812 pairs.
+The biggest change was in passes two through six. On the following
+targeting tick those passes settled in 0.60 ms. Separate process
+screens counted simulation-thread cycles. Resolving members once
+and ordering voxel runs helped throughout the encounter. Deferring
+mass reads and simplifying refinement added most on the clash.
+Changing the shared signed-axis arithmetic, moving normalization to
+the first pass and skipping the live wake lookup did not justify
+the extra assumptions.
+
+**Decision.** Resolve registered members into cell-local order in
+service scratch. Preserve separated retained pairs and check the live
+awake gate at the physical address. When a wake can extend the queue,
+keep the full sort and heap. Otherwise order contiguous voxel runs,
+breaking ties by original position. A physical voxel belongs to one
+cell, where nominations already follow source, partner role and ID.
+The high bit of the unsigned target key encodes role. The remaining
+31 bits retain every nonnegative collider ID.
+
+Borrow each active manifold sample while its group is stable.
+Capture incoming motion before correction. Only the general pass
+needs response wrappers for correction and warm starting. A retained
+frictionless, inelastic row uses the same checked inelastic calculation
+as a new contact after testing current motion. Keep spin, freeze,
+overflow, exact retry, warm loads and all six solver passes intact.
+
+**Storage.** Reuse the static ID buffer for run offsets once collection
+is closed. Reserve for eligible cells, sleeping supports and the largest
+cell. Cap member references at registered colliders and release those
+references after dispatch. Sizing only for the largest cell introduced
+152 B during distributed movement. The retained version removed that
+growth. Short shared-front physics allocations at 1,024 fell from
+14,436,616 to 14,371,912 B across the fight, including first use.
+
+**Measurement.** Run `dotnet Gravitas.Benchmarks.dll sustain measure melee-3d 1024`
+and repeat at 512. Set `GRAVITAS_STRATEGY_FRAME_CSV=1`,
+`GRAVITAS_STRATEGY_SOAK_CYCLES=32` and
+`GRAVITAS_STRATEGY_REHEARSAL_FRAMES=520`. Alternate launch order
+in fresh processes. Keep all 2,048 measured ticks per run for totals
+and tails. Compare frames 16 and 17 of encounters 4–32 separately.
+Use zero rehearsal for three-encounter startup checks. The paced host
+waits before each tick against a 32 Hz schedule and catches up when late.
+
+**Sustained results.** Two sets of four pairs per size, 16,384 ticks
+per build per size. Times in ms. Medians use 232 later encounters.
+Mean physics totals per launch fell in eight of eight pairs at 1,024
+and six of eight at 512. Both sizes allocated zero scenario bytes
+after the first encounter. CPU load varied even outside known jobs.
+
+| Bodies | Last approach | Clash | Ordinary hold | Mean physics total | Physics p99 / misses |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 1,024 | 15.09 → 14.10 | 19.41 → 17.87 | 12.93 → 12.24 | 16,884 → 15,884 | 19.96 / 5,306 → 18.11 / 4,912 |
+| 512 | 6.08 → 5.39 | 7.71 → 6.64 | 5.08 → 4.54 | 6,776 → 6,199 | 8.62 / 50 → 8.19 / 49 |
+
+| Bodies | Scenario p99 | Headroom | Maximum | Misses | Worst backlog | Longest recovery |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,024 | 20.84 → 19.00 | +10.41 → +12.25 | 84.89 → 59.73 | 22 → 16 | 53.64 → 41.83 | 4 → 5 ticks |
+| 512 | 9.08 → 8.69 | +22.17 → +22.56 | 38.63 → 41.72 | 3 → 1 | 7.38 → 10.47 | 1 → 1 tick |
+
+At 1,024 **every** later last approach and clash exceeded 10 ms.
+Later approach physics p99 rose 21.35 → 24.38 and clash p99 rose
+26.66 → 26.87. Frames 2,000–2,001 took 44.60 and 59.73 scenario ms
+in one candidate process. The second set had no later approach or clash
+scenario misses on the candidate. Its opening encounter missed both in
+one launch. The original build missed every opening clash across the
+two sets. At 512, scenario p99 initially rose 8.32 → 8.67, then fell
+9.58 → 8.77. The single new 41.72 ms miss was during withdrawal.
+Later clash physics misses fell from 23 to 13 at 512.
+
+**Quieter repeat.** Two further pairs per size with lower background
+load are separate from the eight above. Over 4,096 ticks per build
+at 1,024, mean total physics fell 8.6% and physics misses 570 → 246.
+Later approach and clash medians fell 11.89 → 10.66 and 14.57 → 13.04.
+The revised build exceeded 10 ms on 55 of 58 later approaches and
+every later clash. Ordinary holds fell 9.85 → 9.07. Scenario p99 fell
+14.99 → 13.50, but opening clash misses rose 1 → 2. Each recovered
+next tick. At 512 both builds met both budgets on every tick. Physics
+p99 fell 6.44 → 5.62 and scenario p99 fell 6.61 → 5.96.
+
+**Attribution.** Separate timers on three paired 12-encounter runs
+gave 27 later samples per frame. These are independent medians in ms.
+The first response pass includes correction and cached impulse use.
+The graph column includes preparation and traversal outside the passes.
+
+| 1,024 bodies | Motion | Partition prep | Collect | Order | Dispatch | Graph | First pass | Later passes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Last approach | 0.24 → 0.25 | 0.60 → 0.61 | 1.11 → 0.97 | 0.43 → 0.11 | 2.50 → 2.47 | 1.70 → 1.72 | 1.90 → 1.87 | 2.74 → 2.15 |
+| First clash | 0.26 → 0.24 | 0.67 → 0.61 | 1.11 → 1.00 | 0.43 → 0.10 | 2.78 → 2.76 | 1.92 → 1.91 | 2.62 → 2.51 | 4.96 → 4.14 |
+| Next targeting | 0.27 → 0.25 | 0.65 → 0.62 | 1.11 → 0.96 | 0.43 → 0.10 | 2.73 → 2.81 | 1.93 → 1.89 | 2.62 → 2.62 | 0.44 → 0.32 |
+
+Two separate pairs counted simulation-thread cycles. Across 58
+later encounters per build the medians fell from 43.28 to 38.69
+million cycles on approach and 53.27 to 47.25 million on impact.
+The largest approach sample rose 53.92 → 55.12 million. These
+measurements support a reduction in work but cannot explain the
+wall-clock outliers in other processes.
+
+**Startup.** At 1,024, twenty paced pairs reduced total scenario
+time in 18 launches. Total scenario misses rose 302 → 303 despite
+opening misses falling 302 → 301. In encounters
+two and three, 19 pairs improved but scenario p99 rose 21.98 → 23.87.
+Frame 82 took 34.77 ms once and 85 took 33.71 once. Both recovered
+next tick. Neither build missed those encounters in the second set
+of twelve. Worst backlog rose 440 → 462 ms and longest recovery
+46 → 47 ticks across all launches. The revised peak was 139.96 ms
+on frame 17. Frames 75–76 stayed within the scenario budget.
+
+| Frame | Median physics | Median scenario | Slower physics / 20 | Scenario misses |
+| --- | ---: | ---: | ---: | ---: |
+| 16 | 77.26 → 74.00 | 77.57 → 74.35 | 5 | 20 → 20 |
+| 17 | 66.82 → 71.83 | 67.38 → 72.41 | 18 | 20 → 20 |
+| 33 | 30.70 → 27.69 | 30.94 → 27.95 | 10 | 8 → 8 |
+| 75 | 19.87 → 23.65 | 20.11 → 23.89 | 19 | 0 → 0 |
+| 81 | 16.94 → 15.42 | 17.27 → 15.63 | 2 | 0 → 0 |
+| 82 | 13.06 → 12.22 | 25.28 → 24.60 | 5 | 0 → 1 |
+
+Twelve unpaced pairs missed 192 → 181 scenario deadlines overall
+and 13 → 6 in encounters two and three. Frame 17 still took longer
+in nine pairs. Frame 75 moved both ways. One candidate frame 20
+took 186.96 ms. Maximum backlog rose 436 → 608 ms and recovery
+47 → 52 ticks. Keep first use separate under
+[061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
+
+At 512, eight paced pairs missed 43 → 41 deadlines, all in the
+opening encounter. Peak backlog fell 40.55 → 34.22 ms. Scenario
+p99 in encounters two and three moved 13.37 → 13.45 ms.
+
+Four paced diagnostic pairs at 1,024 put median simulation-thread
+compilation inside physics at 2.14 → 8.85 ms on frame 17 and
+11.10 → 15.12 on 75. Both builds recorded two collections on 17.
+Frame 81 had zero median thread compilation on either build. Two
+separate event traces caught `DistributeCandidates` compiling on
+the candidate simulation thread on 17 in both launches and on 75
+in one. Tracing changed timing. Test separating closed runs from
+the deferred wake loop while sharing the live contact visit. Keep
+the host runtime defaults and repeat the uninstrumented controls.
+
+**Short controls.** The separate `melee-3d 1024 shared sync` case
+times a third world after two verification runs. In ten pairs, median
+frame 16 physics rose 20.05 → 30.61 ms and frame 17 fell 19.81 → 14.30.
+Scenario p99 rose 24.16 → 30.19 and misses rose 0 → 4. Eight split
+pairs moved p99 from 22.20 to 24.31 and misses from 0 to 2. All six
+misses occurred on 16 and recovered next tick. Both sets showed the
+regression despite total scenario time improving in 15 of 18 pairs.
+The planar shared case at 1,024 moved 163.83 → 167.33 ms mean
+physics in six pairs with no scenario misses. The repeat set split
+evenly. Pure 2D code was unchanged.
+
+At 256 split, the short frame 17 physics median rose 8.12 → 12.55 ms,
+adding seven physics misses in eight pairs. At 512 shared it rose
+8.60 → 10.13, adding two in four pairs. Neither dimension exceeded
+the scenario budget on either front at 256 or 512. Include these
+smaller cases in the startup decision.
+
+**Movement controls.** All work traces agreed. Three pairs per
+workload gave mixed results. Unit-world mean physics totals moved
+289 → 304 ms at 512 and 886 → 898 at 1,024. Distributed wake moved
+117 → 126 on unit voxels and 179 → 161 on the older layout. Each
+had runs in both directions. Supported mass movement at 1,024 fell
+981 → 850 ms. Its only scenario miss was a candidate frame 137 at
+33.68 ms, with 1.17 inside physics. Recheck before changing a
+movement boundary. Keep the separate replacement investigation.
+
+**Windows x64 NativeAOT.** The separate standalone host used the same
+workloads and pins for 12 encounters without rehearsal. Mean total
+physics fell 11.2% at 1,024 and 14.8% at 512, winning every complete
+pair. Later approach and impact medians at 1,024 fell 19.23 → 16.78
+and 24.20 → 20.89 ms. No recurring scenario allocations appeared.
+
+| Bodies | Pairs | Physics p99 / misses | Scenario p99 / max / misses | Worst backlog / recovery ticks |
+| --- | ---: | --- | --- | --- |
+| 1,024 | 10 | 24.56 / 4,417 → 21.68 / 3,010 | 25.52 / 50.20 / 10 → 23.09 / 49.00 / 10 | 21.64 / 4 → 21.22 / 5 |
+| 512 | 4 | 10.99 / 56 → 8.99 / 16 | 11.22 / 32.73 / 1 → 9.70 / 47.05 / 1 | 1.48 / 1 → 15.80 / 1 |
+
+At 512 the original miss was on frame 373 and the new one was on
+670. Both recovered in one tick. The earlier 145–151 cluster did
+not recur in this sample. Keep the larger peak visible.
+
+**Correctness.** One original build exited in the measured match
+during screening. Discard the incomplete pair. See
+[217](issue-tracker.md#grv-issue-217) for the payload, debugger
+repeats and separate pooling checks. A separate committed NativeAOT
+launch failed the [floor support gate](issue-tracker.md#grv-issue-218)
+on frame 691. Exclude that pair and the overlapped pair. Neither
+incident has an established cause or fix.
+
+Separate `sustain replay` processes with 250 encounters matched every
+row, work digest and terminal hash on both spatial sizes. The 768-tick
+planar control at 1,024 also matched. Both library targets built.
+Windows x64 passed 10,404 Release and 10,264 ReleaseLean tests with
+full reported line, branch and executable method coverage. Linux x64
+passed 10,403 and 10,263, then all 37 response invariants per profile
+including the added bodyless case. All 14 shared replay fixtures agreed
+across those four lanes. ARM64 remains unverified for this change.
+
+**Disposition.** Retain the change provisionally for review and
+track startup costs under 061. Resolve or explicitly accept those
+costs before claiming startup capacity.
+Reopen this tradeoff if the extra misses recur after rehearsal or
+spread to later encounters. First investigate 217 and 218, then
+isolate the compilation of the two distribution loops before
+further solver work.
+
+**Evidence.** Local captures in `artifacts/melee-clash-4175c049/`
+include run order and exclusions, inputs, module hashes, stage
+headroom, peak, recovery and allocation tables, control data, probe
+sources and the original incident payloads. See `readme-local.md`.
+Keep 058 active. No new capacity claim follows from these results.
+
 #### Remaining Phase 8 work
 
 **2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
@@ -12815,10 +13039,13 @@ against uninstrumented controls. Separate commands, queries, motion,
 partition refresh, narrow phase, response, CCD and host work.
 
 1. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
-   After [spatial targeting](#spatial-melee-targeting), split the
-   last approach and first clash at 1,024 into motion, distribution,
-   first-pass response and later passes. Compare rehearsed and later
-   encounters at fixed recording capacity. Retain ordinary holds,
+   After the [spatial clash](#spatial-melee-clash) correctness checks,
+   test the dispatch split under 061. Then measure repeated lever,
+   axis and mass checks separately from applying changed velocities
+   in passes two through six. Compare the last approach, clash
+   and following targeting tick at 1,024 with fixed recording capacity.
+   Preserve exact per-pass work and challenge any reduction against
+   contacts whose neighbors change spin. Retain ordinary holds,
    512 bodies and frames 75–76 and 82 as controls. Separate early
    compilation under 061. Recheck planar impact with
    and without listeners. Keep both fronts, the 256 and 512 controls

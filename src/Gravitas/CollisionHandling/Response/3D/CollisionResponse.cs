@@ -54,11 +54,13 @@ public static partial class CollisionResponse
         pair.ResponseSnapshot = default;
         // Also cover callers that author the public manifold without narrow phase.
         pair.RetainWarmStarts();
-        if (TryCreateBodyPair(pair, out ResponseBody3D first, out ResponseBody3D second))
+        if (CanSolve(pair))
         {
-            var incoming = new ContactResponseSnapshot(first.Body, second.Body,
-                ResolveLinearVelocity(first.Body), ResolveAngularVelocity(first.Body),
-                ResolveLinearVelocity(second.Body), ResolveAngularVelocity(second.Body));
+            var first = pair.ColliderA.Body;
+            var second = pair.ColliderB.Body;
+            var incoming = new ContactResponseSnapshot(first, second,
+                ResolveLinearVelocity(first), ResolveAngularVelocity(first),
+                ResolveLinearVelocity(second), ResolveAngularVelocity(second));
             pair.ResponseSnapshot = new ContactSolveState3D(pair, incoming);
         }
     }
@@ -69,19 +71,21 @@ public static partial class CollisionResponse
         bool applyCachedImpulse,
         bool applyPositionCorrection)
     {
-        if (!TryCreateBodyPair(pair, out ResponseBody3D bodyA, out ResponseBody3D bodyB))
+        if (!CanSolve(pair))
             return false;
 
         if (!pair.ResponseSnapshot.IsValid) PrepareSolve(pair);
         ref ContactSolveState3D impact = ref pair.ResponseSnapshot;
         if (impact.CanRetainNormalImpulse & !applyCachedImpulse & !applyPositionCorrection)
         {
+            var bodyA = pair.ColliderA.Body;
+            var bodyB = pair.ColliderB.Body;
             ref readonly ContactGroup row = ref pair.Manifold.GetGroup(0);
             Vector3d normal = row.FirstNormal;
-            Vector3d linearA = ResolveLinearVelocity(bodyA.Body);
-            Vector3d angularA = ResolveAngularVelocity(bodyA.Body);
-            Vector3d linearB = ResolveLinearVelocity(bodyB.Body);
-            Vector3d angularB = ResolveAngularVelocity(bodyB.Body);
+            Vector3d linearA = ResolveLinearVelocity(bodyA);
+            Vector3d angularA = ResolveAngularVelocity(bodyA);
+            Vector3d linearB = ResolveLinearVelocity(bodyB);
+            Vector3d angularB = ResolveAngularVelocity(bodyB);
             if (ContactNormalImpulse3D.HasNoNormalMotion(normal, linearA, angularA, linearB, angularB))
                 return true;
 
@@ -91,12 +95,11 @@ public static partial class CollisionResponse
             // A missing warm start has zero load, as in TryCreateContact.
             pair.TryGetWarmStartImpulse(row.Key, row.FirstContactId, out var cached);
             if (normal.IsNormalized()
-                && ContactNormalImpulse3D.TryCalculateAccumulatedDeltaWithImpact(
-                    bodyA.Body, linearA, angularA, impact.CenterA.First.Vector,
-                    bodyB.Body, linearB, angularB, impact.CenterB.First.Vector,
-                    normal, Fixed64.Zero, Fixed64.Zero, cached.NormalImpulse,
-                    impact.LinearA, impact.AngularA, impact.LinearB, impact.AngularB, out var result)
-                && TryApplyNormalImpulse(pair, bodyA.Body, bodyB.Body, normal, result))
+                && ContactNormalImpulse3D.TryRefineNormal(
+                    bodyA, linearA, angularA, impact.CenterA.First.Vector,
+                    bodyB, linearB, angularB, impact.CenterB.First.Vector,
+                    normal, cached.NormalImpulse, out var result)
+                && TryApplyNormalImpulse(pair, bodyA, bodyB, normal, result))
             {
                 if (result.ImpulseScalar == Fixed64.Zero)
                     return true;
@@ -107,6 +110,16 @@ public static partial class CollisionResponse
             }
         }
 
+        return SolveContacts(pair, applyCachedImpulse, applyPositionCorrection);
+    }
+
+    private static bool SolveContacts(CollisionPair pair, bool applyCachedImpulse, bool applyPositionCorrection)
+    {
+        // Capture inverse masses once for the general pass. A retained row
+        // can settle without reading either mass.
+        var bodyA = ResponseBody3D.Create(pair.ColliderA);
+        var bodyB = ResponseBody3D.Create(pair.ColliderB);
+        ref ContactSolveState3D impact = ref pair.ResponseSnapshot;
         // Re-establish eligibility only after a successful store.
         impact.CanRetainNormalImpulse = false;
         Vector3d responsePositionA = impact.CenterA.Origin;
@@ -208,21 +221,9 @@ public static partial class CollisionResponse
         return true;
     }
 
-    private static bool TryCreateBodyPair(CollisionPair pair, out ResponseBody3D bodyA, out ResponseBody3D bodyB)
-    {
-        bodyA = default;
-        bodyB = default;
-
-        if (pair.ColliderA.IsTrigger || pair.ColliderB.IsTrigger)
-            return false;
-
-        if (!pair.Manifold.HasContact)
-            return false;
-
-        bodyA = ResponseBody3D.Create(pair.ColliderA);
-        bodyB = ResponseBody3D.Create(pair.ColliderB);
-        return bodyA.HasSolverMobility || bodyB.HasSolverMobility;
-    }
+    private static bool CanSolve(CollisionPair pair) =>
+        !pair.ColliderA.IsTrigger && !pair.ColliderB.IsTrigger && pair.Manifold.HasContact
+        && (pair.ColliderA.Body?.HasSolverMobility == true || pair.ColliderB.Body?.HasSolverMobility == true);
 
     private static bool TryCreateContact(
         CollisionPair pair,
@@ -235,7 +236,7 @@ public static partial class CollisionResponse
     {
         contact = default;
         ref ContactGroup group = ref pair.Manifold.GetGroup(groupIndex);
-        ManifoldContact manifoldContact = group[pointIndex];
+        ref readonly var manifoldContact = ref ContactGroup.ReadUnchecked(group, pointIndex);
         Vector3d normal = ResolveContactNormal(manifoldContact.Normal, pair.ColliderB.Center - pair.ColliderA.Center);
         if (normal == Vector3d.Zero)
             return false;

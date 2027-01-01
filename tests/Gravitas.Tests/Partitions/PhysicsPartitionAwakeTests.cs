@@ -67,12 +67,75 @@ public sealed class PhysicsPartitionAwakeTests
         owner.TryAddCollisionPair(holder.Id, scenario.CreatePair(owner, holder)).Should().BeTrue();
         holder.TryAddCollisionPairHolder(owner.Id).Should().BeTrue();
         var candidates = new SwiftList<PartitionCandidate>();
-        GetFirstPartition(scenario, source).CollectCandidates(candidates, new SwiftList<int>());
+        GetFirstPartition(scenario, source).CollectCandidates(
+            candidates, new SwiftList<int>(), new SwiftList<LSCollider>());
         var targets = new List<int>();
         foreach (var candidate in candidates)
             if (candidate.Source == source.Id)
                 targets.Add(candidate.Target);
         targets.Should().Equal(retained.Id);
+    }
+
+    [Fact]
+    public void CandidateOrder_ShouldPreserveRoleAndFullTargetIdWhenReaddressed()
+    {
+        var dynamicTarget = new PartitionCandidate(default, 1, int.MaxValue, false).At(default);
+        var firstStatic = new PartitionCandidate(default, 1, 0, true).At(default);
+        var lastStatic = new PartitionCandidate(default, 1, int.MaxValue, true).At(default);
+        var order = new PartitionCandidate.Order();
+        order.Compare(dynamicTarget, firstStatic).Should().BeNegative();
+        order.Compare(firstStatic, lastStatic).Should().BeNegative();
+        lastStatic.Target.Should().Be(int.MaxValue);
+        dynamicTarget.Target.Should().Be(int.MaxValue);
+        firstStatic.Target.Should().Be(0);
+    }
+
+    [Fact]
+    public void Distribute_InterleavedVoxelRuns_ShouldKeepSourceOrderWithinEachAddress()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create(scanEdge: 8);
+        LSCollider At(int x) => scenario.CreateSphere(new Vector3d(x, 2, 2)).Collider;
+        var a = At(5);
+        var b = At(2);
+        var c = At(5);
+        var d = At(2);
+        var e = At(5);
+        var f = At(2);
+        GetFirstPartition(scenario, a).Should().BeSameAs(GetFirstPartition(scenario, b));
+
+        // ID order emits right, left, right, left. Both left runs must come
+        // first, and the two runs at each address must keep their order.
+        scenario.Context.Diagnostics.Enable(eventCapacity: 32, drawCommandCapacity: 0);
+        CollectContacts(scenario.Context).Should().Equal(
+            (b.Id, d.Id), (b.Id, f.Id), (d.Id, f.Id),
+            (a.Id, c.Id), (a.Id, e.Id), (c.Id, e.Id));
+    }
+
+    [Fact]
+    public void CollectCandidates_ShouldIgnoreUnregisteredIdsAndReplacePreviousMembers()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        var first = scenario.CreateSphere(Vector3d.Zero).Collider;
+        var wall = scenario.CreateSphere(Vector3d.Zero, immovable: true).Collider;
+        var second = scenario.CreateSphere(Vector3d.Zero).Collider;
+        var cell = OrderedPartitions(scenario.Context, first)[0];
+        cell.AddDynamicObject(1 << 20);
+        cell.AddStaticObject(1 << 21);
+        var members = new SwiftList<LSCollider> { wall };
+        var candidates = new SwiftList<PartitionCandidate>();
+        var indices = new SwiftList<int>();
+        cell.CollectCandidates(candidates, indices, members);
+        var pairs = new List<(int, int)>();
+        foreach (var candidate in candidates)
+            pairs.Add((candidate.Source, candidate.Target));
+        pairs.Should().Equal((first.Id, second.Id), (first.Id, wall.Id), (second.Id, wall.Id));
+
+        cell.RemoveDynamicObject(second.Id);
+        candidates.FastClear();
+        cell.CollectCandidates(candidates, indices, members);
+        candidates.Count.Should().Be(1);
+        candidates[0].Source.Should().Be(first.Id);
+        candidates[0].Target.Should().Be(wall.Id);
     }
 
     [Fact]

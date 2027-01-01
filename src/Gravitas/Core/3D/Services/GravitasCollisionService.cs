@@ -36,9 +36,10 @@ public sealed class GravitasCollisionService
     private readonly SwiftList<PhysicsPartition> _emptyRetainedPartitions = new();
     private readonly SwiftList<PhysicsPartition> _distributionPartitions = new();
     private bool _distributionOrderValid;
-    private bool _distributing;
+    private bool _expandDeferredSources;
     private readonly SwiftList<PartitionCandidate> _candidates = new();
-    private readonly SwiftList<int> _distributionStaticIds = new();
+    private readonly SwiftList<int> _distributionIndices = new();
+    private readonly SwiftList<LSCollider> _distributionMembers = new();
     // An ID can occupy several regions and several roles within each region.
     private readonly PlanarMembershipCounts _planarMembershipCounts = new();
     private readonly SwiftSparseSet _pendingPlanarRemovals = new();
@@ -112,7 +113,7 @@ public sealed class GravitasCollisionService
         _distributionOrderValid = false;
         _distributionPartitions.FastClear();
         _candidates.FastClear();
-        _distributionStaticIds.FastClear();
+        _distributionIndices.FastClear();
         _planarMembershipCounts.Clear();
         _pendingPlanarRemovals.Clear();
         _planarQueryCandidates.Clear();
@@ -464,8 +465,8 @@ public sealed class GravitasCollisionService
             // A retained contact can wake a body during distribution.
             // Collect before publishing the bit so even this member contributes
             // every shared address. Its first address may already have passed.
-            if (awake && _distributing && partition.HasDeferredSources)
-                partition.CollectCandidates(_candidates, _distributionStaticIds, deferred: true);
+            if (awake && _expandDeferredSources && partition.HasDeferredSources)
+                partition.CollectCandidates(_candidates, _distributionIndices, _distributionMembers, deferred: true);
             partition.SetDynamicObjectAwake(collider.Id, awake);
         }
     }
@@ -481,22 +482,33 @@ public sealed class GravitasCollisionService
         // Reserve for the whole active set so moving isolated bodies together
         // doesn't defer scratch growth to their first contact.
         _distributionPartitions.EnsureCapacity(_activePartitions.Count);
+        int largestCell = 0;
         long sleepingSupports = 0;
         foreach (PhysicsPartition partition in _activePartitions)
         {
             // Active cells already contain a dynamic. Membership is stable
             // until spatial notifications, but contacts can wake later bodies.
-            if (partition.DynamicObjectCount > 1 || partition.StaticObjectCount != 0
-                || partition.KinematicObjectCount != 0)
+            int staticStyle = partition.StaticObjectCount + partition.KinematicObjectCount;
+            int members = partition.DynamicObjectCount + staticStyle;
+            if (members > 1)
+            {
                 _distributionPartitions.Add(partition);
-            if (partition.StaticObjectCount != 0 || partition.KinematicObjectCount != 0)
+                largestCell = Math.Max(largestCell, members);
+            }
+            if (staticStyle != 0)
                 sleepingSupports += partition.DynamicObjectCount - partition.AwakeDynamicObjectCount;
         }
 
         // A single floor cell can wake many sleepers. Allow one candidate per
         // sleeper, capping duplicate memberships at the body count.
         int supports = (int)Math.Min(sleepingSupports, _context.Physics.BodyCount);
-        _candidates.EnsureCapacity(Math.Max(_distributionPartitions.Count, supports));
+        int capacity = Math.Max(_distributionPartitions.Count, supports);
+        _candidates.EnsureCapacity(capacity);
+        // A fully sleeping cell skips collection. Reserve its member and run
+        // scratch now so waking all supported bodies does not grow either.
+        int scratch = Math.Max(capacity, largestCell);
+        _distributionMembers.EnsureCapacity(Math.Min(scratch, _context.Physics.ColliderCount));
+        _distributionIndices.EnsureCapacity(scratch);
         _distributionOrderValid = true;
     }
 
@@ -509,27 +521,64 @@ public sealed class GravitasCollisionService
             PrepareDistributionOrder();
 
         _candidates.FastClear();
-        foreach (var partition in _distributionPartitions.AsReadOnlySpan())
-            partition.CollectCandidates(_candidates, _distributionStaticIds);
-
-        _distributing = true;
         try
         {
+            bool deferred = false;
+            foreach (var partition in _distributionPartitions.AsReadOnlySpan())
+            {
+                partition.CollectCandidates(_candidates, _distributionIndices, _distributionMembers);
+                deferred |= partition.HasDeferredSources;
+            }
+
+            // Only a deferred source can append nominations during dispatch.
+            // Otherwise the static ID scratch is free for ordering voxel runs.
+            _expandDeferredSources = deferred;
             DistributeCandidates();
         }
         finally
         {
-            _distributing = false;
+            _distributionMembers.Clear();
+            _expandDeferredSources = false;
         }
+    }
+
+    private void OrderCandidateRuns(ReadOnlySpan<PartitionCandidate> pairs)
+    {
+        // A voxel belongs to one cell. Equal addresses are already in source,
+        // role and target order, even when other voxels split them into runs.
+        _distributionIndices.FastClear();
+        _distributionIndices.EnsureCapacity(pairs.Length);
+        _distributionIndices.Add(0);
+        for (int i = 1; i < pairs.Length; i++)
+            if (pairs[i].Address != pairs[i - 1].Address)
+                _distributionIndices.Add(i);
+        _distributionIndices.SortInPlace(new PartitionCandidate.RunOrder(_candidates.InnerArray));
     }
 
     private void DistributeCandidates()
     {
-        var order = new PartitionCandidate.Order();
-        _candidates.SortInPlace(order);
         var initial = _candidates.AsReadOnlySpan();
+        if (initial.IsEmpty)
+            return;
+
         WorldVoxelIndex previous = default;
         bool awake = false;
+        if (!_expandDeferredSources)
+        {
+            OrderCandidateRuns(initial);
+            foreach (int start in _distributionIndices.AsReadOnlySpan())
+            {
+                int index = start;
+                do
+                {
+                    Visit(initial[index++]);
+                } while (index < initial.Length && initial[index].Address == previous);
+            }
+            return;
+        }
+
+        var order = new PartitionCandidate.Order();
+        _candidates.SortInPlace(order);
         int i = 0;
         while (i < initial.Length && initial.Length == _candidates.Count)
             Visit(initial[i++]);

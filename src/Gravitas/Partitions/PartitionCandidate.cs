@@ -19,13 +19,20 @@ internal readonly struct PartitionCandidate
 {
     internal readonly WorldVoxelIndex Address;
     internal readonly int Source;
-    internal readonly int Target;
-    private readonly bool _staticStyle;
+    // Registered IDs are nonnegative. Unsigned order puts every dynamic
+    // target first, then every static-style target, each by its full ID.
+    private const uint StaticStyle = 1u << 31;
+    private readonly uint _targetKey;
+    internal int Target => (int)(_targetKey & int.MaxValue);
 
-    internal PartitionCandidate(WorldVoxelIndex address, int source, int target, bool staticStyle) =>
-        (Address, Source, Target, _staticStyle) = (address, source, target, staticStyle);
+    internal PartitionCandidate(WorldVoxelIndex address, int source, int target, bool staticStyle)
+    {
+        Address = address;
+        Source = source;
+        _targetKey = (uint)target | (staticStyle ? StaticStyle : 0u);
+    }
 
-    internal PartitionCandidate At(WorldVoxelIndex address) => new(address, Source, Target, _staticStyle);
+    internal PartitionCandidate At(WorldVoxelIndex address) => new(address, Source, Target, (_targetKey & StaticStyle) != 0);
 
     internal bool IsSpatialAwake(GridWorld world)
     {
@@ -54,6 +61,19 @@ internal readonly struct PartitionCandidate
         region.GridIndex == address.GridIndex
         && world.ActiveGrids[address.GridIndex].GetScanCellKey(address.VoxelIndex) == region.CellKey;
 
+    /// <summary>Orders runs by voxel, breaking ties by original nomination order.</summary>
+    internal readonly struct RunOrder : IComparer<int>
+    {
+        private readonly PartitionCandidate[] _pairs;
+        internal RunOrder(PartitionCandidate[] pairs) => _pairs = pairs;
+
+        public int Compare(int left, int right)
+        {
+            int order = WorldVoxelIndexOrdering.Compare3D(_pairs[left].Address, _pairs[right].Address);
+            return order != 0 ? order : left.CompareTo(right);
+        }
+    }
+
     /// <summary>Orders the spatial candidate queue, including candidates added by wakes.</summary>
     internal readonly struct Order : IComparer<PartitionCandidate>
     {
@@ -62,9 +82,7 @@ internal readonly struct PartitionCandidate
             int result = WorldVoxelIndexOrdering.Compare3D(left.Address, right.Address);
             if (result == 0)
                 result = left.Source.CompareTo(right.Source);
-            if (result == 0)
-                result = left._staticStyle.CompareTo(right._staticStyle);
-            return result != 0 ? result : left.Target.CompareTo(right.Target);
+            return result != 0 ? result : left._targetKey.CompareTo(right._targetKey);
         }
     }
 }

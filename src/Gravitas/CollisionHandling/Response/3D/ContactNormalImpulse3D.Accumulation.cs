@@ -234,6 +234,27 @@ internal static partial class ContactNormalImpulse3D
         & (normal.Z == Fixed64.Zero | linearA.Z == linearB.Z)
         && normal.IsNormalized();
 
+    // Inelastic contacts have no incoming bounce target. Neighboring rows
+    // can still change spin, so recheck central motion on every refinement.
+    internal static bool TryRefineNormal(
+        SolidBody? bodyA, Vector3d linearVelocityA, Vector3d angularVelocityA, Vector3d relativeContactPointA,
+        SolidBody? bodyB, Vector3d linearVelocityB, Vector3d angularVelocityB, Vector3d relativeContactPointB,
+        Vector3d normal, Fixed64 accumulatedImpulse, out ContactNormalImpulseResult3D result)
+    {
+        if (accumulatedImpulse >= Fixed64.Zero && angularVelocityA == Vector3d.Zero && angularVelocityB == Vector3d.Zero
+            && bodyA != null && bodyB != null
+            && ((bodyA.FreezeAxes | bodyB.FreezeAxes) & BodyFreezeAxes3D.Position) == 0
+            && TryCalculateCentralDelta(normal, relativeContactPointA, relativeContactPointB,
+                linearVelocityA, linearVelocityB, bodyA.EffectiveInverseMass, bodyB.EffectiveInverseMass,
+                accumulatedImpulse, out result))
+            return true;
+
+        return TryCalculateAccumulatedDelta(bodyA, linearVelocityA, angularVelocityA,
+            relativeContactPointA, bodyB, linearVelocityB, angularVelocityB,
+            relativeContactPointB, normal, Fixed64.Zero, Fixed64.Zero,
+            accumulatedImpulse, Fixed64.One, Fixed64.One, out result);
+    }
+
     internal static bool TryCalculateAccumulatedDeltaWithImpact(
         SolidBody? bodyA, Vector3d linearVelocityA, Vector3d angularVelocityA,
         Vector3d relativeContactPointA, SolidBody? bodyB, Vector3d linearVelocityB,
@@ -252,19 +273,10 @@ internal static partial class ContactNormalImpulse3D
             return true;
         }
 
-        if (inelastic && angularVelocityA == Vector3d.Zero && angularVelocityB == Vector3d.Zero
-            && bodyA != null && bodyB != null
-            && ((bodyA.FreezeAxes | bodyB.FreezeAxes) & BodyFreezeAxes3D.Position) == 0
-            && TryCalculateCentralDelta(normal, relativeContactPointA, relativeContactPointB,
-                linearVelocityA, linearVelocityB, bodyA.EffectiveInverseMass, bodyB.EffectiveInverseMass,
-                accumulatedImpulse, out result))
-            return true;
-
         if (restitution == Fixed64.Zero)
-            return TryCalculateAccumulatedDelta(bodyA, linearVelocityA, angularVelocityA,
-                relativeContactPointA, bodyB, linearVelocityB, angularVelocityB,
-                relativeContactPointB, normal, restitution, restitutionVelocityThreshold,
-                accumulatedImpulse, Fixed64.One, Fixed64.One, out result);
+            return TryRefineNormal(bodyA, linearVelocityA, angularVelocityA, relativeContactPointA,
+                bodyB, linearVelocityB, angularVelocityB, relativeContactPointB, normal,
+                accumulatedImpulse, out result);
         result = default;
         if (!TryComputeNormalVelocity(linearVelocityA, angularVelocityA, relativeContactPointA,
                 linearVelocityB, angularVelocityB, relativeContactPointB, normal, out Fixed64 velocity)

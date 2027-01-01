@@ -2535,7 +2535,11 @@ phase decision, issue and benchmark signal.
 | Continuation and cost | Compare uninterrupted and restored worlds, supported old records, rejected incompatible loads and warm-cache continuation. Separate cold recovery, warm controls, tails and retained capacity. Report intentional physics changes apart from equivalent-work timings. |
 | Host guidance | Check README, AGENTS, XML and runnable examples against public APIs. Build DocFX with warnings as errors and validate rendered links and anchors. Reconcile the [migration guide](../MIGRATION.md) with actual API, trajectory, event, save and replay changes. |
 
-**Release risk.** [215](issue-tracker.md#grv-issue-215) and
+**Release risk.** Include the spatial
+[active pair exit](issue-tracker.md#grv-issue-217) and
+[NativeAOT support failure](issue-tracker.md#grv-issue-218) in the
+second-host checks below. Preserve each exact build and workload.
+[215](issue-tracker.md#grv-issue-215) and
 [216](issue-tracker.md#grv-issue-216) closed as unreproduced after
 [debugger and state checks](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-incident-checks)
 on one machine. Neither cause is known. At Phase 15 compare the archived

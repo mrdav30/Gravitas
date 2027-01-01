@@ -42,7 +42,11 @@ The target is a large horde converging on fighting agents.
 Measure movement, close combat, volleys and replacement together before
 claiming a supported population. Follow this order for the next decisions.
 
-**Correctness risk.** The [planar melee investigations](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-incident-checks)
+**Correctness first.** Recheck the Windows x64
+[active pair exit](issue-tracker.md#grv-issue-217) and
+[NativeAOT floor support failure](issue-tracker.md#grv-issue-218)
+on a second host before further tuning. Both occurred on committed
+Gravitas. The [planar melee investigations](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-incident-checks)
 closed as unreproduced. Reopen the affected issue before tuning if
 either recurs. Keep the second Windows host check in
 [Phase 15](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-15).
@@ -50,8 +54,9 @@ either recurs. Keep the second Windows host check in
 **Validation.** Isolate the [intermittent Linux link pool allocation](benchmark-signal-hardening-backlog.md#grv-benchmark-063)
 alongside melee work. Keep the zero-byte replacement check.
 
-1. **Reduce melee spikes.** After [spatial targeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-targeting),
-   isolate sustained approach and clash physics at 1,024. Retain
+1. **Reduce melee spikes.** After the [spatial clash investigation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-clash),
+   check compilation during candidate dispatch, then separate
+   repeated contact checks from later velocity updates at 1,024. Retain
    frames 75–76 and 82 as startup controls. Keep planar
    impact, listener, early execution and targeting checks. Retain the
    256 and 512 controls and both fronts ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).

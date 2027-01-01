@@ -185,8 +185,20 @@ scenario p99 fell 12.14 → 10.40 ms but misses rose 1 → 4.
 Recheck launch order and thread cycles during the third clash
 at frames 145–151. Neither revised cluster allocated.
 
-**Next.** Separate motion, distribution and first-pass response on
-the last approach and impact at 1,024. Match recording capacity at
+**2027-01-01 · [Spatial approach and clash](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-clash).**
+Against `4175c049`, resolving cell members once, ordering voxel runs
+and simplifying inelastic refinement reduced later approach and clash
+medians at 1,024 from 15.09 / 19.41 to 14.10 / 17.87 ms. Both
+still exceeded 10 ms every time. Across eight rehearsed pairs,
+scenario misses fell 22 → 16 and longest recovery rose 4 → 5 ticks.
+At 512, later clash physics misses fell 23 → 13. Both 16,000-tick
+replays matched. Keep the original Windows
+[pair exit](issue-tracker.md#grv-issue-217) and
+[floor support failure](issue-tracker.md#grv-issue-218) open.
+
+**Next.** After the correctness and [startup checks](#grv-benchmark-061),
+separate lever, axis and mass checks from later velocity updates.
+Compare against the next targeting tick. Match recording capacity at
 both sizes. Keep 75–76 and 82 as [startup controls](#grv-benchmark-061).
 Retain the planar controls, 256 and 512, both fronts, all six passes, support,
 displacement, ordered hits and replay. Keep [first use](#grv-benchmark-061)
@@ -385,6 +397,20 @@ distribution, response and scheduling before that pass over frames
 Recheck short planar split 512 and shared 1,024 after two verification
 worlds. Scenario p99 rose from 14.22 to 15.65 and 16.51 to 19.05 ms
 respectively. No scenario deadline was missed in these controls.
+
+**2027-01-01 · [Spatial clash](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-clash).**
+Against `4175c049`, 20 paced 1,024-body launches improved total
+scenario time in 18 pairs but misses rose 302 → 303. Median physics
+rose 66.82 → 71.83 ms on frame 17 and 19.87 → 23.65 on 75.
+The short three-world control added four shared and two split
+scenario misses on frame 16. Frame 17 added seven physics misses
+at 256 split and two at 512 shared. Two traces caught synchronous
+compilation of `DistributeCandidates` on frame 17. Check separating
+closed runs and deferred wakes on 16–17 and 74–76. Keep recording
+capacity and launch order fixed. Retain 33, 81–82 and both fronts.
+Retained provisionally for review on 2027-01-01. Revisit before
+claiming startup capacity or if the extra misses repeat after
+rehearsal or extend into later encounters.
 
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-061)
 

@@ -112,14 +112,20 @@ internal struct ContactGroup
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private ManifoldContact GetContactUnchecked(int index) =>
-        index switch
+    private ManifoldContact GetContactUnchecked(int index) => ReadUnchecked(this, index);
+
+    // Borrow an active sample only while the group and its backing storage are stable.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static ref readonly ManifoldContact ReadUnchecked(in ContactGroup group, int index)
+    {
+        switch (index)
         {
-            0 => _contact0,
-            1 => _contact1,
-            2 => _contact2,
-            _ => _contact3
-        };
+            case 0: return ref group._contact0;
+            case 1: return ref group._contact1;
+            case 2: return ref group._contact2;
+            default: return ref group._contact3;
+        }
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void SetContactUnchecked(int index, ManifoldContact contact)
