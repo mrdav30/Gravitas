@@ -21,53 +21,25 @@ plans. Send measured timing and allocation signals to the
 
 ## Active Issues
 
-<a id="grv-issue-217"></a>
+None.
 
-### GRV-Issue-217 — Spatial melee exited while checking an active pair
+## Resolved Issues
 
-**P1 · Opened 2027-01-01.** One unmodified Windows x64 Release process
-exited during [058](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-clash).
-At 01:11:53 local, stderr and .NET Runtime event 1026 reported an
-unhandled `NullReferenceException` in `GravitasPhysicsService.RequireCollisionPair`
-(line 51), called by `ProcessActiveCollisionPairs` (line 251) during
-`LateSimulate`. Exit code `0xC0000005`. `SustainedRun.Capture` line 143
-places it in the match after rehearsal. The optimized line spans several
-reference reads. No dump, tick or null operand was captured. Keep distinct
-from [215](#grv-issue-215) and [216](#grv-issue-216) pending evidence.
+Dates retain the recorded resolution/closure, which may precede the commit date.
+Outcomes include documented later superseding corrections; in particular, 021
+and 044 retain their original closure dates. Verification and remaining limits
+are historical, not a claim of a fresh rerun or package release.
 
-Use Gravitas `4175c049`, FixedMathSharp `d35a8113`, SwiftCollections
-`825ac4dd`, GridForge `f5d025eb` and Chronicler `9cf9296f`, SDK 10.0.405,
-runtime 10.0.16 and default JIT. In a fresh process set
-`GRAVITAS_STRATEGY_FRAME_CSV=1`, `GRAVITAS_STRATEGY_REHEARSAL_FRAMES=520`
-and `GRAVITAS_STRATEGY_SOAK_CYCLES=32`. Run
-`dotnet Gravitas.Benchmarks.dll sustain measure melee-3d 1024`.
-Expect 2,048 rows, work `f99235bfbec05960706b59750ded335d` and terminal
-`0ba1e9151f0cb18f0c52bde754100d90`. The failed launch followed another
-HEAD run. The exact HEAD and screening payloads, symbols, event, logs
-and hashes are local in `artifacts/melee-clash-4175c049/incident/`.
-
-The original five-launch order and 18 additional HEAD launches passed
-with first-chance access violation capture enabled. A deliberate
-caught fault verified the dump setup.
-Two additional instrumented HEAD matches checked all 8,868,424 active
-pair visits per match against the captured endpoint identities, live
-registrations and context. Each reused 10,710 pairs. Two diagnostic
-matches without reuse agreed on physical rows and work. Their terminal
-hash differed consistently because replay records the pool count.
-These checks do not identify a cause or establish a fix.
-
-**Next.** Repeat on a second Windows x64 host with first-chance capture.
-At the fault record the instruction, registers, match frame, lifetime
-token, pair endpoints, live registry slots, layer matrix and constraint
-state. Preserve the original payload. A missing contact would change
-the simulation, so do not suppress the exception or skip the pair.
+**Closeout** links point to maintained completion records or pin pre-compaction
+entries in committed Git history, preserving reproducers, root causes,
+validation, tradeoffs and links to focused records.
 
 <a id="grv-issue-218"></a>
 
 ### GRV-Issue-218 — NativeAOT spatial melee failed a floor support check
 
-**P1 · Opened 2027-01-01.** A Windows x64 NativeAOT process using
-committed `4175c049` failed the sustained quality gate at frame 691
+**P1 · Investigation closed 2027-01-01 · Not reproduced.** A Windows
+x64 NativeAOT process using `4175c049` failed the quality gate at frame 691
 during [058](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-clash).
 This was a caught benchmark exception. No evidence links it to
 [217](#grv-issue-217). Keep the quality gate and exclude the incomplete
@@ -92,29 +64,74 @@ does not identify the unit or which condition failed. The reported
 pair count excludes floor pairs.
 
 Seven further timing pairs passed. Six additional launches of the
-same HEAD executable and six with failure-only logging of the slot,
+same `4175c049` executable and six with failure-only logging of the slot,
 raw height, sleep and both pair lookups matched the reference work
 and terminal hash. Two separate replay launches per build agreed
 on all 768 rows and replay `73360df976f1c65fb99fc9151a706d00`.
 The failed check remains unexplained.
 
-**Next.** Repeat the archived executable on a second Windows x64
-host. Break on the caught exception. Capture slot, raw height,
-velocity and sleep state, both owner lookups, endpoints, active
+**Disposition.** [26 debugger launches and separate floor checks](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-incident-checks)
+on the archived build and `868d98b0` passed. All 1,024 bodies had
+current floor contact at frame 691 in the instrumented runs.
+Cause unknown. No fix claimed. Keep the independent Windows check
+in [Phase 15](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-15).
+
+Reopen before tuning on one support failure, inconsistent pair
+lookup, stale awake contact or replay mismatch. Break on the caught
+exception. Capture slot, raw height, velocity and sleep state,
+both owner lookups, endpoints, active
 state, contact and dispatch stamps, partition version, awake
 coverage and manifold. Compare frames 681–691 with the equivalent
 withdrawal and settling ticks in earlier encounters.
 
-## Resolved Issues
+<a id="grv-issue-217"></a>
 
-Dates retain the recorded resolution/closure, which may precede the commit date.
-Outcomes include documented later superseding corrections; in particular, 021
-and 044 retain their original closure dates. Verification and remaining limits
-are historical, not a claim of a fresh rerun or package release.
+### GRV-Issue-217 — Spatial melee exited while checking an active pair
 
-**Closeout** links point to maintained completion records or pin pre-compaction
-entries in committed Git history, preserving reproducers, root causes,
-validation, tradeoffs and links to focused records.
+**P1 · Investigation closed 2027-01-01 · Not reproduced.** One unmodified
+Windows x64 Release process exited during [058](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-clash).
+At 01:11:53 local, stderr and .NET Runtime event 1026 reported an
+unhandled `NullReferenceException` in `GravitasPhysicsService.RequireCollisionPair`
+(line 51), called by `ProcessActiveCollisionPairs` (line 251) during
+`LateSimulate`. Exit code `0xC0000005`. `SustainedRun.Capture` line 143
+places it in the match after rehearsal. The optimized line spans several
+reference reads. No dump, tick or null operand was captured. Keep distinct
+from [215](#grv-issue-215) and [216](#grv-issue-216) pending evidence.
+
+Use Gravitas `4175c049`, FixedMathSharp `d35a8113`, SwiftCollections
+`825ac4dd`, GridForge `f5d025eb` and Chronicler `9cf9296f`, SDK 10.0.405,
+runtime 10.0.16 and default JIT. In a fresh process set
+`GRAVITAS_STRATEGY_FRAME_CSV=1`, `GRAVITAS_STRATEGY_REHEARSAL_FRAMES=520`
+and `GRAVITAS_STRATEGY_SOAK_CYCLES=32`. Run
+`dotnet Gravitas.Benchmarks.dll sustain measure melee-3d 1024`.
+Expect 2,048 rows, work `f99235bfbec05960706b59750ded335d` and terminal
+`0ba1e9151f0cb18f0c52bde754100d90`. The failed launch followed another
+run of the same build. The original and screening payloads, symbols, event, logs
+and hashes are local in `artifacts/melee-clash-4175c049/incident/`.
+
+The original five-launch order and 18 more launches of `4175c049` passed
+with first-chance access violation capture enabled. A deliberate
+caught fault verified the dump setup.
+Two additional instrumented matches on that revision checked all 8,868,424 active
+pair visits per match against the captured endpoint identities, live
+registrations and context. Each reused 10,710 pairs. Two diagnostic
+matches without reuse agreed on physical rows and work. Their terminal
+hash differed consistently. The [version check](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-incident-checks)
+isolated that difference to active `PairVersion` values. The pool
+count contributes only in the optional solver-cache mode.
+
+**Disposition.** The archived build and `868d98b0` passed 30 debugger
+launches in this investigation. In separate builds on each revision,
+every queued pair passed the lifetime, endpoint and reciprocal link
+checks, including under forced compaction. Cause unknown. No fix claimed.
+Keep the independent Windows check in [Phase 15](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-15).
+
+Reopen before tuning on one recurrence, a broken live pair invariant
+or a replay mismatch with unchanged settings and reuse policy.
+At the fault record the instruction, registers, match frame, lifetime
+token, pair endpoints, live registry slots, layer matrix and constraint
+state. Preserve the original payload. A missing contact would change
+the simulation, so do not suppress the exception or skip the pair.
 
 <a id="grv-issue-216"></a>
 

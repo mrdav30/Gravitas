@@ -192,11 +192,13 @@ medians at 1,024 from 15.09 / 19.41 to 14.10 / 17.87 ms. Both
 still exceeded 10 ms every time. Across eight rehearsed pairs,
 scenario misses fell 22 → 16 and longest recovery rose 4 → 5 ticks.
 At 512, later clash physics misses fell 23 → 13. Both 16,000-tick
-replays matched. Keep the original Windows
+replays matched. The original Windows
 [pair exit](issue-tracker.md#grv-issue-217) and
-[floor support failure](issue-tracker.md#grv-issue-218) open.
+[floor support failure](issue-tracker.md#grv-issue-218)
+[closed as unreproduced](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-incident-checks).
+Exclude the incomplete comparisons and reopen on recurrence.
 
-**Next.** After the correctness and [startup checks](#grv-benchmark-061),
+**Next.** After the [dispatch startup checks](#grv-benchmark-061),
 separate lever, axis and mass checks from later velocity updates.
 Compare against the next targeting tick. Match recording capacity at
 both sizes. Keep 75–76 and 82 as [startup controls](#grv-benchmark-061).

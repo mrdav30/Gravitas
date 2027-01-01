@@ -13003,15 +13003,87 @@ across those four lanes. ARM64 remains unverified for this change.
 track startup costs under 061. Resolve or explicitly accept those
 costs before claiming startup capacity.
 Reopen this tradeoff if the extra misses recur after rehearsal or
-spread to later encounters. First investigate 217 and 218, then
-isolate the compilation of the two distribution loops before
-further solver work.
+spread to later encounters. The [incident checks](#spatial-incident-checks)
+cleared the way to isolate compilation of the two distribution
+loops before further solver work.
 
 **Evidence.** Local captures in `artifacts/melee-clash-4175c049/`
 include run order and exclusions, inputs, module hashes, stage
 headroom, peak, recovery and allocation tables, control data, probe
 sources and the original incident payloads. See `readme-local.md`.
 Keep 058 active. No new capacity claim follows from these results.
+
+<a id="spatial-incident-checks"></a>
+
+#### 2027-01-01 · Spatial melee incident checks
+
+Close [217](issue-tracker.md#grv-issue-217) and
+[218](issue-tracker.md#grv-issue-218) as **unreproduced on one machine**.
+Neither original failure identified the bad reference or body.
+Keep both quality gates and exclude the failed comparisons. Reopen
+on any recurrence, broken pair invariant or unexpected replay difference.
+
+**Controls.** Both tracker workloads ran first on clean `868d98b0`
+with the same dependency revisions as `4175c049`, SDK 10.0.405 and
+runtime 10.0.16. Both matched the successful archived work rows and
+terminal hashes. Verified the original Windows files against their
+SHA-256 manifests and reran them directly. Rebuilt DLLs have different
+file hashes. These are correctness checks only.
+
+| Windows x64 debugger launches per revision | Default scheduling | One per logical processor | Further unpinned repeats | Separate JIT controls |
+| --- | ---: | ---: | ---: | ---: |
+| 217 · JIT · 520 rehearsal frames then 2,048 measured ticks | 1 | 8 | 4 | 2 |
+| 218 · NativeAOT · 768 measured ticks without rehearsal | 1 | 8 | 4 | — |
+
+All 56 fresh launches matched work, order and terminal hashes.
+The JIT controls disabled tiering and tiered PGO separately.
+Use the [first-chance capture procedure](#planar-incident-checks).
+For the native executable load its matching PDB with `-y .` and
+insert `bp /1 Gravitas_Benchmarks!RhpThrowEx ".dump /ma C:/captures/native.dmp; r; k; lm; gc"`
+and `bl` before `g`. Verify the breakpoint and use unique dump paths.
+The caught null control and four deliberate native failures produced
+dumps. No workload fault triggered either capture.
+
+**Active pairs.** Separate probes on both revisions checked 8,868,424
+queued visits per match before eligibility testing, with 10,710 reuses
+and a peak of 4,342 pairs. No stale tokens, duplicate dispatch entries,
+missing registrations or inconsistent owner and holder links appeared.
+Repeating with forced compacting collections before selected snapshots
+gave the same results. A deliberate null endpoint in the probe stopped
+at frame 691, slot 0. That frame was chosen for the control. The
+original fault frame remains unknown.
+
+Bypassing pair reuse on `868d98b0` preserved every physical work row
+but changed the authoritative terminal hash to
+`c5f2b42bb27a26e065411f851d8873c4`. Both endpoint ordinals matched
+in order for all 4,342 active pairs. Of those pairs, 1,530 had version
+9 under reuse and 2 with fresh allocation. In a second diagnostic hash,
+changing only the [PairVersion](../../src/Gravitas/CollisionHandling/Pairs/3D/CollisionPair.ReplayHash.cs)
+input to 2 reproduced the fresh result exactly. The [pool count](../../src/Gravitas/Core/3D/Services/GravitasPhysicsService.ReplayHash.cs)
+enters only the optional solver-cache hash. This explains the diagnostic
+difference and leaves the original exception unexplained.
+
+**Floor support.** Native probes on both revisions inspected 786,432
+floor links per match, including 589,824 awake visits. Pair lifetimes,
+owner lookups and reciprocal links held. Awake contacts had the current
+frame and partition stamps and a nonempty manifold. At frames 681–691
+and at phase 51 of each of the 12 encounters, all 1,024 bodies had
+raw height 2,094,257,932 and zero vertical velocity. Repeating with
+24 forced compacting collections agreed. In separate controls at frame
+691, slot 511, the probe distinguished a missing lookup, empty manifold,
+stale frame and out-of-range height. These were injected faults.
+
+**Replay and limits.** Separate measure and replay processes on
+`868d98b0` agreed across JIT and NativeAOT on Windows and Ubuntu 24.04
+x64 under WSL. Each archived Windows build also matched its workload's
+replay frame by frame, including peak and state. The replay digests
+were `a6a0b60609ebfd955e54e56a5d2a5019` for 217 and
+`73360df976f1c65fb99fc9151a706d00` for 218.
+All runs shared one processor. Keep independent Windows verification
+in [Phase 15](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-15).
+Local `artifacts/spatial-incidents-868d98b0/` contains `runs.csv`,
+`logs.zip` with probe scripts and `windows-inputs.zip` with binaries,
+symbols, hashes and launch instructions. All four extracted builds passed.
 
 #### Remaining Phase 8 work
 
@@ -13039,8 +13111,8 @@ against uninstrumented controls. Separate commands, queries, motion,
 partition refresh, narrow phase, response, CCD and host work.
 
 1. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
-   After the [spatial clash](#spatial-melee-clash) correctness checks,
-   test the dispatch split under 061. Then measure repeated lever,
+   Test the [spatial clash](#spatial-melee-clash) dispatch split
+   under 061. Then measure repeated lever,
    axis and mass checks separately from applying changed velocities
    in passes two through six. Compare the last approach, clash
    and following targeting tick at 1,024 with fixed recording capacity.

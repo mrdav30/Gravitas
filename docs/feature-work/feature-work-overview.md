@@ -42,13 +42,11 @@ The target is a large horde converging on fighting agents.
 Measure movement, close combat, volleys and replacement together before
 claiming a supported population. Follow this order for the next decisions.
 
-**Correctness first.** Recheck the Windows x64
-[active pair exit](issue-tracker.md#grv-issue-217) and
-[NativeAOT floor support failure](issue-tracker.md#grv-issue-218)
-on a second host before further tuning. Both occurred on committed
-Gravitas. The [planar melee investigations](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-incident-checks)
-closed as unreproduced. Reopen the affected issue before tuning if
-either recurs. Keep the second Windows host check in
+**Correctness first.** The [spatial](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-incident-checks)
+and [planar](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-incident-checks)
+melee investigations closed as unreproduced on one machine. Reopen
+the affected issue before further tuning on any recurrence or replay
+mismatch. Keep independent Windows x64 verification in
 [Phase 15](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-15).
 
 **Validation.** Isolate the [intermittent Linux link pool allocation](benchmark-signal-hardening-backlog.md#grv-benchmark-063)
