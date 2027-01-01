@@ -346,11 +346,25 @@ public static partial class CollisionResponse
         Vector3d responsePositionA,
         Vector3d responsePositionB)
     {
-        if (contact.CachedNormalImpulse == Fixed64.Zero
-            && contact.CachedTangentImpulse == Fixed64.Zero
-            && contact.CachedSecondaryTangentImpulse == Fixed64.Zero)
+        if (contact.CachedTangentImpulse == Fixed64.Zero && contact.CachedSecondaryTangentImpulse == Fixed64.Zero)
         {
-            return true;
+            if (contact.CachedNormalImpulse == Fixed64.Zero)
+                return true;
+
+            // A signed basis through both centers has no moment. With a
+            // positive load its scaled vector and its negation both fit.
+            if (contact.CachedNormalImpulse > Fixed64.Zero
+                && !contact.RelativeA.IsExact && !contact.RelativeB.IsExact
+                && ContactNormalImpulse3D.IsCentralAxis(contact.Normal, contact.RelativeA.Vector, contact.RelativeB.Vector))
+            {
+                Vector3d impulse = contact.Normal * contact.CachedNormalImpulse;
+                if (TryGetLinearVelocityDelta(contact.A, -impulse, out Vector3d linearA)
+                    && TryGetLinearVelocityDelta(contact.B, impulse, out Vector3d linearB)
+                    && TryApplyVelocityDeltas(contact, linearA, default, linearB, default))
+                    return true;
+
+                return TryApplyContactImpulseExact(pair, contact, responsePositionA, responsePositionB, impulse);
+            }
         }
 
         return TryApplyContactImpulseCombination(

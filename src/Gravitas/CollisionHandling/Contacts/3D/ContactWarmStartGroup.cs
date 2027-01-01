@@ -27,6 +27,9 @@ internal struct ContactWarmStartGroup
 
     public int Count { get; private set; }
 
+    internal bool MatchesSingle(in ContactGroupKey key, ulong id) =>
+        Count == 1 && _contactId0 == id && Key.CompareTo(key) == 0;
+
     public void Set(
         ulong contactId,
         Vector3d normal,
@@ -142,7 +145,7 @@ internal struct ContactWarmStartGroup
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void SetImpulseUnchecked(int index, ContactWarmStartImpulse impulse)
+    internal void SetImpulseUnchecked(int index, ContactWarmStartImpulse impulse)
     {
         switch (index)
         {

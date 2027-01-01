@@ -322,6 +322,32 @@ public sealed class ContactGroupLifecycleTests
     }
 
     [Fact]
+    public void SingleWarmStart_ShouldReplaceAllImpulsesAndRejectAReassignedFeature()
+    {
+        var cache = new ContactWarmStartCache();
+        var key = new ContactGroupKey(2, 3, sourceIdA: 8, sourceOrderA: 1);
+        cache.Set(key, 42, Vector3d.Up, Fixed64.One, Fixed64.Half, Fixed64.Quarter);
+        cache.Set(key, 42, Vector3d.Right, Fixed64.Two, Fixed64.Zero, Fixed64.Zero);
+
+        var manifold = new ContactManifold();
+        manifold.AddContact(key, Sample(42, Fixed64.One));
+        cache.Retain(manifold);
+        cache.TryGet(key, 42, out var impulse).Should().BeTrue();
+        impulse.Normal.Should().Be(Vector3d.Right);
+        impulse.NormalImpulse.Should().Be(Fixed64.Two);
+        impulse.TangentImpulse.Should().Be(Fixed64.Zero);
+        impulse.SecondaryTangentImpulse.Should().Be(Fixed64.Zero);
+
+        // A recycled supplier slot can expose the same feature under a new registration.
+        var replacement = new ContactGroupKey(2, 3, sourceIdA: 8, sourceOrderA: 2);
+        cache.TryGet(replacement, 42, out _).Should().BeFalse();
+        manifold.Reset();
+        manifold.AddContact(replacement, Sample(42, Fixed64.One));
+        cache.Retain(manifold);
+        cache.GroupCount.Should().Be(0);
+    }
+
+    [Fact]
     public void Regeneration_ShouldPruneAbsentGroupsAndFeaturesWithoutReassigningImpulses()
     {
         var manifold = new ContactManifold();

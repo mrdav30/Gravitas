@@ -214,7 +214,7 @@ internal static partial class ContactNormalImpulse3D
         return true;
     }
 
-    private static bool IsCentralAxis(Vector3d normal, Vector3d a, Vector3d b)
+    internal static bool IsCentralAxis(Vector3d normal, Vector3d a, Vector3d b)
     {
         bool x = normal.X == Fixed64.Zero & a.X == Fixed64.Zero & b.X == Fixed64.Zero;
         bool y = normal.Y == Fixed64.Zero & a.Y == Fixed64.Zero & b.Y == Fixed64.Zero;

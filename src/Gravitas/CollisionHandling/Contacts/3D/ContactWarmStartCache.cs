@@ -51,6 +51,12 @@ internal struct ContactWarmStartCache
     internal void Set(in ContactGroupKey key, ulong contactId, Vector3d normal,
         Fixed64 normalImpulse, Fixed64 tangentImpulse, Fixed64 secondaryTangentImpulse)
     {
+        if (GroupCount == 1 && first.MatchesSingle(key, contactId))
+        {
+            first.SetImpulseUnchecked(0, new(normal, normalImpulse, tangentImpulse, secondaryTangentImpulse));
+            return;
+        }
+
         int index = 0, order = -1;
         while (index < GroupCount)
         {
@@ -80,6 +86,12 @@ internal struct ContactWarmStartCache
 
     internal bool TryGet(in ContactGroupKey key, ulong contactId, out ContactWarmStartImpulse impulse)
     {
+        if (GroupCount == 1 && first.MatchesSingle(key, contactId))
+        {
+            impulse = first.GetImpulseUnchecked(0);
+            return true;
+        }
+
         int index = Find(key);
         if (index >= 0)
             return index == 0 ? first.TryGet(contactId, out impulse)
@@ -102,6 +114,14 @@ internal struct ContactWarmStartCache
 
     internal void Retain(ContactManifold manifold)
     {
+        if (GroupCount == 1 && first.Count == 1 && manifold.Count == 1)
+        {
+            ref readonly ContactGroup only = ref manifold.GetGroup(0);
+            if (!first.MatchesSingle(only.Key, only.FirstContactId))
+                Clear();
+            return;
+        }
+
         for (int group = GroupCount - 1; group >= 0; group--)
         {
             ref ContactWarmStartGroup cached = ref (group == 0 ? ref first : ref additional!.InnerArray[group - 1]);

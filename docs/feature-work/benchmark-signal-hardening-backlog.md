@@ -163,9 +163,18 @@ lower-load 32 Hz pairs the spike shifted from frame 81 to 80.
 Recheck NativeAOT spatial targeting spikes at frames 146 and 150. The
 worst recovery stretched from two to ten ticks in one run.
 
-**Next.** Isolate velocity application and warm-start storage for the
-8,940 changing normal impulses after the first pass on impact. Compare
-targeting and ordinary holds, where the second pass found no changes.
+**2026-12-31 · [Spatial warm starts](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-warm-start).**
+Against `e3ea74b4`, four warmed 32-encounter pairs at 1,024 cut
+physics misses from 598 to 545 across 8,192 ticks. Every last
+approach and impact still exceeded 10 ms. Both builds missed three
+scenario deadlines, all on the first clash. At 512 neither budget
+was exceeded across two pairs. Windows x64 NativeAOT still missed
+15 targeting ticks at 1,024, down from 17.
+
+**Next.** Separate targeting and physics on frames 80–82 and 86
+at both sizes. Compare 32 Hz startup, rehearsal and later encounters
+with the same commands and queries. Check the targeting cost in
+NativeAOT independently.
 Retain the planar controls, 256 and 512, both fronts, all six passes, support,
 displacement, ordered hits and replay. Keep [first use](#grv-benchmark-061)
 and the intermittent 24,624 B allocation separate.
@@ -327,6 +336,19 @@ deadlines across four launches. Four further 32 Hz pairs under
 lower load reversed the debt increase (505 / 489 ms) with 58
 opening misses per build. Recheck the distribution of opening
 costs, recovery, tier transitions and background load together.
+
+In the [warm-start comparison](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-warm-start)
+against `e3ea74b4`, eight spatial 32 Hz pairs at 1,024 missed 114 /
+116 opening deadlines. Peak opening debt was 440 / 482 ms. In the
+next encounter every launch missed frame 82. Compare simulation
+thread time, background compilation and work outside physics on
+that targeting tick before attributing the delay. Without pacing,
+physics time in encounters two and three rose in 18 of 22 short
+comparisons (+0.11 ms per tick, 734 / 761 physics misses and
+51 / 49 scenario misses). It fell in five of eight longer pairs.
+The combined change awaits owner review of the short startup cost.
+Repeat those startup windows with tier and scheduling traces,
+retaining uninstrumented and single-change controls.
 
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-061)
 

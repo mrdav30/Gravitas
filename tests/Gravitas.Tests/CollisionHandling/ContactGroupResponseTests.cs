@@ -10,6 +10,63 @@ namespace Gravitas.Tests.CollisionHandlingTests;
 public sealed class ContactGroupResponseTests
 {
     [Fact]
+    public void CentralWarmStart_ShouldRejectBothDeltasWhenTheSecondVelocityOverflows()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        scenario.Context.Environment.MaxSpeed = Fixed64.MaxValue;
+        scenario.Context.Environment.MaxFallSpeed = Fixed64.MaxValue;
+        var first = scenario.CreateSphere(Vector3d.Zero);
+        var second = scenario.CreateSphere(Vector3d.Right);
+        first.Collider.Material = second.Collider.Material = PhysicsMaterial.Frictionless;
+        var pair = scenario.CreatePair(first.Collider, second.Collider);
+        Vector3d point = Vector3d.Right * Fixed64.Half;
+        pair.Manifold.SetContact(point, point, Fixed64.Zero, Vector3d.Right);
+        ulong id = pair.Manifold.PrimaryContact.ContactId;
+        second.Body.ApplyCollisionLinearVelocityDelta(Vector3d.Right * Fixed64.MaxValue);
+        pair.StoreWarmStartImpulse(id, Vector3d.Right, Fixed64.One, Fixed64.Zero);
+
+        CollisionResponse.CalculateImpulse(pair, applyCachedImpulse: true, applyPositionCorrection: false);
+
+        Assert.Equal(Vector3d.Zero, first.Body.LinearVelocity);
+        Assert.Equal(Vector3d.Right * Fixed64.MaxValue, second.Body.LinearVelocity);
+        Assert.True(pair.TryGetWarmStartImpulse(id, out var cold));
+        Assert.Equal(Fixed64.Zero, cold.NormalImpulse);
+    }
+
+    [Fact]
+    public void CentralWarmStart_ShouldPartiallyUnloadAgainstAFrozenAxisWithoutChangingSpin()
+    {
+        using var scenario = PhysicsScenarioBuilder.Create();
+        var first = scenario.CreateSphere(Vector3d.Zero);
+        var second = scenario.CreateSphere(Vector3d.Left);
+        first.Body.FreezeAxes = BodyFreezeAxes3D.PositionX;
+        first.Collider.Material = second.Collider.Material = PhysicsMaterial.Frictionless;
+        var pair = scenario.CreatePair(first.Collider, second.Collider);
+        Vector3d point = Vector3d.Left * Fixed64.Half;
+        pair.Manifold.SetContact(point, point, Fixed64.Zero, Vector3d.Left);
+        ulong id = pair.Manifold.PrimaryContact.ContactId;
+        first.Body.ApplyCollisionAngularVelocityDelta(Vector3d.Up);
+        second.Body.ApplyCollisionLinearVelocityDelta(Vector3d.Right);
+        pair.StoreWarmStartImpulse(id, Vector3d.Left, Fixed64.One, Fixed64.Zero);
+
+        CollisionResponse.CalculateImpulse(pair, applyCachedImpulse: true, applyPositionCorrection: false);
+        Assert.Equal(Vector3d.Zero, first.Body.LinearVelocity);
+        Assert.Equal(Vector3d.Zero, second.Body.LinearVelocity);
+        Assert.True(pair.TryGetWarmStartImpulse(id, out var loaded));
+        Assert.Equal(Fixed64.One, loaded.NormalImpulse);
+
+        second.Body.ApplyCollisionLinearVelocityDelta(Vector3d.Left * Fixed64.Half);
+        Assert.False(CollisionResponse.CalculateImpulse(pair, false, false));
+        Assert.Equal(Vector3d.Zero, first.Body.LinearVelocity);
+        Assert.Equal(Vector3d.Zero, second.Body.LinearVelocity);
+        Assert.Equal(Vector3d.Up, first.Body.AngularVelocity);
+        Assert.True(pair.TryGetWarmStartImpulse(id, out var retained));
+        Assert.Equal(Fixed64.Half, retained.NormalImpulse);
+        Assert.Equal(Fixed64.Zero, retained.TangentImpulse);
+        Assert.Equal(Fixed64.Zero, retained.SecondaryTangentImpulse);
+    }
+
+    [Fact]
     public void Refinement_ShouldUseExactResponseWhenRelativeVelocityOutgrowsCompactArithmetic()
     {
         using var scenario = PhysicsScenarioBuilder.Create();
