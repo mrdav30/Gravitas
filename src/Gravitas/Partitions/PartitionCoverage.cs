@@ -248,6 +248,12 @@ internal sealed class PartitionCoverage
         if (complete && !Irregular)
             return _count != 0 && SameGrid(run[0].WorldIndex) && MayShareVoxel(min, max);
 
+        return SharesAnyAddress(run);
+    }
+
+    // Keep exact-address traversal separate so the JIT can inline the complete-box check.
+    private bool SharesAnyAddress(ReadOnlySpan<Voxel> run)
+    {
         foreach (Voxel voxel in run)
             if (CoversVoxel(voxel.WorldIndex))
                 return true;
