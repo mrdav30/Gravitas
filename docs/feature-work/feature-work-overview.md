@@ -52,10 +52,10 @@ mismatch. Keep independent Windows x64 verification in
 **Validation.** Isolate the [intermittent Linux link pool allocation](benchmark-signal-hardening-backlog.md#grv-benchmark-063)
 alongside melee work. Keep the zero-byte replacement check.
 
-1. **Reduce melee spikes.** After the [spatial clash investigation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-clash),
-   check compilation during candidate dispatch, then separate
-   repeated contact checks from later velocity updates at 1,024. Retain
-   frames 75–76 and 82 as startup controls. Keep planar
+1. **Reduce melee spikes.** After the [spatial dispatch investigation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-distribution-compilation),
+   separate repeated contact checks from later velocity updates at 1,024.
+   Check the full opening sequence through frame 30 and retain frames
+   33, 75–76 and 81–82 as startup controls. Keep planar
    impact, listener, early execution and targeting checks. Retain the
    256 and 512 controls and both fronts ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).
    Keep first-use costs separate under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).

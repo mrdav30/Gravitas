@@ -5,6 +5,7 @@ using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
 using Gravitas.Constraints;
 using Gravitas.Diagnostics;
+using Gravitas.Materials;
 using Gravitas.Tests.Determinism;
 using Gravitas.Tests.Support;
 using Xunit;
@@ -201,6 +202,35 @@ public sealed class Constraint3DStressTests
             bool found = body.Collider.TryGetCollisionPair(floor.Id, out CollisionPair? pair)
                 || floor.TryGetCollisionPair(body.Collider.Id, out pair);
             found.Should().BeTrue();
+            pair!.Manifold.HasContact.Should().BeTrue();
+        }
+    }
+
+    [Fact]
+    public void ContactAndJointIsland_ShouldCorrectAnchorSeparationOnFrictionlessFloor()
+    {
+        using var scenario = CreateConstraintScenario((Fixed64)10, solverIterations: 6);
+        var floor = new LSCuboidCollider { Size = new Vector3d(8, 1, 8), Material = PhysicsMaterial.Frictionless };
+        scenario.InitializeStaticCollider(floor, Vector3d.Down);
+        var bodies = CreateSphereLine(scenario, 2, Fixed64.One + Fixed64.FromFraction(1, 16), firstImmovable: false);
+        foreach (SolidBody body in bodies)
+        {
+            body.UseManualGrounding();
+            body.Collider.Material = PhysicsMaterial.Frictionless;
+        }
+        scenario.Context.Constraints3D.RegisterJoint(new JointDefinition3D(
+            bodies[0], bodies[1], LocalFrame(Vector3d.Right * Fixed64.Half),
+            LocalFrame(Vector3d.Left * Fixed64.Half), JointType3D.BallSocket,
+            JointLimit3D.Unrestricted, JointMotor3D.Disabled, JointCollisionPolicy.SuppressLinked));
+
+        Step(scenario.Context, 1);
+
+        // Only the joint can pull the bodies together along X.
+        bodies[0].LinearVelocity.X.Should().BeGreaterThan(Fixed64.Zero);
+        bodies[1].LinearVelocity.X.Should().BeLessThan(Fixed64.Zero);
+        foreach (SolidBody body in bodies)
+        {
+            floor.TryGetCollisionPair(body.Collider.Id, out CollisionPair? pair).Should().BeTrue();
             pair!.Manifold.HasContact.Should().BeTrue();
         }
     }

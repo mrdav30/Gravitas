@@ -198,8 +198,14 @@ replays matched. The original Windows
 [closed as unreproduced](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-incident-checks).
 Exclude the incomplete comparisons and reopen on recurrence.
 
-**Next.** After the [dispatch startup checks](#grv-benchmark-061),
-separate lever, axis and mass checks from later velocity updates.
+**2027-01-01 · [Island traversal](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-distribution-compilation).**
+The dispatch and solver revision reduced rehearsed 1,024-body
+physics misses 357 → 292 across four pairs. All 116 later clashes
+per build still exceeded 10 ms. At 512, four physics misses in two
+launches near tick 1,360 did not repeat in four more pairs. Retain
+the 520-tick rehearsal and 32-encounter control.
+
+**Next.** Separate lever, axis and mass checks from later velocity updates.
 Compare against the next targeting tick. Match recording capacity at
 both sizes. Keep 75–76 and 82 as [startup controls](#grv-benchmark-061).
 Retain the planar controls, 256 and 512, both fronts, all six passes, support,
@@ -407,12 +413,39 @@ rose 66.82 → 71.83 ms on frame 17 and 19.87 → 23.65 on 75.
 The short three-world control added four shared and two split
 scenario misses on frame 16. Frame 17 added seven physics misses
 at 256 split and two at 512 shared. Two traces caught synchronous
-compilation of `DistributeCandidates` on frame 17. Check separating
-closed runs and deferred wakes on 16–17 and 74–76. Keep recording
-capacity and launch order fixed. Retain 33, 81–82 and both fronts.
+compilation of `DistributeCandidates` on frame 17.
 Retained provisionally for review on 2027-01-01. Revisit before
 claiming startup capacity or if the extra misses repeat after
 rehearsal or extend into later encounters.
+
+**2027-01-01 · [Spatial distribution](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-distribution-compilation).**
+The dispatch-only prototype slowed frames 24–28. With island traversal
+revised as well, median compilation on the stepping thread fell
+170.70 → 153.77 ms over three encounters. Against `0a792ccd` at
+1,024, the revised build improved frames 16–17 and 73–82 in all
+20 paced pairs. Full scenario p99 fell 73.74 → 69.23 ms, but physics
+misses rose 907 → 973. Both missed 284 scenario deadlines. Two
+misses moved to the last hold on frames 97 and 161. Unpaced
+scenario misses fell 281 → 261 but p99 rose 90.29 → 96.65 ms.
+The owner provisionally accepted this revision for review on
+2027-01-01. Keep 061 open through the host check.
+
+**Unpaced follow-up.** Isolate frames 16–18. They account for all
+39 ticks at or above p99 on each build. Repeat both launch orders.
+The two sets disagreed on the direction of the p99 change.
+In eight more launches per build p99 fell 86.36 → 84.22 ms.
+
+**Paced follow-up.** On frame 47 physics misses rose 0 → 12.
+Three traces caught SwiftCollections compiling the voxel run sort.
+Compiling it early increased unpaced approach and clash time.
+Check background promotion and scheduling on frames 24–28,
+34–52 and 83–105. Compare final holds 33, 97 and 161 with the
+following withdrawal. Later delays at 110, 171 and 172 in the sort
+comparison peaked at 93.09 ms and did not recur in four pairs.
+Keep the short shared 1,024 control. Scenario p99 rose 20.32 →
+25.77 ms and then fell 23.31 → 21.12 in four more pairs with a
+new frame 16 miss. Recheck before a startup capacity claim and
+on any repeat after rehearsal.
 
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-061)
 

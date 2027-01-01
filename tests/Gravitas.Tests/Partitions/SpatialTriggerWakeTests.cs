@@ -196,7 +196,10 @@ public sealed class SpatialTriggerWakeTests
     [InlineData(8, 1, 1)]
     [InlineData(8, 3, 1)]
     [InlineData(8, 4, 0)]
-    public void DormantPair_ShouldEnterOnceIfAnySharedVoxelIsAwake(int edge, int observerX, int expected)
+    [InlineData(8, 3, 1, true)]
+    [InlineData(8, 4, 0, true)]
+    public void DormantPair_ShouldEnterOnceIfAnySharedVoxelIsAwake(
+        int edge, int observerX, int expected, bool ignoreDynamics = false)
     {
         using var context = GravitasWorldContext.CreateOwned();
         context.Settings.RuntimeMode = PhysicsRuntimeMode.ThreeD;
@@ -215,6 +218,14 @@ public sealed class SpatialTriggerWakeTests
         var observer = new SolidBody(new TestMatterAgent(context), new LSSphereCollider()) { Mass = Fixed64.One };
         observer.Initialize(new Vector3d(observerX, 0, 0), FixedQuaternion.Identity);
         observer.Collider.IgnoredCollisionLayers = PhysicsLayerMask.All;
+        if (ignoreDynamics)
+        {
+            // The cell can nominate all static partners up front. A sleeping
+            // source still needs an awake witness at a shared physical voxel.
+            dormant.Collider.Layer = observer.Collider.Layer = new PhysicsLayer(2);
+            dormant.Collider.IgnoredCollisionLayers = PhysicsLayerMask.FromLayer(dormant.Collider.Layer);
+        }
+
         int enters = 0;
         trigger.OnTriggerEnter += other =>
         {

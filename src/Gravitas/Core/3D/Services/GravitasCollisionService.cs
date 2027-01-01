@@ -546,13 +546,20 @@ public sealed class GravitasCollisionService
     {
         // A voxel belongs to one cell. Equal addresses are already in source,
         // role and target order, even when other voxels split them into runs.
+        // Keep sorting outside the scan so loop recompilation does not
+        // also compile the inlined sort.
+        CollectRunStarts(pairs);
+        _distributionIndices.SortInPlace(new PartitionCandidate.RunOrder(_candidates.InnerArray));
+    }
+
+    private void CollectRunStarts(ReadOnlySpan<PartitionCandidate> pairs)
+    {
         _distributionIndices.FastClear();
         _distributionIndices.EnsureCapacity(pairs.Length);
         _distributionIndices.Add(0);
         for (int i = 1; i < pairs.Length; i++)
             if (pairs[i].Address != pairs[i - 1].Address)
                 _distributionIndices.Add(i);
-        _distributionIndices.SortInPlace(new PartitionCandidate.RunOrder(_candidates.InnerArray));
     }
 
     private void DistributeCandidates()
@@ -594,6 +601,9 @@ public sealed class GravitasCollisionService
                 Visit(next);
         }
 
+        // Keep one copy of the contact path. Inlining it makes the JIT
+        // recompile it when a long distribution loop is already running.
+        [MethodImpl(MethodImplOptions.NoInlining)]
         void Visit(in PartitionCandidate candidate)
         {
             if (previous != candidate.Address)

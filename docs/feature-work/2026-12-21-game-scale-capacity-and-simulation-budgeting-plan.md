@@ -13004,8 +13004,7 @@ track startup costs under 061. Resolve or explicitly accept those
 costs before claiming startup capacity.
 Reopen this tradeoff if the extra misses recur after rehearsal or
 spread to later encounters. The [incident checks](#spatial-incident-checks)
-cleared the way to isolate compilation of the two distribution
-loops before further solver work.
+cleared the way for the [distribution compilation comparison](#spatial-distribution-compilation).
 
 **Evidence.** Local captures in `artifacts/melee-clash-4175c049/`
 include run order and exclusions, inputs, module hashes, stage
@@ -13085,6 +13084,279 @@ Local `artifacts/spatial-incidents-868d98b0/` contains `runs.csv`,
 `logs.zip` with probe scripts and `windows-inputs.zip` with binaries,
 symbols, hashes and launch instructions. All four extracted builds passed.
 
+<a id="spatial-distribution-compilation"></a>
+
+#### 2027-01-01 · Spatial distribution during startup
+
+**Decision.** The owner provisionally accepted the combined dispatch
+and solver revision for review. Keep [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061)
+open through [Phase 10](#phase-10). Revisit before claiming startup
+capacity or if late misses recur after rehearsal. Separate the paced
+voxel sort on frame 47 from unpaced p99 on 16–18. The sustained
+[058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)
+contact work can proceed independently. No dependency, host setting
+or budget changes.
+
+**Question.** How much of the [early clash cost](#spatial-melee-clash)
+comes from compiling the loops that order and visit physical voxel runs?
+Start from `0a792ccd` with the [incident check](#spatial-incident-checks)
+pins. Use Windows x64 Release, SDK 10.0.405 and runtime 10.0.16.
+Use fresh processes, the default JIT and the same benchmark DLL per
+comparison. Set `GRAVITAS_STRATEGY_FRAME_CSV=1`,
+`GRAVITAS_STRATEGY_SOAK_CYCLES=3` and
+`GRAVITAS_STRATEGY_REHEARSAL_FRAMES=0` for
+`dotnet Gravitas.Benchmarks.dll sustain measure melee-3d 1024`.
+Keep the eight warmup ticks and 192 recorded ticks. Pace before commands
+from the first tick at 32 Hz, catching up when late. Run unpaced
+separately. Keep timing, compilation probes and replay in separate processes.
+
+**Dispatch prototype.** Frame 16 ordered 3,576 candidates in 464 runs. Frame
+17 ordered 4,342 in 972. When the runtime replaced code inside the
+running loops, it compiled inlined parts of sorting and contact dispatch on the
+stepping thread. Separating closed runs from deferred wakes still took
+5.13 and 7.95 ms to compile on those frames. Processing one run per
+helper call moved both compilations to frame 47 in a trace. Physics
+there rose above 21 ms in all three instrumented repeats.
+
+Instead, separate the scan for run starts from the sort and keep
+the shared contact visit out of the three calling loops. Preserve
+the same run indices, deferred wake heap, live awake checks, version
+stamps and pair updates. A closed queue can still contain a sleeping
+source when dynamic layers ignore each other. The [trigger cases](../../tests/Gravitas.Tests/Partitions/SpatialTriggerWakeTests.cs)
+require admission at a later shared awake voxel and reject an observer
+outside the shared footprint.
+
+| Diagnostic build | Frame 16 scan compilation (ms) | Frame 17 dispatch compilation (ms) |
+| --- | ---: | ---: |
+| `0a792ccd` | 5.17 | 6.80 |
+| Separate scan only | 0.83 | 6.75 |
+| Prevent contact visit inlining only | 5.28 | 1.49 |
+| Both dispatch boundaries | 0.80 | 1.47 |
+
+Each row is one trace. Match runtime events 145 and 143 by method on the
+simulation thread within the physics window. Use separate
+`DOTNET_JitDisasm=Gravitas.GravitasCollisionService:*` runs to identify
+on-stack replacement. In the unpaced pilot the first replacement
+code shrank from 3,955 to 470 bytes for scanning and from 3,384 to
+420 for distribution, excluding separate callees. Sample
+`JitInfo.GetCompilationTime(currentThread: true)` around physics
+in a separate process to measure the full stepping-thread cost.
+
+**Rejected tradeoff.** The two dispatch boundaries alone reduced
+the opening spike but slowed later ticks. Over 20 pairs at 32 Hz,
+median physics on 16–17 fell 147.67 → 138.42 ms. Scenario p99
+fell 73.67 → 69.05 ms but misses rose 283 → 284, and physics
+misses rose 1,018 → 1,082. The prototype was slower on 24–28 in 16 of 20 pairs
+at each pace. Mean scenario time rose 182.76 → 189.31 ms paced
+and 164.32 → 178.20 unpaced. Unpaced scenario misses rose
+278 → 289 overall, including 59 → 69 on these five frames.
+Short shared 512 physics rose 156.83 → 165.41 ms across eight
+pairs. Sustained JIT and NativeAOT totals differed by less than
+1% at 1,024 without a consistent winner.
+
+**Check upstream.** The simulation thread spent about 2.5 ms
+compiling during frames 24–28 in the median probe on either build.
+Event traces showed `CollectCandidates` itself compiling for
+6.6–7.4 ms on different ticks between 23 and 28. Background
+method loads for pair lookup and contact response also spanned
+the slowdown. This timing overlap does not establish causation.
+Keep traces separate from acceptance times.
+
+Four unpaced screens per variant tested an inlining boundary on
+SwiftCollections' constrained introsort, FixedMathSharp default
+zero vectors and exact zero checks, and caching source bounds
+for FixedMathSharp's inclusive box test. None reliably cleared
+the later spike. In six more paced triples, adding the box test
+to the solver experiment below raised mean scenario time on
+24–28 from 183.44 to 191.30 ms against 185.96 on the baseline.
+Keep the existing dependencies and bounds comparisons.
+
+**Revised proposal.** Borrow each sorted island as a read-only
+span from SwiftCollections. Iterate by reference in the same order
+through preparation, every solver pass and cleanup. During preparation
+record whether the island contains a joint. A contact-only island
+cannot consume a joint correction rate, so skip its extra pass.
+Keep the correction calculation after support seeding for islands
+with joints. The [joint test](../../tests/Gravitas.Tests/Constraints/Constraint3DStressTests.cs)
+requires a separated ball socket to pull two supported bodies
+together on a frictionless floor. Inverting the joint check in a
+disposable build left X velocity zero and failed only the new case
+among the three contact-and-joint checks.
+
+**Measure the revised solver and dispatch together.** Four paced
+counter pairs put simulation-thread compilation during physics at
+26.97 → 17.72 ms for frames 16–17 and 18.59 → 8.42 for 73–82.
+Across all 192 ticks it fell 170.70 → 153.77 ms. Median thread cycles
+barely changed at 6,428 → 6,414 million. On frames 24–28 compilation
+was 2.29 → 2.32 ms while cycles rose 506 → 514 million. The
+compilation counters alone do not explain the later slowdown.
+
+Run two sets of ten pairs per pace, reversing which build starts the
+second set. The table shows pooled deadlines and per-launch medians.
+Match work, terminal state and every non-timing, non-allocation column
+before comparing. Repeat both halves on detected concurrent .NET work.
+
+| 1,024 bodies, 3 encounters | Paced at 32 Hz | Unpaced |
+| --- | ---: | ---: |
+| Median physics on frames 16–17 (ms) | 146.60 → 136.49 | 202.24 → 194.92 |
+| Median physics on frames 73–82 (ms) | 107.39 → 94.09 | 110.38 → 107.98 |
+| Median total scenario per launch (ms) | 2,113.15 → 2,099.95 | 2,274.68 → 2,235.32 |
+| Physics misses | 907 → 973 | 1,181 → 1,108 |
+| Scenario misses | 284 → 284 | 281 → 261 |
+| Scenario p99 (ms) | 73.74 → 69.23 | 90.29 → 96.65 |
+| Worst backlog (ms) | 274.40 → 263.08 | 423.98 → 387.99 |
+| Longest recovery (ticks) | 35 → 34 | 41 → 39 |
+
+The revised build won both paced physics windows in all 20 pairs.
+Frames 24–28 still cost 3.81 ms more on average at 32 Hz, slower
+in 15 pairs with 61 scenario misses on each build. Across 16–30
+the mean scenario saved 8.47 ms. Frames 34–52 and 83–105 added
+35 and 33 physics misses. Two scenario misses moved from the first
+encounter to last holds 97 and 161, each recovering next tick.
+Unpaced, frames 24–28 missed 61 → 52 deadlines, though mean
+scenario time on 16–30 rose 9.45 ms. Scenario p99 rose
+in the first set of ten and fell in the second. Neither pace met
+the scenario budget on the first approach and clash.
+
+**Where the extra physics misses landed.** Of the net increase of
+66 paced misses, 65 fell between 10 and 12 ms. Counts above 12 ms
+were 672 → 673. Mean total time above the 10 ms allowance per
+launch fell 696.35 → 683.32 ms, summing only the excess on each
+late tick. Keep the 10 ms limit. Smaller overruns still consume
+time the host needs for other work.
+
+Frame 47 had zero recorded pairs but physics rose 8.55 → 10.47 ms
+in the median, with 0 → 12 misses. In four separate event pairs,
+SwiftCollections' `PickPivotAndPartition` compiled on the stepping
+thread during this frame in three revised runs (1.53–1.78 ms) and
+no baseline runs. A further pair using
+`DOTNET_JitDisasm=SwiftCollections.SwiftArraySortHelper:PickPivotAndPartition`
+showed an additional on-stack replacement for the voxel run comparer
+(`int, PartitionCandidate.RunOrder`) on the revised build. The
+baseline reached optimized code for that sort without replacing
+the running loop. Tracing pushed both builds over budget. The
+lighter counters detected compilation on frame 47 in one of four
+revised runs and could not identify the method. Check the timing
+of background promotion against the run sort
+before attributing every miss to compilation or changing the shared sort.
+
+**Unpaced p99 is a separate startup check.** All 39 ticks at or above
+the pooled scenario p99 in each build came from frames 16–18. Frame
+47 missed the physics budget four times on the baseline and twice
+after revision when unpaced. With launch order reversed between sets,
+scenario p99 moved 87.69 → 93.63 ms in the first ten pairs and
+102.43 → 97.89 ms in the second ten. More ticks exceeded 90 ms
+(39 → 49) but fewer exceeded 100 ms (34 → 20). Median scenario
+time across 16–18 fell 305.31 → 297.43 ms. Preserve the pooled
+p99 increase of 6.36 ms as a risk. Compare approach, collision and
+targeting separately during unpaced startup, including which frames
+run while background compilation is active.
+
+**Test the sort directly.** Rotate four builds through each launch
+position twice, reversing order in alternate groups. Compare the
+revision with two additional changes in isolated builds. Preventing
+inlining of `PartitionCandidate.RunOrder.Compare` shrank the pivot
+loop's replacement code from 1,193 to 244 bytes, excluding the callee.
+Forcing early optimization of SwiftCollections' constrained
+`PickPivotAndPartition` compiled the full method at first use
+and avoided that replacement. Neither probe changes the ordering.
+
+| Eight launches per build and pace | Paced frame 47 physics median (ms) | Paced frame 47 misses | Paced scenario misses | Unpaced physics misses | Unpaced scenario misses | Unpaced scenario p99 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `0a792ccd` | 8.53 | 1 | 113 | 466 | 120 | 86.36 |
+| Revised | 11.10 | 6 | 117 | 500 | 110 | 84.22 |
+| Revised with separate comparison | 9.00 | 2 | 114 | 545 | 111 | 83.59 |
+| Revised with early pivot optimization | 8.63 | 1 | 112 | 503 | 112 | 88.28 |
+
+The unpaced p99 increase did not repeat here. All four builds
+still set that percentile during frames 16–18. The early pivot
+improved paced frame 47, but unpaced median physics on 16–17
+rose from 164.82 to 179.01 ms against 173.89 on the baseline.
+Keeping the comparison separate added 45 unpaced physics misses
+against the revision. Keep these screens separate from acceptance.
+
+Two of the eight revised paced launches also missed deadlines at
+110, 171 and 172, peaking at 93.09 ms. The cause is unresolved.
+In four repeat pairs neither build missed after the first encounter.
+Scenario misses were 60 → 59 and frame 47 physics misses were 1 → 2.
+
+In four groups of 12 encounters after 520 rehearsal ticks, mean
+physics time was 4,281 ms on the baseline, 4,294 on the revision,
+4,248 with the separate comparison and 4,267 with the early pivot.
+Only the separate comparison missed the scenario budget, once each
+on frames 417 and 530. Neither sorter experiment justified another
+compiler hint. Keep the shared sorter unchanged.
+
+**Smaller alternatives.** Across 12 further paced comparisons,
+the solver change alone matched 164 baseline scenario misses and
+split the pairs evenly on physics time. Keeping only the scan
+boundary with the solver improved physics in eight pairs but missed
+167 deadlines. In the eight three-way runs, median frame 75 physics
+was 23.98 ms on the baseline, 19.68 with the scan and solver, and
+25.45 with the solver alone. Recheck the entire window if changing
+the visit boundary again.
+
+**Sustained verification.** Run 32 unpaced encounters after 520
+rehearsal ticks on default JIT. For the separate NativeAOT control
+publish the same scenario source with `SustainedRun.Execute` and
+preserve GridForge's pool clearing hook. Run 12 encounters without
+rehearsal. Compare builds within each row. Time is mean total physics
+per run in ms. Misses are totals. All runs recorded zero scenario
+bytes after the first encounter.
+
+| Runtime and bodies | Pairs | Physics time | Physics misses | Scenario misses |
+| --- | ---: | ---: | ---: | ---: |
+| JIT 1,024 | 4 | 10,643 → 10,516 | 357 → 292 | 1 → 1 |
+| JIT 512 | 8 | 4,770 → 4,743 | 0 → 4 | 0 → 0 |
+| NativeAOT 1,024 | 4 | 5,307 → 5,273 | 869 → 878 | 0 → 0 |
+| NativeAOT 512 | 4 | 2,415 → 2,401 | 3 → 0 | 0 → 0 |
+
+At 1,024 the revised JIT build saved time in three pairs. Rehearsal
+and loading averaged 4,611 → 4,578 ms. Scenario p99 fell 13.09 →
+12.57 ms. Both missed on the opening clash in pair four and recovered
+on the next tick. Peak time rose 31.39 → 36.43 ms. All 128 final
+holds met the scenario budget on both builds. Across encounters
+4–32, approach physics misses fell 43 → 26 but all 116 clashes
+per build still exceeded 10 ms. At 512 the revised build took
+14.08–20.58 ms on ticks 1,361–1,362 and 1,369–1,370 in two runs.
+Those overruns did not recur in the next four pairs.
+
+**Short controls.** Run `melee-3d <size> <front> sync` after both
+verification worlds. Across six pairs at 1,024 shared, mean physics
+rose 350.70 → 362.79 ms and scenario p99 rose 20.32 → 25.77 ms.
+Scenario misses fell 2 → 0. In four additional shared comparisons
+during the sort check, p99 fell 23.31 → 21.12 ms with one revised
+miss on frame 16 (32.24 ms) against zero on the baseline. The
+separate comparison also missed once on 16 and the early pivot
+had no misses. Four split pairs met the scenario budget.
+At 512 shared, eight pairs split evenly on physics time, averaging
+160.00 → 163.59 ms. Both budgets held. At 256 shared the revised
+build missed the physics budget twice in one launch. Six further
+pairs split evenly with no misses and mean physics of 122.65 →
+123.01 ms. Keep 256 and 512 on both fronts.
+
+Three pairs each of `unit-world-3d distributed` and
+`scale-formation-3d 1024 shared mass 8` improved total physics
+every time. Unit-world movement at both sizes and the 1,024-body
+shared planar control stayed within the scenario ceiling.
+
+**Correctness.** Both targets built in Release and ReleaseLean.
+Windows and Ubuntu x64 under WSL each passed 10,407 and 10,267 tests.
+Windows reported full line, branch and executable-method coverage in
+both profiles. All 14 shared replay fixtures agreed across those four
+lanes. ARM64 was outside this local run. Windows spatial replays using
+250 encounters and 520 rehearsal frames matched every recorded row,
+work and terminal state on both sizes against `0a792ccd` and the
+previous archived results. The 768-tick planar control at 1,024 matched
+as well. The spatial replay digests at 512 and 1,024 were
+`70d92d9c3a1d6956ed34464b557a8f90` and `859a2137ffac0857d49728dac2f9dd3d`.
+
+The local `artifacts/dispatch-061-0a792ccd/` directory holds the
+prototype measurements and the revision's captures. Keep setup,
+complete scenario and physics separate. Count misses above 10 ms for
+physics and 31.25 ms for the measured scenario. The host remains
+unassessed.
+
 #### Remaining Phase 8 work
 
 **2026-12-29 · Handoff.** GridForge [Phase 5](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
@@ -13111,15 +13383,18 @@ against uninstrumented controls. Separate commands, queries, motion,
 partition refresh, narrow phase, response, CCD and host work.
 
 1. **Dense melee ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).**
-   Test the [spatial clash](#spatial-melee-clash) dispatch split
-   under 061. Then measure repeated lever,
+   Following the [dispatch comparison](#spatial-distribution-compilation),
+   measure repeated lever,
    axis and mass checks separately from applying changed velocities
    in passes two through six. Compare the last approach, clash
    and following targeting tick at 1,024 with fixed recording capacity.
    Preserve exact per-pass work and challenge any reduction against
    contacts whose neighbors change spin. Retain ordinary holds,
-   512 bodies and frames 75–76 and 82 as controls. Separate early
-   compilation under 061. Recheck planar impact with
+   512 bodies and frames 75–76 and 82 as controls. Under
+   [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061),
+   compare thread cycles and background compilation on frames 24–28,
+   34–52 and 83–105. Retain last holds 33, 97 and 161 and the next
+   withdrawal. Recheck planar impact with
    and without listeners. Keep both fronts, the 256 and 512 controls
    and the early execution checks. Preserve command cadence,
    movement, strikes, support and all six passes. Sustained split

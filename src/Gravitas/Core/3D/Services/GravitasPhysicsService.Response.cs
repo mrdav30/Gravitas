@@ -5,6 +5,7 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using FixedMathSharp;
 using Gravitas.CollisionHandling;
 using Gravitas.Constraints;
@@ -245,30 +246,32 @@ public sealed partial class GravitasPhysicsService
 
     private void SolveDiscreteIslandRange(int start, int end)
     {
-        if (end - start == 1
-            && _discreteIslandConstraints[start].Kind == DiscreteIslandConstraintKind.Contact)
+        var rows = _discreteIslandConstraints.AsReadOnlySpan().Slice(start, end - start);
+        if (rows.Length == 1 && rows[0].Kind == DiscreteIslandConstraintKind.Contact)
         {
-            CollisionResponse.CalculateImpulse(_discreteIslandConstraints[start].Pair);
+            CollisionResponse.CalculateImpulse(rows[0].Pair);
             return;
         }
 
         // Restitution targets belong to the incoming island state. Capture all
         // contacts before any contact or joint warm start changes shared bodies.
-        for (int i = start; i < end; i++)
+        bool hasJoint = false;
+        foreach (ref readonly var constraint in rows)
         {
-            DiscreteIslandConstraint constraint = _discreteIslandConstraints[i];
             if (constraint.Kind == DiscreteIslandConstraintKind.Contact)
                 CollisionResponse.PrepareSolve(constraint.Pair);
+            else
+                hasJoint = true;
         }
 
         bool correctedPositions = false;
-        bool seededNormals = end - start == 2
-            && _discreteIslandConstraints[start].Kind == DiscreteIslandConstraintKind.Contact
-            && _discreteIslandConstraints[start + 1].Kind == DiscreteIslandConstraintKind.Contact
+        bool seededNormals = rows.Length == 2
+            && rows[0].Kind == DiscreteIslandConstraintKind.Contact
+            && rows[1].Kind == DiscreteIslandConstraintKind.Contact
             && CollisionResponse.TrySeedSupportedIslandNormals(
-                _discreteIslandConstraints[start].Pair, _discreteIslandConstraints[start + 1].Pair,
+                rows[0].Pair, rows[1].Pair,
                 out correctedPositions);
-        Fixed64 linearCorrectionRate = GetJointLinearCorrectionRate(start, end);
+        Fixed64 linearCorrectionRate = hasJoint ? GetJointLinearCorrectionRate(rows) : Fixed64.Zero;
         int iterations = _context.Settings.DiscreteSolverIterations;
         for (int iteration = 0; iteration < iterations; iteration++)
         {
@@ -277,9 +280,8 @@ public sealed partial class GravitasPhysicsService
             bool unchanged = iteration != 0;
             bool applyCachedImpulse = iteration == 0;
             bool applyPositionCorrection = iteration == 0;
-            for (int i = start; i < end; i++)
+            foreach (ref readonly var constraint in rows)
             {
-                DiscreteIslandConstraint constraint = _discreteIslandConstraints[i];
                 if (constraint.Kind == DiscreteIslandConstraintKind.Contact)
                 {
                     unchanged &= CollisionResponse.CalculateImpulse(
@@ -299,20 +301,18 @@ public sealed partial class GravitasPhysicsService
 
         // These pre-solve velocities and lever positions are phase-local scratch,
         // not state carried into the next frame or a retained pair's replay hash.
-        for (int i = start; i < end; i++)
+        foreach (ref readonly var constraint in rows)
         {
-            DiscreteIslandConstraint constraint = _discreteIslandConstraints[i];
             if (constraint.Kind == DiscreteIslandConstraintKind.Contact)
                 constraint.Pair.ResponseSnapshot = default;
         }
     }
 
-    private Fixed64 GetJointLinearCorrectionRate(int start, int end)
+    private Fixed64 GetJointLinearCorrectionRate(ReadOnlySpan<DiscreteIslandConstraint> rows)
     {
         Fixed64 distance = Fixed64.Zero;
-        for (int i = start; i < end; i++)
+        foreach (ref readonly var constraint in rows)
         {
-            DiscreteIslandConstraint constraint = _discreteIslandConstraints[i];
             if (constraint.Kind != DiscreteIslandConstraintKind.Joint)
                 continue;
             if (!JointSolver3D.TryGetLinearCorrectionDistance(constraint.Joint!, out Fixed64 error))
