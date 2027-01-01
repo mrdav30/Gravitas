@@ -18,7 +18,7 @@ internal readonly record struct SustainedWork(int Registered, int Awake, int Com
 // belong to replay. Both passes observe ordered work and the terminal state.
 internal sealed class SustainedRun
 {
-    internal const string Usage = "sustain replay|measure (formation 20|30|32 [reuse] | volley-2d | volley-3d 512|1024 | melee-2d|melee-3d 128|256|512|1024 | arena-2d|arena-3d 64|128 dispersed|objective [no-fire|stagger] | " + BattleWorkload.Usage + ")";
+    internal const string Usage = "sustain replay|measure (formation 20|30|32 [reuse] | volley-2d [auto] | volley-3d 512|1024 [auto] | melee-2d|melee-3d 128|256|512|1024 | arena-2d|arena-3d 64|128 dispersed|objective [no-fire|stagger] | " + BattleWorkload.Usage + ")";
     private const int Warmup = FormationWorkload.Warmup;
     private readonly record struct Row(string Stage, FrameTiming Timing, SustainedWork Work, ChronicleHash State);
     private readonly Row[] _rows;
@@ -76,10 +76,13 @@ internal sealed class SustainedRun
                     return Run(32, 64, 250, run => MeleeWorkload.Sustain(run, args[2] == "melee-3d",
                         int.Parse(args[3], CultureInfo.InvariantCulture)));
                 case ["volley-2d"]:
-                    return Run(32, 64, 250, run => VolleyWorkload.Sustain(run, spatial: false, count: 128));
+                case ["volley-2d", "auto"]:
+                    return Run(32, 64, 250, run => VolleyWorkload.Sustain(run, spatial: false, count: 128,
+                        automatic: args.Length == 4));
                 case ["volley-3d", "512" or "1024"]:
+                case ["volley-3d", "512" or "1024", "auto"]:
                     return Run(32, 64, 250, run => VolleyWorkload.Sustain(run, spatial: true,
-                        count: int.Parse(args[3], CultureInfo.InvariantCulture)));
+                        count: int.Parse(args[3], CultureInfo.InvariantCulture), automatic: args.Length == 5));
                 case ["arena-2d" or "arena-3d", "64" or "128", "dispersed" or "objective"]:
                 case ["arena-2d" or "arena-3d", "64" or "128", "dispersed" or "objective", "no-fire" or "stagger"]:
                     return Run(60, 180, 56, run => ArenaWorkload.Sustain(run, args[2] == "arena-3d",

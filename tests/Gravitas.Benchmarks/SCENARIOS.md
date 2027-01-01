@@ -707,7 +707,7 @@ for the defaults below. Every run starts with eight warmup steps.
 | `formation 20`, `formation 30`, `formation 32` (optional `reuse` suffix) | 20, 30, 32 Hz | 25 × 20 seconds | 10,000 / 15,000 / 16,000 |
 | `melee-2d 256`, `melee-3d 128` (either dimension accepts 128, 256, 512 or 1024) | 32 Hz | 250 × 2 seconds | 16,000 |
 | [Scripted battle](#scripted-horde-battle-at-32-hz) in 2D or 3D | 32 Hz | 250 × 2 seconds | 16,000 |
-| `volley-2d`, `volley-3d 512`, `volley-3d 1024` | 32 Hz | 250 × 2 seconds | 16,000 |
+| `volley-2d`, `volley-3d 512`, `volley-3d 1024` (optional `auto` suffix) | 32 Hz | 250 × 2 seconds | 16,000 |
 | `arena-2d 64 dispersed`, `arena-3d 128 objective` (either dimension, size and layout) | 60 Hz | 56 × 3 seconds | 10,080 |
 
 **Formation.** Run 2,048 planar circles on the [shared route](#formation-scale-and-mass-wake-up)
@@ -743,7 +743,12 @@ commands. The short verifier times a third world after two checks.
 Use `sustain measure` with zero rehearsal to see the first world instead.
 
 **Volley.** Repeat a [synchronized burst](#projectile-volleys-at-32-hz)
-with continuous detection. Reuse the 256-unit formation, range and
+with continuous detection by default. Append `auto` in both passes to
+test automatic CCD on identical geometry, for example
+`sustain replay volley-3d 512 auto` and `sustain measure volley-3d 512 auto`.
+Compare event order, queries and work counts across modes. Check state
+and aggregate hashes within each mode because the policy and scenario
+identity differ. Reuse the 256-unit formation, range and
 projectiles. Fire one planar shot or four or eight spatial shots per lane
 across the same 128 lanes. On tick 22 of each cycle require 96 hits and
 32 misses in 2D, 384 and 128 at 512 shots or 768 and 256 at 1,024 shots.

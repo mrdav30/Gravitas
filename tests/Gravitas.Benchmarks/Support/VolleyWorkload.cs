@@ -169,10 +169,10 @@ internal sealed partial class VolleyWorkload
         return regions[0].Observe(frame, query);
     }
 
-    internal static void Sustain(SustainedRun run, bool spatial, int count)
+    internal static void Sustain(SustainedRun run, bool spatial, int count, bool automatic)
     {
         var scene = new VolleyWorkload(run.World, spatial, count, spread: false,
-            mode: ContinuousCollisionMode.Continuous);
+            mode: automatic ? ContinuousCollisionMode.Auto : ContinuousCollisionMode.Continuous);
         var regions = new[] { scene };
         for (int f = 1; f <= run.Last; f++)
         {
