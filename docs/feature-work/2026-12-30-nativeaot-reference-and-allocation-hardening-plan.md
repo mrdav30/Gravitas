@@ -16,7 +16,7 @@ model. Leave deployment, runtime settings and rehearsal with the host.
 
 ## Starting evidence
 
-The [Phase 9 allocation pass](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#native-warm-allocations)
+The [Phase 9 allocation pass](done/capacity-startup-evidence.md#native-warm-allocations)
 used the `c6e8fb17` runtime. Use `e7ef29df` for historical reproduction.
 It includes the spatial volley command with the same runtime and pins.
 On Windows and Linux x64 the extra bytes per repeat cycle were 15,120

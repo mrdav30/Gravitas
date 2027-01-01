@@ -40,7 +40,7 @@ validation, tradeoffs and links to focused records.
 
 **P1 · Investigation closed 2027-01-01 · Not reproduced.** A Windows
 x64 NativeAOT process using `4175c049` failed the quality gate at frame 691
-during [058](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-clash).
+during [058](done/capacity-melee-evidence.md#spatial-melee-clash).
 This was a caught benchmark exception. No evidence links it to
 [217](#grv-issue-217). Keep the quality gate and exclude the incomplete
 pair from timings.
@@ -70,7 +70,7 @@ and terminal hash. Two separate replay launches per build agreed
 on all 768 rows and replay `73360df976f1c65fb99fc9151a706d00`.
 The failed check remains unexplained.
 
-**Disposition.** [26 debugger launches and separate floor checks](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-incident-checks)
+**Disposition.** [26 debugger launches and separate floor checks](done/capacity-melee-evidence.md#spatial-incident-checks)
 on the archived build and `868d98b0` passed. All 1,024 bodies had
 current floor contact at frame 691 in the instrumented runs.
 Cause unknown. No fix claimed. Keep the independent Windows check
@@ -89,7 +89,7 @@ withdrawal and settling ticks in earlier encounters.
 ### GRV-Issue-217 — Spatial melee exited while checking an active pair
 
 **P1 · Investigation closed 2027-01-01 · Not reproduced.** One unmodified
-Windows x64 Release process exited during [058](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-clash).
+Windows x64 Release process exited during [058](done/capacity-melee-evidence.md#spatial-melee-clash).
 At 01:11:53 local, stderr and .NET Runtime event 1026 reported an
 unhandled `NullReferenceException` in `GravitasPhysicsService.RequireCollisionPair`
 (line 51), called by `ProcessActiveCollisionPairs` (line 251) during
@@ -116,7 +116,7 @@ Two additional instrumented matches on that revision checked all 8,868,424 activ
 pair visits per match against the captured endpoint identities, live
 registrations and context. Each reused 10,710 pairs. Two diagnostic
 matches without reuse agreed on physical rows and work. Their terminal
-hash differed consistently. The [version check](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-incident-checks)
+hash differed consistently. The [version check](done/capacity-melee-evidence.md#spatial-incident-checks)
 isolated that difference to active `PairVersion` values. The pool
 count contributes only in the optional solver-cache mode.
 
@@ -138,7 +138,7 @@ the simulation, so do not suppress the exception or skip the pair.
 ### GRV-Issue-216 — Planar melee exited during dynamic candidate collection
 
 **P1 · Investigation closed 2026-12-31 · Not reproduced.** One Windows
-x64 Release process exited during the [058 scalar recheck](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#melee-scalar-recheck).
+x64 Release process exited during the [058 scalar recheck](done/capacity-melee-evidence.md#melee-scalar-recheck).
 At 02:14:49 local, stderr and .NET Runtime event 1026 reported an
 unhandled `NullReferenceException` at the dynamic `Nominate` call in
 `PhysicsPartition2D.CollectCandidates` (line 89), via
@@ -164,7 +164,7 @@ the payload, symbols, hashes, event and stderr. Eight additional runs
 and four fresh CDB runs with first-chance access violation capture
 matched the trace without a fault. These checks do not establish the cause.
 
-**Disposition.** [253 debugger launches and separate lookup checks](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-incident-checks)
+**Disposition.** [253 debugger launches and separate lookup checks](done/capacity-melee-evidence.md#planar-incident-checks)
 matched, including the original launch sequence and the identical
 Gravitas binary on `13911fc0`. The optimized loop can inline several
 reference reads at line 89. A failed ID lookup already skips nomination.
@@ -181,7 +181,7 @@ both registry slots, coverage and candidate buffer at the fault.
 
 **P1 · Opened 2026-12-30 · Investigation closed 2026-12-31 · Not reproduced.** One Windows
 x64 Release process terminated with `0xC0000005` during the
-[256-body control](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#sustained-melee-512).
+[256-body control](done/capacity-melee-evidence.md#sustained-melee-512).
 The process used `433693fa` plus the first experiment, which changed
 the planar processed-set hash and checked membership before live
 lookup. The hash-only change in `5527d590` omitted that early check.
@@ -214,7 +214,7 @@ a cause nor a fix.
 The hash-only build completed the 256-body control and both replay
 starts. It shares the comparer, so this does not rule out a connection.
 
-**Disposition.** [36 full and 168 shortened debugger launches](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-incident-checks)
+**Disposition.** [36 full and 168 shortened debugger launches](done/capacity-melee-evidence.md#planar-incident-checks)
 matched their respective controls. The separate lifetime checks found no
 stale row or invalid endpoint. No fix claimed. A second Windows host
 remains untested. [125](done/2026-10-30-benchmark-host-and-native-crash-closeout.md#grv-issue-125)
@@ -391,7 +391,7 @@ Of 21 regression cases, 16 failed on the committed runtime. All 21 now pass. See
 the
 [crossing tests](../../tests/Gravitas.Tests/MixedDimensions/MixedQueryCcdTests.MovementCallbacks.cs)
 and
-[verification and costs](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#ground-callback-ccd-paths).
+[verification and costs](done/capacity-volleys-evidence.md#ground-callback-ccd-paths).
 Reopen if a grounding edit makes a crossing depend on registration order,
 changes a completed segment or integrates the same input twice.
 
@@ -426,7 +426,7 @@ its lookup bounds stale. Publish the remaining path when `OnMoved` returns,
 refresh affected candidate and partition entries, and retain the approach to
 impact. Reopen on a missed crossing, duplicate ID, lost approach or repeated
 integration. See
-[verification and costs](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#callback-ccd-paths).
+[verification and costs](done/capacity-volleys-evidence.md#callback-ccd-paths).
 [Ground callbacks during preparation](#grv-issue-212) have a separate
 reproducer.
 
@@ -467,7 +467,7 @@ coverage only under the
 [containment conditions](../site/guides/CONTINUOUS_COLLISION_DETECTION.md).
 Recheck when changing candidate lifetime, movement callbacks, handoffs or
 iteration limits. See the
-[regression and timing results](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#redirected-ccd-paths).
+[regression and timing results](done/capacity-volleys-evidence.md#redirected-ccd-paths).
 
 <a id="grv-issue-208"></a>
 
@@ -502,7 +502,7 @@ body origin. Mesh casts use the wide triangle solver if the segment
 cannot fit the local frame. [Regressions](../../tests/Gravitas.Tests/CollisionHandling/ContinuousCollisionDetectionTests.PiecewiseMovingPairs.cs)
 cover ordering, both limits, offsets, shape restoration, multiple axes
 and the full step. Recheck on changes to shape sampling, relative motion
-or mesh coordinate conversions. See [verification](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-relative-endpoint)
+or mesh coordinate conversions. See [verification](done/capacity-volleys-evidence.md#spatial-relative-endpoint)
 and the separate [maximum-distance case](#grv-issue-209).
 
 <a id="grv-issue-207"></a>
@@ -510,7 +510,7 @@ and the separate [maximum-distance case](#grv-issue-209).
 ### GRV-Issue-207 — Moving planar box missed near the coordinate limit
 
 **P1 · Fixed locally 2026-12-25** · Found on `e5ee1d05` during
-[moving-box profiling](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#moving-box-admission).
+[moving-box profiling](done/capacity-volleys-evidence.md#moving-box-admission).
 Reproduced on clean `83c4d8bd` with its workflow pins, including
 FixedMathSharp `22902693`, Windows x64 Release.
 
@@ -529,7 +529,7 @@ return to the target frame after rounding. The [regressions](../../tests/Gravita
 cover a full step, the circle control, boxes, polygons, capsules,
 compound parts, initial overlap, misses and translated oblique contacts.
 Recheck on changes to sweep bounds, interval interpolation or contact
-rounding. [Verification](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-relative-endpoint)
+rounding. [Verification](done/capacity-volleys-evidence.md#planar-relative-endpoint)
 passed on Windows and Linux x64. The [spatial case](#grv-issue-208)
 has its own regression and verification record.
 
@@ -538,7 +538,7 @@ has its own regression and verification record.
 ### GRV-Issue-206 — Rejected compound inertia leaves the body moved
 
 **P1 · Fixed locally 2026-12-24** · Found during the
-[impact profile](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#impact-tick)
+[impact profile](done/capacity-volleys-evidence.md#impact-tick)
 on `6c64edd9`. Reproduced on clean `d5851592` with its CI pins, Windows x64 Release.
 
 1. Initialize a dynamic planar body at the origin. Use one compound circle
@@ -587,7 +587,7 @@ work and allocation counts. First impact still straddled the 10 ms budget.
 
 ### GRV-Issue-205 — Planar strategy verifier stops before the projectile step
 
-**P2 · Fixed locally 2026-12-21** · [Capacity Phase 1](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-1)
+**P2 · Fixed locally 2026-12-21** · [Capacity Phase 1](done/capacity-reference-evidence.md#phase-1)
 
 First seen on `1fb4fbd4`. Reproduced on clean `7d4f90b0` in Windows x64
 Release with the [local-stack build](benchmark-signal-hardening-backlog.md#grv-benchmark-055).

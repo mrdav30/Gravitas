@@ -579,8 +579,13 @@ local density and simultaneous events separately. Measure complete steps at
 both sizes, including first use, sustained tails, recovery, allocations and
 replay. Report results at each size and compare cumulative gains against
 the starting revision. Stop tuning a cost when the agreed budgets hold
-across repeats. If attribution stalls, record the remaining gap and what
-evidence would justify another pass in the owning plan. Follow the [benchmark intake rules](docs/feature-work/benchmark-signal-hardening-backlog.md#intake-rules)
+across repeats. If attribution stalls or successive changes leave gameplay
+headroom and capacity unchanged, reassess the limiting stage. Record the
+evidence needed for another pass. A verified limit can close an
+investigation. Keep the last passing and first stressed loads, quality,
+remaining gap, owner and reopening condition in the plan. Distinguish
+scripted scenario results from full host capacity. Follow the
+[benchmark intake rules](docs/feature-work/benchmark-signal-hardening-backlog.md#intake-rules)
 for independently actionable findings.
 
 Check each affected stage against the reference and current HEAD. Report
@@ -758,9 +763,9 @@ Important notes:
 - [Build CI](.github/workflows/build-and-test.yml) builds both library targets
   and runs `Release`/`ReleaseLean` on native Windows/Linux x64/ARM64. It selects
   `UseLocalLsfStack=true` with immutable sibling source revisions on `develop`
-  pushes and PRs targeting `develop`. Main and other branches use released
-  packages with `UseLocalLsfStack=false` and no sibling checkouts. PR mode
-  follows the target branch, so `develop` -> `main` validates packages. Update
+  pushes and PRs targeting `develop`. Pushes to working branches and `main`
+  use released packages with `UseLocalLsfStack=false` and no sibling checkouts.
+  PR mode follows the target branch, so `develop` -> `main` validates packages. Update
   source pins deliberately as compatibility changes and release upstream
   packages before promoting to `main`; never fall back to source when package
   validation fails. Source/package NuGet caches are separated. Source restore,
@@ -956,6 +961,15 @@ For both humans and AI agents, use this order:
 
 If you are an automated coding agent working in this repository:
 
+- When explicitly authorized to create a working branch, isolate the work
+  around one objective. Record the starting commit, sibling revisions
+  and exit criteria. Validate unreleased dependencies with the
+  [serialized source build](CONTRIBUTING.md#build-with-local-lsf-sources).
+  Keep local checkpoint commits limited to verified changes when explicitly
+  authorized. Leave unrelated work and the owner's index intact.
+- Continue through routine checkpoints and present the cumulative comparison
+  for owner review at objective completion. Escalate consequential contract
+  changes, unresolved regressions and blockers as they arise.
 - Do not trust high-level docs blindly; validate against code, project files,
   and tests.
 - Do not broaden scope from one subsystem into another unless the change truly
@@ -964,9 +978,10 @@ If you are an automated coding agent working in this repository:
   benchmarks, or API shape point to a better design, explain the tradeoff and
   adjust the plan with the user.
 - Use an independent subagent before every code-change handoff to the owner.
-  Review the complete unstaged change, including new files and coordinated
-  sibling changes, for duplication, speculative code and retirement
-  opportunities; verify findings against actual callers before simplifying.
+  Review the full commit range and all pending changes, including new files
+  and coordinated sibling changes, for duplication, speculative code and
+  retirement opportunities. Verify findings against actual callers before
+  simplifying.
 - Call out scope-adjacent issues, missing 2D/3D/mixed counterparts, and future
   hardening risks when you notice them. If they are not fixed immediately,
   capture them in the appropriate feature-work plan, benchmark backlog, or issue
@@ -990,9 +1005,9 @@ If you are an automated coding agent working in this repository:
   artifact exists, then rerun the same benchmark after the change.
 - Use `UseLocalLsfStack=true` for coordinated sibling-repository validation
   instead of editing project references by hand.
-- Do not stage, commit, tag, push, publish packages, or create GitHub releases
-  unless explicitly requested. The repository owner normally handles those
-  steps.
+- Do not stage, commit, tag, push, open a pull request, merge, update CI
+  pins, publish packages or create GitHub releases unless explicitly requested.
+  Permission for local commits does not extend to publishing or merging.
 - If you change a public API or behavior, update tests and docs in the same
   pass.
 - Keep the root README concise and product-focused. Put installation, benefits,

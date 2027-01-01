@@ -15,8 +15,8 @@ Archived phase assessments describe the evidence at that time.
 
 ## Coordination Trackers
 
-Keep these trackers empty when possible, and promote broad work into dated plans
-instead of burying it in notes.
+Keep each decision with one owner. Link to the evidence from its tracker
+and coordinate cross-system work in a dated plan.
 
 1. [`Benchmark Signal Hardening Backlog`](benchmark-signal-hardening-backlog.md)
    - Measured allocation or runtime-cost signals must be reproduced, resolved,
@@ -28,59 +28,54 @@ instead of burying it in notes.
 
 ## Active Coordination
 
-**Current priority — Finish game-scale capacity, then dimensional parity.**
-The [GridForge handoff](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#standalone-handoff)
-is complete. Gravitas owns collision costs on [scan cells](../site/guides/COLLISION_BROAD_PHASE.md#inspect-a-region).
-Retain [rotation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#regional-rotation),
-[supported movement](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#formation-layouts)
-and [distributed wake](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#distributed-wake-closeout)
-as separate controls in [Game-Scale Capacity and Simulation Budgeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).
-The [500-actor combined host](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#combined-host-follow-up)
-is a separate deferred decision. Revisit it only at the owner's request.
+**2027-01-01 · Finish game-scale capacity, then dimensional parity.**
+The next decision is how much of a scripted horde battle fits at 32 Hz.
+Keep 512 active combatants as the primary test and 1,024 as the engineering
+target. The [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
+owns the protocol and the [tracker](benchmark-signal-hardening-backlog.md#active-signals)
+owns the disposition of each signal.
 
-The target is a large horde converging on fighting agents.
-Measure movement, close combat, volleys and replacement together before
-claiming a supported population. Follow this order for the next decisions.
+1. **Stabilize the reference.** Investigate the intermittent Linux
+   [24 B allocation](benchmark-signal-hardening-backlog.md#grv-benchmark-063)
+   with the zero-byte assertion intact. Freeze and verify the
+   [comparison revisions](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#reference-and-validation).
+2. **Measure the [scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#horde-combat-and-scale-targets).**
+   Combine pursuit, melee, fire and replacement in one world before
+   another tuning pass. Measure scheduled hashing (050) here. Accelerate
+   parity work on it if it consumes the reserve or repeatedly causes misses.
+3. **Finish [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).**
+   Start with melee (058), volleys (059) and replacement (057) in that
+   order unless measured limits change the priority. Report passing and
+   stressed tiers, quality, remaining costs and when to reopen.
+4. **Verify [host budgets](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10).**
+   Decide first use and recovery (061) for strategy and action. Keep
+   the 128-player arena (060) as a control. Name any missing host trial,
+   owner and next check. A scripted result alone cannot establish game capacity.
+5. **Finish [dimensional parity](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#closeout-order).**
+   Gravitas owns diagnostics and decisions on 049–051. Independent
+   diagnostics can proceed by agreement. Coordinate adapter verification
+   with Trailblazer and repeat the native matrix on the final revisions.
+   Hand off [release risks and package order](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#hand-off-to-stack-release-planning)
+   after both closeouts. Leave packaging, pin changes and publication separate.
 
-**Correctness first.** The [spatial](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-incident-checks)
-and [planar](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-incident-checks)
-melee investigations closed as unreproduced on one machine. Reopen
-the affected issue before further tuning on any recurrence or replay
-mismatch. Keep independent Windows x64 verification in
+**Correctness first.** Stop tuning on replay divergence or a recurrence
+of the [planar](done/capacity-melee-evidence.md#planar-incident-checks) or
+[spatial](done/capacity-melee-evidence.md#spatial-incident-checks) incidents.
+These closed as unreproduced on one machine. Preserve independent Windows
+x64 verification or explicit risk acceptance before shipping in
 [Phase 15](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-15).
 
-**Validation.** Isolate the [intermittent Linux link pool allocation](benchmark-signal-hardening-backlog.md#grv-benchmark-063)
-alongside melee work. Keep the zero-byte replacement check.
-
-1. **Reduce melee spikes.** After the [spatial dispatch investigation](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-distribution-compilation),
-   separate repeated contact checks from later velocity updates at 1,024.
-   Check the full opening sequence through frame 30 and retain frames
-   33, 75–76 and 81–82 as startup controls. Keep planar
-   impact, listener, early execution and targeting checks. Retain the
-   256 and 512 controls and both fronts ([058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)).
-   Keep first-use costs separate under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
-2. **Scale volleys.** Pursue 1,024 synchronized shots while protecting the
-   512-shot workload ([059](benchmark-signal-hardening-backlog.md#grv-benchmark-059)).
-3. **Replace casualties.** Compare fresh construction and reuse under
-   matched retirement and replacement schedules ([057](benchmark-signal-hardening-backlog.md#grv-benchmark-057)).
-4. **Close the capacity plan.** [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10)
-   checks strategy and action budgets, recovery and room for gameplay.
-   Report tested limits and identify any unavailable host trial explicitly.
-   Keep the [128-player arena](benchmark-signal-hardening-backlog.md#grv-benchmark-060) as a control.
-5. **Finish [Dimensional Physics Parity and Hardening](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#closeout-order).**
-   Keep the [Phase 12 adapter checks](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-12c)
-   for the combined run. Continue with diagnostics, performance decisions for 049–051 and
-   cumulative verification. Bring 050 forward if scheduled hashing exhausts
-   the host reserve.
-
-**Next stack release.** After both closeouts, use the verified behavior,
-migration notes, dependency order and outstanding risks to plan the release.
-Keep packaging, pin changes and publication separate.
+**Coordination.** Use [one cumulative review per authorized objective](../../AGENTS.md#guidance-for-ai-agents).
+The [GridForge handoff](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#standalone-handoff)
+is complete. Gravitas owns collision costs on [scan cells](../site/guides/COLLISION_BROAD_PHASE.md#inspect-a-region).
+Retain the [movement and wake controls](done/capacity-movement-evidence.md).
+Revisit the [500-actor combined host](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/spatial-cell-partitioning-and-resolution-independence-plan.md#combined-host-follow-up)
+only at the owner's request.
 
 **Queued independently — [NativeAOT Reference and Allocation Hardening](2026-12-30-nativeaot-reference-and-allocation-hardening-plan.md).**
-The Windows baseline reproduced [062](benchmark-signal-hardening-backlog.md#grv-benchmark-062).
-Keep default JIT for routine comparisons. The new plan can proceed after
-the two closeouts without blocking release planning.
+Refresh the [062](benchmark-signal-hardening-backlog.md#grv-benchmark-062)
+baseline after both closeouts unless a deployment decision or regression
+requires it sooner. Release planning can proceed independently.
 
 ## Deferred Design
 
@@ -758,5 +753,3 @@ host-facing need appears.
   - Completed 2026-06-22. Resting friction, 3D warm-start application,
     deterministic discrete islands, cylinder/mesh contact quality, and mixed
     response islands are covered by tests, docs, and benchmark signal.
-
-## Deferred / Evidence-Gated

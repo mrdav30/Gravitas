@@ -1,6 +1,6 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · Phases 1–12 verified locally · 2026-12-30**
+**2026-12-19 · Phases 1–12 verified locally · Coordination updated 2027-01-01**
 
 [Physical support](#phase-12b) now selects the walkable floor and keeps
 the friction of the part underfoot. The [ramp anchor](#ramp-anchor) is
@@ -18,21 +18,22 @@ Treat trajectory, event, record and replay changes as major-version work.
 
 ## Closeout order
 
-1. **Parity and integration.** The Trailblazer workstream owns Phases
-   12–15 across the two repositories. Keep the [surface](#phase-12b)
-   and [continuation](#phase-12c) controls for the combined release run.
-   Continue with [diagnostics](#phase-13)
-   and [scaling](#phase-14). Keep each change independently reviewable.
-2. **Capacity in parallel.** The [capacity workstream](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
-   retains melee, volleys, replacement and integrated host budgets. Use
-   isolated builds, coordinate shared files and reserve separate timing
-   windows. Bring the [050 comparison](#phase-14a) forward if scheduled
-   hashing consumes the host reserve. Share the measurements across plans.
-3. **One final baseline.** Bring both workstreams together for
-   [Phase 15](#phase-15). Repeat affected checks on the same revisions
-   before handing off for release planning. A recurrence of either
-   [planar process failure](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-incident-checks)
-   takes priority over tuning.
+1. **Gravitas owns the remaining physics decisions.** Finish
+   [capacity](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
+   first. [Diagnostics](#phase-13) can proceed independently with an
+   agreed owner, isolated builds and separate timing windows. Coordinate
+   shared files before parallel work.
+2. **Use the battle measurements once.** Check scheduled hashing with
+   the scripted workload. Bring [050](#phase-14a) forward if it consumes
+   the reserve or repeatedly causes misses. Otherwise assess it alongside
+   joint traversal and the empty-dimension control in [Phase 14](#phase-14).
+3. **One final baseline.** Trailblazer owns its adapter. Coordinate the
+   [surface](#phase-12b) and [continuation](#phase-12c) reruns on the same
+   [source graph](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#reference-and-validation)
+   for [Phase 15](#phase-15). Repeat affected checks before handing off
+   for release planning. Reopen any recurring [planar](done/capacity-melee-evidence.md#planar-incident-checks)
+   or [spatial](done/capacity-melee-evidence.md#spatial-incident-checks)
+   incident before further tuning.
 
 The deferred 500-actor combined host experiment remains separate from
 the adapter tests. [NativeAOT hardening](2026-12-30-nativeaot-reference-and-allocation-hardening-plan.md)
@@ -2542,11 +2543,11 @@ which could be a hosted runner with debugger access, repeat both sets.
 - For the spatial
   [active pair exit](issue-tracker.md#grv-issue-217) and
   [NativeAOT support failure](issue-tracker.md#grv-issue-218), use the
-  [archived Windows builds](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-incident-checks)
+  [archived Windows builds](done/capacity-melee-evidence.md#spatial-incident-checks)
   and matching workload settings. Capture first-chance access violations
   and break on the NativeAOT throw before the host catches it.
 - For planar [215](issue-tracker.md#grv-issue-215) and
-  [216](issue-tracker.md#grv-issue-216), compare the [archived experiment](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#planar-incident-checks)
+  [216](issue-tracker.md#grv-issue-216), compare the [archived experiment](done/capacity-melee-evidence.md#planar-incident-checks)
   with hash only and the unchanged candidate collector across both
   scalar revisions with first-chance capture.
 

@@ -2,7 +2,7 @@
 
 These records preserve the original scenarios, measurements, and reproduction
 conditions for investigations in the
-[benchmark backlog](benchmark-signal-hardening-backlog.md). Use the backlog for
+[benchmark backlog](../benchmark-signal-hardening-backlog.md). Use the backlog for
 current priority and promotion decisions.
 
 <a id="grv-benchmark-040"></a>
@@ -12,7 +12,7 @@ current priority and promotion decisions.
 **Recorded 2026-11-25. Status:** Experimental attribution question, not a
 confirmed provider defect or a selected optimization. The user requested this
 follow-up after the measured
-[native planar BVH adoption](done/2026-11-24-swiftcollections-v9-adoption-plan.md#2026-11-25-bounded-single-index-follow-up).
+[native planar BVH adoption](2026-11-24-swiftcollections-v9-adoption-plan.md#2026-11-25-bounded-single-index-follow-up).
 **Owners:** Gravitas's persistent projected-circle candidate index and
 SwiftCollections `SwiftBVH.UpdateEntryBounds` if provider work becomes justified.
 
@@ -62,12 +62,12 @@ index, automatic rebuild threshold or universal BVH speedup is implied.
 
 **Recorded 2026-11-25. Status:** User-requested experimental hypothesis from the
 measured adoption work, not a confirmed sorting bottleneck. **Owner:**
-[`DynamicCcdCandidateIndex2D`](../../src/Gravitas/CollisionHandling/Continuous/Candidates/DynamicCcdCandidateIndex2D.cs)
+[`DynamicCcdCandidateIndex2D`](../../../src/Gravitas/CollisionHandling/Continuous/Candidates/DynamicCcdCandidateIndex2D.cs)
 and its CCD/projected-circle consumers. This is initially a consumer-side
 question, not evidence that SwiftCollections needs an API or layout change.
 
 **Measured context and limit:** The
-[bounded adoption record](done/2026-11-24-swiftcollections-v9-adoption-plan.md#2026-11-25-bounded-single-index-follow-up)
+[bounded adoption record](2026-11-24-swiftcollections-v9-adoption-plan.md#2026-11-25-bounded-single-index-follow-up)
 reports roughly `10-12%` faster complete frames at 32 independent CCD pairs and
 `40%` faster at 128, with zero warm allocation in those cases. It does not
 attribute time to ordering. Each comparer call resolves both candidates' bounds
@@ -113,7 +113,7 @@ helper merely to prepare for this experiment.
 
 **Discovered 2026-11-10.** Evidence-gated first-use allocation signal from
 the corrected six-link planar ragdoll drop in
-[GRV-Issue-155](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#grv-issue-155-implementation).
+[GRV-Issue-155](2026-10-06-long-duration-physics-quality-and-tuning-plan.md#grv-issue-155-implementation).
 Build the package-backed Release benchmark on `d749e815` and run
 `verify-quality-ragdoll-duration --strict`. Each eight-second planar drop
 allocates 384 B after the verifier's one-second warmup, on frame 40 at
@@ -145,7 +145,7 @@ frame 289 at 60 Hz. These are the only allocating steps after warm-up. The
 matching planar chains and the shorter spatial chain cases report zero warm
 bytes. Replay, prepared rows and energy match across both profiles.
 
-The [duration record](done/2026-10-06-long-duration-physics-quality-and-tuning-plan.md#duration-quality-at-2612-passes)
+The [duration record](2026-10-06-long-duration-physics-quality-and-tuning-plan.md#duration-quality-at-2612-passes)
 identifies first-use storage. The earlier short-case probe traced a larger
 burst to partition rental and voxel membership. Revisit when first visits
 in a representative scene exceed its allocation or frame budget. Capture
@@ -156,11 +156,11 @@ to the same partitions before changing reservation or pooling policy.
 
 **Discovered:** 2026-10-06, during the workload-budget follow-up to #020.
 **Source:** closed
-[GRV-Benchmark-018](benchmark-signal-hardening-backlog.md#grv-benchmark-018--complete-trianglecylinder-contact-cost),
-[GRV-Benchmark-019](benchmark-signal-hardening-backlog.md#grv-benchmark-019--complete-trianglecone-contact-cost),
-[GRV-Benchmark-020](benchmark-signal-hardening-backlog.md#grv-benchmark-020--complete-capsulecircle-slab-contact-cost)
+[GRV-Benchmark-018](../benchmark-signal-hardening-backlog.md#grv-benchmark-018--complete-trianglecylinder-contact-cost),
+[GRV-Benchmark-019](../benchmark-signal-hardening-backlog.md#grv-benchmark-019--complete-trianglecone-contact-cost),
+[GRV-Benchmark-020](../benchmark-signal-hardening-backlog.md#grv-benchmark-020--complete-capsulecircle-slab-contact-cost)
 and
-[GRV-Benchmark-021](benchmark-signal-hardening-backlog.md#grv-benchmark-021--complete-capsulestadium-slab-curved-contact-cost)
+[GRV-Benchmark-021](../benchmark-signal-hardening-backlog.md#grv-benchmark-021--complete-capsulestadium-slab-curved-contact-cost)
 timings and stage profiles, including shared triangle/cylinder controls.
 **Status:** Experimental evidence gap. Synthetic complete-step envelopes
 are measured. Representative scene frequency and its contribution to a host
@@ -174,7 +174,7 @@ sweeps measured dispatch, isolation, admission, and selection. The oblique
 stadium gap isolated roots on all 128 sampled frames with zero contacts.
 Revisit with a representative scene or trace that measures local density,
 pose frequency and budget contribution.
-[Evolving Game Capacity And Soak](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#synthetic-curved-contact-step-envelopes)
+[Evolving Game Capacity And Soak](2026-10-06-evolving-game-capacity-and-soak-plan.md#synthetic-curved-contact-step-envelopes)
 
 **Additional bounded evidence (2026-10-15):** The supported-geometry closeout's
 single-sphere, flat-mesh traversal measured `162.980 / 157.305 / 170.034 us`
@@ -184,7 +184,7 @@ initialization, buffer priming and 32 settling frames. This is a small
 scene-cost sample, not capacity or frame-tail evidence. Pre-existing seam
 response differences are tracked as #133; physical outputs differ between
 layouts, so these means are not an equivalent-work optimization comparison. The
-[supported-geometry closeout](done/2026-10-12-supported-geometry-range-plan.md#phase-4-compatibility-performance-and-096-closeout)
+[supported-geometry closeout](2026-10-12-supported-geometry-range-plan.md#phase-4-compatibility-performance-and-096-closeout)
 retains the bounded workload and timing provenance. Use it as context for the
 representative workload rather than creating a separate speculative signal.
 
@@ -196,7 +196,7 @@ contact reconstruction rather than a settled scene. Named maintained
 `JoinedStaticRoundedMixedContactBenchmarks` capsule `ConcaveL` / `HeightStep`
 fixtures additionally measured **1.440 / 0.942 ms per pose-refresh/contact
 build** at `0 B/op`. The
-[#146 record](done/2026-10-15-static-surface-continuity-and-heightfield-plan.md#grv-issue-146-closeout)
+[#146 record](2026-10-15-static-surface-continuity-and-heightfield-plan.md#grv-issue-146-closeout)
 retains the complete reproducible geometry, original/corrected behavior,
 regressions, frozen dependencies and measurement protocol. These costs extend
 this existing frequency/capacity signal; they do not establish a representative
@@ -206,12 +206,12 @@ The final #020 two-launch fixture costs **696.036 / 699.465 microseconds** per
 complete mixed / 3D oblique query, at **0 B/op**, while ordinary
 cap/side/zero-core contacts cost roughly 10–11.5 microseconds. #021 retains
 roughly 0.53–1.05 ms for its distinct curved fixtures. The
-[#020 refinement report](done/2026-10-05-capsule-circle-cost-refinement.md)
+[#020 refinement report](2026-10-05-capsule-circle-cost-refinement.md)
 records the commands, confidence intervals, final-source checks and profiles.
-The [#019 final refinement](done/2026-10-06-triangle-cone-final-refinement.md)
+The [#019 final refinement](2026-10-06-triangle-cone-final-refinement.md)
 publishes about 0.93/0.67/0.63 ms for interior/oblique/touch triangle-cone rim
 queries and 89 us for near-rim gap rejection, at 0 B/op. The
-[#018 refinement](done/2026-10-06-triangle-cylinder-cost-refinement.md)
+[#018 refinement](2026-10-06-triangle-cylinder-cost-refinement.md)
 subsequently lowers triangle/cylinder and circle-slab oblique costs to about
 0.54 ms and publishes stationary interior-rim costs of about 0.76 ms. These
 exact geometry consumers belong in the same frequency and complete-step
@@ -290,9 +290,9 @@ frame 65 across repeated fresh contexts, using the warmed cycle as a
 control. Replay and physical outcomes must agree before comparing a change.
 Use the affected host's budget to decide whether either result warrants
 runtime work.
-[Overrun attribution](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#1024-actor-3d-overrun-attribution),
-[cell-size comparison](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#matched-1024-actor-3d-xz-cell-sizes),
-[soak results](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#warmed-frame-tails)
+[Overrun attribution](2026-10-06-evolving-game-capacity-and-soak-plan.md#1024-actor-3d-overrun-attribution),
+[cell-size comparison](2026-10-06-evolving-game-capacity-and-soak-plan.md#matched-1024-actor-3d-xz-cell-sizes),
+[soak results](2026-10-06-evolving-game-capacity-and-soak-plan.md#warmed-frame-tails)
 
 ## GRV-Benchmark-014 — Exact Triangle-Pair Contacts Regress Dense Concave-Mesh Throughput
 
@@ -378,6 +378,6 @@ Evidence now favors reducing complete exact SAT evaluations; the tested two-limb
 dispatch and frame preparation were not material. Revisit only through a
 separate topology or exact-classifier design; do not grow the current relation
 with more local special cases. The focused plans and evidence are preserved in
-[`2026-08-02-exact-triangle-pair-throughput-plan.md`](done/2026-08-02-exact-triangle-pair-throughput-plan.md)
+[`2026-08-02-exact-triangle-pair-throughput-plan.md`](2026-08-02-exact-triangle-pair-throughput-plan.md)
 and
-[`2026-08-02-experimental-triangle-pair-throughput-plan.md`](done/2026-08-02-experimental-triangle-pair-throughput-plan.md).
+[`2026-08-02-experimental-triangle-pair-throughput-plan.md`](2026-08-02-experimental-triangle-pair-throughput-plan.md).
