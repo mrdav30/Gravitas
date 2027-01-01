@@ -720,6 +720,8 @@ public partial class SolidBody : IRecordable
         }
     }
 
+    // Keep the motion pipeline out of the loop that advances every body.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     internal void LateSimulate(bool updateSleepState, bool updateColliderState)
     {
         if (!Active) return;

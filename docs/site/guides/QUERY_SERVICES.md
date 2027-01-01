@@ -87,7 +87,10 @@ public Q32.32 distance and offset round to zero. Hits keep a real 3D
 `ContactAnchor`, and point materialization remains explicit through
 `Physics3DHit.TryGetPoint(...)`. Candidate discovery uses the collision
 service's partition-synchronized planar index, so configured world height does
-not multiply query cost.
+not multiply query cost. Projected circles filter candidates directly
+in tree order. The closest result and all-hit order use distance and then
+collider ID, independent of tree shape. CCD and static-surface gathering
+retain their separate candidate ordering.
 
 All three projected-circle queries see a registered, active collider while its
 ID belongs to any dynamic, kinematic or static role in an attached 3D partition.

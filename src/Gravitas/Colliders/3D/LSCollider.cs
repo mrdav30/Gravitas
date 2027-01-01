@@ -679,6 +679,9 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
         Simulate(skipUnchangedMassProperties: false);
     }
 
+    // Share one compiled refresh path across partition preparation and
+    // post-response publication instead of expanding both loops.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     internal void Simulate(bool skipUnchangedMassProperties)
     {
         ThrowIfCompoundPartLifecycle(nameof(Simulate));

@@ -354,13 +354,14 @@ public sealed class GravitasCollisionService
 
     internal void QueryPlanarColliderCandidates(
         DynamicCcdPlanarBounds bounds,
-        SwiftList<int> results)
+        SwiftList<int> results,
+        bool sortByBounds = true)
     {
         _context.RefreshQueryPartitions();
         foreach (int id in _pendingPlanarRemovals.AsReadOnlySpan())
             _planarQueryCandidates.Remove(id);
         _pendingPlanarRemovals.Clear();
-        _planarQueryCandidates.Query(bounds, results);
+        _planarQueryCandidates.Query(bounds, results, sortByBounds);
     }
 
     // Signal only the first and last role for an ID. Intermediate changes update

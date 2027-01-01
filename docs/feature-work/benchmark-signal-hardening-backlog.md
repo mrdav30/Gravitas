@@ -171,10 +171,23 @@ scenario deadlines, all on the first clash. At 512 neither budget
 was exceeded across two pairs. Windows x64 NativeAOT still missed
 15 targeting ticks at 1,024, down from 17.
 
-**Next.** Separate targeting and physics on frames 80–82 and 86
-at both sizes. Compare 32 Hz startup, rehearsal and later encounters
-with the same commands and queries. Check the targeting cost in
-NativeAOT independently.
+**2026-12-31 · [Spatial targeting](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-targeting).**
+Against `b8067cd0`, planar tree visits per round fell from 826,774
+to 107,464 with identical ordered hits. Twenty paced pairs at 1,024
+cut median frame 82 from 35.14 to 25.03 ms. Encounters two and
+three missed 30 → 0 scenario deadlines. The earlier shift to
+75–76 disappeared. Four Windows x64 NativeAOT pairs cut targeting
+misses from 28 to zero. Across two sets of 8,192 rehearsed ticks,
+scenario p99 fell from 18.68 to 15.02 and 19.14 to 14.85 ms.
+Physics misses moved both ways. Every last approach and clash
+still exceeded 10 ms. Across twelve NativeAOT pairs at 512,
+scenario p99 fell 12.14 → 10.40 ms but misses rose 1 → 4.
+Recheck launch order and thread cycles during the third clash
+at frames 145–151. Neither revised cluster allocated.
+
+**Next.** Separate motion, distribution and first-pass response on
+the last approach and impact at 1,024. Match recording capacity at
+both sizes. Keep 75–76 and 82 as [startup controls](#grv-benchmark-061).
 Retain the planar controls, 256 and 512, both fronts, all six passes, support,
 displacement, ordered hits and replay. Keep [first use](#grv-benchmark-061)
 and the intermittent 24,624 B allocation separate.
@@ -346,9 +359,32 @@ that targeting tick before attributing the delay. Without pacing,
 physics time in encounters two and three rose in 18 of 22 short
 comparisons (+0.11 ms per tick, 734 / 761 physics misses and
 51 / 49 scenario misses). It fell in five of eight longer pairs.
-The combined change awaits owner review of the short startup cost.
+The owner provisionally accepted the short startup cost of `b8067cd0`
+under 061. Reopen before a startup capacity claim or if the slowdown
+repeats at 32 Hz or after rehearsal.
 Repeat those startup windows with tier and scheduling traces,
 retaining uninstrumented and single-change controls.
+
+**2026-12-31 · [Targeting follow-up](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#spatial-melee-targeting).**
+Three instrumented pairs put synchronous compilation during frame 82
+physics at 6.27 → 0.50 ms. Commands still compiled for about 9 ms.
+The first proposal moved seven misses to 75–76. After revising the
+tree and keeping motion and refresh out of the compiled loops,
+twenty 32 Hz pairs at 1,024 had no misses in encounters two and three.
+Worst backlog fell from 451 to 298 ms. Opening misses rose 287 → 298,
+including 4 → 10 at frame 33, an ordinary hold. Both ten-pair sets
+showed the increase. Physics misses across all three encounters rose
+1,122 → 1,214. On 2027-01-01 the owner accepted retaining this
+revision provisionally. Recheck before claiming startup capacity.
+Hold recording capacity fixed. In a separate probe, enlarging the
+results buffer alone triggered a generation-2 collection during the
+first clash on both builds. In six traced launches the variation on
+frame 33 preceded compilation of `SleepIslands.Begin`. Measure motion,
+distribution, response and scheduling before that pass over frames
+27–37. Retain frames 75–76 and 82.
+Recheck short planar split 512 and shared 1,024 after two verification
+worlds. Scenario p99 rose from 14.22 to 15.65 and 16.51 to 19.05 ms
+respectively. No scenario deadline was missed in these controls.
 
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-061)
 

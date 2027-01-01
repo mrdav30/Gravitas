@@ -17,6 +17,50 @@ public sealed class ProjectedCircleMembershipTests
 
     public static TheoryData<GravitasSerializationTransport> Transports => GravitasSerializationTransportCases.All();
 
+    [Fact]
+    public void ProjectedCircles_RankEquidistantTargetsByIdAcrossMembershipChanges()
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        var extent = new Vector3d(2, 2, 2);
+        Assert.True(context.World.TryAddGrid(new GridConfiguration(-extent, extent), out _));
+        var first = AddSphere(context, new Vector3d(1, 0, 1));
+        var second = AddSphere(context, new Vector3d(1, 0, -1));
+        AddSphere(context, Vector3d.Zero, layer: 1);
+        var center = new Vector3d(0, 20, 0);
+        var hits = new SwiftList<Physics3DHit>();
+        PhysicsOverlapCircle3DRequest[] requests =
+        {
+            new(center, Fixed64.Quarter, LayerZero),
+            new(center, Fixed64.Two, LayerZero)
+        };
+        var ranges = new PhysicsQueryHitRange[2];
+
+        CheckOrder();
+        Assert.True(context.World.ActiveGrids[0].TryGetScanCell(Vector3d.Zero, out var cell));
+        Assert.True(cell!.TryGetPartition(cell.WorldIndex, out PhysicsPartition? partition));
+        partition!.RemoveStaticObject(first.Id);
+        Assert.True(context.Query3D.OverlapCircle(center, Fixed64.Two, out var remaining, LayerZero));
+        Assert.Same(second, remaining.Collider);
+        partition.AddStaticObject(first.Id);
+        CheckOrder();
+
+        void CheckOrder()
+        {
+            var queries = context.Query3D;
+            Assert.True(queries.OverlapCircle(center, Fixed64.Two, out var nearest, LayerZero));
+            Assert.Same(first, nearest.Collider);
+            Assert.True(queries.OverlapCircleInDirection(center, Fixed64.Two, Vector3d.Right,
+                out var forward, Fixed64.Two, LayerZero));
+            Assert.Same(first, forward.Collider);
+            Assert.Equal(2, queries.OverlapCircleAllBatch(requests, hits, ranges));
+            Assert.False(ranges[0].HasHits);
+            Assert.Equal((0, 2), (ranges[1].Start, ranges[1].Count));
+            Assert.Same(first, hits[0].Collider);
+            Assert.Same(second, hits[1].Collider);
+            Assert.Equal(2, queries.LastBatchCandidateCount);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

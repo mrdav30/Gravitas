@@ -35,11 +35,11 @@ internal sealed class DynamicCcdCandidateIndex2D
 
     public bool Remove(int dynamicId) => _index.Remove(dynamicId);
 
-    public void Query(DynamicCcdPlanarBounds queryBounds, SwiftList<int> results)
+    public void Query(DynamicCcdPlanarBounds queryBounds, SwiftList<int> results, bool sortByBounds = true)
     {
         results.FastClear();
         _index.Query(queryBounds.ToVolume(), results);
-        if (results.Count > 1)
+        if (sortByBounds && results.Count > 1)
             results.SortInPlace(_comparer);
     }
 

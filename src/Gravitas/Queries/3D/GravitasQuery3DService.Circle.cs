@@ -326,12 +326,15 @@ public sealed partial class GravitasQuery3DService
     private void GetPlanarCircleCandidates(Vector3d position, Fixed64 radius)
     {
         var center = new Vector2d(position.X, position.Z);
+        // Closest and all-hit reductions order accepted hits by distance and
+        // collider ID. Sorting every candidate before layer filtering is redundant.
         _context.Collisions.QueryPlanarColliderCandidates(
             DynamicCcdCandidateIndex2D.CreateBoundsBetween(
                 center,
                 center,
                 radius),
-            _planarCircleCandidates);
+            _planarCircleCandidates,
+            sortByBounds: false);
     }
 
     private bool TryBuildOverlapHit(
