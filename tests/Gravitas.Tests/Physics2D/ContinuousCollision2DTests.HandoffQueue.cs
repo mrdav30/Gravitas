@@ -135,11 +135,63 @@ public sealed partial class ContinuousCollision2DTests
         context.Physics2D.LastContinuousCollisionIslandCount.Should().Be(1);
         context.Physics2D.LastContinuousCollisionIslandIterationCount.Should().Be(expectedIterations);
         context.Physics2D.LastContinuousCollisionIslandLimitReached.Should().Be(expectedLimitReached);
+        // A's final continuation has no hit. Its earlier impact with B still counts.
+        returning.LastContinuousCollisionToiIterationCount.Should().Be(1);
+        returning.LastContinuousCollisionToiIterationLimitReached.Should().BeFalse();
         var replayHash = context.ComputeReplayHash();
         returning.TryConsumeContinuousCollisionHandoff(
             updateSleepState: false,
             updateColliderState: false).Should().BeFalse();
         returning.DiscardContinuousCollisionHandoff();
         context.ComputeReplayHash().Should().Be(replayHash);
+
+        context.LateSimulate();
+        returning.LastContinuousCollisionToiIterationCount.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ContinuousHandoff_WhenBodyBudgetIsSpent_ShouldKeepRecoilWithoutUncheckedTravel(bool sliding)
+    {
+        using GravitasWorldContext context = CreateContext(frameRate: 1);
+        context.Settings.ContinuousCollisionMaxToiIterations = 1;
+        SolidBody2D mover = CreateBody(context, new LSCircleCollider2D(Fixed64.Half),
+            Vector2d.Left * (Fixed64)2, immovable: false);
+        _ = CreateBody(context, new LSAABBoxCollider2D(new Vector2d(Fixed64.FromFraction(1, 10), (Fixed64)8)),
+            Vector2d.Zero, immovable: true);
+        mover.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+        mover.AddForce(new Vector2d((Fixed64)4, sliding ? (Fixed64)4 : Fixed64.Zero));
+        context.Physics2D.BeginLateSimulateBodies(continuousCollisionFramePrepared: false).Should().BeTrue();
+        mover.LastContinuousCollisionToiIterationCount.Should().Be(1);
+        mover.LastContinuousCollisionToiIterationLimitReached.Should().Be(sliding);
+
+        // A simultaneous return replaces the stopped tail without needing another trajectory slot.
+        var impact = mover.Position;
+        var tail = mover.GetContinuousCollisionTrajectorySegment(mover.ContinuousCollisionTrajectoryCount - 1);
+        var remaining = Fixed64.One - tail.StartFraction;
+        remaining.Should().BeGreaterThan(Fixed64.Zero);
+        mover.ApplyContinuousCollisionHandoff(impact, Vector2d.Left, remaining).Should().BeTrue();
+        context.Physics2D.ProcessQueuedContinuousCollisionHandoffs(iterationBudget: 1);
+
+        mover.Position.Should().Be(impact);
+        mover.SampleContinuousCollisionPosition(Fixed64.One).Should().Be(impact);
+        mover.LinearVelocity.X.Should().Be(-Fixed64.One);
+        mover.LastContinuousCollisionToiIterationCount.Should().Be(1);
+        mover.LastContinuousCollisionToiIterationLimitReached.Should().BeTrue();
+        mover.HasPendingContinuousMotion.Should().BeFalse();
+
+        // A return that cannot travel must not validate a hypothetical endpoint.
+        // On the next frame, the old count must not suppress real travel validation.
+        void CheckTail() => mover.ValidateContinuousCollisionHandoffPosition(
+            Vector2d.Right * Fixed64.MaxValue, Vector2d.Right, default, remaining, mover.Rotation);
+        CheckTail();
+        context.Physics2D.BeginContinuousCollisionFrame();
+        Assert.Throws<System.OverflowException>(CheckTail);
+
+        context.LateSimulate();
+        mover.LastContinuousCollisionToiIterationCount.Should().Be(0);
+        mover.LastContinuousCollisionToiIterationLimitReached.Should().BeFalse();
+        mover.Position.X.Should().Be(impact.X - Fixed64.One);
     }
 }

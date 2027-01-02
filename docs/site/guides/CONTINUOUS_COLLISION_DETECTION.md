@@ -290,6 +290,13 @@ body's time-of-impact iterations and separately limits how many queued
 continuations the service can consume in a step. An inline continuation
 uses no queue slot. [Mixed mode](#mixed-ccd) shares the queue allowance.
 
+Each body carries its impact count through every continuation in the
+same fixed step. A return with time and motion left after the body
+has spent its allowance sets `LastContinuousCollisionToiIterationLimitReached`.
+The receiver keeps the impact pose and new velocity. It spends no further
+time moving in this step, even if the queue still has room. Its next
+motion step starts with a fresh allowance.
+
 For example, suppose five independent shots each leave a moving receiver
 with time remaining. If four receivers already stepped and one continues
 inline, all five can finish at the default limit. If all five already

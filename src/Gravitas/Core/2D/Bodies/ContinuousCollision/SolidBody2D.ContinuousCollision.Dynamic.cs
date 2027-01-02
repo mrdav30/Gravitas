@@ -126,6 +126,12 @@ public sealed partial class SolidBody2D
         RefreshLinearSpeed();
         RefreshAngularSpeed();
         bool hasRemainingMotion = HasRemainingHandoffMotion(_linearVelocity, _angularVelocity, remainingTime);
+        if (hasRemainingMotion && HasSpentContinuousCollisionBudget())
+        {
+            LastContinuousCollisionToiIterationLimitReached = true;
+            hasRemainingMotion = false;
+        }
+
         AppendContinuousCollisionFrameSegment(
             resolvedPosition,
             _rotation,
@@ -148,12 +154,21 @@ public sealed partial class SolidBody2D
         Context.Physics2D.QueueContinuousCollisionHandoff(this);
     }
 
+    // A receiver can become a source and then receive another impulse.
+    // Keep recoil but stop the trajectory when this step's budget is spent.
+    // Before the body's own turn the counters still describe the prior step.
+    private bool HasSpentContinuousCollisionBudget() =>
+        (LastContinuousCollisionToiIterationLimitReached
+            || LastContinuousCollisionToiIterationCount >= Context.Settings.ContinuousCollisionMaxToiIterations)
+        && Context.Physics2D.HasProcessedMotion(this);
+
     internal void ValidateContinuousCollisionHandoffPosition(
         Vector2d position, Vector2d linearVelocity, Fixed64 angularVelocity, Fixed64 remainingTime, Fixed64 rotationAtImpact)
     {
         linearVelocity = ResolveLinearVelocity(ProjectLinearMotion(linearVelocity), out _);
         angularVelocity = CanRotate ? ResolveAngularVelocity(angularVelocity, out _) : Fixed64.Zero;
-        if (HasRemainingHandoffMotion(linearVelocity, angularVelocity, remainingTime))
+        if (HasRemainingHandoffMotion(linearVelocity, angularVelocity, remainingTime)
+            && !HasSpentContinuousCollisionBudget())
             _ = ResolveMotionPosition(position, linearVelocity * remainingTime,
                 rotationAtImpact, rotationAtImpact + angularVelocity * remainingTime);
     }
@@ -298,9 +313,6 @@ public sealed partial class SolidBody2D
         Fixed64 initialElapsedTime,
         bool forceContinuous)
     {
-        LastContinuousCollisionToiIterationCount = 0;
-        LastContinuousCollisionToiIterationLimitReached = false;
-
         ContinuousCollisionMode mode = ContinuousCollisionMode.Continuous;
         if (!forceContinuous && !ShouldUseContinuousCollision(out mode))
             return false;

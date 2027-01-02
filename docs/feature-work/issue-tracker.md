@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-220`. Check Git history before correcting the counter and leave
+  `GRV-Issue-221`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -33,6 +33,25 @@ are historical, not a claim of a fresh rerun or package release.
 **Closeout** links point to maintained completion records or pin pre-compaction
 entries in committed Git history, preserving reproducers, root causes,
 validation, tradeoffs and links to focused records.
+
+<a id="grv-issue-220"></a>
+
+### GRV-Issue-220 — Returning CCD handoffs reset the body's impact budget
+
+**P1 · Fixed 2027-01-01.** On `a5b74042`, let A hit B, then let a
+second hit send motion back to A. A final continuation without a hit
+erased A's first impact in both dimensions. With one allowed impact,
+send a moving handoff back to a body stopped at a wall. It traveled
+from X = −0.55 to −1.1875 despite having spent its allowance.
+Eight of ten focused cases failed on the reference.
+
+Translational reentry reset the counters. Reset them only at the body's
+own turn. A spent receiver keeps recoil at the impact pose and skips
+both predicted travel and requeueing. Ignore prior counts before the
+current turn. All ten cases in the two `HandoffQueue` fixtures passed,
+including sliding, checked endpoint overflow and the next step.
+Recheck on changes to [handoff ownership](../site/guides/CONTINUOUS_COLLISION_DETECTION.md)
+or queue limits. The separate service limit can still stop packed ranks.
 
 <a id="grv-issue-219"></a>
 

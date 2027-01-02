@@ -83,6 +83,12 @@ public partial class SolidBody
         UpdateInertiaTensorOrientation();
         ApplyCollisionVelocityState(postLinearVelocity, postAngularVelocity);
         bool hasRemainingMotion = HasRemainingHandoffMotion(_linearVelocity, _angularVelocity, remainingTime);
+        if (hasRemainingMotion && HasSpentContinuousCollisionBudget())
+        {
+            LastContinuousCollisionToiIterationLimitReached = true;
+            hasRemainingMotion = false;
+        }
+
         AppendContinuousCollisionSegment(
             resolvedPosition,
             Rotation,
@@ -105,6 +111,14 @@ public partial class SolidBody
         Context.Physics.QueueContinuousCollisionHandoff(this);
     }
 
+    // A receiver can become a source and then receive another impulse.
+    // Keep recoil but stop the trajectory when this step's budget is spent.
+    // Before the body's own turn the counters still describe the prior step.
+    private bool HasSpentContinuousCollisionBudget() =>
+        (LastContinuousCollisionToiIterationLimitReached
+            || LastContinuousCollisionToiIterationCount >= Context.Settings.ContinuousCollisionMaxToiIterations)
+        && Context.Physics.HasProcessedMotion(this);
+
     internal void ValidateContinuousCollisionHandoffPosition(
         Vector3d position, Vector3d linearVelocity, Vector3d angularVelocity, Fixed64 remainingTime,
         FixedQuaternion rotationAtImpact)
@@ -113,7 +127,8 @@ public partial class SolidBody
         angularVelocity = ProjectAngularMotion(angularVelocity);
         if (angularVelocity != _angularVelocity)
             angularVelocity = ResolveLimitedVelocity(angularVelocity, angularVelocity.Magnitude, out _);
-        if (HasRemainingHandoffMotion(linearVelocity, angularVelocity, remainingTime))
+        if (HasRemainingHandoffMotion(linearVelocity, angularVelocity, remainingTime)
+            && !HasSpentContinuousCollisionBudget())
             _ = ResolveMotionPosition(position, linearVelocity * remainingTime, rotationAtImpact,
                 IntegrateAngularRotation(rotationAtImpact, angularVelocity, remainingTime));
     }
@@ -279,9 +294,6 @@ public partial class SolidBody
         Fixed64 initialElapsedTime,
         bool forceContinuous)
     {
-        LastContinuousCollisionToiIterationCount = 0;
-        LastContinuousCollisionToiIterationLimitReached = false;
-
         ContinuousCollisionMode mode = ContinuousCollisionMode.Continuous;
         if (!forceContinuous && !ShouldUseContinuousCollision(out mode))
             return;
