@@ -99,6 +99,15 @@ probes passed. Against `10b214ee`, all 640 replay ticks matched across
 volley. Both 256-body packed battles still reject frame 29 after 128
 handoffs. That separate queue limit remains a capacity boundary.
 
+The 2027-01-02 re-review of `dd978242` reproduced three more endpoint
+cases. Rotating sources could publish travel after stopping. A full
+trajectory rejected an endpoint hit that needed no new segment. Direct
+body steps could reuse an earlier stop. Freeze the path before computing
+the endpoint, admit strikes at exactly the step duration and refresh
+preparation on the body's next direct turn. Check the opposite order
+too. A later source still needs the completed approach, and a pending
+handoff still owns its remaining time.
+
 <a id="grv-issue-219"></a>
 
 ### GRV-Issue-219 — Coverage startup affected the empty pair allocation check

@@ -772,7 +772,16 @@ public sealed partial class SolidBody2D : IRecordable
         RefreshPartitionAwakeState();
     }
 
-    internal void LateSimulate() => LateSimulate(updateSleepState: true, updateColliderState: true);
+    internal void LateSimulate()
+    {
+        // Keep this path available to later sources. Only the next
+        // standalone turn of this body needs a fresh preparation.
+        if (_standaloneTurnCompleted && !HasPendingContinuousMotion)
+            _continuousCollisionFrameToken = -1;
+
+        LateSimulate(updateSleepState: true, updateColliderState: true);
+        _standaloneTurnCompleted = true;
+    }
 
     internal void LateSimulate(bool updateSleepState, bool updateColliderState)
     {

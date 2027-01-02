@@ -712,7 +712,13 @@ public partial class SolidBody : IRecordable
         Context.EnterSimulationPhase();
         try
         {
+            // Keep this path available to later sources. Only the next
+            // standalone turn of this body needs a fresh preparation.
+            if (_standaloneTurnCompleted && !HasPendingContinuousMotion)
+                _continuousCollisionFrameToken = -1;
+
             LateSimulate(updateSleepState: true, updateColliderState: true);
+            _standaloneTurnCompleted = true;
         }
         finally
         {

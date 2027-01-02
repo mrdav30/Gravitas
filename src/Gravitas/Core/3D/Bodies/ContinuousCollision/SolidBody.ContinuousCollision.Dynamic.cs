@@ -158,9 +158,12 @@ public partial class SolidBody
 
     // Compare speed to epsilon in velocity units. Squaring a small speed
     // first can round away motion that must advance for the remaining time.
+    private static bool HasLinearHandoffMotion(Vector3d velocity) =>
+        Vector3d.CompareMagnitudeSquared(velocity, new Vector3d(Fixed64.Epsilon, Fixed64.Zero, Fixed64.Zero)) > 0;
+
     private bool HasRemainingHandoffMotion(Vector3d linearVelocity, Vector3d angularVelocity, Fixed64 remainingTime) =>
         remainingTime > Fixed64.Epsilon
-        && (Vector3d.CompareMagnitudeSquared(linearVelocity, Fixed64.Epsilon, 1) > 0
+        && (HasLinearHandoffMotion(linearVelocity)
             || HasAngularMotion(angularVelocity.Magnitude));
 
     internal bool CanApplyContinuousCollisionHandoff(
@@ -271,7 +274,7 @@ public partial class SolidBody
         Fixed64 remainingTime = _continuousCollisionHandoffRemainingTime;
         _continuousCollisionHandoffPending = false;
         _continuousCollisionHandoffRemainingTime = Fixed64.Zero;
-        if ((!CanTranslate || Vector3d.CompareMagnitudeSquared(_linearVelocity, Fixed64.Epsilon, 1) <= 0)
+        if ((!CanTranslate || !HasLinearHandoffMotion(_linearVelocity))
             && (!CanRotate || !HasAngularMotion(_angularVelocity.Magnitude)))
         {
             DiscardContinuousCollisionHandoff();
@@ -559,15 +562,7 @@ public partial class SolidBody
                 }
 
                 if (remainingTime <= Fixed64.Epsilon)
-                {
-                    // A final sliver of time cannot fund another sweep. Keep
-                    // the published endpoint at the impact even for a slide.
-                    if (remainingTime > Fixed64.Zero
-                        && (_linearVelocity != Vector3d.Zero | _angularVelocity != Vector3d.Zero))
-                        ClampTranslationalTrajectory(currentPosition, elapsedTime);
-                    _terminalImpactTime = elapsedTime;
                     break;
-                }
 
                 // Even a sub-threshold slide has a nonzero displacement.
                 // Freeze the path exactly when the budget stops all travel.

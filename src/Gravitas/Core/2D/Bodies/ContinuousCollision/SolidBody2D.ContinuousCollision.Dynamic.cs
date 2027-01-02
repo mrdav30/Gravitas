@@ -191,9 +191,12 @@ public sealed partial class SolidBody2D
 
     // Compare speed to epsilon in velocity units. Squaring a small speed
     // first can round away motion that must advance for the remaining time.
+    private static bool HasLinearHandoffMotion(Vector2d velocity) =>
+        Vector2d.CompareMagnitudeSquared(velocity, new Vector2d(Fixed64.Epsilon, Fixed64.Zero)) > 0;
+
     private static bool HasRemainingHandoffMotion(Vector2d linearVelocity, Fixed64 angularVelocity, Fixed64 remainingTime) =>
         remainingTime > Fixed64.Epsilon
-        && (Vector2d.CompareMagnitudeSquared(linearVelocity, Fixed64.Epsilon, 1) > 0
+        && (HasLinearHandoffMotion(linearVelocity)
             || angularVelocity.Abs() > Fixed64.Epsilon);
 
     internal bool CanApplyContinuousCollisionHandoffState(
@@ -284,7 +287,7 @@ public sealed partial class SolidBody2D
         Fixed64 remainingTime = _continuousCollisionHandoffRemainingTime;
         _continuousCollisionHandoffPending = false;
         _continuousCollisionHandoffRemainingTime = Fixed64.Zero;
-        bool hasLinearMotion = CanTranslate && Vector2d.CompareMagnitudeSquared(_linearVelocity, Fixed64.Epsilon, 1) > 0;
+        bool hasLinearMotion = CanTranslate && HasLinearHandoffMotion(_linearVelocity);
         bool hasAngularMotion = CanRotate && _angularVelocity.Abs() > Fixed64.Epsilon;
         if (!hasLinearMotion && !hasAngularMotion)
         {
@@ -536,15 +539,7 @@ public sealed partial class SolidBody2D
                 remainingTime = remainingAfterHit;
                 elapsedTime = hitElapsedTime;
                 if (remainingTime <= Fixed64.Epsilon)
-                {
-                    // A final sliver of time cannot fund another sweep. Keep
-                    // the published endpoint at the impact even for a slide.
-                    if (remainingTime > Fixed64.Zero
-                        && (_linearVelocity != Vector2d.Zero | _angularVelocity != Fixed64.Zero))
-                        ClampTranslationalTrajectory(currentPosition, elapsedTime);
-                    _terminalImpactTime = elapsedTime;
                     break;
-                }
 
                 if (_angularVelocity != previousAngularVelocity && !HasRotationInvariantCollider)
                 {

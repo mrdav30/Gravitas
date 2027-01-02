@@ -311,6 +311,12 @@ allows half a step of travel in either processing order. With at most
 It carries its new velocity into the next step, even if its own turn is
 still ahead.
 
+This stop rule also covers rotating bodies. Later sweeps sample a fixed
+pose through the end of the step. An impact exactly at the endpoint can
+change momentum even if every trajectory slot is occupied, since it
+requires no additional segment. An earlier impact still needs room for
+the revised path.
+
 A body stopped by the limit holds its impact position and orientation,
 including a spinning sphere or circle and a body with a tiny sideways
 slide. A later hit can still apply recoil.
