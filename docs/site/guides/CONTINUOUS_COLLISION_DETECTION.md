@@ -298,10 +298,22 @@ same fixed step. A return with time and motion left after the body
 has spent its allowance sets `LastContinuousCollisionToiIterationLimitReached`.
 The receiver keeps the impact pose and new velocity. It spends no further
 time moving in this step, even if the queue still has room. Its next
-motion step starts with a fresh allowance.
+motion step starts with a fresh allowance. When a mixed receiver resumes
+after a pause, it can collide with the source again. The temporary exclusion
+of the source expires with the step that created the handoff.
+
+Kinematic sweeps round elapsed time once. The receiver pose and response
+use that instant, and subtracting it from the step duration gives the time
+left for travel. A small impulse can move a receiver even when the motion
+is too short to warrant another sweep. A hit halfway through the step
+allows half a step of travel in either processing order. With at most
+`Fixed64.Epsilon` seconds left, the receiver stays at the impact pose.
+It carries its new velocity into the next step, even if its own turn is
+still ahead.
 
 A body stopped by the limit holds its impact position and orientation,
-including a spinning sphere or circle. A later hit can still apply recoil.
+including a spinning sphere or circle and a body with a tiny sideways
+slide. A later hit can still apply recoil.
 Collision searches see a stationary body. The response uses the linear
 and angular velocities retained at the hit time. An unchanged pose reuses
 the stationary segment even when trajectory storage is full.
@@ -313,11 +325,20 @@ replaces subsequent receiver states, just as a revision to a moving path
 does. This does not rerun sources that have already stepped.
 
 A source processed later can also hit a 3D receiver earlier on its path,
-changing a stop the host already observed. After native and mixed
-continuations finish, each such receiver still registered reports its
-corrected pose through `OnMoved` in body slot order, before discrete
-collision processing. The correction preserves position and rotation
-changes already buffered for presentation. It uses no continuation slot.
+changing a stop the host already observed. A consumed continuation reports
+its final pose during queue processing. After native and mixed continuations
+finish, receivers with outstanding corrections report them through
+`OnMoved` in body slot order before discrete collision processing. This
+includes a rewind that cancels all motion or runs out of queue allowance.
+The correction preserves position and rotation changes already buffered
+for presentation and uses no additional continuation slot.
+
+Automatic grounding refreshes support at the corrected pose before the
+movement report, even on a return to the frame start. The probe uses the
+pre-motion reach unless the host has since changed grounding. A terminal
+correction keeps the impact height. The refresh preserves `WasGrounded`
+and respects manual grounding. Retiring the receiver in `OnGrounded`
+cancels the movement report for that registration.
 
 For example, suppose five independent shots each leave a moving receiver
 with time remaining. If four receivers already stepped and one continues

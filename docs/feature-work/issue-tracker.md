@@ -75,6 +75,30 @@ Two additional 32 Hz checks exposed rounding at three fifths of a frame.
 Use elapsed fixed-step time for both history lookup and commit. All 61
 focused cases passed, including equal-time and out-of-order strikes.
 
+Independent review of `10b214ee` reproduced six gaps. Fourteen of 25
+probes failed. A paused mixed receiver could ignore its previous driver
+on resuming. Equal-time hits at 30 and 32 Hz could lose recoil, a hit at
+the step boundary could restore approach velocity and a tiny slide could
+leave the sampled path ahead of the body. A 3D rewind could retain stale
+support or omit the corrected movement report when the new hit cancelled
+motion with budget left.
+
+Expire ignored partners with their step. Round elapsed time once and keep
+the stop time and recoil even when no usable travel time remains. With
+time and budget left, a small impulse advances only for the remaining
+duration. The frozen-axis controls now check both registration orders.
+Their halfway hits previously gave an unprocessed receiver a full step
+of travel. Recheck the accepted path against the committed pose with one
+and four allowed impacts. Refresh automatic support before reporting
+corrected movement, preserve earlier presentation changes and respect
+retirement in the grounding callback.
+
+The 111 focused regression and control cases plus all 25 independent
+probes passed. Against `10b214ee`, all 640 replay ticks matched across
+512-body planar and spatial melee, open battles and the 512-shot spatial
+volley. Both 256-body packed battles still reject frame 29 after 128
+handoffs. That separate queue limit remains a capacity boundary.
+
 <a id="grv-issue-219"></a>
 
 ### GRV-Issue-219 — Coverage startup affected the empty pair allocation check
