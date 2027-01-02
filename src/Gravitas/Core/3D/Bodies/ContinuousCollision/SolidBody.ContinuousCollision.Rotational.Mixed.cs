@@ -711,8 +711,8 @@ public partial class SolidBody
         contactIsClosing = MixedContact.TrySelectClosingContact(manifold, GetMotionAnchor(),
             IsKinematic ? SampleContinuousCollisionLinearVelocity(frameFraction) : _linearVelocity,
             IsKinematic ? SampleContinuousCollisionAngularVelocity(frameFraction) : _angularVelocity,
-            center2D, other?.SampleContinuousCollisionLinearVelocity(frameFraction) ?? Vector2d.Zero,
-            other?.SampleContinuousCollisionAngularVelocity(frameFraction) ?? Fixed64.Zero, out contact, target);
+            center2D, other?.GetContinuousCollisionImpactLinearVelocity(frameFraction) ?? Vector2d.Zero,
+            other?.GetContinuousCollisionImpactAngularVelocity(frameFraction) ?? Fixed64.Zero, out contact, target);
     }
 
     private bool IsValidMixedRotationalContinuousCollisionTarget(LSCollider2D target)
@@ -810,9 +810,9 @@ public partial class SolidBody
             ?? targetCollider.Center;
         Fixed64 targetRotation = target?.SampleContinuousCollisionRotation(frameFraction)
             ?? Fixed64.Zero;
-        Vector2d targetLinearVelocity = target?.SampleContinuousCollisionLinearVelocity(frameFraction)
+        Vector2d targetLinearVelocity = target?.GetContinuousCollisionImpactLinearVelocity(frameFraction)
             ?? Vector2d.Zero;
-        Fixed64 targetAngularVelocity = target?.SampleContinuousCollisionAngularVelocity(frameFraction)
+        Fixed64 targetAngularVelocity = target?.GetContinuousCollisionImpactAngularVelocity(frameFraction)
             ?? Fixed64.Zero;
         Vector2d targetMotionPivot =
             target?.MotionPivot ?? Vector2d.Zero;

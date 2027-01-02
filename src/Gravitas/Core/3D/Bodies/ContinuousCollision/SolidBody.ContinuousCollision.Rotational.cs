@@ -94,7 +94,7 @@ public partial class SolidBody
             Vector3d motionSegmentLinearVelocity = ProjectLinearMotion(_linearVelocity);
             Vector3d motionSegmentAngularVelocity = _angularVelocity;
             LSCollider? ignoredTarget = _continuousCollisionHandoffIgnoredCollider3D;
-            int maxIterations = Context.Settings.ContinuousCollisionMaxToiIterations;
+            int maxIterations = Context.ContinuousCollisionIterationLimit;
             int conservativeRefinementCount = 0;
             bool reuseCandidates = false;
             int arbiterIterationLimit = maxIterations
@@ -370,7 +370,7 @@ public partial class SolidBody
             Fixed64 elapsedTime = Fixed64.Zero;
             Fixed64 remainingTime = Context.DeltaTime;
             LSCollider? ignoredTarget = null;
-            int maxIterations = Context.Settings.ContinuousCollisionMaxToiIterations;
+            int maxIterations = Context.ContinuousCollisionIterationLimit;
             int conservativeRefinementCount = 0;
             bool reuseCandidates = false;
             int arbiterIterationLimit = maxIterations
@@ -760,8 +760,8 @@ public partial class SolidBody
         Vector3d targetAngular = Vector3d.Zero;
         if (targetBody != null && !targetBody.IsStatic)
         {
-            targetLinear = targetBody.SampleContinuousCollisionLinearVelocity(frameFraction);
-            targetAngular = targetBody.SampleContinuousCollisionAngularVelocity(frameFraction);
+            targetLinear = targetBody.GetContinuousCollisionImpactLinearVelocity(frameFraction);
+            targetAngular = targetBody.GetContinuousCollisionImpactAngularVelocity(frameFraction);
         }
 
         foreach (ManifoldContact candidate in manifold)

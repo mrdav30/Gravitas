@@ -141,11 +141,13 @@ public partial class SolidBody
         _canReusePreparedEndpoint = canReuseEndpoint;
     }
 
-    // A stop at t=1 has no tail segment to distinguish it from a fresh path.
-    private bool _stoppedAtFrameEnd;
+    // A receiver can run out of usable time before its own turn. At t=1
+    // there is no stationary segment to distinguish the stop from the approach.
+    private Fixed64? _terminalImpactTime;
+    private bool _standaloneTurnCompleted;
 
     internal bool HasContinuousCollisionApproach =>
-        HasPendingContinuousMotion || _stoppedAtFrameEnd || _continuousCollisionTrajectory.Count > 1;
+        HasPendingContinuousMotion || _terminalImpactTime.HasValue || _continuousCollisionTrajectory.Count > 1;
 
     internal bool HasPendingContinuousMotion =>
         _continuousCollisionHandoffPending && _continuousCollisionHandoffToken == Context.LateSimulateToken;
@@ -232,14 +234,14 @@ public partial class SolidBody
         {
             elapsed = Context.DeltaTime - _continuousCollisionHandoffRemainingTime;
         }
-        else if (_stoppedAtFrameEnd || _continuousCollisionTrajectory.Count > 1)
+        else if (_terminalImpactTime is { } stop)
         {
-            // Only an unprocessed receiver can have a retained approach here.
-            // For dt < 1, multiplying its rounded fraction by dt leaves less
-            // than half a raw unit of error. At dt = 1 the fraction is exact.
-            elapsed = _stoppedAtFrameEnd
-                ? Context.DeltaTime
-                : _continuousCollisionTrajectory[_continuousCollisionTrajectory.Count - 1].StartFraction * Context.DeltaTime;
+            // An impulse received after the last usable instant changes
+            // next-step momentum without scheduling another continuation.
+            elapsed = stop;
+            if (Context.DeltaTime - elapsed <= Fixed64.Epsilon)
+                return;
+
             _continuousCollisionHandoffToken = Context.LateSimulateToken;
             _continuousCollisionHandoffRemainingTime = Context.DeltaTime - elapsed;
             _continuousCollisionHandoffPending = true;
@@ -252,6 +254,11 @@ public partial class SolidBody
     {
         if (_continuousCollisionFrameToken == token)
             return !refreshGroundSupport || RefreshAutomaticGroundSupport();
+
+        // A paused mixed receiver never drained its handoff. Its recoil carries
+        // forward, but the ignored partner belongs only to the previous step.
+        if (_continuousCollisionHandoffPending & _continuousCollisionHandoffToken != token)
+            DiscardContinuousCollisionHandoff();
 
         // Publish pending authoring before inertia integration and CCD indexing;
         // rotational samples must not introduce a different geometry epoch.
@@ -327,6 +334,7 @@ public partial class SolidBody
         }
 
         _continuousCollisionFrameToken = token;
+        _handoffPosePending = false;
         SetSingleContinuousCollisionSegment(new ContinuousCollisionMotionSegment3D(
             Fixed64.Zero,
             Fixed64.One,
@@ -344,9 +352,13 @@ public partial class SolidBody
     private void InvalidateContinuousCollisionTrajectory()
     {
         _continuousCollisionFrameToken = -1;
+        _handoffPosePending = false;
         InitialContinuousCollisionPathIndexed = false;
         _continuousCollisionAngularVelocityStepStart = Vector3d.Zero;
         SetOrbitSample(default);
+        _recoil.Clear();
+        _terminalImpactTime = null;
+        _standaloneTurnCompleted = false;
         _continuousCollisionTrajectory.FastClear();
     }
 
@@ -357,8 +369,10 @@ public partial class SolidBody
         // Only preparation can enable reuse. A handoff or changed orbit clears it.
         SetOrbitSample((Fixed64.One, MotionPivot, Context.DeltaTime, segment.EndPosition),
             canReuseEndpoint: MotionPivot != Vector3d.Zero);
+        _recoil.Clear();
+        _terminalImpactTime = null;
+        _standaloneTurnCompleted = false;
         _continuousCollisionTrajectory.FastClear();
-        _stoppedAtFrameEnd = false;
         _continuousCollisionTrajectory.Add(segment);
         InitialContinuousCollisionPathIndexed = false;
     }
@@ -388,6 +402,14 @@ public partial class SolidBody
         Fixed64 deltaTime = Context.DeltaTime;
         Fixed64 startFraction = FixedMath.Clamp01(elapsedTime / deltaTime);
         Fixed64 remainingTime = FixedMath.Max(Fixed64.Zero, deltaTime - elapsedTime);
+        // A terminal impact has no travel to validate or publish. Freeze
+        // the segment before evaluating its endpoint, including rotating casts.
+        bool terminal = remainingTime <= Fixed64.Epsilon;
+        if (terminal)
+        {
+            linearVelocity = angularVelocity = Vector3d.Zero;
+        }
+
         Vector3d displacement = ProjectLinearMotion(linearVelocity) * remainingTime;
         FixedQuaternion targetRotation = IntegrateAngularRotation(
             rotationAtElapsedTime,
@@ -402,6 +424,9 @@ public partial class SolidBody
             startFraction,
             positionAtElapsedTime,
             rotationAtElapsedTime);
+        // No segment follows a frame-end strike. Keep its velocity distinct
+        // from the approach when another source arrives at that instant.
+        _terminalImpactTime = terminal ? elapsedTime : null;
         if (startFraction >= Fixed64.One && _continuousCollisionTrajectory.Count > 0)
             return;
 
@@ -453,7 +478,8 @@ public partial class SolidBody
             retainedCount--;
         }
 
-        return retainedCount <= Context.Settings.ContinuousCollisionMaxToiIterations;
+        // At t=1 the impact changes momentum without adding a segment.
+        return elapsedTime == Context.DeltaTime || retainedCount <= Context.ContinuousCollisionIterationLimit;
     }
 
     internal bool TryResolveContinuousCollisionMotionBound(
@@ -516,20 +542,28 @@ public partial class SolidBody
         int predecessorIndex = _continuousCollisionTrajectory.Count - 1;
         ContinuousCollisionMotionSegment3D predecessor =
             _continuousCollisionTrajectory[predecessorIndex];
-        if (predecessor.EndFraction <= startFraction)
+        // A distance just short of the endpoint can round to the full
+        // step duration. Preserve the actual hit without spending a slot.
+        bool atEnd = startFraction == Fixed64.One;
+        if (predecessor.EndFraction <= startFraction && (!atEnd || predecessor.EndPosition == positionAtElapsedTime))
             return;
 
         Fixed64 localFraction = (startFraction - predecessor.StartFraction)
             / (predecessor.EndFraction - predecessor.StartFraction);
+        // The stored displacement is pivot travel. Only the endpoint error
+        // belongs to translation when the origin also follows a rotation.
+        Vector3d displacement = atEnd
+            ? predecessor.Displacement + (positionAtElapsedTime - predecessor.EndPosition)
+            : MotionPivot == Vector3d.Zero
+                ? positionAtElapsedTime - predecessor.StartPosition
+                : predecessor.Displacement * localFraction;
         _continuousCollisionTrajectory[predecessorIndex] =
             new ContinuousCollisionMotionSegment3D(
                 predecessor.StartFraction,
                 startFraction,
                 predecessor.StartPosition,
                 positionAtElapsedTime,
-                MotionPivot == Vector3d.Zero
-                    ? positionAtElapsedTime - predecessor.StartPosition
-                    : predecessor.Displacement * localFraction,
+                displacement,
                 predecessor.StartRotation,
                 predecessor.AngularVelocity,
                 rotationAtElapsedTime,

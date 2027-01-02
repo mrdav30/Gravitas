@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-220`. Check Git history before correcting the counter and leave
+  `GRV-Issue-221`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -33,6 +33,88 @@ are historical, not a claim of a fresh rerun or package release.
 **Closeout** links point to maintained completion records or pin pre-compaction
 entries in committed Git history, preserving reproducers, root causes,
 validation, tradeoffs and links to focused records.
+
+<a id="grv-issue-220"></a>
+
+### GRV-Issue-220 — Returning CCD handoffs reset the body's impact budget
+
+**P1 · Fixed 2027-01-01.** On `a5b74042`, let A hit B, then let a
+second hit send motion back to A. A final continuation without a hit
+erased A's first impact in both dimensions. With one allowed impact,
+send a moving handoff back to a body stopped at a wall. It traveled
+from X = −0.55 to −1.1875 despite having spent its allowance.
+Eight of ten focused cases failed on the reference.
+
+Translational reentry reset the counters. Reset them only at the body's
+own turn. A spent receiver keeps recoil at the impact pose and skips
+both predicted travel and requeueing. Ignore prior counts before the
+current turn. All ten focused `HandoffQueue` cases passed,
+including sliding, checked endpoint overflow and the next step.
+Recheck on changes to [handoff ownership](../site/guides/CONTINUOUS_COLLISION_DETECTION.md)
+or queue limits. The separate service limit can still stop packed ranks.
+
+Review of `7cd15b19` exposed three related cases. A callback lowering
+the limit let a receiver pass a second wall. A hit after a stop could
+lose recoil when the trajectory was full. A later source could change
+a 3D stop without notifying the host. Nine focused cases failed on that
+revision. Freeze the limit for the step, reuse an unchanged stationary
+tail in both dimensions and publish corrected 3D stops after the handoffs
+commit. Two additional response tests caught a hit along X erasing four
+units of sideways velocity when recoil used the stationary path's zero
+velocity. Resolve impacts on that tail with the body's retained momentum.
+All 51 focused cases passed, including mixed queue draining and receiver
+deactivation.
+
+Re-review of `116a320e` reproduced eight failures. Paused mixed targets
+inherited the previous step's spent status, a second movement report
+cleared presentation flags, spinning stops retained a moving arc and
+earlier hits read later recoil. Bind processed membership to the late
+step, merge corrected poses into the current presentation buffer and
+freeze stopped orientations. Keep recoil history separate from the path.
+Two additional 32 Hz checks exposed rounding at three fifths of a frame.
+Use elapsed fixed-step time for both history lookup and commit. All 61
+focused cases passed, including equal-time and out-of-order strikes.
+
+Independent review of `10b214ee` reproduced six gaps. Fourteen of 25
+probes failed. A paused mixed receiver could ignore its previous driver
+on resuming. Equal-time hits at 30 and 32 Hz could lose recoil, a hit at
+the step boundary could restore approach velocity and a tiny slide could
+leave the sampled path ahead of the body. A 3D rewind could retain stale
+support or omit the corrected movement report when the new hit cancelled
+motion with budget left.
+
+Expire ignored partners with their step. Round elapsed time once and keep
+the stop time and recoil even when no usable travel time remains. With
+time and budget left, a small impulse advances only for the remaining
+duration. The frozen-axis controls now check both registration orders.
+Their halfway hits previously gave an unprocessed receiver a full step
+of travel. Recheck the accepted path against the committed pose with one
+and four allowed impacts. Refresh automatic support before reporting
+corrected movement, preserve earlier presentation changes and respect
+retirement in the grounding callback.
+
+The 111 focused regression and control cases plus all 25 independent
+probes passed. Against `10b214ee`, all 640 replay ticks matched across
+512-body planar and spatial melee, open battles and the 512-shot spatial
+volley. Both 256-body packed battles still reject frame 29 after 128
+handoffs. That separate queue limit remains a capacity boundary.
+
+The 2027-01-02 re-review of `dd978242` reproduced three more endpoint
+cases. Rotating sources could publish travel after stopping. A full
+trajectory rejected an endpoint hit that needed no new segment. Direct
+body steps could reuse an earlier stop. Freeze the path before computing
+the endpoint, admit strikes at exactly the step duration and refresh
+preparation on the body's next direct turn. Check the opposite order
+too. A later source still needs the completed approach, and a pending
+handoff still owns its remaining time.
+
+Eight targeted cases failed on `0bce405b`. A stationary approach could
+expose a frame-end impulse to an earlier hit. A 32 Hz impact could round
+to the step duration while leaving the sampled endpoint 16 raw units
+past the wall. Direct turns could lose recoil or reset the impact count.
+Gate retained recoil by elapsed time, correct the final segment at the
+actual hit and count a completed direct turn only with its current path.
+All 39 focused cases passed in both dimensions.
 
 <a id="grv-issue-219"></a>
 

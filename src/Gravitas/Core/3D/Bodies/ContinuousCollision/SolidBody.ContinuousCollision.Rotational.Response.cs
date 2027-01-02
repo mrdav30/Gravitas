@@ -48,8 +48,8 @@ public partial class SolidBody
             : _angularVelocity;
         Vector3d targetPosition = target.SampleContinuousCollisionPosition(frameFraction);
         FixedQuaternion targetRotation = target.SampleContinuousCollisionRotation(frameFraction);
-        Vector3d targetLinearVelocity = target.SampleContinuousCollisionLinearVelocity(frameFraction);
-        Vector3d targetAngularVelocity = target.SampleContinuousCollisionAngularVelocity(frameFraction);
+        Vector3d targetLinearVelocity = target.GetContinuousCollisionImpactLinearVelocity(frameFraction);
+        Vector3d targetAngularVelocity = target.GetContinuousCollisionImpactAngularVelocity(frameFraction);
 
         OrderRotationalContinuousCollisionPair(
             target.Collider,

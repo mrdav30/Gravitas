@@ -371,3 +371,7 @@ A new translational pass resets that counter. Verify ordered events,
 receiver recoil and cumulative per-source work before treating it as a
 whole-tick result. Retain the rejection and the original guard. Do not
 infer lost impacts or a supported density from this probe.
+
+[The 058 follow-up](capacity-melee-evidence.md#packed-receiver-handoffs)
+traced each return, corrected per-body counts and retained the packed
+rejection at the configured allowance.

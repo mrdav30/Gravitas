@@ -772,7 +772,16 @@ public sealed partial class SolidBody2D : IRecordable
         RefreshPartitionAwakeState();
     }
 
-    internal void LateSimulate() => LateSimulate(updateSleepState: true, updateColliderState: true);
+    internal void LateSimulate()
+    {
+        // Keep this path available to later sources. Only the next
+        // standalone turn of this body needs a fresh preparation.
+        if (_standaloneTurnCompleted && !HasPendingContinuousMotion)
+            _continuousCollisionFrameToken = -1;
+
+        LateSimulate(updateSleepState: true, updateColliderState: true);
+        _standaloneTurnCompleted = true;
+    }
 
     internal void LateSimulate(bool updateSleepState, bool updateColliderState)
     {
@@ -782,8 +791,12 @@ public sealed partial class SolidBody2D : IRecordable
         CaptureGroundedStepState();
         try
         {
-            LastContinuousCollisionToiIterationCount = 0;
-            LastContinuousCollisionToiIterationLimitReached = false;
+            // A direct call may finish an earlier turn under the same token.
+            if (!_standaloneTurnCompleted || !HasPendingContinuousMotion)
+            {
+                LastContinuousCollisionToiIterationCount = 0;
+                LastContinuousCollisionToiIterationLimitReached = false;
+            }
 
             if (TryConsumeContinuousCollisionHandoff(updateSleepState, updateColliderState))
                 return;
@@ -803,7 +816,8 @@ public sealed partial class SolidBody2D : IRecordable
                 return;
             }
 
-            if (_isSleeping)
+            // An earlier source already committed the endpoint. Recoil starts next step.
+            if (_isSleeping || _terminalImpactTime.HasValue)
                 return;
 
             Fixed64 startRotation = _rotation;

@@ -704,8 +704,8 @@ public sealed partial class SolidBody2D
             FixedQuaternion.FromAxisAngle(Vector3d.Up, -_rotation),
             ExactContactLever2D.ToSpatial(MotionPivot));
         contactIsClosing = MixedContact.TrySelectClosingContact(manifold, center3D,
-            other?.SampleContinuousCollisionLinearVelocity(frameFraction) ?? Vector3d.Zero,
-            other?.SampleContinuousCollisionAngularVelocity(frameFraction) ?? Vector3d.Zero,
+            other?.GetContinuousCollisionImpactLinearVelocity(frameFraction) ?? Vector3d.Zero,
+            other?.GetContinuousCollisionImpactAngularVelocity(frameFraction) ?? Vector3d.Zero,
             center2D, IsKinematic ? SampleContinuousCollisionLinearVelocity(frameFraction) : _linearVelocity,
             IsKinematic ? SampleContinuousCollisionAngularVelocity(frameFraction) : _angularVelocity, out contact, Collider);
     }
@@ -814,9 +814,9 @@ public sealed partial class SolidBody2D
             ?? targetCollider.Center;
         FixedQuaternion targetRotation = target?.SampleContinuousCollisionRotation(frameFraction)
             ?? FixedQuaternion.Identity;
-        Vector3d targetLinearVelocity = target?.SampleContinuousCollisionLinearVelocity(frameFraction)
+        Vector3d targetLinearVelocity = target?.GetContinuousCollisionImpactLinearVelocity(frameFraction)
             ?? Vector3d.Zero;
-        Vector3d targetAngularVelocity = target?.SampleContinuousCollisionAngularVelocity(frameFraction)
+        Vector3d targetAngularVelocity = target?.GetContinuousCollisionImpactAngularVelocity(frameFraction)
             ?? Vector3d.Zero;
         SolidBody? targetResponseBody = target?.HasSolverMobility == true ? target : null;
         SolidBody2D? sourceResponseBody = HasSolverMobility ? this : null;

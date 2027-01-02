@@ -29,29 +29,25 @@ and coordinate cross-system work in a dated plan.
 ## Active Coordination
 
 **2027-01-01 · Finish game-scale capacity, then dimensional parity.**
-The [replacement comparison](done/capacity-volley-and-replacement-evidence.md#replacing-actors)
-found a spatial boundary at 32 Hz. All 320 refills fit at 512 fighters.
-At 1,024, 34 of 320 refills missed the physics cap. Retain 512 as the
+In [dense melee](done/capacity-melee-evidence.md#dense-combat-boundary),
+the 1,024-body shared front exceeded the physics budget in both
+dimensions. [Replacement](done/capacity-volley-and-replacement-evidence.md#replacing-actors)
+also stressed the spatial battle at that size. Keep 512 as the
 primary control and 1,024 as the engineering target.
 The [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
 owns the protocol and the [tracker](benchmark-signal-hardening-backlog.md#active-signals)
 owns each decision.
 
-1. **Measure dense melee (058).** Vary contact density at fixed load.
-   Verify cumulative impacts and receiver continuation in the rejected
-   packed ranks before changing limits.
-2. **Protect the [replacement](benchmark-signal-hardening-backlog.md#grv-benchmark-057)
-   and [volley](benchmark-signal-hardening-backlog.md#grv-benchmark-059) boundaries.**
-   Repeat the scripted battle and [reference checks](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#reference-and-validation)
-   after contact changes. Retain the 512-shot startup check with 061.
-3. **Close [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).**
-   Establish passing and stressed tiers. Advance scheduled hashing (050)
-   from parity if host reserve or repeated misses warrant it.
-4. **Verify [host budgets](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10).**
-   Decide first use and recovery (061) for strategy and action. Keep
-   the 128-player arena (060) as a control. Name any missing host trial,
-   owner and next check. A scripted result alone cannot establish game capacity.
-5. **Finish [dimensional parity](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#closeout-order).**
+1. **Verify [host budgets](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10).**
+   Compare direct entry and rehearsal (061) for strategy and action.
+   Measure scheduled hashing (050) at host cadence. Advance it from
+   parity if it costs the reserve or repeatedly causes misses.
+   Keep the 128-player arena (060) as a control. Record any missing
+   trial, owner and next check before making game capacity claims.
+2. **Protect the [Phase 8 boundaries](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).**
+   Repeat replacement, shared melee, the packed rejection and synchronized
+   volleys after relevant changes. Keep startup separate from steady play.
+3. **Finish [dimensional parity](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#closeout-order).**
    Gravitas owns diagnostics and decisions on 049–051. Independent
    diagnostics can proceed by agreement. Coordinate adapter verification
    with Trailblazer and repeat the native matrix on the final revisions.

@@ -180,7 +180,7 @@ public sealed partial class SolidBody2D
         Fixed64 motionSegmentAngularVelocity = IsKinematic
             ? kinematicAngularVelocity
             : _angularVelocity;
-        int maxToiIterations = Context.Settings.ContinuousCollisionMaxToiIterations;
+        int maxToiIterations = Context.ContinuousCollisionIterationLimit;
         int conservativeRefinementCount = 0;
         bool reuseCandidates = false;
         int hitCount = 0;

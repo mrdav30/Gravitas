@@ -1196,21 +1196,19 @@ public sealed partial class ContinuousCollision2DTests
         target.LinearVelocity.Should().Be(Vector2d.Right * Fixed64.FromFraction(3, 2));
     }
 
-    [Fact]
-    public void ContinuousMode_WithNearSingularFrozenTargetMobility_ShouldApplyRepresentableResponse()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ContinuousMode_WithNearSingularFrozenTargetMobility_ShouldApplyRepresentableResponse(bool targetFirst)
     {
         using GravitasWorldContext context = CreateContext(frameRate: 1);
         Fixed64 smallOffset = Fixed64.FromFraction(1, 65536);
-        SolidBody2D source = CreateBody(
-            context,
-            new LSCircleCollider2D(Fixed64.Half),
-            new Vector2d((Fixed64)(-2), Fixed64.Zero),
-            immovable: false);
-        SolidBody2D target = CreateBody(
-            context,
-            new LSCircleCollider2D(Fixed64.Half),
-            new Vector2d(Fixed64.Zero, smallOffset),
-            immovable: false);
+        SolidBody2D CreateCircle(Vector2d position) =>
+            CreateBody(context, new LSCircleCollider2D(Fixed64.Half), position, immovable: false);
+        var targetStart = new Vector2d(Fixed64.Zero, smallOffset);
+        var first = targetFirst ? CreateCircle(targetStart) : null;
+        var source = CreateCircle(new Vector2d(-2, 0));
+        var target = first ?? CreateCircle(targetStart);
         target.FreezeAxes = BodyFreezeAxes2D.PositionX;
         target.Sleep();
         source.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
@@ -1220,8 +1218,10 @@ public sealed partial class ContinuousCollision2DTests
 
         source.LastContinuousCollisionToiIterationCount.Should().Be(1);
         source.LastContinuousCollisionToiIterationLimitReached.Should().BeFalse();
-        target.Position.Should().Be(new Vector2d(Fixed64.Zero, smallOffset * (Fixed64)4));
         target.LinearVelocity.Should().Be(Vector2d.Forward * (smallOffset * (Fixed64)3));
+        // Contact occurs halfway through this one-second step. The small
+        // unfrozen component travels only during the second half in either order.
+        target.Position.Should().Be(targetStart + target.LinearVelocity * Fixed64.Half);
     }
 
     [Fact]

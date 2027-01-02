@@ -26,7 +26,7 @@ internal sealed partial class MeleeWorkload
     private const int Return = Hold + 8;
     private const int Last = Return + 24;
     private readonly GravitasWorldContext _world;
-    private readonly int _count, _width, _files;
+    private readonly int _count, _width, _files, _queryFiles;
     private readonly string _attacks;
     private readonly SolidBody2D[] _planar;
     private readonly SolidBody[] _spatial;
@@ -37,7 +37,15 @@ internal sealed partial class MeleeWorkload
         _world = world;
         _count = count;
         _width = count / (layout == "narrow" ? 8 : 4);
-        _files = layout == "split" ? _width / 4 : _width;
+        _queryFiles = layout == "split" ? _width / 4 : _width;
+        _files = layout switch
+        {
+            "files-1" => 1,
+            "files-2" => 2,
+            "files-4" => 4,
+            "files-8" => 8,
+            _ => _queryFiles
+        };
         _attacks = attacks;
         _parents = new int[count];
         _engaged = new bool[count];
@@ -95,8 +103,10 @@ internal sealed partial class MeleeWorkload
     private Vector2d Slot(int slot, int advance)
     {
         int column = slot % _width;
-        // Translate whole strips by multiples of 8 to preserve local cell alignment.
-        int shift = 8 * (2 * (column / _files) + 1 - _width / _files);
+        // A 1/16 gap breaks lateral contact but keeps adjacent enemies in reach.
+        // The split control instead translates strips by whole voxels.
+        int strip = 2 * (column / _files) + 1 - _width / _files;
+        var shift = _files == _queryFiles ? (Fixed64)(8 * strip) : Fixed64.FromFraction(strip, 32);
         var x = Fixed64.FromFraction(2 * column + 1 - _width, 2);
         var z = Fixed64.FromFraction(2 * Rank(slot) + 1, 2);
         // Close pitch from 1 + 8/512 to 1, then ask for 1/32 overlap
@@ -106,7 +116,7 @@ internal sealed partial class MeleeWorkload
         x += x * (advance == 9 ? Fixed64.FromFraction(-1, 4096) : Fixed64.FromFraction(gap, 512));
         z += advance == 9 ? Fixed64.FromFraction(-2 - Rank(slot), 128)
             : Fixed64.Quarter + Fixed64.FromFraction(gap, 2) + z * Fixed64.FromFraction(gap, 64);
-        return new Vector2d(x + (Fixed64)shift, slot < _count / 2 ? -z : z);
+        return new Vector2d(x + shift, slot < _count / 2 ? -z : z);
     }
 
     private void Command(int frame)
@@ -138,9 +148,9 @@ internal sealed partial class MeleeWorkload
             static s => s.Query(), ObserveQueries, frame, phase, sample, true, out timing, scan);
     }
 
-    internal static void Sustain(SustainedRun run, bool spatial, int count)
+    internal static void Sustain(SustainedRun run, bool spatial, int count, string layout)
     {
-        var scene = new MeleeWorkload(run.World, count, "shared", "sync", spatial);
+        var scene = new MeleeWorkload(run.World, count, layout, "sync", spatial);
         var regions = new[] { scene };
         Fixed64 residual = default, displacement = default;
         for (int f = 1; f <= run.Last; f++)

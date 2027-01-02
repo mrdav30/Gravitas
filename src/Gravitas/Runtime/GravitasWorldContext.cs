@@ -46,6 +46,7 @@ public sealed partial class GravitasWorldContext : IDisposable
     private long _lateSimulateToken;
 
     private int _simulationPhaseDepth;
+    private int _stepContinuousCollisionLimit;
 
     private bool _fixedStepOpen;
     private bool _dispatchingColliderAttachments;
@@ -55,7 +56,18 @@ public sealed partial class GravitasWorldContext : IDisposable
 
     internal bool IsClearingSession { get; private set; }
 
-    internal void EnterSimulationPhase() => _simulationPhaseDepth++;
+    // Direct body and service calls also open a phase. Outside a step, admission
+    // checks use the configured value rather than the previous step's limit.
+    internal int ContinuousCollisionIterationLimit => IsBetweenFixedSteps
+        ? Settings.ContinuousCollisionMaxToiIterations
+        : _stepContinuousCollisionLimit;
+
+    internal void EnterSimulationPhase(bool startsNewFrame = false)
+    {
+        if (_simulationPhaseDepth == 0 && (startsNewFrame || !_fixedStepOpen))
+            _stepContinuousCollisionLimit = Settings.ContinuousCollisionMaxToiIterations;
+        _simulationPhaseDepth++;
+    }
 
     private void ThrowIfNotifyingSettings()
     {
@@ -470,8 +482,8 @@ public sealed partial class GravitasWorldContext : IDisposable
         // Clock exhaustion must reject before opening the containing fixed step.
         _clock.Simulate();
         RefreshQueryPartitions();
+        EnterSimulationPhase(startsNewFrame: true);
         _fixedStepOpen = true;
-        EnterSimulationPhase();
         try
         {
             if (runtimeMode.Runs3D())
@@ -517,8 +529,8 @@ public sealed partial class GravitasWorldContext : IDisposable
         if (willRun3D || willRun2D || willRunMixed)
             AdvanceLateSimulateToken();
         RefreshQueryPartitions();
-        _fixedStepOpen = true;
         EnterSimulationPhase();
+        _fixedStepOpen = true;
         try
         {
             _clock.LateSimulate();
@@ -566,7 +578,7 @@ public sealed partial class GravitasWorldContext : IDisposable
 
         try
         {
-            int limit = Settings.ContinuousCollisionMaxToiIterations;
+            int limit = ContinuousCollisionIterationLimit;
             // Each service drains its own continuations. Only Mixed can hand work
             // back to the other service and needs a shared, 3D-first budget.
             if (runs3D && runs2D && Settings.RuntimeMode.RunsMixedContacts())

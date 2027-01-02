@@ -700,7 +700,7 @@ public partial class SolidBody : IRecordable
         _dynamicId = Context.Physics.AssimilateBody(this, motionType);
         Collider!.Initialize(this);
         RefreshMassPropertiesFromColliderShape();
-        CheckGround(force: true);
+        CheckGround(force: true, grounded: IsGrounded);
     }
 
 
@@ -712,7 +712,13 @@ public partial class SolidBody : IRecordable
         Context.EnterSimulationPhase();
         try
         {
+            // Keep this path available to later sources. Only the next
+            // standalone turn of this body needs a fresh preparation.
+            if (_standaloneTurnCompleted && !HasPendingContinuousMotion)
+                _continuousCollisionFrameToken = -1;
+
             LateSimulate(updateSleepState: true, updateColliderState: true);
+            _standaloneTurnCompleted = true;
         }
         finally
         {
@@ -729,8 +735,12 @@ public partial class SolidBody : IRecordable
         CaptureGroundedStepState();
         try
         {
-            LastContinuousCollisionToiIterationCount = 0;
-            LastContinuousCollisionToiIterationLimitReached = false;
+            // A direct call may finish an earlier turn under the same token.
+            if (!_standaloneTurnCompleted || !HasPendingContinuousMotion)
+            {
+                LastContinuousCollisionToiIterationCount = 0;
+                LastContinuousCollisionToiIterationLimitReached = false;
+            }
 
             if (!EnsureContinuousCollisionFramePrepared(Context.LateSimulateToken, refreshGroundSupport: true))
                 return;
@@ -745,7 +755,18 @@ public partial class SolidBody : IRecordable
             {
                 if (!IsSleeping)
                 {
-                    ProcessMovable();
+                    // A source processed first can commit this body's endpoint.
+                    // Publish the pose, but leave its recoil for the next step.
+                    if (_terminalImpactTime.HasValue)
+                    {
+                        if (!CheckGroundForSimulation(rewind: true))
+                            return;
+                        CheckChangedValues();
+                    }
+                    else
+                    {
+                        ProcessMovable();
+                    }
                     if (updateSleepState)
                         UpdateSleepState();
                 }

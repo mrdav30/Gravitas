@@ -41,39 +41,13 @@ the work order across plans.
 
 ## Active Signals
 
-**2027-01-01 · Six assigned decisions.** Next measure 058 in
-[Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).
-Protect the [057 replacement](#grv-benchmark-057) and
-[059 volley](#grv-benchmark-059) boundaries and [063](#grv-benchmark-063).
-Decide 061 at host verification. Parity retains 049–051 and the NativeAOT plan
-owns 062. Follow [Active Coordination](feature-work-overview.md#active-coordination)
+**2027-01-01 · Five assigned decisions.** Next decide [061](#grv-benchmark-061)
+and recheck [050](#grv-benchmark-050) at actual host cadence in
+[Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10).
+Keep 049–051 with parity unless the host evidence changes priority.
+The NativeAOT plan owns 062. Follow [Active Coordination](feature-work-overview.md#active-coordination)
 for sequencing. The [investigation records](done/capacity-signal-evidence.md)
 retain prior comparisons.
-
-<a id="grv-benchmark-058"></a>
-
-#### GRV-Benchmark-058 — Dense melee exceeds the physics budget in both dimensions
-
-[Capacity Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-058)
-
-Against `0a792ccd`, four rehearsed 1,024-body spatial pairs reduced
-physics misses from 357 to 292. All 116 later clashes per build still
-exceeded 10 ms. Four misses at 512 in two launches did not recur in
-four more pairs. Earlier planar controls also showed sustained clash
-misses at 512. Recheck both fronts and dimensions, including 256.
-
-Check cumulative per-shot work and recoil during [packed rank handoffs](done/capacity-volley-and-replacement-evidence.md#packed-stress)
-before accepting a higher density or changing limits.
-Measure simultaneous contact density at fixed population. Compare
-repeated geometry checks with velocity changes across six passes,
-then the next targeting tick. Report the sustainable front, first
-limit and recovery. Keep [startup](#grv-benchmark-061) separate.
-Reopen any recurring process failure before tuning.
-
-[Scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
-
-The initial clash missed twice in 24 open spatial waves at 1,024.
-Retain the isolated dense front and packed-rank quality controls.
 
 <a id="grv-benchmark-050"></a>
 
@@ -346,6 +320,7 @@ signal anchors remain on the rows below.
 
 | Signal                                                                                                                                                                                                    | Closed     | Outcome                                                                                                                                                                                                                        | Evidence                                                                                                                                 |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="grv-benchmark-058"></a>GRV-Benchmark-058 — Dense melee | 2027-01-01 | At 32 Hz retain 512 with occasional spatial misses. At 1,024 all 320 clashes fit 10 ms at 1,280 pairs in 2D and 768 in 3D. At 1,536 and 1,280 respectively, misses recurred. Isolated scenario misses recovered next tick on the lighter fronts. Packed fire remains rejected. Gravitas reopens for denser demand, lost reserve or changed contact response. Startup stays with 061. | [Density and recovery](done/capacity-melee-evidence.md#dense-combat-boundary) · [Packed handoffs](done/capacity-melee-evidence.md#packed-receiver-handoffs) · [Earlier evidence](done/capacity-signal-evidence.md#grv-benchmark-058) |
 | <a id="grv-benchmark-059"></a>GRV-Benchmark-059 — Synchronized volleys | 2027-01-01 | Measured boundary. After wave eight, 512 spatial shots fit and 1,024 missed 66/304 physics ticks at impact. Reopen for a larger host burst or lost reserve. Keep packed ranks with 058 and startup with 061. | [Range and battle](done/capacity-volley-and-replacement-evidence.md#synchronized-shots) · [Earlier evidence](done/capacity-signal-evidence.md#grv-benchmark-059) |
 | <a id="grv-benchmark-057"></a>GRV-Benchmark-057 — Formation replacement | 2027-01-01 | Measured boundary. Reused 2,048-body planar waves fit. At 32 Hz under fire, 48 spatial arrivals every two seconds fit at 512, while 96 at 1,024 still stressed contact response. Reopen for wider fronts, greater churn, lost reserve or changed exact arithmetic. | [Replacement decisions](done/capacity-volley-and-replacement-evidence.md#replacing-actors) · [Earlier evidence](done/capacity-signal-evidence.md#grv-benchmark-057) |
 | <a id="grv-benchmark-063"></a>GRV-Benchmark-063 — Intermittent allocation in the spatial link pool guard | 2027-01-01 | Warm the first removal for each closed storage type. All 1,024 fresh rentals and the first contact of fresh replacements still require zero bytes. Reopen on a warm allocation or missed rental. | [Linux isolation](#link-pool-first-use) |

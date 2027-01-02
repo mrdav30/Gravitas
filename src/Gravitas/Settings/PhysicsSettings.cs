@@ -202,7 +202,11 @@ public sealed partial class PhysicsSettings
     /// </summary>
     /// <exception cref="System.ArgumentOutOfRangeException">The assigned value must be positive.</exception>
     /// <value>Positive maximum per fixed frame, initially four.</value>
-    /// <remarks>Both gives each native queue this budget. Mixed shares it across the two queues.</remarks>
+    /// <remarks>
+    /// The context reads this limit at the start of Simulate, or at LateSimulate when run alone.
+    /// Changes during the step apply to the next step. Both gives each native queue this budget.
+    /// Mixed shares it across the two queues.
+    /// </remarks>
     public int ContinuousCollisionMaxToiIterations
     {
         get => _continuousCollisionMaxToiIterations;

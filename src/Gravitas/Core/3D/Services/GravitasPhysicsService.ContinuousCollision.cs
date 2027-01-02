@@ -20,7 +20,29 @@ public sealed partial class GravitasPhysicsService
     // registration lifetimes are checked again even on an identical sweep.
     private FixedBoundVolume? _lastFrameQuery;
 
-    internal bool HasProcessedMotion(SolidBody body) => _processedContinuousCollisionBodies.Contains(body);
+    private bool _handoffPosesPending;
+
+    // A mixed sweep can prepare a paused service's candidates without advancing its bodies.
+    private long _processedMotionToken = -1;
+
+    internal void MarkHandoffPosePending() => _handoffPosesPending = true;
+
+    // Wait for native and mixed sources to commit their poses. A corrected
+    // stop has no remaining travel and spends no continuation queue entry.
+    private void PublishHandoffPoses()
+    {
+        if (!_handoffPosesPending)
+            return;
+
+        _handoffPosesPending = false;
+        int peak = _dynamicBodies.PeakCount;
+        for (int i = 0; i < peak; i++)
+            if (_dynamicBodies.TryGetValue(i, out SolidBody body))
+                body.PublishHandoffPose();
+    }
+
+    internal bool HasProcessedMotion(SolidBody body) =>
+        _processedMotionToken == _context.LateSimulateToken && _processedContinuousCollisionBodies.Contains(body);
 
     internal void RefreshChangedMotion(SolidBody body)
     {
@@ -205,7 +227,7 @@ public sealed partial class GravitasPhysicsService
     }
 
     internal bool ProcessQueuedContinuousCollisionHandoffs() =>
-        ProcessQueuedContinuousCollisionHandoffs(_context.Settings.ContinuousCollisionMaxToiIterations) > 0;
+        ProcessQueuedContinuousCollisionHandoffs(_context.ContinuousCollisionIterationLimit) > 0;
 
     internal void ReportContinuousCollisionIterationLimit() =>
         LastContinuousCollisionIslandLimitReached = true;
@@ -267,7 +289,9 @@ public sealed partial class GravitasPhysicsService
 
     internal void BeginContinuousCollisionFrame()
     {
+        _handoffPosesPending = false;
         _processedContinuousCollisionBodies.Clear();
+        _processedMotionToken = _context.LateSimulateToken;
         PrepareContinuousCollisionFrame();
         DiscardContinuousCollisionHandoffQueue();
         LastContinuousCollisionIslandCount = 0;

@@ -66,9 +66,9 @@ internal sealed partial class MeleeWorkload
             int enemy = (i + scene._count / 2) % scene._count - scene.Rank(i) * scene._width;
             // At 2.125 centre reach, the first rank sees its opposite,
             // adjacent files and the next rank. Rank two sees only its opposite.
-            int file = i % scene._files;
+            int file = i % scene._queryFiles;
             int left = file == 0 ? 0 : 1;
-            int right = file == scene._files - 1 ? 0 : 1;
+            int right = file == scene._queryFiles - 1 ? 0 : 1;
             int expected = scene.Rank(i) switch { 0 => 2 + left + right, 1 => 1, _ => 0 };
             Require(range.Start == end && range.Count == expected, frame, "incorrect melee hit range");
             Require(scene._targets[j] == (expected == 0 ? -1 : enemy), frame, "incorrect nearest enemy");

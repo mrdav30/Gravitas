@@ -742,6 +742,20 @@ scenario time on each row to locate costs outside physics, including
 commands. The short verifier times a third world after two checks.
 Use `sustain measure` with zero rehearsal to see the first world instead.
 
+To vary simultaneous contacts at fixed population, append `files-1`,
+`files-2`, `files-4` or `files-8` to both sustained commands. For example,
+run `sustain replay melee-3d 1024 files-2` and then
+`sustain measure melee-3d 1024 files-2`. Each group has that many
+adjacent files and two ranks per side. An extra 1/16 unit between
+groups prevents lateral contacts across each seam while preserving
+enemy reach, scans and strikes. Compare the observed actor pair count
+on the clash and the following pressure ticks. The floor is excluded.
+Partition occupancy can also change as groups move apart.
+
+Omit the layout for the uninterrupted front. The optional `split`
+and `narrow` controls use the short encounter layouts above. They
+also change query membership or the number of engaged fighters.
+
 **Volley.** Repeat a [synchronized burst](#projectile-volleys-at-32-hz)
 with continuous detection by default. Append `auto` in both passes to
 test automatic CCD on identical geometry, for example
