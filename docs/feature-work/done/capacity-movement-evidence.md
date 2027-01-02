@@ -1,8 +1,8 @@
 # Movement, rotation and partition membership
 
 Historical evidence through 2027-01-01 at `192612c5`. Decisions and next steps
-below describe that revision. See the [capacity plan](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
-for current work and the [tracker](../benchmark-signal-hardening-backlog.md#active-signals)
+below describe that revision. See the [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
+for the closeout and the [tracker](../benchmark-signal-hardening-backlog.md#active-signals)
 for current dispositions.
 
 [Scratch](#bounded-scratch) · [Coverage](#rectangular-coverage) · [Wake](#distributed-wake-closeout) · [Layouts](#formation-layouts) · [Rotation](#regional-rotation)
@@ -1846,7 +1846,7 @@ and [earlier movement comparison](#supported-movement) for the physical
 size history. Reopen if first wake grows with the sleeping population,
 replacement allocates in the warmed step again, replay changes or repeated
 misses trace back to distribution. Keep this scene in the paced host
-checks in [Phase 10](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10). An occasional crowded p99 above 5 ms
+checks in [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10). An occasional crowded p99 above 5 ms
 precludes claiming a guaranteed 60 Hz host capacity.
 
 <a id="formation-layouts"></a>
@@ -1870,7 +1870,7 @@ including 64 of 66 passage steps. Use SDK 10.0.405, local GridForge
 and Chronicler `9cf9296f`. Set `GRAVITAS_STRATEGY_FRAME_CSV=1`.
 Keep identical binaries except `Gravitas.dll`. Repeat in alternating
 order, separating runtime defaults from `DOTNET_TieredCompilation=0`.
-Use the [budget contract](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#budget-contract) with a 10 ms physics
+Use the [budget contract](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#budget-contract) with a 10 ms physics
 screen and a 31.25 ms scenario ceiling. No host reserve or permitted
 miss rate has been assigned. Use ticks 9–200 after warmup.
 Passage spans 27–48, 91–112 after reset,
@@ -2068,9 +2068,9 @@ under controlled load before drawing a performance conclusion.
 
 **Disposition.** Close 056 for repeated supported movement. The 256
 reference and the 512 and 1,024 default-layout passage medians are
-within the [screen](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#budget-contract). The 1,024 default passage p99
+within the [screen](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#budget-contract). The 1,024 default passage p99
 of 10.16 ms still flags the stage. Keep the 512 control and 1,024 target
-in [paced host verification](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10). Reopen on reproducible overruns
+in [paced host verification](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10). Reopen on reproducible overruns
 attributable to support or partition work, new warm bytes or replay drift.
 The varying load and incomplete host workload rule out a population
 guarantee. Keep [057](../benchmark-signal-hardening-backlog.md#grv-benchmark-057)

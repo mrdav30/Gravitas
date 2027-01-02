@@ -19,20 +19,18 @@ Treat trajectory, event, record and replay changes as major-version work.
 
 ## Closeout order
 
-1. **Gravitas owns the remaining physics decisions.** Include the
-   early 050 comparison below when finishing
-   [capacity](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
-   before the rest of parity. [Diagnostics](#phase-13) can proceed independently with an
-   agreed owner, isolated builds and separate timing windows. Coordinate
-   shared files before parallel work.
+1. **[Diagnostics](#phase-13) is next.** The [scripted capacity review](done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#capacity-decisions)
+   is complete. Gravitas owns the listener and adapter contract for
+   diagnostics. Coordinate shared files, builds and timing windows.
+
 2. **Use the battle measurements once.** The [scripted comparison](done/capacity-startup-evidence.md#scheduled-hashing)
    triggered the early check for [050](#phase-14a). Reuse the
    [results](done/capacity-signal-evidence.md#scheduled-replay-cost) in [Phase 14](#phase-14).
    Keep joint traversal and the empty-dimension control in their original order.
 3. **One final baseline.** Trailblazer owns its adapter. Coordinate the
-   [surface](#phase-12b) and [continuation](#phase-12c) reruns on the same
-   [source graph](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#reference-and-validation)
-   for [Phase 15](#phase-15). Repeat affected checks before handing off
+   [surface](#phase-12b) and [continuation](#phase-12c) reruns on one final
+   source graph for [Phase 15](#phase-15). Refresh the [earlier comparison](done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#reference-and-validation)
+   with the accepted revisions. Repeat affected checks before handing off
    for release planning. Reopen any recurring [planar](done/capacity-melee-evidence.md#planar-incident-checks)
    or [spatial](done/capacity-melee-evidence.md#spatial-incident-checks)
    incident before further tuning.
@@ -2516,7 +2514,7 @@ Suggested commit for a measured win — `perf(physics): bound traversal by live 
 
 **Review the combined implementation.** Start at `60712f33`. Record
 final revisions and pending changes for Gravitas, the adapter and each
-provider. Reconcile with [capacity Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10).
+provider. Reconcile with [capacity Phase 10](done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10).
 Compare discovery, standalone use, composition, replacement, restore and
 diagnosis through public calls in each supported mode. Obtain independent
 review of the full range. Remove superseded paths and account for every

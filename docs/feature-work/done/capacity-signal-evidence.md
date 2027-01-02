@@ -1,17 +1,14 @@
 # Benchmark investigations and reproduction notes
 
-Historical evidence through 2027-01-01 at `192612c5`. Decisions and next steps
-below describe that revision. See the [capacity plan](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
-for current work and the [tracker](../benchmark-signal-hardening-backlog.md#active-signals)
-for current dispositions.
-
-[058](#grv-benchmark-058) · [059](#grv-benchmark-059) · [057](#grv-benchmark-057) · [061](#grv-benchmark-061) · [049](#grv-benchmark-049) · [050](#grv-benchmark-050) · [051](#grv-benchmark-051) · [053](#grv-benchmark-053)
+Each investigation describes its recorded revision. See the
+[capacity closeout](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
+and the [tracker](../benchmark-signal-hardening-backlog.md) for dispositions.
 
 <a id="grv-benchmark-058"></a>
 
 #### GRV-Benchmark-058 — Dense melee exceeds the physics budget in both dimensions
 
-[Phase 8](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Melee commands](../../../tests/Gravitas.Benchmarks/SCENARIOS.md#opposing-armies-and-melee-at-32-hz)
+[Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Melee commands](../../../tests/Gravitas.Benchmarks/SCENARIOS.md#opposing-armies-and-melee-at-32-hz)
 
 **Active · 2026-12-31.** In two [16,000-tick runs](capacity-melee-evidence.md#sustained-melee-512)
 on `433693fa`, rehearsed spatial strike p99 reached 10.90 and 10.94 ms
@@ -205,7 +202,7 @@ hold with scheduled ticks in both dimensions. Retain the
 
 #### GRV-Benchmark-059 — Projectile impacts exceed the 32 Hz physics budget
 
-[Phase 8](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Volley commands](../../../tests/Gravitas.Benchmarks/SCENARIOS.md#projectile-volleys-at-32-hz)
+[Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Volley commands](../../../tests/Gravitas.Benchmarks/SCENARIOS.md#projectile-volleys-at-32-hz)
 
 **Active stretch target.** Compare `volley-3d 1024 sync continuous` with
 512 shots at 32 Hz. Against `798c3cf7` the [sustained comparison](capacity-volleys-evidence.md#volley-density)
@@ -245,7 +242,7 @@ Keep first gameplay use under [061](../benchmark-signal-hardening-backlog.md#grv
 
 #### GRV-Benchmark-057 — Replacing a formation in one tick can exhaust the scenario budget
 
-[Phase 8](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Scale commands](../../../tests/Gravitas.Benchmarks/SCENARIOS.md#formation-scale-and-mass-wake-up)
+[Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Scale commands](../../../tests/Gravitas.Benchmarks/SCENARIOS.md#formation-scale-and-mass-wake-up)
 
 Run `scale-formation-2d 2048 shared mass 8` and [repeated replacement](capacity-reference-evidence.md#replacing-a-sleeping-army).
 At 32 Hz on `ce0ed519`, whole replacement exceeded 31.25 ms on 15 of
@@ -290,7 +287,7 @@ on `199f1fdb`, rehearsing 16 volleys in one disposable world kept all
 2,560 unpaced physics ticks within budget but cost seconds of loading. Turning off Quick JIT helped
 early volleys while increasing later melee costs. Trace the 24,624 B
 spread in load allocation before assigning it to a specific cause.
-In [Phase 10](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) verify first and later deadlines,
+In [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) verify first and later deadlines,
 loading time and memory on the shipping host. Keep runtime policy
 with the host and warmed volleys under [059](../benchmark-signal-hardening-backlog.md#grv-benchmark-059).
 

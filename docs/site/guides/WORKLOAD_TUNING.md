@@ -92,24 +92,35 @@ at 60 Hz fits in isolation. Starting it 6 ms late puts its finish about
 1.33 ms past the deadline. Count how many ticks it takes to finish on
 time again. Compare the same burst at normal cadence and during catch-up.
 
-Start with one complete encounter. Then check whether another encounter
-during loading reduces late finishes enough to justify the extra time
-and memory. Rehearsing in a disposable world can prepare code, but the
-fresh world still grows its own contact and partition storage. Account
-for any capacity reserved in the actual match separately. Repeat on
-each deployment runtime before selecting a loading policy.
+With default JIT, compare direct entry with one complete encounter during
+loading. With NativeAOT, start with direct entry. A rehearsal can change
+when garbage collection occurs, and the fresh world still grows its own
+contact and partition storage. Measure collections, allocations and first
+movement on each deployment build before choosing a loading policy.
+Account for any capacity reserved in the actual match separately.
+
+If the host hashes every eighth tick, check which action coincides with
+that read. A schedule that hashes during replacement can miss the busiest
+impact. Replay the same commands with the digest aligned to each event.
+Include [retained contacts](SERIALIZATION.md#pair-ordering-and-temporary-storage)
+during rehearsal so that it exercises temporary storage too.
 
 ## Compare Partition Cell Sizes
 
-Start with cells that suit the collider extents and local spacing. Hold the
-scene bounds, commands, materials, and solver settings fixed. For a 3D scene
-with a floor, compare horizontal X/Z sizes while keeping Y fixed to separate
-horizontal coverage and candidate effects. Smaller cells can raise per-body
-coverage and lookup costs. Larger cells can increase candidate and contact
-work even when partition refresh gets cheaper. Measure both before choosing.
+Choose physical voxel dimensions for the world. A scan cell groups voxel
+addresses for broad-phase work. Hold the voxel dimensions, sparse storage
+layout, scene and solver settings fixed while varying scan dimensions.
+For a 3D scene with a floor, vary the horizontal X/Z counts first and
+keep Y fixed. Smaller scan cells can raise per-body membership and lookup
+costs. Larger ones can increase candidate visits even when partition refresh
+gets cheaper. Measure both, compare contact outcomes across layouts and
+verify replay within each configuration.
 [Collision Broad Phase](COLLISION_BROAD_PHASE.md)
 
 ### Example Capture At 60 Hz
+
+This earlier capture varied **physical voxel dimensions** before physics
+partitions moved to scan cells. The sizes below are distances in world units.
 
 One 60 Hz synthetic strategy scene used pure 2D circles and boxes or pure 3D
 spheres and boxes, manual grounding, six discrete solver iterations, and CCD
@@ -129,16 +140,15 @@ after four complete warmup cycles per process. The active scene used up to
 | 3D, 1,024 actors, X/Z 8 and Y 4 | 15.65 ms | 9 / 20,480 |
 | 3D, 1,024 actors, X/Z 16 and Y 4 | 12.28 ms | 3 / 20,480 |
 
-In the 1,024-actor 3D scene, 16-unit cells improved **crowded** warmed p99
+In the 1,024-actor 3D scene, 16-unit voxels improved **crowded** warmed p99
 from 15.96 to 12.66 ms and retained about 2.9 MiB more managed heap.
 [Warmed frame results](https://github.com/mrdav30/Gravitas/blob/bb84d8552c422442de965961d40914d5299505de/docs/feature-work/done/2026-10-06-evolving-game-capacity-and-soak-plan.md#warmed-frame-tails) ·
 [Retained memory results](https://github.com/mrdav30/Gravitas/blob/bb84d8552c422442de965961d40914d5299505de/docs/feature-work/done/2026-10-06-evolving-game-capacity-and-soak-plan.md#retained-managed-memory)
 
 The first synchronized wake at 16 units missed 60 Hz in all six fresh-context
-comparisons, while the warmed wake bursts fit at both sizes. Four-unit cells missed every
-crowded frame in the short comparison. Keep 8 as the reference for this scene.
-Compare 16 if sustained crowd cost matters and first-use latency and memory fit
-your host budget. At the example 11.67 ms budget, both 1,024-actor 3D settings
+comparisons, while the warmed wake bursts fit at both sizes. Four-unit voxels
+missed every crowded frame in the short comparison. The reference used
+8 units along X and Z. At the example 11.67 ms budget, both 1,024-actor 3D settings
 exceed the crowded p99 target. [Fresh-context cell-size comparison](https://github.com/mrdav30/Gravitas/blob/bb84d8552c422442de965961d40914d5299505de/docs/feature-work/done/2026-10-06-evolving-game-capacity-and-soak-plan.md#matched-1024-actor-3d-xz-cell-sizes)
 
 ## Tune One Policy At A Time

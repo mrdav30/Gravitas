@@ -9,7 +9,7 @@ default JIT path. Gravitas owns the investigation until the allocating
 operation and its caller are known.
 
 Follow [Active Coordination](feature-work-overview.md#active-coordination).
-Keep simulation work and the two existing plan closeouts first. This
+Keep dimensional parity closeout first. This
 investigation can proceed independently of release planning. Revisit priority
 if a shipping host selects NativeAOT or a current change regresses either
 model. Leave deployment, runtime settings and rehearsal with the host.
@@ -87,8 +87,8 @@ For a short spatial control, dispatch
 `scale-formation-3d 512 shared mass 8` through `FormationScale.Verify`
 in both builds, as in the [runner](../../tests/Gravitas.Benchmarks/Program.cs).
 Sustained spatial movement needs a matched longer workload.
-Use the [capacity budget](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#budget-contract)
-and [session requirements](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#session-requirements)
+Use the [capacity budget](done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#budget-contract)
+and [session requirements](done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#session-requirements)
 for sustained claims. Alternate launch order on an idle machine. Report
 tails, missed deadlines, recovery, retained memory and loading costs.
 Keep profiling and forced collections outside timing.
@@ -106,6 +106,13 @@ to partitions during candidate collection, including skips and revisits.
 Compare against the published count. Vary scan dimensions at fixed voxel
 geometry and commands. Keep an idle control and both projectile counts.
 Check planar and spatial paths independently.
+
+Include the [Mixed step control](done/capacity-signal-evidence.md#scheduled-replay-cost)
+from 062. Compare separated Mixed and Both worlds at 256 and 1,024
+movers per dimension. Hold voxel and scan dimensions fixed. Measure
+complete steps without hashing first, then warmed hashes on fixed state.
+Repeat with sparse and occupied groups. Check whether the difference
+follows cross-dimensional traversal even when there are no retained pairs.
 
 Trace the allocating type and caller. Test the smallest reproducer through
 public APIs outside the benchmark, then restore callbacks and the complete

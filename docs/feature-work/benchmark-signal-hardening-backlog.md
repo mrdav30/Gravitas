@@ -106,7 +106,7 @@ partition visits before assigning the allocating operation to an owner.
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup
 
-[Capacity Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-061)
+[Capacity Phase 10](done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-061)
 
 **2027-01-02 · Experimental after the scripted checks.** The [paced screen](done/capacity-startup-evidence.md#phase-10)
 on `dd969b5b` cleared all 768 scenario deadlines in rehearsed
@@ -137,11 +137,11 @@ mostly during march and settle in the first two waves. Over 24
 waves, the first two cost 18.68 ms more per launch on average.
 Later waves recovered most of that cost. Across 12 pairs, physics
 misses fell from 65 to 56 but impact misses rose from 53 to 56.
-Neither build missed a scenario deadline. Keep the early cost
-open. Compare first movement, automatic ground probes
-and the first two waves at host cadence and in catch-up runs in
-Phase 10. Revisit if the cost persists after rehearsal or erodes
-the host's reserve.
+Neither build missed a scenario deadline. The [paced movement check](done/capacity-startup-evidence.md#first-movement-on-hex-grids)
+and [volley comparison](done/capacity-startup-evidence.md#first-actions-and-later-encounters)
+covered automatic probes, march, settle and the first two waves.
+Retain the [catch-up control](done/capacity-startup-evidence.md#how-much-practice-helped).
+Revisit if the cost persists after rehearsal or erodes the host's reserve.
 
 **2027-01-02.** In the [post-merge comparison](done/capacity-melee-evidence.md#post-merge-impact-and-coverage-check),
 foreground compilation occupied 5.73–6.91 ms of frame 94 before and
@@ -202,8 +202,9 @@ misses. Track the 88 scenario bytes during registration separately.
 
 Promote when a repeatable warmed miss with equivalent work points to a
 specific phase. Retain both layouts, both firing orders, 64 players and
-planar controls in [host verification](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10). Keep cold entry in
-[061](#grv-benchmark-061) and hit ownership and CCD limits in the plan.
+planar controls in the [integration handoff](done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#future-integration-handoff).
+Keep cold entry in [061](#grv-benchmark-061). Recheck [hit ownership and CCD limits](done/capacity-arena-evidence.md#arena-follow-ups)
+when the firing lanes or demand change.
 [Earlier measurements](https://github.com/mrdav30/Gravitas/blob/3d321e84c0c6a16f2885d4a823907812291c0a6c/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-060)
 
 <a id="grv-benchmark-053"></a>
@@ -367,7 +368,7 @@ signal anchors remain on the rows below.
 | <a id="grv-benchmark-064"></a>GRV-Benchmark-064 — Debug capsule clearance allocation | 2027-01-02 | Fixed. Fill triangle indices directly in stack spans. Reopen if a blocked reconfiguration allocates or changes its budget or publication behavior. | [Capsule clearance](#capsule-clearance) |
 | <a id="grv-benchmark-050"></a>GRV-Benchmark-050 — Replay pair traversal | 2027-01-02 | Fixed. Sort retained pairs by registration order in native and Mixed hashes. Empty sections skip pair searches. Both hash modes keep their schemas. First-use buffer growth accepted with zero warm hash allocations. Reopen for repeated deadline losses attributable to scheduled hashing or a new contact-density limit. | [Scheduled battle and lattice](done/capacity-signal-evidence.md#scheduled-replay-cost) · [Parity 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a) |
 | <a id="grv-benchmark-058"></a>GRV-Benchmark-058 — Dense melee | 2027-01-01 | At 32 Hz retain 512 with occasional spatial misses. At 1,024 all 320 clashes fit 10 ms at 1,280 pairs in 2D and 768 in 3D. At 1,536 and 1,280 respectively, misses recurred. Isolated scenario misses recovered next tick on the lighter fronts. Packed fire remains rejected. Gravitas reopens for denser demand, lost reserve or changed contact response. Startup stays with 061. | [Density and recovery](done/capacity-melee-evidence.md#dense-combat-boundary) · [Packed handoffs](done/capacity-melee-evidence.md#packed-receiver-handoffs) · [Earlier evidence](done/capacity-signal-evidence.md#grv-benchmark-058) |
-| <a id="grv-benchmark-059"></a>GRV-Benchmark-059 — Synchronized volleys | 2027-01-01 | Measured boundary. After wave eight, 512 spatial shots fit and 1,024 missed 66/304 physics ticks at impact. Reopen for a larger host burst or lost reserve. Keep packed ranks with 058 and startup with 061. | [Range and battle](done/capacity-volley-and-replacement-evidence.md#synchronized-shots) · [Earlier evidence](done/capacity-signal-evidence.md#grv-benchmark-059) |
+| <a id="grv-benchmark-059"></a>GRV-Benchmark-059 — Synchronized volleys | 2027-01-01 | Measured boundary. After wave eight on `050e7cf3`, 512 and 1,024 spatial shots missed 0/304 and 66/304 impacts respectively. The [later 512 control](done/capacity-melee-evidence.md#dense-hex-coverage-before-phase-10) missed 3/192 in waves 9–24. Reopen for a larger host burst or lost reserve. Keep packed ranks with 058 and startup with 061. | [Range and battle](done/capacity-volley-and-replacement-evidence.md#synchronized-shots) · [Earlier evidence](done/capacity-signal-evidence.md#grv-benchmark-059) |
 | <a id="grv-benchmark-057"></a>GRV-Benchmark-057 — Formation replacement | 2027-01-01 | Measured boundary. Reused 2,048-body planar waves fit. At 32 Hz under fire, 48 spatial arrivals every two seconds fit at 512, while 96 at 1,024 still stressed contact response. Reopen for wider fronts, greater churn, lost reserve or changed exact arithmetic. | [Replacement decisions](done/capacity-volley-and-replacement-evidence.md#replacing-actors) · [Earlier evidence](done/capacity-signal-evidence.md#grv-benchmark-057) |
 | <a id="grv-benchmark-063"></a>GRV-Benchmark-063 — Intermittent allocation in the spatial link pool guard | 2027-01-01 | Warm the first removal for each closed storage type. All 1,024 fresh rentals and the first contact of fresh replacements still require zero bytes. Reopen on a warm allocation or missed rental. | [Linux isolation](#link-pool-first-use) |
 | <a id="grv-benchmark-033"></a>GRV-Benchmark-033 — Distributed spatial wake and first-contact cost | 2026-12-29 | Deferred sleeping cells and compact contact reuse removed the repeated allocation and reduced unit-world first wake from 14,553,952 to 103,120 B. Retain as a 60 Hz control. Reopen on recurring growth, replay drift or repeated physics overruns attributable to distribution. | [Results and remaining tails](done/capacity-movement-evidence.md#distributed-wake-closeout) · [Original sizes](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#matched-1024-actor-3d-xz-cell-sizes) |

@@ -284,7 +284,7 @@ The report flags nearest-rank p99 overruns, counts individual misses and
 streaks, and carries scenario backlog across stage boundaries. A budget
 miss is a measurement. Failed replay or physical checks fail the command.
 Setup, validation, reporting and downstream host work are excluded.
-See the [budget contract](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#budget-contract)
+See the [budget contract](../../docs/feature-work/done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#budget-contract)
 before interpreting a short run as capacity evidence.
 
 ### Formation scale and mass wake-up
@@ -339,7 +339,7 @@ in scenario time. Measure these costs separately from the following wake.
 
 Use `GRAVITAS_STRATEGY_FRAME_CSV=1` for frame data. Backlog continues
 across traversals. Positive final debt means recovery was incomplete.
-The [scale measurements](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-3)
+The [scale measurements](../../docs/feature-work/done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-3)
 distinguish this controlled flow from contested movement.
 
 ### Unit-world 3D reference
@@ -434,7 +434,7 @@ by any current actor contacts. Depth is peak manifold penetration, residual
 is peak committed overlap of those pairs and displacement is the largest
 horizontal correction from a requested pressure slot. Reject residual over
 1/16 unit or displacement over 1/8. See the
-[encounter results](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-4).
+[encounter results](../../docs/feature-work/done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-4).
 
 ### Projectile volleys at 32 Hz
 
@@ -513,7 +513,7 @@ by a live projectile, and `pairs` counts all planar broad-phase candidates
 or spatial formation-floor touches. Hits count projectile entries only.
 The untimed heap samples at 8, 72 and 136 cover the whole managed process
 after forced collection with the scene alive. See the
-[volley results](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-5).
+[volley results](../../docs/feature-work/done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-5).
 
 ### Multiplayer action arena at 60 Hz
 
@@ -616,7 +616,7 @@ sweep victims and `enters` counts projectile contact entries.
 can finish inline. `pairs` records planar broad-phase candidates or
 spatial player-floor contacts. `peak_dynamic` measures the busiest
 scan cell touched by a player. State and occupancy snapshots come from
-the untimed reference. See the [arena results](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-6).
+the untimed reference. See the [arena results](../../docs/feature-work/done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-6).
 
 ### Opt-in evolving 2D strategy workload
 
@@ -902,7 +902,7 @@ or `volley-3d 1024` and use separate logs for each size. The short
 `volley-3d` command outside `sustain` runs two checks before timing, so
 it cannot measure a cold first impact.
 
-To repeat the [Phase 9 comparison](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9),
+To repeat the [Phase 9 comparison](../../docs/feature-work/done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-9),
 use three measured cycles and prefixes 0, 31 and 223. The last rehearses
 four volleys through retirement. Add 8 for the planar setup control.
 Compare all three impacts at frames 30, 94 and 158.
@@ -921,7 +921,7 @@ to a game.
 <a id="early-combat"></a>
 
 **Compare early fights and volleys.** For the
-[512-body and 512-shot comparison](../../docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#early-combat),
+[512-body and 512-shot comparison](../../docs/feature-work/done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#early-combat),
 set `GRAVITAS_STRATEGY_SOAK_CYCLES=10` and `GRAVITAS_STRATEGY_FRAME_CSV=1`.
 Use `sustain measure` and a separate `sustain replay` for each of
 `melee-3d 512`, `melee-2d 512` and `volley-3d 512`. Start each process

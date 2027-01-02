@@ -1,8 +1,8 @@
 # Multiplayer arena
 
 Historical evidence through 2027-01-01 at `192612c5`. Decisions and next steps
-below describe that revision. See the [capacity plan](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
-for current work and the [tracker](../benchmark-signal-hardening-backlog.md#active-signals)
+below describe that revision. See the [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
+for the closeout and the [tracker](../benchmark-signal-hardening-backlog.md#active-signals)
 for current dispositions.
 
 [Support](#planar-support-cost) · [Follow-ups](#arena-follow-ups) · [Spatial](#spatial-arena-cost) · [CCD](#arena-receiver-continuation) · [Box contacts](#arena-box-sphere)

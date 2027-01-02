@@ -1,8 +1,8 @@
 # Runtime compilation, scheduling and rehearsal
 
 Historical sections describe their recorded revisions. See the
-[capacity plan](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
-for current work and the [tracker](../benchmark-signal-hardening-backlog.md#active-signals)
+[capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
+for the closeout and the [tracker](../benchmark-signal-hardening-backlog.md#active-signals)
 for current dispositions.
 
 [First use](#first-gameplay-action) · [Tiering](#volley-tiers) · [Early combat](#early-combat) · [Phase 9](#phase-9) · [Native allocations](#native-warm-allocations) · [Phase 10](#phase-10)
@@ -325,7 +325,7 @@ representative rehearsal with Quick JIT off in a dedicated .NET host that
 controls its runtime policy. Where the process is shared or defaults must stay,
 compare repeated representative actions during loading. Charge preparation and
 check the first unrehearsed action too. Keep clocks, scheduling and compiler
-policy outside Gravitas. Verify the actual host reserve in [Phase 10](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10).
+policy outside Gravitas. Verify the actual host reserve in [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10).
 For [059](../benchmark-signal-hardening-backlog.md#grv-benchmark-059), profile
 moving targets after promotion so startup cannot masquerade as recurring CCD
 cost.
@@ -498,7 +498,7 @@ The last column isolates that tick within the late counts.
 |  | 1, Quick off | 0 | 0 | 2 | 2 |
 
 **Host decision.** Keep practice duration and runtime policy with the host.
-In [Phase 10](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10), test the smallest useful practice set on the
+In [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10), test the smallest useful practice set on the
 shipping build with its loading budget, gameplay and real deadlines.
 Keep direct entry as a control. Neither isolated workload establishes
 combined capacity.
@@ -746,10 +746,10 @@ matched both spatial sizes. Local captures, hashes and temporary probe
 sources are under `artifacts/phase9-c6e8fb17/`. Production code and CI pins
 are unchanged.
 
-**Decision.** Return to [Phase 8](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work). The [055 comparison](capacity-movement-evidence.md#sustained-crossing-cost)
+**Decision.** Return to [Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work). The [055 comparison](capacity-movement-evidence.md#sustained-crossing-cost)
 separates rotation and membership changes after warmup. Keep
 [061](../benchmark-signal-hardening-backlog.md#grv-benchmark-061) open until
-[Phase 10](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) checks startup, memory, pacing and gameplay headroom
+[Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) checks startup, memory, pacing and gameplay headroom
 in the actual host. No platform setting or supported population follows
 from these short sessions.
 

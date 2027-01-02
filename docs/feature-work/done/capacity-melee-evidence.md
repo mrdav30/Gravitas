@@ -1,8 +1,8 @@
 # Dense melee and contact response
 
-See the [capacity plan](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
+See the [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
 and [058 decision](../benchmark-signal-hardening-backlog.md#grv-benchmark-058)
-for current priorities. The [dense combat boundary](#dense-combat-boundary)
+for the closeout. The [dense combat boundary](#dense-combat-boundary)
 updates the earlier evidence through `192612c5` below.
 
 [Response](#melee-solve) · [Islands](#melee-refinement) · [512 bodies](#sustained-melee-512) · [Planar](#planar-melee-distribution) · [Spatial](#spatial-melee-clash) · [Compilation](#spatial-distribution-compilation)
@@ -1773,7 +1773,7 @@ this comparison. Local evidence is under `artifacts/melee-48c5309a/`.
 
 **2026-12-30 · [058](../benchmark-signal-hardening-backlog.md#grv-benchmark-058).**
 Reopen the [planar comparison](#planar-refinement) under the revised
-[budget contract](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#budget-contract). In its 28 pairs, scenario p99 rose
+[budget contract](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#budget-contract). In its 28 pairs, scenario p99 rose
 from 24.07 to 27.31 ms. Headroom fell from 7.18 to 3.94 ms with three
 new overruns. Subtract physics on each scan tick. Time outside physics
 rose on 106 of 112 comparisons, from a mean 41.87 to 62.90 ms summed
@@ -3665,7 +3665,7 @@ symbols, hashes and launch instructions. All four extracted builds passed.
 
 **Decision.** The owner provisionally accepted the combined dispatch
 and solver revision for review. Keep [061](../benchmark-signal-hardening-backlog.md#grv-benchmark-061)
-open through [Phase 10](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10). Revisit before claiming startup
+open through [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10). Revisit before claiming startup
 capacity or if late misses recur after rehearsal. Separate the paced
 voxel sort on frame 47 from unpaced p99 on 16–18. The sustained
 [058](../benchmark-signal-hardening-backlog.md#grv-benchmark-058)
@@ -3935,7 +3935,7 @@ unassessed.
 ## Dense combat boundary
 
 **2027-01-01 · GRV-Benchmark-058.** Start with `a5b74042`. Use the
-[Gravitas reference dependencies](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#reference-and-validation),
+[Gravitas reference dependencies](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#reference-and-validation),
 isolated Release builds, Windows x64, i7-9700K, High Performance,
 SDK 10.0.405, runtime 10.0.16 and default JIT. Compare `f46b9b29`
 including the [CCD correction](../issue-tracker.md#grv-issue-220).

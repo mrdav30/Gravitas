@@ -1,8 +1,8 @@
 # Projectile volleys and continuous collision detection
 
 Historical evidence through 2027-01-01 at `192612c5`. Decisions and next steps
-below describe that revision. See the [capacity plan](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
-for current work and the [tracker](../benchmark-signal-hardening-backlog.md#active-signals)
+below describe that revision. See the [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
+for the closeout and the [tracker](../benchmark-signal-hardening-backlog.md#active-signals)
 for current dispositions.
 
 [Planar](#planar-circle-sweeps) · [Pairs](#compact-pair-storage) · [Spatial](#spatial-volley-distribution) · [Launch](#spatial-launch-preparation) · [Impact](#spatial-impact-profile) · [Density](#volley-density)
@@ -3967,7 +3967,7 @@ discrete control for
 [055](../benchmark-signal-hardening-backlog.md#grv-benchmark-055). Revisit the
 larger volley if a host needs this burst size.
 
-**2026-12-28 update.** The [horde combat goal](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#horde-combat-and-scale-targets)
+**2026-12-28 update.** The [horde combat goal](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#horde-combat-and-scale-targets)
 supersedes this pause. Keep 059 active. The [previous solver comparison](#spatial-impact-profile)
 reduced solver cycles at both sizes but complete steps gave mixed results.
 The box changes above improved both repeat impact medians. Verify the

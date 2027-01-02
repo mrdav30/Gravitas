@@ -1,8 +1,8 @@
 # Strategy, combat and arena reference workloads
 
 Historical evidence through 2027-01-01 at `192612c5`. Decisions and next steps
-below describe that revision. See the [capacity plan](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
-for current work and the [tracker](../benchmark-signal-hardening-backlog.md#active-signals)
+below describe that revision. See the [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
+for the closeout and the [tracker](../benchmark-signal-hardening-backlog.md#active-signals)
 for current dispositions.
 
 [Strategy](#phase-1) · [Movement](#phase-2) · [Wake](#phase-3) · [Melee](#phase-4) · [Volleys](#phase-5) · [Arena](#phase-6) · [Sustained runs](#phase-7) · [Investigations](#phase-8)
@@ -1077,7 +1077,7 @@ capacity decision.
 
 ### Phase 8 — Attribute misses and verify improvements
 
-Jump to [remaining work](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) for the current order.
+See the [Phase 8 decisions](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) for the final limits.
 Dated decisions below reflect the evidence at the time. Use the
 [tracker](../benchmark-signal-hardening-backlog.md#active-signals) for current classifications.
 

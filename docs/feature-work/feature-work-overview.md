@@ -28,30 +28,25 @@ and coordinate cross-system work in a dated plan.
 
 ## Active Coordination
 
-**2027-01-02 · Review the physics capacity boundaries before parity closeout.**
-In [dense melee](done/capacity-melee-evidence.md#dense-combat-boundary),
-the 1,024-body shared front exceeded the physics budget in both
-dimensions. [Replacement](done/capacity-volley-and-replacement-evidence.md#replacing-actors)
-also stressed the spatial battle at that size. Keep 512 as the
-primary control and 1,024 as the engineering target.
-The [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
-owns the protocol and the [tracker](benchmark-signal-hardening-backlog.md#active-signals)
-owns each decision.
+**2027-01-02 · Finish [dimensional parity](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#closeout-order).**
+Gravitas has closed the [scripted capacity investigation](done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#capacity-decisions).
+Keep 512 combatants as the primary control and 1,024 as the engineering
+target. A future integration project owns the whole-game budget.
 
-1. **Review the [scripted capacity results](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10).**
-   Include the [050 comparison](done/capacity-signal-evidence.md#scheduled-replay-cost)
-   and preserve both hash modes. Use scripted actors and the 128-player
-   arena (060) as controls. Keep [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061)
-   Experimental. A future integration project owns whole-game capacity.
-2. **Protect the [Phase 8 boundaries](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).**
-   Repeat replacement, shared melee, the packed rejection and synchronized
-   volleys after relevant changes. Keep startup separate from steady play.
-3. **Finish [dimensional parity](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#closeout-order).**
-   Gravitas owns diagnostics and decisions on 049 and 051. Independent
-   diagnostics can proceed by agreement. Coordinate adapter verification
-   with Trailblazer and repeat the native matrix on the final revisions.
-   Hand off [release risks and package order](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#hand-off-to-stack-release-planning)
-   after both closeouts. Leave packaging, pin changes and publication separate.
+1. **[Phase 13 · Diagnostics and host integration](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-13).**
+   Start with what a public listener can explain about an off-center
+   impact in 2D and 3D. Preserve replay with diagnostics enabled or disabled.
+2. **[Phase 14 · Scaling decisions](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14).**
+   Investigate [049](benchmark-signal-hardening-backlog.md#grv-benchmark-049)
+   and [051](benchmark-signal-hardening-backlog.md#grv-benchmark-051).
+   Reuse the [050 result](done/capacity-signal-evidence.md#scheduled-replay-cost).
+   Repeat affected [capacity controls](done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-8)
+   after relevant changes, including packed rejection. Keep startup
+   separate under [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
+3. **[Phase 15 · Cumulative conformance](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-15).**
+   Agree on final revisions with Trailblazer for adapter verification.
+   Repeat the native matrix and hand off [release risks and package order](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#hand-off-to-stack-release-planning).
+   Leave packaging, pin changes and publication separate.
 
 **Correctness first.** Stop tuning on replay divergence or a recurrence
 of the [planar](done/capacity-melee-evidence.md#planar-incident-checks) or
@@ -69,7 +64,7 @@ only at the owner's request.
 
 **Queued independently — [NativeAOT Reference and Allocation Hardening](2026-12-30-nativeaot-reference-and-allocation-hardening-plan.md).**
 Refresh the [062](benchmark-signal-hardening-backlog.md#grv-benchmark-062)
-baseline after both closeouts unless a deployment decision or regression
+baseline after parity closeout unless a deployment decision or regression
 requires it sooner. Release planning can proceed independently.
 
 ## Deferred Design
@@ -142,6 +137,13 @@ host-facing need appears.
     [GridForge priority closeout](https://github.com/mrdav30/GridForge/blob/develop/docs/feature-work/done/named-grids-and-priority-lookup-plan.md#phase-3--validate-and-close).
 
 ## Recently Completed
+
+- [Game-Scale Capacity and Simulation Budgeting](done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md)
+  - Completed 2027-01-02. Scripted 32 Hz battles and 60 Hz arenas
+    separate physics costs from full scenario deadlines. Dense contact,
+    replacement and synchronized fire still constrain the larger loads.
+    Use the [recorded limits](done/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#capacity-decisions)
+    when choosing controls for future changes.
 
 - [`Runtime Compound Editing`](done/2026-12-09-runtime-compound-editing-plan.md)
   - Registered 2D and 3D compounds support adding and removing solid parts in

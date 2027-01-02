@@ -1,14 +1,14 @@
 # Replacement and volley decisions
 
 **Investigation complete · 2027-01-01.** This record covers the measured
-limits of 057 and 059. See the [capacity plan](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
-for current work and the [tracker](../benchmark-signal-hardening-backlog.md#active-signals)
+limits of 057 and 059. See the [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
+for the closeout and the [tracker](../benchmark-signal-hardening-backlog.md#active-signals)
 for decisions. The owner accepted the startup tradeoff for draft review
 and kept 061 open.
 
 [Replacement](#replacing-actors) · [Volley experiments](#synchronized-shots) · [Final comparison](#final-volley-check) · [Packed ranks](#packed-stress)
 
-**2027-01-01 · Phase 8.** Start from `fe52c010`, using the [reference](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#reference-and-validation)
+**2027-01-01 · Phase 8.** Start from `fe52c010`, using the [reference](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#reference-and-validation)
 Gravitas dependency column and Windows host in the plan. The loaded dependency
 DLLs matched byte for byte. The formation screen used `420a1ef4` with
 the first box implementation. The volley comparisons use the `fdfc7ab1`
