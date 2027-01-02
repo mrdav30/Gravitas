@@ -18,7 +18,7 @@ internal readonly record struct SustainedWork(int Registered, int Awake, int Com
 // belong to replay. Both passes observe ordered work and the terminal state.
 internal sealed class SustainedRun
 {
-    internal const string Usage = "sustain replay|measure (formation 20|30|32 [reuse] | volley-2d [auto] | volley-3d 512|1024 [auto] | melee-2d|melee-3d 128|256|512|1024 | arena-2d|arena-3d 64|128 dispersed|objective [no-fire|stagger] | " + BattleWorkload.Usage + ")";
+    internal const string Usage = "sustain replay|measure (formation 20|30|32 [reuse] | volley-2d [auto] | volley-3d 512|1024 [auto] | melee-2d|melee-3d 128|256|512|1024 [split|narrow|files-1|files-2|files-4|files-8] | arena-2d|arena-3d 64|128 dispersed|objective [no-fire|stagger] | " + BattleWorkload.Usage + ")";
     private const int Warmup = FormationWorkload.Warmup;
     private readonly record struct Row(string Stage, FrameTiming Timing, SustainedWork Work, ChronicleHash State);
     private readonly Row[] _rows;
@@ -73,8 +73,10 @@ internal sealed class SustainedRun
                     int rate = int.Parse(args[3], CultureInfo.InvariantCulture);
                     return Run(rate, rate * 20, 25, run => FormationWorkload.Sustain(run, reuse: args.Length == 5));
                 case ["melee-2d" or "melee-3d", "128" or "256" or "512" or "1024"]:
+                case ["melee-2d" or "melee-3d", "128" or "256" or "512" or "1024",
+                    "split" or "narrow" or "files-1" or "files-2" or "files-4" or "files-8"]:
                     return Run(32, 64, 250, run => MeleeWorkload.Sustain(run, args[2] == "melee-3d",
-                        int.Parse(args[3], CultureInfo.InvariantCulture)));
+                        int.Parse(args[3], CultureInfo.InvariantCulture), args.Length == 5 ? args[4] : "shared"));
                 case ["volley-2d"]:
                 case ["volley-2d", "auto"]:
                     return Run(32, 64, 250, run => VolleyWorkload.Sustain(run, spatial: false, count: 128,
