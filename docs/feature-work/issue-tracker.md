@@ -48,7 +48,7 @@ Eight of ten focused cases failed on the reference.
 Translational reentry reset the counters. Reset them only at the body's
 own turn. A spent receiver keeps recoil at the impact pose and skips
 both predicted travel and requeueing. Ignore prior counts before the
-current turn. All ten cases in the two `HandoffQueue` fixtures passed,
+current turn. All ten focused `HandoffQueue` cases passed,
 including sliding, checked endpoint overflow and the next step.
 Recheck on changes to [handoff ownership](../site/guides/CONTINUOUS_COLLISION_DETECTION.md)
 or queue limits. The separate service limit can still stop packed ranks.

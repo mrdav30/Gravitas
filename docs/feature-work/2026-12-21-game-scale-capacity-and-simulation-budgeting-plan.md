@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**Opened 2026-12-21 · Updated 2027-01-01 · Phase 8 active**
+**Opened 2026-12-21 · Updated 2027-01-01 · Phase 8 measured, Phase 10 next**
 
 How large a zombie horde can converge on armed agents, fight under fire and
 replace casualties while the game keeps up? Report the last passing
@@ -19,7 +19,7 @@ The real host trial stays in Phase 10.
 | --- | --- | --- |
 | 1 | [Stabilize the reference](#reference-and-validation) | Closed [063](benchmark-signal-hardening-backlog.md#grv-benchmark-063). Matched the pinned replays and one-library controls. |
 | 2 | [Measure the battle](#scripted-battle-baseline) | Screened 256–1,024 with and without scheduled hashing. Spatial replacement repeatedly missed the physics cap. |
-| 3 | [Finish Phase 8](#remaining-phase-8-work) | Keep the 057 replacement boundary. Protect 059 and decide 058 against the combined and isolated workloads. Bring the parity 050 investigation forward only when the measured impact warrants it. |
+| 3 | [Phase 8 decisions](#remaining-phase-8-work) | Closed 057–059 at measured boundaries. Preserve the rejected packed ranks and the 512 controls. Recheck 050 at actual host cadence. |
 | 4 | [Finish Phase 10](#phase-10) | Strategy and action capacity matrix, first use and recovery decision for 061, host guidance and explicit limits on claims. |
 | 5 | [Finish parity](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#closeout-order) | Diagnostics, scaling decisions and joint validation on the same candidate revisions. |
 
@@ -252,18 +252,35 @@ networking and the integrated host reserve before making capacity claims.
 
 <a id="phase-8"></a>
 
-## Remaining Phase 8 work
+<a id="remaining-phase-8-work"></a>
 
-[057](done/capacity-volley-and-replacement-evidence.md#replacing-actors) and [059](done/capacity-volley-and-replacement-evidence.md#synchronized-shots) have measured
-boundaries. Keep 1,024 as the target. Next measure dense melee and
-the effect of contact density on the rejected packed battle.
-Recheck the boundary tiers,
-neighboring controls and soak after each retained candidate.
+## Phase 8 decisions
 
-| Signal | Decision and stopping condition |
-| --- | --- |
-| [058 · Dense melee](benchmark-signal-hardening-backlog.md#grv-benchmark-058) | Vary simultaneous contacts at fixed population. Separate approach, clash, hold and targeting. At 1,024 isolate repeated lever, axis and mass checks from velocity updates in passes 2–6. Retain changing spin, ordered responses, listeners on and off, both fronts and 256/512 controls in both dimensions. Report the sustainable contact density and first failing stage. |
-| [050 · Scheduled hashing](benchmark-signal-hardening-backlog.md#grv-benchmark-050) | Recheck at host cadence. If scheduled work consumes the reserve or causes a repeatable miss, bring [Phase 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a) forward before smaller optimizations. Otherwise retain the evidence for parity. Preserve the schema and ordered sections in every mode. |
+**2027-01-01.** Close [058](benchmark-signal-hardening-backlog.md#grv-benchmark-058)
+at a [measured boundary](done/capacity-melee-evidence.md#dense-combat-boundary).
+Keep 512 fighters as the reference and 1,024 as the target. At 512,
+892 actor contacts left room at the 10 ms physics screen, with
+occasional spatial overruns. At 1,024, 1,788 contacts stressed the
+planar clash and the spatial approach, clash and pressure ticks.
+At 1,024 with unchanged attack demand, all 320 clashes fit at 1,280
+pairs in 2D and 768 in 3D. The next tested densities missed 26 of
+410 clashes at 1,536 pairs in 2D and 23 of 410 at 1,280 in 3D.
+Even the lighter fronts had isolated scenario misses outside the clash.
+Reopen if the game needs this density, the control loses reserve
+or a solver change can materially reduce the measured gap.
+
+[Packed ranks](done/capacity-melee-evidence.md#packed-receiver-handoffs)
+remain outside the verified range. [GRV-Issue-220](issue-tracker.md#grv-issue-220)
+corrects cumulative per-body impact accounting. The queue still
+exhausts its allowance with genuine receiver motion pending. Keep
+the existing limits and recoil checks. Revisit when a host requires
+firing into compressed ranks.
+
+**Next is [Phase 10](#phase-10).** Carry the original 058 startup
+schedule into 061. Leave [050](benchmark-signal-hardening-backlog.md#grv-benchmark-050)
+with [parity Phase 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a)
+unless scheduled hashing consumes the host reserve or repeatedly
+causes misses. Preserve schema and section ordering across modes.
 
 Keep distributed wake at 1,024, supported movement at 512 and 1,024
 and off-center rotation as controls. Change scan dimensions at fixed
@@ -302,9 +319,6 @@ to check future changes.
   for review. Repeat at host cadence. At 512 the early impact median
   rose 0.80 ms despite fewer misses. At 1,024 early scenario p99 rose
   1.03 ms and misses rose from eight to ten across 14 launches.
-- **058 is next.** Measure the effect of contact density and trace the
-  [packed battle](done/capacity-volley-and-replacement-evidence.md#packed-stress)
-  through all receiver handoffs. Keep existing safety limits.
 
 ## Budget contract
 

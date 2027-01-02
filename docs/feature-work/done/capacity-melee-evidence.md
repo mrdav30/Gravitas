@@ -1,9 +1,9 @@
 # Dense melee and contact response
 
-Historical evidence through 2027-01-01 at `192612c5`. Decisions and next steps
-below describe that revision. See the [capacity plan](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
-for current work and the [tracker](../benchmark-signal-hardening-backlog.md#active-signals)
-for current dispositions.
+See the [capacity plan](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
+and [058 decision](../benchmark-signal-hardening-backlog.md#grv-benchmark-058)
+for current priorities. The [dense combat boundary](#dense-combat-boundary)
+updates the earlier evidence through `192612c5` below.
 
 [Response](#melee-solve) · [Islands](#melee-refinement) · [512 bodies](#sustained-melee-512) · [Planar](#planar-melee-distribution) · [Spatial](#spatial-melee-clash) · [Compilation](#spatial-distribution-compilation)
 
@@ -3931,3 +3931,278 @@ prototype measurements and the revision's captures. Keep setup,
 complete scenario and physics separate. Count misses above 10 ms for
 physics and 31.25 ms for the measured scenario. The host remains
 unassessed.
+
+## Dense combat boundary
+
+**2027-01-01 · GRV-Benchmark-058.** Start with `a5b74042`. Use the
+[Gravitas reference dependencies](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#reference-and-validation),
+isolated Release builds, Windows x64, i7-9700K, High Performance,
+SDK 10.0.405, runtime 10.0.16 and default JIT. Compare `f46b9b29`
+including the [CCD correction](../issue-tracker.md#grv-issue-220).
+No solver or dependency change. At 32 Hz, screen physics against
+10 ms and the scripted scenario against 31.25 ms. Host reserve,
+integrated gameplay and tolerable miss rates remain unverified.
+
+Run [sustained melee](../../../tests/Gravitas.Benchmarks/SCENARIOS.md)
+with `GRAVITAS_STRATEGY_FRAME_CSV=1`, `GRAVITAS_STRATEGY_SOAK_CYCLES`
+as specified below and `GRAVITAS_STRATEGY_REHEARSAL_FRAMES=520`.
+For example, run `sustain measure melee-3d 1024 files-2`.
+Omit the suffix for the original shared front. Use `melee-2d` for
+planar runs. A fresh process rehearses eight encounters in a separate
+world and then measures 64 ticks per encounter. Use `sustain replay`
+with zero rehearsal for per-frame verification. Keep cold starts separate.
+
+### Contact density at fixed population
+
+Start with 12 shared encounters per size and dimension on the reference.
+Check the additional layouts on the unmodified library. Screen 18
+encounters per layout on the corrected runtime before the final stopped
+receiver endpoint check. This discrete scene uses no CCD handoffs.
+The two sides still ask for overlap, resolve six ordered passes and
+scan synchronously four times per encounter. At 1,024, the grouped and
+shared fronts have 512 opposing endpoints, 1,024 scans, 2,556 hits
+and 1,024 successful attacks per strike tick. Changing the gaps also
+moves some actors between partitions. The comparison measures the
+whole formation change.
+
+Each cell gives median physics milliseconds in 2D / 3D. Count actor
+contact pairs at the first clash, excluding the floor. The last column
+counts clashes over 10 ms out of 18 in each dimension.
+
+| Layout at 1,024 | Pairs | Last approach | Clash | Hold | Strike | Clash misses |
+| --- | ---: | --- | --- | --- | --- | --- |
+| files-1 | 768 | 2.09 / 5.05 | 4.43 / 6.65 | 2.38 / 5.15 | 2.38 / 5.29 | 0 / 0 |
+| files-2 | 1,280 | 4.12 / 6.46 | 6.69 / 8.61 | 3.46 / 6.69 | 3.46 / 6.85 | 0 / 1 |
+| files-4 | 1,536 | 7.23 / 8.39 | 8.47 / 10.37 | 3.98 / 7.50 | 3.97 / 7.56 | 0 / 14 |
+| files-8 | 1,664 | 7.92 / 9.37 | 8.84 / 11.07 | 4.18 / 8.00 | 4.21 / 8.14 | 2 / 18 |
+| Shared | 1,788 | 8.24 / 10.55 | 9.72 / 13.05 | 4.46 / 8.84 | 4.47 / 9.09 | 5 / 18 |
+| Split | 1,776 | 7.57 / 9.72 | 9.37 / 12.23 | 4.44 / 8.63 | 4.55 / 8.56 | 2 / 18 |
+| Narrow | 1,912 | 10.45 / 12.79 | 10.58 / 14.16 | 4.76 / 9.63 | 4.94 / 9.99 | 18 / 18 |
+
+Split changes target membership. Narrow doubles rank depth and halves
+direct engagement. Neither removed the spatial bottleneck. For the
+shared front, same-tick scenario time outside physics on strike ticks
+had medians of 4.16 / 2.47 ms. At 256 and 512, shared, split, narrow
+and `files-1` cleared every clash. Only one narrow spatial approach at
+512 exceeded 10 ms. No scenario missed across the 30 screens.
+
+### Refinement and dispatch
+
+In a separate instrumented run, time the changing and stationary
+paths independently. Use the last ten of 14 measured shared clashes
+at 1,024. Per-row timestamps perturb the code and some windows nest.
+Keep the measurements separate from acceptance timings.
+
+- Across passes 2–6 in 3D, 5,120 floor checks returned early.
+  The 8,940 changing rows spent a median 0.34 ms retrieving load and
+  checking normalization, 1.16 ms refining impulses and 1.58 ms
+  applying velocity. Across all six passes, 11,752 central-axis checks
+  took 0.19 ms. An empty timestamp interval repeated 10,728 times cost
+  0.13 ms. Even the inclusive axis time is small against the clash gap.
+- In 2D, preparing 8,940 rows cost 0.74 ms and resolving them cost
+  3.80 ms. Across all passes 12,260 applications spent 0.28 ms
+  validating deltas and 1.63 ms updating velocities. A neighboring
+  response can change spin between passes. Keep checking live motion.
+
+In a disposable build, defer general normal validation until the
+exact central-axis path fails and skip mass addition for two unit masses.
+An initial four-pair screen overlapped other CPU work. Both versions
+missed every clash. Repeat four pairs of 14 encounters each in alternating
+order. The spatial clash median fell from 13.08 to 12.79 ms, physics
+misses from 203 to 188 and aggregate physics time from 19.82 to 19.68 s.
+All 56 clashes still exceeded 10 ms in both builds. Keep the original
+validation order. Less than 1% across the fight and no change in the
+limit did not justify changing shared arithmetic.
+
+For a separate dispatch control, subscribe a no-op `OnContact` handler
+to every actor before sleep. Compare ten shared encounters with and
+without listeners, then reverse the order. Neither run includes game
+logic in the callback. The first spatial comparison at 1,024 contained
+an unrelated slowdown across multiple stages with listeners off.
+Use the quieter repeat to assess the size of the effect.
+
+In the repeat, median clash times with listeners off → on were
+4.67 → 5.42 ms at 512 and 10.31 → 11.40 ms at 1,024 in 2D.
+In 3D they were 5.63 → 5.76 and 12.96 → 13.03 ms. The planar
+increase also appeared in the first screen. Every 512 clash fit.
+The 1,024 spatial repeat without callbacks missed one scenario
+deadline (31.83 ms). Results and terminal state matched in each pair.
+
+### Sustained sessions
+
+Compare 250 encounters (16,000 measured ticks) per launch, alternating
+reference and branch order between sizes. Repeat on the branch in
+fresh processes for 160 encounters (10,240 ticks). The two lower
+grouped controls use three 160-encounter launches each. Times are ms.
+Report counts and maxima for the rare clash, with no sustained p99
+claim from 160 or 250 clashes. Physics and scenario tails cover all
+ticks. Streak is the longest consecutive physics miss count.
+
+Base is the reference. All other rows use the branch. Overlap marks
+runs during other build, client or coverage activity. Exclude them
+from the decision and use Check for the quiet rerun.
+
+| Size / front | Revision, encounters | Clash median / max / misses | Physics p99 / max / misses / streak | Scenario p99 / max / misses |
+| --- | --- | --- | --- | --- |
+| 2D 512 | Base 250 | 4.64 / 6.63 / 0 | 4.62 / 6.63 / 0 / 0 | 4.75 / 6.92 / 0 |
+| 2D 512 | Branch 250 | 4.63 / 6.60 / 0 | 4.59 / 6.60 / 0 / 0 | 4.74 / 6.93 / 0 |
+| 2D 512 | Repeat 160 | 4.62 / 6.45 / 0 | 4.60 / 7.92 / 0 / 0 | 4.79 / 13.24 / 0 |
+| 3D 512 | Base 250 | 5.64 / 10.63 / 1 | 5.69 / 20.88 / 5 / 1 | 6.01 / 20.88 / 0 |
+| 3D 512 | Branch 250 | 5.51 / 10.66 / 1 | 5.52 / 12.24 / 3 / 3 | 5.84 / 12.31 / 0 |
+| 3D 512 | Overlap 160 | 6.04 / 30.90 / 4 | 7.12 / 47.56 / 39 / 3 | 7.69 / 47.62 / 3 |
+| 3D 512 | Check 160 | 5.74 / 7.74 / 0 | 5.74 / 10.16 / 1 / 1 | 6.02 / 10.23 / 0 |
+| 2D 1,024 | Base 250 | 9.70 / 13.65 / 62 | 9.63 / 13.65 / 67 / 2 | 10.08 / 15.44 / 0 |
+| 2D 1,024 | Branch 250 | 9.19 / 12.36 / 26 | 9.12 / 12.36 / 26 / 1 | 9.74 / 17.15 / 0 |
+| 2D 1,024 | Overlap 160 | 11.28 / 92.33 / 152 | 15.32 / 131.18 / 319 / 4 | 17.95 / 131.26 / 47 |
+| 2D 1,024 | Check 160 | 9.89 / 13.83 / 61 | 9.82 / 13.83 / 66 / 2 | 10.24 / 15.70 / 0 |
+| 3D 1,024 | Base 250 | 12.47 / 29.28 / 250 | 13.43 / 58.92 / 1052 / 27 | 14.22 / 62.29 / 5 |
+| 3D 1,024 | Branch 250 | 12.77 / 16.77 / 250 | 12.61 / 16.77 / 718 / 12 | 13.06 / 17.15 / 0 |
+| 3D 1,024 | Repeat 160 | 14.14 / 68.52 / 160 | 13.81 / 68.52 / 1381 / 18 | 14.55 / 68.73 / 2 |
+| 2D 1,024 files-4 | Branch 250 | 8.68 / 18.87 / 22 | 8.69 / 30.60 / 44 / 4 | 9.59 / 35.51 / 1 |
+| 2D 1,024 files-4 | Repeat 160 | 9.17 / 15.64 / 4 | 9.00 / 15.64 / 4 / 1 | 9.80 / 15.75 / 0 |
+| 3D 1,024 files-2 | Branch 250 | 8.68 / 13.50 / 17 | 8.97 / 23.51 / 43 / 4 | 10.37 / 23.66 / 0 |
+| 3D 1,024 files-2 | Overlap 160 | 9.18 / 13.25 / 29 | 9.51 / 22.63 / 54 / 3 | 11.11 / 22.77 / 0 |
+| 3D 1,024 files-2 | Check 160 | 8.62 / 11.73 / 6 | 8.69 / 13.62 / 14 / 3 | 10.00 / 14.99 / 0 |
+| 2D 1,024 files-2 | Overlap 160 | 6.70 / 8.62 / 0 | 6.65 / 10.30 / 1 / 1 | 8.30 / 13.05 / 0 |
+| 2D 1,024 files-2 | Repeat 160 | 6.81 / 8.28 / 0 | 6.74 / 8.28 / 0 / 0 | 8.45 / 42.64 / 1 |
+| 2D 1,024 files-2 | Check 160 | 6.66 / 7.55 / 0 | 6.60 / 7.55 / 0 / 0 | 8.29 / 11.26 / 0 |
+| 3D 1,024 files-1 | Overlap 160 | 7.64 / 9.39 / 0 | 8.06 / 42.07 / 8 / 2 | 9.56 / 42.07 / 3 |
+| 3D 1,024 files-1 | Repeat 160 | 6.72 / 9.54 / 0 | 6.95 / 34.05 / 3 / 1 | 8.26 / 34.05 / 1 |
+| 3D 1,024 files-1 | Check 160 | 6.78 / 8.95 / 0 | 6.80 / 11.42 / 1 / 1 | 8.23 / 12.86 / 0 |
+
+**Decision.** Keep 512 as the shared-front reference. At 1,024 the
+highest tested densities that cleared every clash across the two
+uncontended runs were **1,280 pairs in 2D** (`files-2`) and **768 in
+3D** (`files-1`). Each cleared 320 clashes. The next tested layouts
+missed 26 of 410 at 1,536 pairs and 23 of 410 at 1,280 respectively.
+These are brackets for these formations. Avoid generalizing them
+to arbitrary shapes, contact networks or callback workloads.
+
+Even at the lighter densities, a 2D targeting tick (4.54 ms physics,
+42.64 ms scenario) and a 3D settling tick (34.05 ms scenario)
+exceeded 31.25 ms. Both recovered next tick. The shared 3D repeat
+at 1,024 reached 37.48 ms backlog and recovered within three ticks.
+Recheck the tail with [061](../benchmark-signal-hardening-backlog.md#grv-benchmark-061)
+at host cadence. No uncontended rehearsed shared 512 launch missed a scenario
+deadline. All measured session rows had zero scenario bytes after
+the first encounter. Maximum residual penetration stayed below
+1/16 and slot displacement below 1/8 unit. In separate two-encounter
+replays the original shared layouts at 256, 512 and 1,024 and the six
+additional layouts at 1,024 matched the reference per frame in both
+dimensions, including attack order. The new layouts used the same
+driver on the reference runtime.
+
+The reference and branch matched work, ordered results and terminal state
+across all four shared comparisons. The branch's worst shared 3D clash
+at 512 used 10.66 ms. At 1,024, all 250 shared 3D clashes exceeded
+10 ms on each revision. The branch exceeded it on 206 final approach
+ticks, 161 of 3,000 hold ticks and 100 of 1,000 targeting ticks.
+In 2D at that size the overall 9.12 ms physics p99 concealed 26 missed
+clashes. No discrete solver speedup follows from this comparison.
+
+The reference 3D run at 1,024 slowed across several stages late in
+the session. Five scenario misses produced 31.04 ms peak backlog,
+cleared within three ticks. The 250-encounter shared branch runs had none.
+The 2D `files-4` run missed one targeting deadline at frame 2,522,
+with 4.26 ms debt cleared next tick. These are 250-encounter results.
+Keep isolated slowdowns without assigning them to the CCD change.
+
+By contrast, four encounters from direct entry without rehearsal
+missed 4 / 5 scenario ticks on the reference and 5 / 5 on the branch
+at 512 (2D / 3D). At 1,024 the counts were 11 / 15 and 11 / 14.
+Peak branch backlog reached 215 / 379 ms with up to 24 / 39 ticks
+to recover. One unpaced launch each is a startup diagnostic.
+[061](../benchmark-signal-hardening-backlog.md#grv-benchmark-061)
+owns the paced repeats and loading decision.
+
+The two-cycle replay pass on the shared front at 1,024 retained
+8,298,624 / 21,582,984 managed bytes (2D / 3D) after collection at
+both frame 72 and frame 136. After the fresh-world disposal checks
+the totals were 411,224 / 398,968 bytes. Rehearsal and match warmup
+in the 250-encounter branch runs took 2.74 / 4.79 seconds and
+14.0 / 31.7 MB. Charge this time and memory to loading.
+
+### Packed receiver handoffs
+
+Reproduce the [rejected battle](capacity-volley-and-replacement-evidence.md#packed-stress)
+with `sustain measure battle-2d 256 packed reuse off` and its `battle-3d`
+counterpart, one wave and no rehearsal. Both revisions stopped at
+world frame 29 (wave tick 21) after 128 queued continuations, and after
+64 at 128 fighters. Preserve this rejection. The open layout leaves
+1/16 unit between ranks. Packed requests 1/128 unit of compression at
+clash, so recoil can immediately involve the next rank.
+
+For a separate trace at 256, record source, target, hit time and both
+post-impact forward velocities at each accepted dynamic impulse. Record
+the receiver at each dequeue, then inspect unread motion and per-shot
+counts before the quality check. The ordered impulses and dequeue IDs
+matched the reference in all six comparisons. The 1,024 allowance
+below was diagnostic only. The shared setting also raises the individual
+body limit in that probe.
+
+| Layout and allowance | Impulses 2D / 3D | Dequeues | Impulses received by shots | Still pending |
+| --- | --- | --- | --- | --- |
+| Open 128 | 24 / 24 | 24 / 24 | 0 / 0 | 0 / 0 |
+| Packed 128 | 512 / 636 | 128 / 128 | 72 / 120 | 92 / 70 |
+| Packed 1,024 | 936 / 888 | 504 / 336 | 96 / 168 | 0 / 0 |
+
+All 24 aimed shots hit the right receiver once with initial recoil.
+Eight deliberate misses stayed clear. Every unread entry still had
+motion pending. Returning as a receiver used to erase the earlier hit
+when the shot continued without a new hit. The corrected counters
+retain one for each aimed shot. With the higher allowance, 3D finished
+one wave. In 2D the first receiver ended at raw −2,146,499,599
+(about −0.49977), short of the required travel beyond −0.5. Raising
+the allowance alone cannot establish packed support.
+
+Keep the per-step body limit separate from queue throughput. Both
+retain the same configuration. On affected replays, corrected counters
+can change `AuthoritativeWithSolverCaches` hashes. Stopping at the cap
+can also change authoritative motion. Use matching revisions on peers.
+
+### Neighboring workloads
+
+Run `battle-2d` and `battle-3d` at 512 and 1,024 with `open reuse off`
+and `volley-3d` at both sizes. In two alternating eight-wave pairs
+the open battles met all scenario deadlines. At 512 all refills and
+impacts fit. At 1,024 both planar builds fit, but spatial physics
+missed 0 → 7 impacts and 10 → 15 refills out of 16. The 512 range
+went from zero to one missed impact. Timings also moved on ticks
+before firing. Keep these results but repeat under quieter conditions.
+
+Hold the benchmark executable fixed at the branch version, swapping
+only `Gravitas.dll`. Four alternating eight-wave pairs gave these
+physics results (reference → branch). All checks used 520 rehearsal
+frames, matching ordered results and zero measured bytes after wave one.
+
+- At 512 range impacts, medians were 9.02 → 8.73 ms with 5 → 0 misses
+  out of 32. At 1,024 they were 12.50 → 12.00 ms with 32 → 28 misses.
+  Scenario misses held at zero and two, respectively. Keep the
+  [059 boundary](capacity-volley-and-replacement-evidence.md#final-volley-check).
+- At 1,024 in the spatial battle, impact was 7.55 → 8.10 ms with
+  0 → 1 misses and refill 9.57 → 9.79 ms with 6 → 12 misses. Both
+  stayed inside the scenario ceiling. Extend the comparison to
+  distinguish startup variation from a change in steady cost.
+
+Extend to 40 waves in each of four alternating pairs. Then reverse
+the starting order and repeat from one directory, replacing the DLL
+between processes. Count physics misses out of 160 per revision and
+separate the first eight waves per launch from the following 32.
+
+| Comparison | Impact misses | Refill median (ms) | Refill misses, first 32 | Refill misses, next 128 | Scenario misses |
+| --- | --- | --- | --- | --- | --- |
+| Separate directories | 3 → 1 | 9.73 → 9.87 | 11 → 14 | 38 → 55 | 1 → 0 |
+| Same directory | 0 → 1 | 9.36 → 9.35 | 6 → 5 | 21 → 12 | 0 → 0 |
+
+In the first comparison one launch pair accounted for 5 → 28
+refill misses. The other pairs recorded 32 → 31, 7 → 5 and 5 → 5.
+The larger cost did not repeat consistently. Keep the adverse runs
+and the [057 boundary](capacity-volley-and-replacement-evidence.md#replacing-actors).
+Recheck the first eight waves and subsequent refills at host cadence
+with 061. Neither comparison establishes a performance win.
+
+**Validation.** Both profiles built without warnings and reached full
+reported line, branch and executable-method coverage on Windows x64.
+Release passed 10,413 tests and ReleaseLean passed 10,273. The local
+comparison used default JIT. NativeAOT throughput and the integrated
+host remain unassessed here.
