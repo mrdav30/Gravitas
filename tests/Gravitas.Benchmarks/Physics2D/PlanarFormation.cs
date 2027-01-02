@@ -29,9 +29,9 @@ internal sealed class PlanarFormation : FormationWorkload
 
     protected override void Retire(int frame) => Strategy2DWorkload.RetireActors(_actors, 0, frame);
 
-    internal void Replace(int frame, int first, int count)
+    internal void Replace(int frame, int first, int count, bool reuse)
     {
-        Strategy2DWorkload.RetireActors(_actors.AsSpan(0, first + count), first, frame);
+        Strategy2DWorkload.RetireActors(_actors.AsSpan(0, first + count), first, frame, retain: reuse);
         Require(Context.Physics2D.BodyCount == Count - count, frame, "retirement left registered actors");
         Spawn(first, count);
     }
@@ -45,6 +45,8 @@ internal sealed class PlanarFormation : FormationWorkload
             if (_actors[i] == null)
                 _actors[i] = Strategy2DWorkload.Register(Context, Slot(i, 0),
                     new LSCircleCollider2D(Fixed64.Half), PhysicsMobilityType.Dynamic);
+            else if (!_actors[i].Active)
+                _actors[i].Initialize(Slot(i, 0));
             else
                 _actors[i].ResetPosition(Slot(i, 0));
             _actors[i].Sleep();

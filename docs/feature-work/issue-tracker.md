@@ -7,7 +7,7 @@ plans. Send measured timing and allocation signals to the
 ## Tracker Rules
 
 - Assign the next permanent `GRV-Issue-NNN` ID at intake. The next ID is
-  `GRV-Issue-219`. Check Git history before correcting the counter and leave
+  `GRV-Issue-220`. Check Git history before correcting the counter and leave
   historical gaps reserved.
 - Record priority, impact, affected revision, minimal reproduction, observed and
   expected behavior, and next action. Put reproducible inputs and unique
@@ -33,6 +33,24 @@ are historical, not a claim of a fresh rerun or package release.
 **Closeout** links point to maintained completion records or pin pre-compaction
 entries in committed Git history, preserving reproducers, root causes,
 validation, tradeoffs and links to focused records.
+
+<a id="grv-issue-219"></a>
+
+### GRV-Issue-219 — Coverage startup affected the empty pair allocation check
+
+**P2 · Fixed 2027-01-01.** The first instrumented Gravitas call could
+initialize Coverlet's counters inside the zero-byte assertion. On Windows
+x64, run the core ReleaseLean tests in a fresh process with
+`--filter FullyQualifiedName~PairState_FirstContact_ShouldPrepareBothRoles`,
+`--collect:"XPlat Code Coverage"` and the project's `coverlet.runsettings`.
+The first empty read reported 276,888 bytes on `fe52c010` and 277,008
+on `050e7cf3`. Both cases passed on both revisions without coverage.
+
+Read the count on a separate default state before measuring. Construction
+of the fresh state, its first cursor reads and the later opposite-role
+insertion retain their zero-byte checks. Both isolated cases passed with
+coverage in Release and ReleaseLean. Reopen on any allocation in these
+windows after counter initialization.
 
 <a id="grv-issue-218"></a>
 

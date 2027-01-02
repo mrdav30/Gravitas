@@ -6,8 +6,10 @@
 //=======================================================================
 
 using System;
+using System.Runtime.CompilerServices;
 using Gravitas.Colliders;
 using GridForge.Grids;
+using GridForge.Spatial;
 
 namespace Gravitas.Queries;
 
@@ -27,6 +29,8 @@ public sealed partial class GravitasQuery3DService
         private readonly bool _staticOnly;
         private ReadOnlySpan<Voxel> _remaining;
         private ReadOnlySpan<Voxel> _run;
+        private VoxelIndex _min, _max;
+        private bool _complete;
         private ReadOnlySpan<int> _members;
         private ReadOnlySpan<int> _kinematics;
         private ReadOnlySpan<int> _statics;
@@ -38,13 +42,19 @@ public sealed partial class GravitasQuery3DService
             _staticOnly = staticOnly;
         }
 
+        // A single synchronized volley can visit tens of thousands of members
+        // before tier promotion. Optimize the inner loop on its first use.
+#if NET10_0_OR_GREATER
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
         internal bool TryNext(out LSCollider candidate)
         {
             while (!_members.IsEmpty || NextRole())
             {
                 int id = _members[0];
                 _members = _members.Slice(1);
-                if (_context.Physics.TryGetColliderById(id, out var collider) && SharesAddress(collider!))
+                if (_context.Physics.TryGetColliderById(id, out var collider)
+                    && collider!.SharesAddress(_run, _complete, _min, _max))
                 {
                     candidate = collider!;
                     return true;
@@ -52,16 +62,6 @@ public sealed partial class GravitasQuery3DService
             }
 
             candidate = null!;
-            return false;
-        }
-
-        // Require an exact shared address before a query stamps the collider as
-        // visited. A nearby sparse voxel may nominate it before a later valid hit.
-        private readonly bool SharesAddress(LSCollider collider)
-        {
-            foreach (Voxel voxel in _run)
-                if (collider.CoversVoxel(voxel.WorldIndex))
-                    return true;
             return false;
         }
 
@@ -97,10 +97,13 @@ public sealed partial class GravitasQuery3DService
                 if (partition.ContainedStaticObjects is { } stationary)
                     _statics = stationary.AsReadOnlySpan();
                 if (!_staticOnly && partition.ContainedDynamicObjects is { Count: > 0 } dynamicIds)
-                {
                     _members = dynamicIds.AsReadOnlySpan();
+
+                // One candidate can check the trace directly and stop on its first match.
+                _complete = _members.Length + _kinematics.Length + _statics.Length > 1
+                    && PartitionCoverage.IsCompleteBox(_run, out _min, out _max);
+                if (!_members.IsEmpty)
                     return true;
-                }
             }
 
             if (!_kinematics.IsEmpty)

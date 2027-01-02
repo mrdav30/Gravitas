@@ -748,6 +748,11 @@ public sealed partial class GravitasQuery3DService
         return true;
     }
 
+    // This filter runs for every sweep candidate returned by PhysicalCandidates,
+    // including early volleys that finish before the runtime promotes the loop.
+#if NET10_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
     private bool IsSweepCandidate(LSCollider current)
     {
         if (current.RaycastVersion == RaycastVersion

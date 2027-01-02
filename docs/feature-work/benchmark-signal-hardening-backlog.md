@@ -41,50 +41,14 @@ the work order across plans.
 
 ## Active Signals
 
-**2027-01-01 · Eight assigned decisions.** The [battle baseline](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
-puts 057 first, then 059 and 058. Preserve the [063](#grv-benchmark-063)
-zero-byte guard. Decide 061 at host verification. Parity retains 049–051 and the NativeAOT plan
+**2027-01-01 · Six assigned decisions.** Next measure 058 in
+[Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).
+Protect the [057 replacement](#grv-benchmark-057) and
+[059 volley](#grv-benchmark-059) boundaries and [063](#grv-benchmark-063).
+Decide 061 at host verification. Parity retains 049–051 and the NativeAOT plan
 owns 062. Follow [Active Coordination](feature-work-overview.md#active-coordination)
 for sequencing. The [investigation records](done/capacity-signal-evidence.md)
-preserve the full comparisons, including adverse runs.
-
-<a id="grv-benchmark-057"></a>
-
-#### GRV-Benchmark-057 — Replacing a formation in one tick can exhaust the scenario budget
-
-[Capacity Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-057)
-
-At 32 Hz on `ce0ed519`, full 2,048-body planar replacement missed
-31.25 ms on 15/50 ticks versus 1/200 in four batches of 512. Either
-schedule allocated about 372 MB per launch including host construction.
-Compare construction with reuse, preserving retirement order and work.
-Separate entry, wake and recovery. Check the 20 Hz march allocation
-difference and report the sustainable rate, burst limit and memory
-plateau under fire. Keep [063](#grv-benchmark-063) independent.
-
-[Scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
-
-All 24 spatial refill ticks exceeded 10 ms at 1,024. Isolate physics
-after 96 arrivals from commands and recovery at fixed fire volume.
-
-<a id="grv-benchmark-059"></a>
-
-#### GRV-Benchmark-059 — Projectile impacts exceed the 32 Hz physics budget
-
-[Capacity Phase 8](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-059)
-
-Against `798c3cf7`, median repeat spatial impacts took 6.96 ms at
-512 shots and 13.17 ms at 1,024. All 152 upper-tier reference impacts
-missed 10 ms. Coarse-voxel impact regressions remain open. Compare
-both CCD policies on fixed geometry through launch, impact and
-retirement. Verify hits, misses, retained memory and cold as well as
-repeated costs. Protect 512 synchronized shots and establish the first
-limiting burst in the battle separately from range capacity.
-
-[Scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
-
-At 1,024 in open 3D, 14 of 24 impacts exceeded 10 ms with 128 shots.
-Check the packed ranks that exhausted CCD handoffs in both dimensions.
+retain prior comparisons.
 
 <a id="grv-benchmark-058"></a>
 
@@ -98,6 +62,8 @@ exceeded 10 ms. Four misses at 512 in two launches did not recur in
 four more pairs. Earlier planar controls also showed sustained clash
 misses at 512. Recheck both fronts and dimensions, including 256.
 
+Check cumulative per-shot work and recoil during [packed rank handoffs](done/capacity-volley-and-replacement-evidence.md#packed-stress)
+before accepting a higher density or changing limits.
 Measure simultaneous contact density at fixed population. Compare
 repeated geometry checks with velocity changes across six passes,
 then the next targeting tick. Report the sustainable front, first
@@ -132,6 +98,18 @@ fixed-state spatial hashing alone exceeded a tick. Recheck at host cadence.
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup
 
 [Capacity Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-061)
+
+**Accepted for draft review, 2027-01-01.** Keep the early tradeoff open.
+[Spatial volley startup](done/capacity-volley-and-replacement-evidence.md#final-volley-check)
+against `fe52c010`. After eight rehearsal waves, the initial box-only
+change raised early 512-shot impact misses from 13 to 33 of 48.
+After optimizing the query loops and separating individual address
+checks, 14 paired launches recorded 21/112 versus 36/112 on the
+reference. Mean impact fell from 10.32 to 8.94 ms, but pooled median
+rose from 8.38 to 9.18 ms. At 1,024, first-eight-wave scenario p99
+rose from 16.00 to 17.03 ms and misses from 8 to 10 of 7,168.
+Repeat at host cadence. Check frame 30 and automatic CCD launch and
+flight separately. Reopen 059 if a host loses headroom at 512.
 
 **Provisionally accepted for review, 2027-01-01.** Across 20 paced
 1,024-body spatial pairs against `0a792ccd`, scenario p99 improved
@@ -368,6 +346,8 @@ signal anchors remain on the rows below.
 
 | Signal                                                                                                                                                                                                    | Closed     | Outcome                                                                                                                                                                                                                        | Evidence                                                                                                                                 |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="grv-benchmark-059"></a>GRV-Benchmark-059 — Synchronized volleys | 2027-01-01 | Measured boundary. After wave eight, 512 spatial shots fit and 1,024 missed 66/304 physics ticks at impact. Reopen for a larger host burst or lost reserve. Keep packed ranks with 058 and startup with 061. | [Range and battle](done/capacity-volley-and-replacement-evidence.md#synchronized-shots) · [Earlier evidence](done/capacity-signal-evidence.md#grv-benchmark-059) |
+| <a id="grv-benchmark-057"></a>GRV-Benchmark-057 — Formation replacement | 2027-01-01 | Measured boundary. Reused 2,048-body planar waves fit. At 32 Hz under fire, 48 spatial arrivals every two seconds fit at 512, while 96 at 1,024 still stressed contact response. Reopen for wider fronts, greater churn, lost reserve or changed exact arithmetic. | [Replacement decisions](done/capacity-volley-and-replacement-evidence.md#replacing-actors) · [Earlier evidence](done/capacity-signal-evidence.md#grv-benchmark-057) |
 | <a id="grv-benchmark-063"></a>GRV-Benchmark-063 — Intermittent allocation in the spatial link pool guard | 2027-01-01 | Warm the first removal for each closed storage type. All 1,024 fresh rentals and the first contact of fresh replacements still require zero bytes. Reopen on a warm allocation or missed rental. | [Linux isolation](#link-pool-first-use) |
 | <a id="grv-benchmark-033"></a>GRV-Benchmark-033 — Distributed spatial wake and first-contact cost | 2026-12-29 | Deferred sleeping cells and compact contact reuse removed the repeated allocation and reduced unit-world first wake from 14,553,952 to 103,120 B. Retain as a 60 Hz control. Reopen on recurring growth, replay drift or repeated physics overruns attributable to distribution. | [Results and remaining tails](done/capacity-movement-evidence.md#distributed-wake-closeout) · [Original sizes](done/2026-10-06-evolving-game-capacity-and-soak-plan.md#matched-1024-actor-3d-xz-cell-sizes) |
 | <a id="grv-benchmark-055"></a>GRV-Benchmark-055 — Off-center discrete rotation | 2026-12-29 | Synchronized crossings at 1,024 bodies now replace 160 regional memberships per step, down from 9,216 voxel memberships. Keep both pivot layouts and the shifted controls. Reopen on renewed departure cost, repeated motion overruns, warm allocations or replay drift. | [Rotation and remaining tails](done/capacity-movement-evidence.md#regional-rotation) · [Earlier evidence](https://github.com/mrdav30/Gravitas/blob/68c5b417ccdba8b376e08d3edbbfb13105036643/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-055) |

@@ -496,6 +496,8 @@ public abstract partial class LSCollider : IRecordable, IColliderHierarchyNode, 
     /// <summary>Gets the maximum corner of <see cref="Bounds"/>.</summary>
     public Vector3d BoundsMax => _bounds.Max;
 
+    internal bool SharesAddress(ReadOnlySpan<Voxel> run, bool complete, VoxelIndex min, VoxelIndex max) =>
+        _partitionState.Coverage?.SharesAddress(run, complete, min, max) == true;
     internal PartitionCoverage Coverage => _partitionState.Coverage ??= new();
     internal PartitionCoverage MixedCoverage => _mixedPartitionState.Coverage ??= new();
     internal bool CoversVoxel(WorldVoxelIndex index) => _partitionState.Coverage?.CoversVoxel(index) == true;
