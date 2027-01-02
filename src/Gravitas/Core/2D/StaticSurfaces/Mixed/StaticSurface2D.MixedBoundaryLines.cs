@@ -136,7 +136,7 @@ public sealed partial class StaticSurface2D
                 MixedEmbedded2DGeometry.GetCenter3D(member), member.ConvexRotation, prism.Offsets[line.Edge],
                 prism.Offsets[(line.Edge + 1) % prism.Offsets.Length], prism.Offsets[(line.Edge + 2) % prism.Offsets.Length],
                 line.Clip, line.Lower, line.Upper, line.Vertical, out _);
-            System.Diagnostics.Debug.Assert(prepared);
+            ChronicleAssert.That(prepared);
             WideDirection3d normal = MixedBoundaryLineNormal(line);
             int component = _mixedComponents[line.Member];
             int group = AddMixedCapsuleSample(new(component, member.Id, line.Member, normal,

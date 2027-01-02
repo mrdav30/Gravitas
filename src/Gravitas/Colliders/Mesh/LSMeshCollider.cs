@@ -503,7 +503,7 @@ public sealed class LSMeshCollider : LSCollider
             bool represented = WideTriangleRelations.TryGetClosestPointAnchor(triangle, Mesh.GeometryFrame,
                 RationalPoint3d.FromScalarPoint(query.Origin), Mesh.Origin,
                 squaredDistanceNumerator, squaredDistanceDenominator, out closest);
-            System.Diagnostics.Debug.Assert(represented);
+            ChronicleAssert.That(represented);
         }
         normal = OrientNormalTowardPoint(
             Mesh.GetFaceNormalWorld(triangleIndex),

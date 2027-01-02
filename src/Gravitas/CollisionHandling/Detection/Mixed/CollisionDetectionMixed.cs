@@ -457,7 +457,7 @@ public static partial class CollisionDetectionMixed
             cone.Center,
             out Vector3d centerToEmbedded);
         bool rotationRepresented = cone.Rotation.Inverse().TryRotate(centerToEmbedded, out Vector3d localEmbeddedPoint);
-        System.Diagnostics.Debug.Assert(offsetRepresented && rotationRepresented);
+        ChronicleAssert.That(offsetRepresented && rotationRepresented);
         _ = FixedSegment.TryGetClosestCenteredFiniteConeSurfaceOffset(
             localEmbeddedPoint,
             Vector3d.Zero,

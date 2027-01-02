@@ -218,7 +218,7 @@ public static partial class CollisionDetection
                 for (int sample = 0; sample < count; sample++)
                 {
                     bool found = faces.TryGetSample(region, sample, out Vector3d p, out Vector3d q, out Fixed64 depth);
-                    System.Diagnostics.Debug.Assert(found);
+                    ChronicleAssert.That(found);
                     // Preserve the sampled world-lattice point without narrowing
                     // its offset from a collider origin. Existing additive anchor
                     // terms retain any large cancellation exactly.

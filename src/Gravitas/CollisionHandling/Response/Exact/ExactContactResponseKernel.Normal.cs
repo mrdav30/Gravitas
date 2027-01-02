@@ -518,7 +518,7 @@ internal static partial class ExactContactResponseKernel
             // denominator. Adding numerators therefore adds only carry bits,
             // rather than multiplying denominators on every solver iteration.
 #if DEBUG
-            System.Diagnostics.Debug.Assert(WideArithmetic.CompareMagnitudeEqualLength(
+            ChronicleAssert.That(WideArithmetic.CompareMagnitudeEqualLength(
                 exactImpulse.NormalDenominator, impulseDenominator) == 0);
 #endif
             exactImpulse.NormalNumerator.CopyTo(accumulatedAtImpulseDenominator);

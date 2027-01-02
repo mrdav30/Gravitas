@@ -6,7 +6,6 @@
 //=======================================================================
 
 using System;
-using System.Diagnostics;
 using FixedMathSharp;
 using FixedMathSharp.Geometry;
 using Gravitas.Colliders;
@@ -24,7 +23,7 @@ internal readonly partial struct ConvexShape
         out FixedPointAnchor targetAnchor,
         out Vector3d normal)
     {
-        Debug.Assert(_offset == Vector3d.Zero && source._offset == Vector3d.Zero);
+        ChronicleAssert.That(_offset == Vector3d.Zero && source._offset == Vector3d.Zero);
         FixedContactAnchors contact;
         if (_kind == ConvexShapeKind.Triangle)
         {
@@ -96,7 +95,7 @@ internal readonly partial struct ConvexShape
     {
         targetAnchor = default;
         normal = default;
-        Debug.Assert(_kind == ConvexShapeKind.Triangle);
+        ChronicleAssert.That(_kind == ConvexShapeKind.Triangle);
         PhysicsMesh mesh = _triangleOwner!.Mesh;
         Vector3d planeNormal = GetInitialExitNormal(source, mesh.GetFaceNormalWorld(_triangleIndex));
         FixedPointAnchor support = source.GetSupportAnchor(-planeNormal);
@@ -121,7 +120,7 @@ internal readonly partial struct ConvexShape
             // finite projection, whose mesh-center offset is reach-bounded.
             bool represented = WideTriangleRelations.TryGetProjectedPointAnchor(triangle, mesh.GeometryFrame,
                 RationalPoint3d.FromAnchor(support), mesh.Origin, out targetAnchor);
-            Debug.Assert(represented);
+            ChronicleAssert.That(represented);
         }
         normal = planeNormal;
         return true;
@@ -289,7 +288,7 @@ internal readonly partial struct ConvexShape
         for (int index = 1; index < hull.TriangleCount; index++)
         {
             Vector3d axis = hull.GetFaceNormalWorld(index);
-            Debug.Assert(axis != Vector3d.Zero);
+            ChronicleAssert.That(axis != Vector3d.Zero);
             axis = GetInitialExitNormal(source, axis);
             FixedPointAnchor targetSupport = GetSupportAnchor(axis);
             FixedPointAnchor sourceSupport = source.GetSupportAnchor(-axis);

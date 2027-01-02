@@ -252,7 +252,7 @@ public sealed partial class StaticSurface2D : IPrismCapsuleContactDomain
         _mixedSphereGroups.Add(row); _mixedCapsuleCore.Add(core); _mixedRegionParents.Add(group);
         _mixedCapsuleSelected.Add(selected);
         bool represented = row.Contact.SecondAnchor.TryGetPointInFrame(_mixedMoving!.Center, out Vector3d point);
-        System.Diagnostics.Debug.Assert(represented);
+        ChronicleAssert.That(represented);
         _mixedSamples.Add(new(group, row.Supplier, point, row.Contact));
         return group;
     }
@@ -334,7 +334,7 @@ public sealed partial class StaticSurface2D : IPrismCapsuleContactDomain
                 for (int other = 0; other < _mixedSphereGroups.Count; other++)
                     if (_mixedCapsuleSelected[other] && _mixedSphereGroups[other].Component == row.Component)
                     {
-                        System.Diagnostics.Debug.Assert(_mixedSphereGroups[other].Recovery);
+                        ChronicleAssert.That(_mixedSphereGroups[other].Recovery);
                         int order = WideConvexPrismRelations.CompareProjectionDepths(_mixedSphereGroups[other].Depth, row.Depth);
                         if (order < 0 || order == 0 && other < group) { better = true; break; }
                     }

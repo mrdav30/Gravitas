@@ -595,7 +595,7 @@ public sealed partial class StaticSurface2D : IScaledConvexHullContactDomain
     bool IScaledConvexHullContactDomain.ContainsPoint(bool first, int start, int end, in Signed832 numerator,
         in Signed832 denominator, in WideDirection3d normal)
     {
-        System.Diagnostics.Debug.Assert(!first);
+        ChronicleAssert.That(!first);
         Span<ulong> values = stackalloc ulong[52]; Span<int> signs = stackalloc int[4];
         var n = ContactQuadratic.At(values, signs, 0, 13); var d = ContactQuadratic.At(values, signs, 1, 13);
         n.Set(numerator); d.Set(denominator);
@@ -697,7 +697,7 @@ public sealed partial class StaticSurface2D : IScaledConvexHullContactDomain
     private void AddMixedSample(FixedContactAnchors contact)
     {
         bool represented = contact.SecondAnchor.TryGetPointInFrame(_mixedMoving!.Center, out Vector3d point);
-        System.Diagnostics.Debug.Assert(represented);
+        ChronicleAssert.That(represented);
         _mixedSamples.Add(new(_mixedGroup, _mixedSupplier, point, contact));
     }
 

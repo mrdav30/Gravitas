@@ -74,7 +74,7 @@ internal sealed partial class MeshSlabFaceRegions
         FiniteSlabRayExtrema.AccumulatePlane(frame, prismOffsets, _orientation, ref maximum,
             _hasPlaneSamples ? _visitor : null, includeInteriorSample: !_hasPlaneSamples);
         _peaks[_member + 1] = maximum.Metadata;
-        System.Diagnostics.Debug.Assert(maximum.HasValue);
+        ChronicleAssert.That(maximum.HasValue);
         _supportDimension = frame.GetSupportDimension(prismOffsets, _orientation);
     }
 
@@ -160,7 +160,7 @@ internal sealed partial class MeshSlabFaceRegions
             _region = _usesSupportGraph ? MeshSurfaceBoundaryTopology.FindSupportEdgeRegion(mesh, wholeOwner,
                 boundary[edge], boundary[edge + 1], connectivity, this, embedded) : 0;
             // A support-intersecting canonical span contains an admitted real subedge.
-            System.Diagnostics.Debug.Assert(_region >= 0);
+            ChronicleAssert.That(_region >= 0);
             VisitTriangle(new FixedTriangle(segment.Start, segment.End, segment.End), prismOffsets, boundary: true);
         }
     }
@@ -204,12 +204,12 @@ internal sealed partial class MeshSlabFaceRegions
         if (_member >= 0 && _completeSupports[_joined.FindResponseComponent(_member)] && !ContainsSupportPoint(candidate)) return;
         bool represented = candidate.TryGetContactAnchor(_frame, out Fixed64 depth, out bool clamped,
             out Vector3d point, out FixedPointAnchor exit);
-        System.Diagnostics.Debug.Assert(represented);
+        ChronicleAssert.That(represented);
         Vector3d authored = point;
         if (_member >= 0 || _frame.Section.RadialFrame.ShapeFrame.HasExactScale)
         {
             bool rounded = candidate.TryGetSourcePointInSamplingFrame(_frame, out point);
-            System.Diagnostics.Debug.Assert(rounded);
+            ChronicleAssert.That(rounded);
         }
         var sample = new Sample(_region, point, exit, depth, clamped, _member, authored);
         foreach (Sample retained in _events.AsReadOnlySpan())
@@ -255,7 +255,7 @@ internal sealed partial class MeshSlabFaceRegions
             if (!duplicate) _pool.Add(sample);
         }
         // Every nonempty support region retains an intrinsic pole or a real boundary endpoint.
-        System.Diagnostics.Debug.Assert(_pool.Count > 0);
+        ChronicleAssert.That(_pool.Count > 0);
         _pool.SortInPlace(PointComparer);
         int count = dimension == 0 ? 1 : dimension == 1 ? Math.Min(2, _pool.Count)
             : Math.Min(ContactManifold.MaxContactsPerGroup, _pool.Count);

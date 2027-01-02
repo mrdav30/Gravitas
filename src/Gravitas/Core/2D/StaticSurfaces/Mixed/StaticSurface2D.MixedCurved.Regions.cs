@@ -28,7 +28,7 @@ public sealed partial class StaticSurface2D
                 || !SameMixedCurvedPlane(seed.Axis, seed.Reference, source.Axis, source.Reference)) continue;
             // An own physical proof forces a physical source response; far
             // certificates are prepared only for components without one.
-            System.Diagnostics.Debug.Assert(source.Physical == physical);
+            ChronicleAssert.That(source.Physical == physical);
             _mixedMember = source.Member; var window = source.Window;
             _mixedCurvedCertificateGroups[index] = _mixedCurvedGroups.Count;
             AddMixedCurvedSample(source.Contact, window.Face, physical, window.Interval, window.Lower, window.Upper);

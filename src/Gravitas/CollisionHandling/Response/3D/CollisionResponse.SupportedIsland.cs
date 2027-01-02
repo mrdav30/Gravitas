@@ -78,7 +78,7 @@ public static partial class CollisionResponse
         Span<IslandNormal> rows = stackalloc IslandNormal[SmallContactNormalSolver.MaxRows];
         int firstCount = first.Manifold.Count;
         int count = firstCount + second.Manifold.Count;
-        System.Diagnostics.Debug.Assert(count <= rows.Length);
+        ChronicleAssert.That(count <= rows.Length);
         if (!(TryReadIslandNormals(first, lower, upper, rows[..firstCount])
             & TryReadIslandNormals(second, lower, upper, rows[firstCount..count])))
             return false;
@@ -181,7 +181,7 @@ public static partial class CollisionResponse
         if (supported == null || !HasUnconstrainedIslandMobility(supported))
             return false;
         // Two contacts in this connected island must share the only moving support endpoint.
-        System.Diagnostics.Debug.Assert(load.ColliderA.Body == supported || load.ColliderB.Body == supported);
+        ChronicleAssert.That(load.ColliderA.Body == supported || load.ColliderB.Body == supported);
         SolidBody? loaded = load.ColliderA.Body == supported ? load.ColliderB.Body : load.ColliderA.Body;
         if (loaded == null || !HasUnconstrainedIslandMobility(loaded))
             return false;

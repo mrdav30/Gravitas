@@ -77,7 +77,7 @@ public readonly struct MeshSurfaceMassProperties
             out Vector3d centerOfMass,
             out Fixed3x3 unitCenterTensor,
             out integrals, sourceFrame, exactScale);
-        System.Diagnostics.Debug.Assert(valid);
+        ChronicleAssert.That(valid);
 
         return new MeshSurfaceMassProperties(
             totalArea,

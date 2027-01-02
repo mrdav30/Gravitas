@@ -45,7 +45,7 @@ internal sealed class MeshSlabSurfaceBoundary
         }
         // A farthest owner/slab pair supplies an actual boundary vertex with a
         // global support normal, so the complete vertex charts cannot be empty.
-        System.Diagnostics.Debug.Assert(found);
+        ChronicleAssert.That(found);
         manifold.AddContact(new ContactAnchor(best.FirstAnchor), new ContactAnchor(best.SecondAnchor),
             best.Depth, best.Normal, collider.Material, targetMaterial, best.DepthIsClamped,
             featureNamespaceA: namespace3D, featureNamespaceB: namespace2D,
@@ -105,7 +105,7 @@ internal sealed class MeshSlabSurfaceBoundary
                 int feature = checked(3 * span);
                 RationalSegmentInterval clip = faces.GetRetainedInterval(ref span);
                 // An intersected trusted perimeter has an admitted incident triangle.
-                System.Diagnostics.Debug.Assert(region >= 0);
+                ChronicleAssert.That(region >= 0);
                 KeepFeature(piece.First, piece.Second, feature, region, false, offsets, clip);
             }
             for (int edge = 0; edge < boundary.Length; edge += 2)
@@ -124,7 +124,7 @@ internal sealed class MeshSlabSurfaceBoundary
         }
         // Joined prism frames always retain their prepared boundary above.
         // Isolated Prepare clears this member-owned offset memory.
-        System.Diagnostics.Debug.Assert(faces.PrismOffsets.IsEmpty);
+        ChronicleAssert.That(faces.PrismOffsets.IsEmpty);
         for (int edge = 0; edge < boundary.Length; edge += 2)
         {
             int first = boundary[edge], second = boundary[edge + 1];

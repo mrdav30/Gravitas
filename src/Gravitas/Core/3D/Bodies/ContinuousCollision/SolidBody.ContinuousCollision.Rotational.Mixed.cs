@@ -276,7 +276,7 @@ public partial class SolidBody
     {
         outward = default; plane = default;
         if (Collider is not LSCapsuleCollider) return false;
-        System.Diagnostics.Debug.Assert(initialNormal != Vector3d.Zero);
+        ChronicleAssert.That(initialNormal != Vector3d.Zero);
         outward = -initialNormal;
         if (!HasInvariantContinuousProjection(outward, displacement, startRotation, targetRotation, isKinematic))
             return false;

@@ -156,7 +156,7 @@ public static partial class CollisionResponse2D
             return false;
 
         // Both contacts belong to the same two-pair island and share the movable lower body.
-        System.Diagnostics.Debug.Assert(load.ColliderA.Body == supported || load.ColliderB.Body == supported);
+        ChronicleAssert.That(load.ColliderA.Body == supported || load.ColliderB.Body == supported);
         SolidBody2D? loaded = load.ColliderA.Body == supported ? load.ColliderB.Body : load.ColliderA.Body;
         if (!HasSupportMobility(loaded) || loaded!.Mass <= supported!.Mass)
             return false;

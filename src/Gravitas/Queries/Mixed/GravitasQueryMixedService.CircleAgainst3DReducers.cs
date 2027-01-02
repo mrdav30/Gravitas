@@ -513,7 +513,7 @@ public sealed partial class GravitasQueryMixedService
             if (requireClosingContact && mesh.StaticSurface is { } surface)
             {
                 // Internal CCD admission always supplies its registered source.
-                System.Diagnostics.Debug.Assert(sourceCollider != null);
+                ChronicleAssert.That(sourceCollider != null);
                 if (!surface.AdmitContinuousWitness(null, sourceCollider, sweepCenter, mesh, triangleIndex,
                     candidate.Anchor3D, circleSlabHalfThickness: filledHit ? null : halfThickness)) continue;
             }

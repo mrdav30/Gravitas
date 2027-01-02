@@ -183,8 +183,18 @@ public static partial class CollisionDetection
         ReadOnlySpan<int> indices = mesh.Triangles;
         ReadOnlySpan<Vector3d> points = mesh.GeometryVertices;
         Span<Vector3d> triangle = stackalloc Vector3d[3];
-        ReadOnlySpan<int> face = stackalloc int[] { 0, 1, 2 };
-        ReadOnlySpan<int> edges = stackalloc int[] { 0, 1, 1, 2, 2, 0 };
+        // Constant stackalloc initializers can allocate field handles in Debug.
+        Span<int> face = stackalloc int[3];
+        face[0] = 0;
+        face[1] = 1;
+        face[2] = 2;
+        Span<int> edges = stackalloc int[6];
+        edges[0] = 0;
+        edges[1] = 1;
+        edges[2] = 1;
+        edges[3] = 2;
+        edges[4] = 2;
+        edges[5] = 0;
         for (int i = 0; i < indices.Length; i += 3)
         {
             triangle[0] = points[indices[i]];

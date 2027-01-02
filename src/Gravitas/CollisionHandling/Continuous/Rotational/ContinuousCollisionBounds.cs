@@ -163,7 +163,7 @@ internal static class ContinuousCollisionBounds
         bool transformed = physicalFrame.TryGetBoundsIn(expanded.Min, expanded.Max, mesh.GeometryFrame,
             out FixedBoundBox candidatesBounds);
         // Collider scale admission guarantees an invertible target mapping.
-        System.Diagnostics.Debug.Assert(transformed);
+        ChronicleAssert.That(transformed);
         var candidates = collider.Context.CollisionScratch.MeshTriangleCandidatesA;
         mesh.GetTrianglesInGeometryBounds(new FixedBoundVolume(candidatesBounds.Min, candidatesBounds.Max), candidates);
         if (candidates.Count == 0) return true;

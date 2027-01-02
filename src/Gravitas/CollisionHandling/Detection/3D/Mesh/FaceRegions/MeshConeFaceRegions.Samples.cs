@@ -66,7 +66,7 @@ internal sealed partial class MeshConeFaceRegions
         foreach (PoolEvent descriptor in _poolEvents.AsReadOnlySpan())
             if (descriptor.Region == region && !KeepSample(descriptor, orientation))
             { _sampleCounts[region] = -1; return; }
-        System.Diagnostics.Debug.Assert(_samplePool.Count > 0);
+        ChronicleAssert.That(_samplePool.Count > 0);
         int count = Math.Min(ContactManifold.MaxContactsPerGroup, _samplePool.Count);
         int offset = region * ContactManifold.MaxContactsPerGroup;
         _samples[offset] = _samplePool[0];
@@ -143,11 +143,11 @@ internal sealed partial class MeshConeFaceRegions
         bool exists = ConePlaneRayEvents.TryEvaluateEvent(sample.Source, _frame, sample.Event, GetClip(sample.Member, sample.Span), point, root,
             ref positive, ref negative, requestedOrientation: orientation);
         ConePlaneRaySelection selected = orientation > 0 ? positive : negative;
-        System.Diagnostics.Debug.Assert(exists && selected.HasValue);
+        ChronicleAssert.That(exists && selected.HasValue);
         bool represented = TryMaterializeSample(selected, orientation, sample.MeshPoint, out Sample result);
         // The source/frame is unchanged and every eligible exit range was
         // checked exactly before reduction; replay preserves that certificate.
-        System.Diagnostics.Debug.Assert(represented);
+        ChronicleAssert.That(represented);
         return result;
     }
 
@@ -169,7 +169,7 @@ internal sealed partial class MeshConeFaceRegions
         // Round authored identity directly from the exact point. The paired
         // exit owner independently rounds its cone-local anchor; neither is
         // recovered by inverting the once-rounded common-frame outputs.
-        System.Diagnostics.Debug.Assert(meshLocal);
+        ChronicleAssert.That(meshLocal);
         ulong identity = ContactManifold.CreateContactId(ContactAnchor.FromWorldPoint(p), 0, ContactAnchor.FromWorldPoint(coneLocal), 0);
         sample = new Sample(selection.MaximumSource, selection.MaximumEvent, meshPoint, exit, depth, identity, _currentMember, _currentSupplier, _currentSpan, p, coneLocal);
         return true;

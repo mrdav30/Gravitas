@@ -67,7 +67,7 @@ internal sealed class MeshConeSurfaceBoundary
                 int feature = checked(3 * span);
                 RationalSegmentInterval clip = faces.GetRetainedBoundaryInterval(meshCollider, surfaceTriangle, ref span);
                 // An intersecting canonical perimeter belongs to an admitted incident triangle.
-                System.Diagnostics.Debug.Assert(region >= 0);
+                ChronicleAssert.That(region >= 0);
                 KeepSurfaceFeature(piece.First, piece.Second, feature, region, false, clip);
             }
             // A certified exposed/joined transition lies at an authored
@@ -96,12 +96,12 @@ internal sealed class MeshConeSurfaceBoundary
                 // A convex cone cuts this straight edge in one connected
                 // interval. Its admitted authored subedges join through their
                 // welded endpoints, so this corner shares the edge's region.
-                System.Diagnostics.Debug.Assert(region >= 0);
+                ChronicleAssert.That(region >= 0);
                 KeepSurfaceFeature(first, second, feature + 1, region, pointOnly: true);
             }
             if (_visitedCorners.Add(second) && frame.ContainsPoint(vertices[second]))
             {
-                System.Diagnostics.Debug.Assert(region >= 0);
+                ChronicleAssert.That(region >= 0);
                 KeepSurfaceFeature(second, first, feature + 2, region, pointOnly: true);
             }
         }
@@ -140,7 +140,7 @@ internal sealed class MeshConeSurfaceBoundary
         // apex exit cannot depenetrate a touching or barely penetrating side.
         // Clipped families retain their source certificate's constant depth.
         Span<bool> coMinimalFamilies = stackalloc bool[SegmentConeSurfaceCandidates.MaximumCandidates];
-        System.Diagnostics.Debug.Assert(_families.Count <= coMinimalFamilies.Length);
+        ChronicleAssert.That(_families.Count <= coMinimalFamilies.Length);
         for (int index = 0; index < _families.Count; index++)
             coMinimalFamilies[index] = SegmentConeSurfaceCandidates.CompareDepths(_families[index].Candidate.Certificate, minimum) == 0;
         for (int index = 0; index < _isolated.Count; index++)
@@ -150,7 +150,7 @@ internal sealed class MeshConeSurfaceBoundary
         // Each retained family emitted at least one admitted sample. A minimum
         // family or isolated certificate therefore seeds this pool before any
         // duplicate can be discarded.
-        System.Diagnostics.Debug.Assert(_surfacePool.Count > 0);
+        ChronicleAssert.That(_surfacePool.Count > 0);
         Span<int> chosen = stackalloc int[ContactManifold.MaxContactsPerGroup];
         // All survivors have the same exact depth. Their canonical construction
         // order supplies the first sample; coverage chooses the remaining three.
@@ -318,14 +318,14 @@ internal sealed class MeshConeSurfaceBoundary
         if (selectedExit.HasValue)
         {
             bool hasExit = candidate.Certificate.TryGetNormalDotSign(selectedExit.Value, out int exitSign);
-            System.Diagnostics.Debug.Assert(hasExit);
+            ChronicleAssert.That(hasExit);
             if (exitSign > 0) return false;
         }
         ReadOnlySpan<WideAxis3> fan = joinedFan.IsEmpty ? localFan[..count] : joinedFan;
         foreach (WideAxis3 ray in fan)
         {
             bool hasNormal = candidate.Certificate.TryGetNormalDotSign(ray, out int sign);
-            System.Diagnostics.Debug.Assert(hasNormal);
+            ChronicleAssert.That(hasNormal);
             if (sign > 0) return false;
         }
         return true;

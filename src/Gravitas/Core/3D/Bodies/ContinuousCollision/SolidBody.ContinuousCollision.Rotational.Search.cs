@@ -303,7 +303,7 @@ public partial class SolidBody
         // Production collider types are closed; compound sources were excluded
         // above. A global supporting plane is valid for every mesh vertex even
         // when that source mesh uses concave triangle-surface collision policy.
-        System.Diagnostics.Debug.Assert(Collider is LSMeshCollider || ConvexColliderSupport.IsSupported(Collider));
+        ChronicleAssert.That(Collider is LSMeshCollider || ConvexColliderSupport.IsSupported(Collider));
         RationalPoint3d sourceMin = Collider is LSMeshCollider
             ? GetExactMeshSupportPoint((LSMeshCollider)Collider, -normal)
             : RationalPoint3d.FromAnchor(new ConvexShape(Collider, Vector3d.Zero).GetSupportAnchor(-normal));

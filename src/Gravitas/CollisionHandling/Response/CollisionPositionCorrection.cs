@@ -5,7 +5,6 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
-using System.Diagnostics;
 using FixedMathSharp;
 using FixedMathSharp.Geometry;
 
@@ -96,7 +95,7 @@ internal static class CollisionPositionCorrection
         Fixed64 Component(Fixed64 value)
         {
             bool fits = Fixed64.TryGetSignedRawRatio(Multiply(scale, value), denominator, out Fixed64 result);
-            Debug.Assert(fits);
+            ChronicleAssert.That(fits);
             return result;
         }
     }
@@ -144,7 +143,7 @@ internal static class CollisionPositionCorrection
                 depth, inverseMass, Fixed64.One, Fixed64.One,
                 inverseMassA, inverseMassB, Fixed64.Zero, Fixed64.Zero,
                 out distance);
-        Debug.Assert(fits);
+        ChronicleAssert.That(fits);
         return distance;
     }
 }

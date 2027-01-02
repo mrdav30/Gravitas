@@ -338,7 +338,7 @@ internal sealed partial class MeshSlabFaceRegions
     internal bool TryGetContinuousFamily(in ContactGroupKey group, out LSMeshCollider supplier, out int owner)
     {
         supplier = null!; owner = -1;
-        System.Diagnostics.Debug.Assert(_joined != null && _joined.Active);
+        ChronicleAssert.That(_joined != null && _joined.Active);
         // This producer's nonnegative regions are native face groups. Boundary
         // groups use negative regions and different surface ordinals.
         if (group.Region < 0 || group.Region >= _joined.Roots.Count) return false;
@@ -355,7 +355,7 @@ internal sealed partial class MeshSlabFaceRegions
 
     internal bool IsSameContinuousFamily(LSMeshCollider collider, int owner, LSMeshCollider supplier, int supplierOwner)
     {
-        System.Diagnostics.Debug.Assert(_joined != null && _joined.Active);
+        ChronicleAssert.That(_joined != null && _joined.Active);
         if (!_joined.MemberBySurface.TryGetValue((collider.Mesh, owner), out int member)
             || !_joined.MemberBySurface.TryGetValue((supplier.Mesh, supplierOwner), out int resolved)) return false;
         // The caller's handoff is phase-local and callback-free. Prepare owns

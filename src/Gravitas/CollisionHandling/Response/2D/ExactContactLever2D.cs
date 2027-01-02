@@ -185,7 +185,7 @@ internal static class ExactContactLever2D
     internal static Fixed64 ToPlanarAngular(Vector3d vector)
     {
         // Exact response operands preflight the planar delta before publication.
-        System.Diagnostics.Debug.Assert(vector.Y != Fixed64.MinValue);
+        ChronicleAssert.That(vector.Y != Fixed64.MinValue);
         return -vector.Y;
     }
 

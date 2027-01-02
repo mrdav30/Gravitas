@@ -114,7 +114,7 @@ public sealed partial class StaticSurface
         LSMeshCollider target, int triangle, in ContactAnchor witness,
         WideDirection3d? exactOutward = null, Fixed64? circleSlabHalfThickness = null)
     {
-        System.Diagnostics.Debug.Assert(triangle >= 0);
+        ChronicleAssert.That(triangle >= 0);
         Fixed64 reach = mover != null ? mover.CanonicalCenteredProxyRadius * Fixed64.Two
             : embedded!.CanonicalCenteredProxyRadius * Fixed64.Two + embedded.MixedHalfThickness;
         FixedBoundBox box = FixedBoundBox.FromCenterAndScopeClippedToDomain(center, Vector3d.One * reach);

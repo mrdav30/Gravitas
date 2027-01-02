@@ -1056,3 +1056,8 @@ lazy logging handlers, and `ChronicleGuard` guards. It does not depend on
 `Chronicler.Core`. Keep library-specific channels, formatters, and logger
 facades in their owning library. `UseLocalLsfStack=true` selects the sibling
 diagnostics project; standard and Lean builds use the same diagnostics package.
+
+Use `ChronicleAssert.That` for internal Debug invariants. Keep required solver
+work, geometry generation and cursor updates outside conditional calls. Guard
+assertion-only scans and setup with `#if DEBUG`. Keep public input checks and
+runtime failures active in both release profiles. Hosts own assertion routing.

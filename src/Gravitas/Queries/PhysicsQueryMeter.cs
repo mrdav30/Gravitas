@@ -30,7 +30,7 @@ internal struct PhysicsQueryMeter
     // can require more projections than fit in a single work counter.
     internal bool ChargeGeometryProduct(ulong count, ulong unitsPerItem)
     {
-        System.Diagnostics.Debug.Assert(unitsPerItem > 0);
+        ChronicleAssert.That(unitsPerItem > 0);
         if (count > (_budget.GeometryLimit - _geometry) / unitsPerItem)
             return false;
         _geometry += count * unitsPerItem;

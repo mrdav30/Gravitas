@@ -94,7 +94,7 @@ internal sealed partial class MeshCapsuleFaceRegions
             {
                 var positive = BorrowWinner(2 * region);
                 var negative = BorrowWinner(2 * region + 1);
-                System.Diagnostics.Debug.Assert(positive.HasValue && negative.HasValue);
+                ChronicleAssert.That(positive.HasValue && negative.HasValue);
                 _orientations[region] = positive.CompareDepth(negative) <= 0 ? 1 : -1;
             }
             ReduceSamples(region, metrics);
@@ -148,7 +148,7 @@ internal sealed partial class MeshCapsuleFaceRegions
                 var support = new CapsulePlaneRaySelection(values, signs, valueSigns, _fieldWords, _rootWords, _valueWords);
                 bool found = CapsulePlaneRayEvents.Reconstruct(CapsulePlaneRayEventSource.Plane,
                     _frame, descriptor, _fixedOrientation, ref support);
-                System.Diagnostics.Debug.Assert(found);
+                ChronicleAssert.That(found);
                 AdmitPoint(CapsulePlaneRayEventSource.Plane, _frame, descriptor, _fixedOrientation, support);
                 return;
             }
@@ -220,7 +220,7 @@ internal sealed partial class MeshCapsuleFaceRegions
                 && retained.Event.Matches(descriptor)) return;
         bool represented = TryGetSamplingPoint(candidate, frame, out Vector3d p);
         // Admission makes q a convex combination of finite authored vertices.
-        System.Diagnostics.Debug.Assert(represented);
+        ChronicleAssert.That(represented);
         foreach (Sample retained in _events.AsReadOnlySpan())
             if (retained.Region == region && retained.Point == p && CompareToPoint(retained, candidate) == 0) return;
         _events.Add(new Sample(source, descriptor, region, p, RetainPoint(candidate)));
@@ -274,7 +274,7 @@ internal sealed partial class MeshCapsuleFaceRegions
                 && sample.Event.Matches(maximum.MaximumEvent)) return sample;
         // Exact-point deduplication can retain an equivalent event descriptor.
         bool represented = TryGetSamplingPoint(maximum, _frame, out Vector3d p);
-        System.Diagnostics.Debug.Assert(represented);
+        ChronicleAssert.That(represented);
         return new Sample(maximum.MaximumSource, maximum.MaximumEvent, region, p, RetainPoint(maximum));
     }
 
@@ -351,7 +351,7 @@ internal sealed partial class MeshCapsuleFaceRegions
         Span<sbyte> valueSigns = stackalloc sbyte[CapsulePlaneRaySelection.ValueSignCount];
         var selection = new CapsulePlaneRaySelection(values, signs, valueSigns, _fieldWords, _rootWords, _valueWords);
         bool found = CapsulePlaneRayEvents.Reconstruct(sample.Source, _frame, sample.Event, _orientations[region], ref selection);
-        System.Diagnostics.Debug.Assert(found);
+        ChronicleAssert.That(found);
         return TryCreateContact(region, sample.Point, selection, out contact);
     }
 
@@ -362,7 +362,7 @@ internal sealed partial class MeshCapsuleFaceRegions
             out FixedPointAnchor exit, out Fixed64 depth, out bool clamped);
         // Admission bounds the radial exit and finite core separately; the
         // anchor remains valid even when its absolute world point cannot fit.
-        System.Diagnostics.Debug.Assert(represented);
+        ChronicleAssert.That(represented);
         contact = new FixedContactAnchors(new FixedPointAnchor(_meshOrigin, _meshRotation, point),
             exit, GetNormal(region), depth, clamped);
         return represented;

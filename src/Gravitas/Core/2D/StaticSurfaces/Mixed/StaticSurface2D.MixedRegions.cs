@@ -413,7 +413,7 @@ public sealed partial class StaticSurface2D
             => first ? MixedFullInterval : Intervals;
         public bool ContainsPoint(bool first, int start, int end, in Signed832 n, in Signed832 d, in WideDirection3d normal)
         {
-            System.Diagnostics.Debug.Assert(!first);
+            ChronicleAssert.That(!first);
             Span<ulong> values = stackalloc ulong[52]; Span<int> signs = stackalloc int[4];
             var numerator = ContactQuadratic.At(values, signs, 0, 13); var denominator = ContactQuadratic.At(values, signs, 1, 13);
             numerator.Set(n); denominator.Set(d);

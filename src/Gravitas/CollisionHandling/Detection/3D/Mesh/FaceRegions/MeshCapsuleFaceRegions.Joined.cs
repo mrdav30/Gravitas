@@ -184,7 +184,7 @@ internal sealed partial class MeshCapsuleFaceRegions
             int endpoint = _frame.Finite.Length == Fixed64.Zero ? 0 : orientation * _frame.Normal.Y.Sign > 0 ? 1 : 0;
             var descriptor = new CapsulePlaneRayEvent(CapsulePlaneRayEventKind.Support, endpoint);
             bool found = CapsulePlaneRayEvents.Reconstruct(CapsulePlaneRayEventSource.Plane, _frame, descriptor, orientation, ref support);
-            System.Diagnostics.Debug.Assert(found);
+            ChronicleAssert.That(found);
             AdmitJoinedPoint(CapsulePlaneRayEventSource.Plane, _frame, descriptor, orientation, support);
         }
         return true;
@@ -272,7 +272,7 @@ internal sealed partial class MeshCapsuleFaceRegions
         in CapsulePlaneRayFrame frame, CapsulePlaneRayEvent descriptor, int orientation, scoped in CapsulePlaneRaySelection candidate)
     {
         bool represented = candidate.TryGetPointInRigidFrame(frame, _center, _rotation, _center, _rotation, out Vector3d p);
-        System.Diagnostics.Debug.Assert(represented);
+        ChronicleAssert.That(represented);
         int point = RetainJoinedPoint(candidate, frame);
         var provenance = new JoinedWitness(member, state.CurrentMember, source, descriptor, state.CurrentClip);
         state.PointSources.Add(provenance);
@@ -393,7 +393,7 @@ internal sealed partial class MeshCapsuleFaceRegions
         if (index != 0)
         {
             bool found = CapsulePlaneRayEvents.Reconstruct(witness.Source, producer.Frame, witness.Event, orientation, witness.Clip, ref selection);
-            System.Diagnostics.Debug.Assert(found);
+            ChronicleAssert.That(found);
         }
         PhysicsMesh mesh = member.Collider.Mesh;
         bool represented = selection.TryGetPointInRigidFrame(producer.Frame, _center, _rotation, _center, _rotation, out Vector3d authored)

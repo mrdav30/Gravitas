@@ -78,7 +78,7 @@ internal static partial class ExactContactResponseKernel
         }
 #if DEBUG
         // The retained tangent bound is <2150 bits, below the 3072-bit cache.
-        System.Diagnostics.Debug.Assert(WideArithmetic.IsZeroMagnitude(quotient[result.Length..]));
+        ChronicleAssert.That(WideArithmetic.IsZeroMagnitude(quotient[result.Length..]));
 #endif
         quotient[..result.Length].CopyTo(result);
     }
@@ -93,7 +93,7 @@ internal static partial class ExactContactResponseKernel
         int bits = Math.Max(0, GetRadialQuotientBitBound(numerator, denominator, radicand));
 #if DEBUG
         // The enclosure adds at most two bits to the <2150-bit tangent bound.
-        System.Diagnostics.Debug.Assert(bits <= result.Length * 64);
+        ChronicleAssert.That(bits <= result.Length * 64);
 #endif
         for (int bit = bits - 1; bit >= 0; bit--)
         {

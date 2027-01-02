@@ -111,7 +111,7 @@ internal static class MeshSurfaceBoundaryTopology
                         inward = vertex;
                 break;
             }
-            System.Diagnostics.Debug.Assert(inward >= 0);
+            ChronicleAssert.That(inward >= 0);
             fan[2] = Ray(p, vertices[inward]);
             return 3;
         }
@@ -123,7 +123,7 @@ internal static class MeshSurfaceBoundaryTopology
             if (first == origin && second != opposite) neighbor = second;
             else if (second == origin && first != opposite) neighbor = first;
         }
-        System.Diagnostics.Debug.Assert(neighbor >= 0);
+        ChronicleAssert.That(neighbor >= 0);
         fan[1] = Ray(p, vertices[neighbor]);
         Vector2d projectedNeighbor = Project(vertices[neighbor], axis);
         int orientation = Vector2d.OrientationSign(projectedOrigin, projectedOpposite, projectedNeighbor);

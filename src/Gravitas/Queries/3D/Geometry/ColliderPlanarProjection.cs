@@ -206,7 +206,7 @@ internal static class ColliderPlanarProjection
             // its offset from the rounded physical center always fits Q32.32.
             bool represented = WideTriangleRelations.TryGetClosestPointAnchor(bestGeometry, mesh.GeometryFrame,
                 GetCanonicalQueryPoint(collider, circleCenter), mesh.Origin, out contact);
-            System.Diagnostics.Debug.Assert(represented);
+            ChronicleAssert.That(represented);
         }
         relation = new ProjectedSurfaceRelation(
             best.Distance,

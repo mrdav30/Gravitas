@@ -83,7 +83,7 @@ public sealed partial class StaticSurface2D
         }
         // Admitted colliders have reach <= 4,096; an intersecting local
         // pair's penetration cannot approach the scalar depth limit.
-        System.Diagnostics.Debug.Assert(!hit || !clamped);
+        ChronicleAssert.That(!hit || !clamped);
         return hit;
     }
 }

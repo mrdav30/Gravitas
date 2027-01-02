@@ -132,7 +132,7 @@ internal static partial class MeshTriangleContactGenerator
             for (int sample = 0; sample < faces.GetSampleCount(region); sample++)
             {
                 bool found = faces.TryGetJoinedSample(region, sample, out FixedContactAnchors contact, out LSMeshCollider? supplier);
-                System.Diagnostics.Debug.Assert(found);
+                ChronicleAssert.That(found);
                 // Selected rows belong to their supplier's pair; other overlapping members still raise events.
                 if (supplier != collider) continue;
                 pair.Manifold.AddContact(new ContactAnchor(contact.FirstAnchor), new ContactAnchor(contact.SecondAnchor),
@@ -189,7 +189,7 @@ internal static partial class MeshTriangleContactGenerator
                 for (int sample = 0; sample < count; sample++)
                 {
                     bool found = faces.TryGetSample(region, sample, out FixedContactAnchors contact);
-                    System.Diagnostics.Debug.Assert(found);
+                    ChronicleAssert.That(found);
                     pair.Manifold.AddContact(new ContactAnchor(contact.FirstAnchor), new ContactAnchor(contact.SecondAnchor),
                         contact.Depth, contact.Normal, collider.Material, pair.ColliderB.Material,
                         contact.DepthIsClamped, group: group);
@@ -404,7 +404,7 @@ internal static partial class MeshTriangleContactGenerator
                 secondMesh.Mesh.GeometryFrame, out FixedBoundBox bounds);
             // Collider admission guarantees nonzero target scale products;
             // the bounds owner clips only final source-chart endpoints.
-            System.Diagnostics.Debug.Assert(represented);
+            ChronicleAssert.That(represented);
             secondMesh.Mesh.GetTrianglesInGeometryBounds(new FixedBoundVolume(bounds.Min, bounds.Max), candidates);
         }
         else

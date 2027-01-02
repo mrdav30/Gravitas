@@ -219,7 +219,7 @@ internal sealed partial class MeshConeFaceRegions
         ref readonly ConePlaneRayFrame fb = ref GetFrame(second.Member);
         bool foundA = ConePlaneRayEvents.ReconstructPoint(first.Source, fa, first.Event, GetClip(first.Member, first.Span), pa, ra);
         bool foundB = ConePlaneRayEvents.ReconstructPoint(second.Source, fb, second.Event, GetClip(second.Member, second.Span), pb, rb);
-        System.Diagnostics.Debug.Assert(foundA && foundB);
+        ChronicleAssert.That(foundA && foundB);
         return pa.CompareTo(pb, ra, rb, fa, fb);
     }
 

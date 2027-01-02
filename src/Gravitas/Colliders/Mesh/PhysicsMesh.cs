@@ -800,7 +800,7 @@ namespace Gravitas.Colliders
             }
             // A rounded unit face normal fits after any admitted rotation.
             bool represented = _rotation.TryRotate(_scaledFaceNormals[index], out Vector3d worldNormal);
-            System.Diagnostics.Debug.Assert(represented);
+            ChronicleAssert.That(represented);
             return worldNormal.Normalized;
         }
 
@@ -817,7 +817,7 @@ namespace Gravitas.Colliders
                 // Collider admission requires positive scale; inverse bounds
                 // clip to the source domain and cannot be singular here.
                 bool inverted = _sourceFrame.TryGetSourceBounds(worldBounds.Min, worldBounds.Max, out FixedBoundBox sourceBounds);
-                System.Diagnostics.Debug.Assert(inverted);
+                ChronicleAssert.That(inverted);
                 GetTrianglesInGeometryBounds(new FixedBoundVolume(sourceBounds.Min, sourceBounds.Max), result, traversal);
                 return;
             }
@@ -843,7 +843,7 @@ namespace Gravitas.Colliders
             if (_geometryUsesSource)
             {
                 bool inverted = _sourceFrame.TryGetSourceBoundsFromScaledLocal(localBounds.Min, localBounds.Max, out FixedBoundBox source);
-                System.Diagnostics.Debug.Assert(inverted);
+                ChronicleAssert.That(inverted);
                 TriangleBVH.Query(new FixedBoundVolume(source.Min, source.Max), result);
             }
             else TriangleBVH.Query(localBounds, result);
@@ -922,7 +922,7 @@ namespace Gravitas.Colliders
             // witness: its offset from the mesh center is bounded by reach.
             bool represented = _geometryFrame.GetPoint(geometryPoint).TryGetLocalPointIn(_position,
                 FixedQuaternion.Identity, out Vector3d offset);
-            System.Diagnostics.Debug.Assert(represented);
+            ChronicleAssert.That(represented);
             return FixedPointAnchor.FromValidatedFrame(_position, FixedQuaternion.Identity, offset);
         }
 

@@ -245,7 +245,7 @@ internal sealed partial class MeshConeFaceRegions
         // Each closed component's maximum is intrinsic to its common plane or
         // lies on its true boundary; authored internal seams add no extrema.
         // Shared normal metric and frame scale cancel in the exact comparison.
-        System.Diagnostics.Debug.Assert(positive.HasValue && negative.HasValue);
+        ChronicleAssert.That(positive.HasValue && negative.HasValue);
         int comparison = _joined?.Active == true ? positive.CompareDepth(negative) : ContactQuadratic.CompareRatios(
             ContactQuadratic.At(positive.Values, positive.Signs, 0, _fieldWords),
             ContactQuadratic.At(positive.Values, positive.Signs, 1, _fieldWords), positive.Root,

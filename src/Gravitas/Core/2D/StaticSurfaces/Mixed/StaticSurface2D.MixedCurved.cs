@@ -76,7 +76,7 @@ public sealed partial class StaticSurface2D
         {
             bool ordinaryContactFound = CurvedPrismContact.TryGetContact(mover.Center, mover.Rotation, Vector3d.Up, height, mover.ScaledRadius,
                 origin, member.ConvexRotation, prism.Offsets, member.MixedHalfThickness, cone, out var separate);
-            System.Diagnostics.Debug.Assert(ordinaryContactFound);
+            ChronicleAssert.That(ordinaryContactFound);
             RequestMixedReach(separate.Depth);
             return;
         }
@@ -202,7 +202,7 @@ public sealed partial class StaticSurface2D
         RationalSegmentInterval clip = default, Fixed64 lower = default, Fixed64 upper = default, int boundaryEdge = -1)
     {
         bool represented = contact.SecondAnchor.TryGetPointInFrame(_mixedMoving!.Center, out Vector3d point);
-        System.Diagnostics.Debug.Assert(represented);
+        ChronicleAssert.That(represented);
         _mixedSamples.Add(new(_mixedCurvedGroups.Count, _mixedMember, point, contact));
         GetMixedCurvedPlaneForRow(_mixedMember, face, contact, out var axis, out var reference);
         _mixedCurvedGroups.Add(new(_mixedMember, face, clip, lower, upper, boundaryEdge, !physical, axis, reference));
@@ -223,8 +223,13 @@ public sealed partial class StaticSurface2D
         {
             bool boundary = false;
             foreach (MixedSample sample in _mixedSamples.AsReadOnlySpan())
-                boundary |= _mixedComponents[sample.Supplier] == component;
-            System.Diagnostics.Debug.Assert(boundary,
+            {
+                if (_mixedComponents[sample.Supplier] != component)
+                    continue;
+                boundary = true;
+                break;
+            }
+            ChronicleAssert.That(boundary,
                 "A response-required closed-solid overlap must retain an admitted boundary constraint.");
         }
 #endif

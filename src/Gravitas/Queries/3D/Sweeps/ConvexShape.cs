@@ -177,7 +177,7 @@ internal readonly partial struct ConvexShape
         FixedQuaternion referenceRotation)
     {
         // Mesh candidate discovery starts at the committed pose and expands by the full chord.
-        System.Diagnostics.Debug.Assert(_offset == Vector3d.Zero);
+        ChronicleAssert.That(_offset == Vector3d.Zero);
         if (_kind is ConvexShapeKind.CircleSlab or ConvexShapeKind.Sphere)
         {
             Vector3d extents = _kind == ConvexShapeKind.Sphere
@@ -404,7 +404,7 @@ internal readonly partial struct ConvexShape
     {
         // The CCD admission hook only receives admitted concave-mesh triangles;
         // mesh construction and scale admission reject degenerate triangles.
-        System.Diagnostics.Debug.Assert(_kind == ConvexShapeKind.Triangle);
+        ChronicleAssert.That(_kind == ConvexShapeKind.Triangle);
         var frame = _triangleOwner!.Mesh.GeometryFrame;
         return WideTriangleRelations.GetScaledTriangleLocalNormal(new(_triangleA, _triangleB, _triangleC), frame)
             .Transform(frame.GeometryBasis);
@@ -422,7 +422,7 @@ internal readonly partial struct ConvexShape
         // A materialized target witness may no longer be the closest point.
         // Replace the selected face normal only when both finite features
         // support this exact core-to-triangle direction.
-        System.Diagnostics.Debug.Assert(target._kind == ConvexShapeKind.Triangle);
+        ChronicleAssert.That(target._kind == ConvexShapeKind.Triangle);
         return !axis.IsZero && MeshSurfaceBoundaryFan.SupportsTriangle(target._triangleOwner!.Mesh,
             target._triangleIndex, RationalPoint3d.FromAnchor(point), axis);
     }

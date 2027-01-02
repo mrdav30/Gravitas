@@ -14,7 +14,7 @@ the work order across plans.
   of the same miss. Resolve introduced regressions in the same change
   or record the user's explicit acceptance, scope and reopening trigger.
 - Assign the next permanent `GRV-Benchmark-NNN` ID. The next ID is
-  `GRV-Benchmark-064`. Keep IDs and anchors through promotion and closure.
+  `GRV-Benchmark-065`. Keep IDs and anchors through promotion and closure.
 - Require a benchmark, profiler trace, allocation guard, or repeated validation
   run. Record the revision, profile, command, affected workload, measurements,
   impact, and smallest experiment that could change the decision. Link the
@@ -364,6 +364,7 @@ signal anchors remain on the rows below.
 
 | Signal                                                                                                                                                                                                    | Closed     | Outcome                                                                                                                                                                                                                        | Evidence                                                                                                                                 |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="grv-benchmark-064"></a>GRV-Benchmark-064 — Debug capsule clearance allocation | 2027-01-02 | Fixed. Fill triangle indices directly in stack spans. Reopen if a blocked reconfiguration allocates or changes its budget or publication behavior. | [Capsule clearance](#capsule-clearance) |
 | <a id="grv-benchmark-050"></a>GRV-Benchmark-050 — Replay pair traversal | 2027-01-02 | Fixed. Sort retained pairs by registration order in native and Mixed hashes. Empty sections skip pair searches. Both hash modes keep their schemas. First-use buffer growth accepted with zero warm hash allocations. Reopen for repeated deadline losses attributable to scheduled hashing or a new contact-density limit. | [Scheduled battle and lattice](done/capacity-signal-evidence.md#scheduled-replay-cost) · [Parity 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a) |
 | <a id="grv-benchmark-058"></a>GRV-Benchmark-058 — Dense melee | 2027-01-01 | At 32 Hz retain 512 with occasional spatial misses. At 1,024 all 320 clashes fit 10 ms at 1,280 pairs in 2D and 768 in 3D. At 1,536 and 1,280 respectively, misses recurred. Isolated scenario misses recovered next tick on the lighter fronts. Packed fire remains rejected. Gravitas reopens for denser demand, lost reserve or changed contact response. Startup stays with 061. | [Density and recovery](done/capacity-melee-evidence.md#dense-combat-boundary) · [Packed handoffs](done/capacity-melee-evidence.md#packed-receiver-handoffs) · [Earlier evidence](done/capacity-signal-evidence.md#grv-benchmark-058) |
 | <a id="grv-benchmark-059"></a>GRV-Benchmark-059 — Synchronized volleys | 2027-01-01 | Measured boundary. After wave eight, 512 spatial shots fit and 1,024 missed 66/304 physics ticks at impact. Reopen for a larger host burst or lost reserve. Keep packed ranks with 058 and startup with 061. | [Range and battle](done/capacity-volley-and-replacement-evidence.md#synchronized-shots) · [Earlier evidence](done/capacity-signal-evidence.md#grv-benchmark-059) |
@@ -413,6 +414,25 @@ signal anchors remain on the rows below.
 | <a id="grv-benchmark-007--3d-dynamic-shape-exact-bdn-allocation-signal"></a>GRV-Benchmark-007 — 3D dynamic shape-exact BDN allocation signal                                                              | 2026-06-23 | Added exact-sweep bounds rejection to remove the dynamic false-positive allocation/time scaling signal.                                                                                                                        | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-007--3d-dynamic-shape-exact-bdn-allocation-signal)                |
 | <a id="grv-benchmark-003--3d-full-runtime-ccd-allocation"></a>GRV-Benchmark-003 — 3D full-runtime CCD allocation                                                                                          | 2026-06-23 | Adopted GridForge's caller-owned, allocation-free line tracing for full-runtime CCD.                                                                                                                                           | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-003--3d-full-runtime-ccd-allocation)                              |
 | <a id="grv-benchmark-004--grounding-raycast-probe-allocation"></a>GRV-Benchmark-004 — Grounding raycast probe allocation                                                                                  | 2026-06-23 | Applied the same tracing fix to eliminate automatic grounding-ray allocation.                                                                                                                                                  | [Closeout](done/2026-10-31-benchmark-signal-closeouts.md#grv-benchmark-004--grounding-raycast-probe-allocation)                          |
+
+### Capsule clearance
+
+On Windows x64, SDK 10.0.405 and .NET 10.0.16, build Debug with the local stack
+and run the existing
+[bounded posture regression](../../tests/Gravitas.Tests/Core/SolidBodyColliderReconfigurationClearanceTests.Bounded.cs).
+
+```powershell
+dotnet test tests/Gravitas.Tests/Gravitas.Tests.csproj -c Debug --no-build --no-restore -p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true -m:1 --filter FullyQualifiedName~BoundedPosture_ShouldHonorExactBudgetsAndPublishOnlyAfterClearance
+```
+
+The concave mesh case (target 7, no compound) allocated 144 bytes on each
+exact-budget rejection in three runs at `a36e9576` and three after migrating
+assertions. Allocation probes isolated the interval between reading the mesh
+vertices and its frame. The two constant stack initializers compiled to field
+token loads and `RuntimeHelpers.CreateSpan<int>` calls. The posture clearance
+code now writes the same face and edge indices directly before the loop. All
+five filtered cases passed in Debug with the original zero-byte limit, including
+the exact budget, blocker identity and publication checks.
 
 ### Link pool first use
 

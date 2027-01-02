@@ -819,7 +819,7 @@ internal sealed partial class ConvexSweepQueryWorker
             // The only production hook targets declared concave meshes;
             // its plane does not depend on a scalar world witness. Such a
             // witness may lie beyond a scalar face despite bounded geometry.
-            System.Diagnostics.Debug.Assert(!hasRefinedSurfaceNormal);
+            ChronicleAssert.That(!hasRefinedSurfaceNormal);
             targetShape.TryGetPlanarSurfaceNormal(point, out planarNormal);
             WideDirection3d plane = targetShape.GetTriangleNormalAxis();
             _admissionNormal = !preserveOrientation && Vector3d.CompareProjection(planarNormal, Vector3d.Zero, _displacement) > 0 ? -plane : plane;
@@ -871,7 +871,7 @@ internal sealed partial class ConvexSweepQueryWorker
                 ContactTolerance, out Vector3d worldMin, out Vector3d worldMax);
             bool represented = ScaledRigidFrame3d.Rigid(mesh.Mesh.Origin, FixedQuaternion.Identity)
                 .TryGetBoundsIn(worldMin, worldMax, mesh.Mesh.GeometryFrame, out FixedBoundBox bounds);
-            System.Diagnostics.Debug.Assert(represented);
+            ChronicleAssert.That(represented);
             min = bounds.Min; max = bounds.Max;
             return;
         }

@@ -742,7 +742,7 @@ public sealed partial class GravitasQuery3DService
                 out ContactAnchor anchor,
                 out Vector3d normal,
                 scratch);
-        System.Diagnostics.Debug.Assert(resolved);
+        ChronicleAssert.That(resolved);
 
         sweepHit = new Physics3DHit(collider, anchor, normal, distance, direction);
         return true;

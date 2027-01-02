@@ -655,7 +655,7 @@ public sealed partial class GravitasQueryMixedService
 
         // The convex reducer admits boxes and polygons, which always provide a conceptual boundary.
         bool hasBoundary = collider.TryGetClosestBoundaryAnchor(planarPoint, out FixedPointAnchor2d boundary);
-        System.Diagnostics.Debug.Assert(hasBoundary);
+        ChronicleAssert.That(hasBoundary);
 
         // Admission is a geometric comparison; vector magnitude's unit-vector
         // shortcut must not turn a positive separation into an initial overlap.

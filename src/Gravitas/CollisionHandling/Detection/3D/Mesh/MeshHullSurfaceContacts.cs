@@ -295,7 +295,7 @@ internal sealed class MeshHullSurfaceContacts : IConvexHullContactDomain, IScale
                         || reciprocal.OtherMember != member.Boundary.SourceMember || reciprocal.OtherSurface != member.Owner
                         || !IsReciprocalSpan(edge, member.Collider.Mesh, reciprocal, neighbor.Collider.Mesh)) continue;
                     int second = SupportEdgeRegion(other, reciprocal.First, reciprocal.Second);
-                    System.Diagnostics.Debug.Assert(first >= 0 && second >= 0);
+                    ChronicleAssert.That(first >= 0 && second >= 0);
                     _joined.Union(member.Offset + first, neighbor.Offset + second);
                 }
                 _member = saved;
@@ -393,7 +393,7 @@ internal sealed class MeshHullSurfaceContacts : IConvexHullContactDomain, IScale
         {
             // Admission changes response ranking, never the already proved overlap.
             bool overlaps = FindPenetration(out penetration, filtered: true);
-            System.Diagnostics.Debug.Assert(overlaps);
+            ChronicleAssert.That(overlaps);
             if (!penetration.HasValue) return;
         }
         int component = _joined.FindResponseComponent(_member);
@@ -426,7 +426,7 @@ internal sealed class MeshHullSurfaceContacts : IConvexHullContactDomain, IScale
     {
         // Rank final points in one translated world chart without narrowing an absolute world position.
         bool represented = contact.SecondAnchor.TryGetPointInFrame(_movingCenter, out Vector3d point);
-        System.Diagnostics.Debug.Assert(represented);
+        ChronicleAssert.That(represented);
         _samples.Add(new(_sampleRegion < 0 ? _group : _sampleRegion, _member, point, contact));
     }
 

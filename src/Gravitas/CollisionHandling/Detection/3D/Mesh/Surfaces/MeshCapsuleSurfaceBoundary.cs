@@ -44,7 +44,7 @@ internal sealed class MeshCapsuleSurfaceBoundary
                     owner, piece.First, piece.Second, connectivity, frame.Finite);
                 // Exact admission of a certified boundary span implies an
                 // admitted incident triangle in the same local component.
-                System.Diagnostics.Debug.Assert(region >= 0);
+                ChronicleAssert.That(region >= 0);
                 int ordinal = checked(3 * span);
                 // Joined interiors disappear, but their endpoints may own a
                 // genuine outer corner whose other sectors have higher IDs.
@@ -155,7 +155,7 @@ internal sealed class MeshCapsuleSurfaceBoundary
                         center, rotation, coreLength, radius, fallback, out contact, out _, out _)
                     : triangle.TryGetClippedCenteredCapsuleContact(mesh.GeometryFrame,
                         center, rotation, coreLength, radius, fallback, clip, out contact, out _, out _, out _);
-                System.Diagnostics.Debug.Assert(found);
+                ChronicleAssert.That(found);
             }
             var group = new ContactGroupKey(0, 0, surface, 0, checked(-ordinal - 1));
             manifold.AddContact(new ContactAnchor(contact.FirstAnchor), new ContactAnchor(contact.SecondAnchor),

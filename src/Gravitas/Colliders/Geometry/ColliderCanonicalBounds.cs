@@ -75,7 +75,7 @@ internal static class ColliderCanonicalBounds
             bool represented = geometry.GeometryFrame.TryGetBoundsIn(geometry.GeometryLocalBounds.Min,
                 geometry.GeometryLocalBounds.Max, ScaledRigidFrame3d.Rigid(referenceOrigin, referenceRotation),
                 out FixedBoundBox bounds);
-            System.Diagnostics.Debug.Assert(represented);
+            ChronicleAssert.That(represented);
             return bounds;
         }
         if (!TryGetLocalBounds(

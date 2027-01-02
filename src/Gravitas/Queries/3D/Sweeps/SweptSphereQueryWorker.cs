@@ -227,7 +227,7 @@ public sealed class SweptSphereQueryWorker
         var point = RationalPoint3d.FromScalarPoint(center);
         Span<Signed832> planes = stackalloc Signed832[3];
         bool valid = WideTriangleRelations.GetScaledTriangleHalfPlanes(triangle, mesh.GeometryFrame, point, planes);
-        System.Diagnostics.Debug.Assert(valid); // Trusted patches contain only nondegenerate triangles.
+        ChronicleAssert.That(valid); // Trusted patches contain only nondegenerate triangles.
         if (planes[0].Sign >= 0 && planes[1].Sign >= 0 && planes[2].Sign >= 0) return true;
 
         var vertices = mesh.GetWeldedTriangleVertexIndices(index);
@@ -243,7 +243,7 @@ public sealed class SweptSphereQueryWorker
             else if (!ProjectsToward(mesh, point, a, c))
                 corner = i;
         }
-        System.Diagnostics.Debug.Assert(corner >= 0); // Off the face and every open edge.
+        ChronicleAssert.That(corner >= 0); // Off the face and every open edge.
         return IsExposedVertex(mesh, point, index, vertices[corner],
             vertices[(corner + 1) % 3], vertices[(corner + 2) % 3]);
     }
@@ -642,7 +642,7 @@ public sealed class SweptSphereQueryWorker
         // at clipped scalar faces; the authored origin may be far away.
         bool represented = WideTriangleRelations.TryGetClosestPointAnchor(triangle, mesh.Mesh.GeometryFrame,
             center, mesh.Bounds.Center, out FixedPointAnchor anchor);
-        System.Diagnostics.Debug.Assert(represented);
+        ChronicleAssert.That(represented);
         RationalPoint3d point = RationalPoint3d.FromAnchor(anchor);
         axis = WideTriangleRelations.GetScaledPointDifference(RationalPoint3d.FromScalarPoint(center),
             point, WideArithmetic.TruncateSigned320By64(point.Denominator));

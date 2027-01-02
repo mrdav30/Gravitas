@@ -138,7 +138,7 @@ public sealed partial class StaticSurface2D
     {
         // The caller proves an exact sphere projection of a sphere/capsule;
         // these native rounded sources always use the scalar-yaw prism chart.
-        System.Diagnostics.Debug.Assert(mover is LSSphereCollider or LSCapsuleCollider);
+        ChronicleAssert.That(mover is LSSphereCollider or LSCapsuleCollider);
         GatherMixed(mover, mover.CanonicalCenteredProxyRadius * Fixed64.Two);
         RationalPoint3d point = RationalPoint3d.FromAnchor(witness.GeometryPoint);
         WideDirection3d axis = WideTriangleRelations.GetScaledPointDifference(RationalPoint3d.FromScalarPoint(proxyCenter),

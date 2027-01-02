@@ -145,7 +145,7 @@ internal sealed class MeshSurfaceConnectivity
             FindBoundaryMinima(mesh, surfaceTriangle, section);
 #if DEBUG
             for (int region = 0; region < _roots.Count; region++)
-                System.Diagnostics.Debug.Assert(_hasMinimum[region]);
+                ChronicleAssert.That(_hasMinimum[region]);
 #endif
             _roots.SortInPlace(_regionComparer);
         }
@@ -180,7 +180,7 @@ internal sealed class MeshSurfaceConnectivity
             // A convex support footprint meets a straight boundary span in one
             // interval: distinct connected regions have distinct boundary ranks.
 #if DEBUG
-            foreach (int root in _roots.AsReadOnlySpan()) System.Diagnostics.Debug.Assert(_boundaryRanks[root] != int.MaxValue);
+            foreach (int root in _roots.AsReadOnlySpan()) ChronicleAssert.That(_boundaryRanks[root] != int.MaxValue);
 #endif
             _roots.SortInPlace(_regionComparer);
         }
@@ -212,7 +212,7 @@ internal sealed class MeshSurfaceConnectivity
                         if (first < 0) first = vertex;
                         else second = vertex;
                     }
-                System.Diagnostics.Debug.Assert(first >= 0 && second >= 0);
+                ChronicleAssert.That(first >= 0 && second >= 0);
                 if (section.IntersectsSegment(new FixedSegment(vertices[first], vertices[second]))
                     && Union(node, other) && --components == 1) return;
             }
@@ -237,7 +237,7 @@ internal sealed class MeshSurfaceConnectivity
         ReadOnlySpan<Vector3d> vertices = mesh.GeometryVertices;
         // Multiple regions require a certified patch with a true perimeter.
         // A declined owner contains only its single convex triangle section.
-        System.Diagnostics.Debug.Assert(!pairs.IsEmpty);
+        ChronicleAssert.That(!pairs.IsEmpty);
         for (int edge = 0; edge < pairs.Length; edge += 2) KeepBoundaryPoint(mesh, pairs[edge], pairs[edge + 1], section, point, vertices);
     }
 
