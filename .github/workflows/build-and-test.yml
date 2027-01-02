@@ -63,7 +63,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: mrdav30/GridForge
-          ref: f5d025ebc7cbad2b6052a657779de0f94ac17c53
+          ref: 239e45febb834679c84be53208d1650d4e3852f3
           path: GridForge
           persist-credentials: false
       - if: env.UseLocalLsfStack == 'true'

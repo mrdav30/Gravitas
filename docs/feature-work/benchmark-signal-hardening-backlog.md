@@ -41,7 +41,7 @@ the work order across plans.
 
 ## Active Signals
 
-**2027-01-01 · Five assigned decisions.** Next decide [061](#grv-benchmark-061)
+**2027-01-02 · Five assigned decisions.** Next decide [061](#grv-benchmark-061)
 and recheck [050](#grv-benchmark-050) at actual host cadence in
 [Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10).
 Keep 049–051 with parity unless the host evidence changes priority.
@@ -72,6 +72,20 @@ fixed-state spatial hashing alone exceeded a tick. Recheck at host cadence.
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup
 
 [Capacity Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-061)
+
+**2027-01-02.** In the [post-merge comparison](done/capacity-melee-evidence.md#post-merge-impact-and-coverage-check),
+foreground compilation occupied 5.73–6.91 ms of frame 94 before and
+after the receiver corrections. On the subsequent GridForge and Gravitas
+candidate, 512-shot spatial impact misses in the first eight waves after
+rehearsal rose 53 → 74 of 112 running flat out. At 32 Hz impact misses
+fell 1 → 0 of 32, with one candidate scenario miss during march.
+In longer runs all 168 later impacts fit on both builds. NativeAOT
+battle loading allocated about 1 MB less but a collection landed on
+frame 9. First approaches over 10 ms rose 0 → 11 of 12. Later misses
+varied, including a 51 ms idle tick. Separate direct launch, disposable
+rehearsal and sustained play. Check first-movement allocations and
+collection timing before changing warmup policy. Revisit on repeated
+host deadline misses or loss of warmed reserve.
 
 **Accepted for draft review, 2027-01-01.** Keep the early tradeoff open.
 [Spatial volley startup](done/capacity-volley-and-replacement-evidence.md#final-volley-check)
@@ -136,6 +150,9 @@ sleep and cleanup before tuning.
 On `30fa7769`, NativeAOT added 7,200 B per repeat spatial volley cycle
 at both sizes, 2,208 B planar and 13,056 B per arena cycle even without
 fire. Default JIT allocated zero physics bytes in those same cycles.
+The [2027-01-02 Windows check](done/capacity-melee-evidence.md#integrated-comparison)
+confirmed 7,200 bytes per repeated 512-shot spatial volley on both
+`7583eb0d` and the candidate. The open battle recorded zero.
 Gravitas will refresh both OS controls, isolate callbacks and count actual
 partition visits before assigning the allocating operation to an owner.
 

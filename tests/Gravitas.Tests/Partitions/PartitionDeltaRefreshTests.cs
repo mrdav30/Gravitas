@@ -19,6 +19,34 @@ namespace Gravitas.Tests.Partitions;
 public sealed class PartitionDeltaRefreshTests
 {
     [Theory]
+    [InlineData(4, -1, 3)]
+    [InlineData(1, -13, 0)]
+    public void MovingAcrossClippedPlanes_ShouldNotGrowTraceScratch(int subdivisions, int eighths, int planes)
+    {
+        using var context = GravitasWorldContext.CreateOwned();
+        var edge = Fixed64.FromFraction(1, subdivisions);
+        var configuration = new GridConfiguration(Vector3d.Zero, Vector3d.One * 6,
+            topologyMetrics: GridTopologyMetrics.Rectangular(edge));
+        context.World.TryAddGrid(configuration, out var slot).Should().BeTrue();
+        var (body, _) = CreateBody(context, new Vector3d(0, 3, 3), planar: false, mixed: false);
+        var target = new Vector3d(Fixed64.FromFraction(eighths, 8), (Fixed64)3, (Fixed64)3);
+
+        // The resident trace does not grow, but filtering by center can now
+        // remove multiple planes or leave no physical coverage at all.
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Move(body, null, target, mixed: false);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        allocated.Should().Be(0);
+        var grid = context.World.ActiveGrids[slot];
+        for (int x = 0; x <= 4; x++)
+        {
+            grid.TryGetVoxel(new VoxelIndex(x, 3 * subdivisions, 3 * subdivisions), out var voxel).Should().BeTrue();
+            body!.Collider.CoversVoxel(voxel!.WorldIndex).Should().Be(x < planes);
+        }
+    }
+
+    [Theory]
     [InlineData(1, 7)]
     [InlineData(1, 9)]
     [InlineData(8, 4)]

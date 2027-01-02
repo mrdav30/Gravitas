@@ -85,11 +85,14 @@ public sealed partial class SolidBody2D
 
     // A receiver can run out of usable time before its own turn. At t=1
     // there is no stationary segment to distinguish the stop from the approach.
-    private Fixed64? _terminalImpactTime;
+    // Keep the presence flag with the other body flags. Preparation clears
+    // only the flag, and elapsed time zero is a valid impact.
+    private bool _hasTerminalImpact;
+    private Fixed64 _terminalImpactTime;
     private bool _standaloneTurnCompleted;
 
     internal bool HasContinuousCollisionApproach =>
-        HasPendingContinuousMotion || _terminalImpactTime.HasValue || _continuousCollisionTrajectory.Count > 1;
+        HasPendingContinuousMotion || _hasTerminalImpact || _continuousCollisionTrajectory.Count > 1;
 
     internal bool HasPendingContinuousMotion =>
         _continuousCollisionHandoffPending && _continuousCollisionHandoffToken == Context.LateSimulateToken;
@@ -238,11 +241,11 @@ public sealed partial class SolidBody2D
         {
             elapsed = Context.DeltaTime - _continuousCollisionHandoffRemainingTime;
         }
-        else if (_terminalImpactTime is { } stop)
+        else if (_hasTerminalImpact)
         {
             // An impulse received after the last usable instant changes
             // next-step momentum without scheduling another continuation.
-            elapsed = stop;
+            elapsed = _terminalImpactTime;
             if (Context.DeltaTime - elapsed <= Fixed64.Epsilon)
                 return;
 
@@ -370,7 +373,7 @@ public sealed partial class SolidBody2D
         SetOrbitSample((Fixed64.One, MotionPivot, segment.EndPosition),
             canReuseEndpoint: MotionPivot != Vector2d.Zero);
         _recoil.Clear();
-        _terminalImpactTime = null;
+        _hasTerminalImpact = false;
         _standaloneTurnCompleted = false;
         _continuousCollisionTrajectory.FastClear();
         _continuousCollisionTrajectory.Add(segment);
@@ -399,14 +402,15 @@ public sealed partial class SolidBody2D
         Fixed64 rotationAtElapsedTime,
         Vector2d velocity,
         Fixed64 angularVelocity,
-        Fixed64 elapsedTime)
+        Fixed64 elapsedTime,
+        bool stopped = false)
     {
         Fixed64 deltaTime = Context.DeltaTime;
         Fixed64 startFraction = FixedMath.Clamp01(elapsedTime / deltaTime);
         Fixed64 remainingTime = FixedMath.Max(Fixed64.Zero, deltaTime - elapsedTime);
         // A terminal impact has no travel to validate or publish. Freeze
         // the segment before evaluating its endpoint, including rotating casts.
-        bool terminal = remainingTime <= Fixed64.Epsilon;
+        bool terminal = stopped || remainingTime <= Fixed64.Epsilon;
         if (terminal)
         {
             velocity = Vector2d.Zero;
@@ -425,7 +429,8 @@ public sealed partial class SolidBody2D
             positionAtElapsedTime);
         // No segment follows a frame-end strike. Keep its velocity distinct
         // from the approach when another source arrives at that instant.
-        _terminalImpactTime = terminal ? elapsedTime : null;
+        _hasTerminalImpact = terminal;
+        _terminalImpactTime = elapsedTime;
         if (startFraction >= Fixed64.One && _continuousCollisionTrajectory.Count > 0)
             return;
 
@@ -617,7 +622,7 @@ public sealed partial class SolidBody2D
         InitialContinuousCollisionPathIndexed = false;
         SetOrbitSample(default);
         _recoil.Clear();
-        _terminalImpactTime = null;
+        _hasTerminalImpact = false;
         _standaloneTurnCompleted = false;
         _continuousCollisionTrajectory.FastClear();
     }

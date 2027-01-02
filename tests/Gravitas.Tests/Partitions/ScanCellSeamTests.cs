@@ -270,6 +270,7 @@ public sealed class ScanCellSeamTests
         missing.VoxelIndex = new VoxelIndex(2, 0, 0);
         Assert.False(HasWakeSource(missing));
         Assert.True(HasWakeSource(address));
+        Assert.True(new PartitionCandidate(address, int.MaxValue, 1, false).IsSpatialAwake(context));
         Assert.False(PartitionCandidate.IsPlanarAwake(context.World, address));
         Assert.True(context.World.TryRemoveGrid(slot));
         Assert.False(HasWakeSource(address));
@@ -281,7 +282,7 @@ public sealed class ScanCellSeamTests
         Assert.False(new LSCircleCollider2D(Fixed64.Half).CoversVoxel(address));
 
         bool HasWakeSource(WorldVoxelIndex index) =>
-            new PartitionCandidate(index, body.Collider.Id, 1, false).IsSpatialAwake(context.World);
+            new PartitionCandidate(index, body.Collider.Id, 1, false).IsSpatialAwake(context);
     }
 
     [Fact]

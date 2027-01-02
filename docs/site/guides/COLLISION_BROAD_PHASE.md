@@ -130,8 +130,8 @@ only for partition coverage; narrow phase always consumes the canonical shape.
 `GravitasCollisionService.PartitionObject(...)`:
 
 1. validates that the collider belongs to the service context.
-2. collects topology-aware voxel coverage across all resident grids with
-   `GridTracer.Resident.GetCoveredVoxelsInto(...)` in both build modes.
+2. obtains topology-aware coverage across all resident grids in both
+   build modes.
 3. uses GridForge traversal state and topology metrics for conservative
    voxel-position padding.
 4. keeps voxels whose centers pass the padded bounds check, in tracer order.
@@ -139,11 +139,17 @@ only for partition coverage; narrow phase always consumes the canonical shape.
    addresses for holes, partial rows and overlapping grids.
 6. publishes one role per distinct `WorldScanCellIndex` in trace order.
 
-On a single dense rectangular grid the trace is a complete box. Removing
-outlying planes and verifying both remaining corners proves which centers
-survive. Gravitas then visits the scan cells in first-encounter order,
-stepping to the end of each GridForge range. Deeper or empty cuts, sparse
-storage, hex grids and overlays use the individual voxel checks.
+When slot zero holds the only grid and it is dense and rectangular,
+`GridTracer.Resident.TryGetDenseVoxelRange` can supply the two corners
+without listing every voxel. Other layouts use
+`GridTracer.Resident.GetCoveredVoxelsInto` to account for all resident
+layers, sparse holes and hex rows.
+
+For a complete rectangular box from either path, Gravitas intersects the
+center bounds with the trace before snapping inward. This removes any
+number of outer planes and leaves no membership for an empty cut.
+The service visits scan cells in first-encounter order, stepping to the
+end of each GridForge range.
 
 On a move, the service removes departures before adding arrivals. It can
 skip role writes when mobility, ordered cell identities and the published
@@ -261,7 +267,8 @@ only at a voxel all three cover. A scan cell alone cannot prove contact.
 If both memberships are intact, the source is awake throughout its
 footprint and both footprints are complete boxes, only the cell holding
 the first shared voxel nominates the pair. At that address the source's
-live awake bit is sufficient. Otherwise the gate checks the other members.
+published awake state and exact coverage are sufficient. Otherwise the
+gate reads the current partition and checks for another awake member.
 A direct edit can make a later cell the first eligible one, so incomplete
 publication retains the per-cell checks.
 

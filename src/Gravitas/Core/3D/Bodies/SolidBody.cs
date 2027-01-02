@@ -757,7 +757,7 @@ public partial class SolidBody : IRecordable
                 {
                     // A source processed first can commit this body's endpoint.
                     // Publish the pose, but leave its recoil for the next step.
-                    if (_terminalImpactTime.HasValue)
+                    if (_hasTerminalImpact)
                     {
                         if (!CheckGroundForSimulation(rewind: true))
                             return;

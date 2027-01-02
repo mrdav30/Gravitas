@@ -130,15 +130,23 @@ internal sealed class PartitionCoverage
             || grid.Configuration.TopologyKind != GridTopologyKind.RectangularPrism)
             return false;
 
+        UpdateDenseBox(grid, first, last, cells, min, max);
+        return true;
+    }
+
+    internal void UpdateDenseBox(VoxelGrid grid, Voxel first, Voxel last,
+        SwiftList<ScanCell> cells, Vector3d min, Vector3d max)
+    {
+        Clear();
+        cells.FastClear();
+        _seen?.Clear();
+
         Fixed64 edge = GridTopologyMetricUtility.GetMaxCellEdge(grid);
         Vector3d padding = new(edge, edge, edge);
         var bounds = FixedBoundBox.FromMinMax(min - padding, max + padding);
         if (!TryClip(grid, first, last, bounds, out var low, out var high))
-            return false;
+            return;
 
-        Clear();
-        cells.FastClear();
-        _seen?.Clear();
         _min = first.WorldIndex;
         _min.VoxelIndex = low;
         _max = high;
@@ -157,14 +165,13 @@ internal sealed class PartitionCoverage
                     AddCell(cell!.WorldIndex, cells.Count);
                     cells.Add(cell);
                 }
-        return true;
     }
 
     private static long Volume(VoxelIndex low, VoxelIndex high) =>
         (long)(high.x - low.x + 1) * (high.y - low.y + 1) * (high.z - low.z + 1);
 
-    // Center clipping on a rectangular lattice removes whole outer
-    // planes. Verify the trimmed corners and fall back for deeper cuts.
+    // Intersect before snapping inward. GridForge clamps to the grid edge,
+    // so snapping a disjoint box first could resurrect a departing plane.
     private static bool TryClip(VoxelGrid grid, Voxel first, Voxel last, FixedBoundBox bounds,
         out VoxelIndex low, out VoxelIndex high)
     {
@@ -173,19 +180,14 @@ internal sealed class PartitionCoverage
         if (bounds.Contains(first.WorldPosition) && bounds.Contains(last.WorldPosition))
             return true;
 
-        if (first.WorldPosition.X < bounds.Min.X) low.x++;
-        if (first.WorldPosition.Y < bounds.Min.Y) low.y++;
-        if (first.WorldPosition.Z < bounds.Min.Z) low.z++;
-        if (last.WorldPosition.X > bounds.Max.X) high.x--;
-        if (last.WorldPosition.Y > bounds.Max.Y) high.y--;
-        if (last.WorldPosition.Z > bounds.Max.Z) high.z--;
-        if (low.x > high.x || low.y > high.y || low.z > high.z)
+        Vector3d min = Vector3d.Max(first.WorldPosition, bounds.Min);
+        Vector3d max = Vector3d.Min(last.WorldPosition, bounds.Max);
+        if (min.X > max.X | min.Y > max.Y | min.Z > max.Z)
             return false;
 
-        // Both corners are still inside the original dense box.
-        grid.TryGetVoxel(low, out var a);
-        grid.TryGetVoxel(high, out var b);
-        return bounds.Contains(a!.WorldPosition) && bounds.Contains(b!.WorldPosition);
+        grid.TryGetVoxelIndex(grid.CeilToGrid(min), out low);
+        grid.TryGetVoxelIndex(grid.FloorToGrid(max), out high);
+        return true;
     }
 
     private bool AddCell(WorldScanCellIndex index, int count)

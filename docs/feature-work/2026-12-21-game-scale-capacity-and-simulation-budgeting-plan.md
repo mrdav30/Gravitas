@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**Opened 2026-12-21 · Updated 2027-01-01 · Phase 8 measured, Phase 10 next**
+**Opened 2026-12-21 · Updated 2027-01-02 · Phase 8 measured, Phase 10 next**
 
 How large a zombie horde can converge on armed agents, fight under fire and
 replace casualties while the game keeps up? Report the last passing
@@ -275,6 +275,18 @@ corrects cumulative per-body impact accounting. The queue still
 exhausts its allowance with genuine receiver motion pending. Keep
 the existing limits and recoil checks. Revisit when a host requires
 firing into compressed ranks.
+
+The [post-merge check](done/capacity-melee-evidence.md#post-merge-impact-and-coverage-check)
+found the same repeated voxel copies before and after the receiver
+corrections. Keep the corrections. Use the GridForge range API for
+single dense rectangular grids in slot zero and retain exact coverage
+on all layouts. The isolated frame 413 stall did not repeat. Keep
+the 058 and 059 boundaries unchanged. Carry two startup costs into
+061 for review. Check the first eight 512-shot volleys at host cadence
+and the NativeAOT frame 9 collection after disposable rehearsal.
+Separate the first move's 1.65 MB of physics allocation from repeat
+wave costs. Revisit if the host loses reserve or misses deadlines
+repeatedly, even when total physics time improves.
 
 **Next is [Phase 10](#phase-10).** Carry the original 058 startup
 schedule into 061. Leave [050](benchmark-signal-hardening-backlog.md#grv-benchmark-050)

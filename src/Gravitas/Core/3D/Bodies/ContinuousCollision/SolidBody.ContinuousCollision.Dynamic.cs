@@ -107,9 +107,10 @@ public partial class SolidBody
             AppendContinuousCollisionSegment(
                 resolvedPosition,
                 Rotation,
-                hasRemainingMotion ? _linearVelocity : Vector3d.Zero,
-                hasRemainingMotion ? _angularVelocity : Vector3d.Zero,
-                elapsedTime);
+                _linearVelocity,
+                _angularVelocity,
+                elapsedTime,
+                stopped: !hasRemainingMotion);
         }
         Context.Physics.RefreshContinuousCollisionCandidate(this);
         // Remember a changed pose only after the receiver's own turn. A
@@ -121,8 +122,6 @@ public partial class SolidBody
         if (!hasRemainingMotion)
         {
             DiscardContinuousCollisionHandoff();
-            if (!reuseTail)
-                _terminalImpactTime = elapsedTime;
             return;
         }
 
@@ -210,7 +209,7 @@ public partial class SolidBody
             : SampleContinuousCollisionAngularVelocity(frameFraction);
 
     private bool UsesRetainedRecoil(Fixed64 frameFraction) =>
-        (_terminalImpactTime is { } stop && Context.DeltaTime * frameFraction >= stop)
+        (_hasTerminalImpact && Context.DeltaTime * frameFraction >= _terminalImpactTime)
         || IsStoppedTail(frameFraction);
 
     private (Vector3d Linear, Vector3d Angular) SampleRetainedRecoil(Fixed64 frameFraction)
@@ -228,7 +227,7 @@ public partial class SolidBody
         // An endpoint hit can leave an entire stationary approach intact.
         // That approach does not carry the impulse until the instant of impact.
         if (!HasSpentContinuousCollisionBudget()
-            && !(_terminalImpactTime is { } stop && dt - stop <= Fixed64.Epsilon && elapsed >= stop))
+            && !(_hasTerminalImpact && dt - _terminalImpactTime <= Fixed64.Epsilon && elapsed >= _terminalImpactTime))
             return false;
 
         var tail = _continuousCollisionTrajectory[_continuousCollisionTrajectory.Count - 1];

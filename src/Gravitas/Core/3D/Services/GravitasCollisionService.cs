@@ -153,6 +153,7 @@ public sealed class GravitasCollisionService
     internal void RebuildPartitionsAfterWorldChange()
     {
         DetachRetainedPartitions();
+        _coveredVoxels.Clear(clearRetainedReferences: true);
         _pendingPlanarRemovals.Clear();
         _planarQueryCandidates.Clear();
         for (int i = 0; i < _context.Physics.ColliderCount; i++)
@@ -198,19 +199,11 @@ public sealed class GravitasCollisionService
         PhysicsMobilityType kind)
     {
         GridWorld world = _context.World;
-        ResidentGridTracer.GetCoveredVoxelsInto(
-            world,
-            collider.BoundsMin,
-            collider.BoundsMax,
-            _coveredVoxels,
-            _traceScratch,
-            Fixed64.Half);
-
         bool awake = kind == PhysicsMobilityType.Dynamic && collider.Body!.IsAwakeForCollision;
         // Our own departures invalidate the publication too. Capture its validity
         // before removing anything, so direct edits still force a full repair.
         bool published = collider.PublishedPartitionAwake == awake;
-        UpdateCoverage(collider, world, _coveredVoxels.AsSpan());
+        UpdateCoverage(collider, world);
         var cells = _coveredCells.AsReadOnlySpan();
         PhysicsMobilityType previousKind = GetStoredMobilityKind(collider.PartitionKind);
         if (published && previousKind == kind && SameCells(partitionedCoordinates.AsReadOnlySpan(), cells))
@@ -224,9 +217,23 @@ public sealed class GravitasCollisionService
         collider.PublishedPartitionAwake = awake;
     }
 
-    private void UpdateCoverage(LSCollider collider, GridWorld world, Span<Voxel> coverage)
+    private void UpdateCoverage(LSCollider collider, GridWorld world)
     {
-        if (!coverage.IsEmpty && collider.Coverage.TryUpdateDenseBox(world, coverage, _coveredCells, collider.BoundsMin, collider.BoundsMax))
+        // A single dense rectangular grid needs only its two extreme voxels.
+        // Avoid scanning vacant slots to find a lone grid after removals.
+        Vector3d min = collider.BoundsMin, max = collider.BoundsMax;
+        if (world.ActiveGrids.Count == 1 && world.ActiveGrids.TryGetValue(0, out var grid)
+            && ResidentGridTracer.TryGetDenseVoxelRange(grid, min, max, out var low, out var high, Fixed64.Half))
+        {
+            grid.TryGetVoxel(low, out var first);
+            grid.TryGetVoxel(high, out var last);
+            collider.Coverage.UpdateDenseBox(grid, first!, last!, _coveredCells, min, max);
+            return;
+        }
+
+        ResidentGridTracer.GetCoveredVoxelsInto(world, min, max, _coveredVoxels, _traceScratch, Fixed64.Half);
+        var coverage = _coveredVoxels.AsSpan();
+        if (!coverage.IsEmpty && collider.Coverage.TryUpdateDenseBox(world, coverage, _coveredCells, min, max))
             return;
 
         var traversal = new GridTraversalState(world, GridTraversalPaddingMode.MaxCellEdge);
@@ -609,7 +616,7 @@ public sealed class GravitasCollisionService
             if (previous != candidate.Address)
             {
                 previous = candidate.Address;
-                awake = candidate.IsSpatialAwake(_context.World);
+                awake = candidate.IsSpatialAwake(_context);
             }
             if (!awake)
                 return;

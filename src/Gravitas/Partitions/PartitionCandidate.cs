@@ -34,11 +34,18 @@ internal readonly struct PartitionCandidate
 
     internal PartitionCandidate At(WorldVoxelIndex address) => new(address, Source, Target, (_targetKey & StaticStyle) != 0);
 
-    internal bool IsSpatialAwake(GridWorld world)
+    internal bool IsSpatialAwake(GravitasWorldContext context)
     {
         // Spatial callbacks run after distribution. The nominated source
         // still covers this exact voxel, but its awake bit can change.
-        var cell = Resolve<PhysicsPartition>(world, Address);
+        // A published awake source covers every one of its addresses.
+        // Direct edits invalidate publication. Another member may still
+        // keep this voxel awake when the source is asleep or absent.
+        if (context.Physics.TryGetColliderById(Source, out var source)
+            && source!.PublishedPartitionAwake == true && source.CoversVoxel(Address))
+            return true;
+
+        var cell = Resolve<PhysicsPartition>(context.World, Address);
         return cell != null && (cell.ContainsAwakeDynamicObject(Source) || cell.HasAwakeMemberAt(Address));
     }
 

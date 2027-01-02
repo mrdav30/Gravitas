@@ -4206,3 +4206,218 @@ reported line, branch and executable-method coverage on Windows x64.
 Release passed 10,413 tests and ReleaseLean passed 10,273. The local
 comparison used default JIT. NativeAOT throughput and the integrated
 host remain unassessed here.
+
+### Post-merge impact and coverage check
+
+**2027-01-02.** Separate the cost of the [receiver corrections](../issue-tracker.md#grv-issue-220)
+from the savings available in ordinary movement. Keep the full stop
+timestamp, recoil, rewind and support rules. Both measured scenarios
+use manual grounding.
+
+#### Did the accuracy fixes make impacts slower?
+
+On Windows x64 (i7-9700K, SDK 10.0.405, .NET 10.0.16), repeat the
+PR check with a single Release harness binary. Swap only `Gravitas.dll`
+from `10b214ee` to merged `7583eb0d`. The PR check used the same harness
+source in separate builds. The fresh comparison used GridForge `f5d025eb`,
+FixedMathSharp `d35a8113`, SwiftCollections `825ac4dd` and Chronicler
+`9cf9296f`. Alternate launch order. Run
+`dotnet Gravitas.Benchmarks.dll sustain measure battle-3d 512 open reuse off`
+and repeat with `volley-3d 512`. Set `GRAVITAS_STRATEGY_FRAME_CSV=1`,
+`GRAVITAS_STRATEGY_SOAK_CYCLES=26` and
+`GRAVITAS_STRATEGY_REHEARSAL_FRAMES=520`. Use 32 Hz simulation steps
+without pacing. Each four-pair comparison covers 6,656 measured ticks
+and 104 impacts per build and workload.
+
+| Before → corrected | PR check | Fresh comparison |
+| --- | --- | --- |
+| Open battle total physics (ms) | 14,646 → 15,312 | 11,997 → 12,250 |
+| Open battle ticks over 10 ms | 2 → 9 | 4 → 4 |
+| Open battle scenarios over 31.25 ms | 0 → 1 | 1 → 2 |
+| Spatial volley impacts over 10 ms | 23 → 15 | 4 → 12 |
+
+The 35.22 ms impact on frame 413 recovered on the next tick. On repeat,
+all battle impacts fit. The scenario misses moved to withdrawal on the
+old build and approach and hold on the corrected build. In the volley,
+after the first eight waves per launch, median impact was 5.26 → 5.25 ms
+with 0 → 1 physics misses in 72 impacts. Both builds met all volley
+scenario deadlines.
+
+Three separate diagnostics narrowed the explanation.
+
+- Across 4,096 uninitialized instances per type, the additional nullable
+  stop time grew each body by 16 bytes. First use added exactly 1,024
+  bytes for 64 battle shots and 8,192 for the volley. Adding equivalent
+  padding alone slowed just two of four battle pairs with tiering off.
+  Keeping a validity bit and the exact elapsed time separately recovers
+  eight bytes per body. Planar size went 1,104 → 1,120 → 1,112 bytes
+  and spatial size 1,872 → 1,888 → 1,880. A stop at time zero is valid.
+- Bracket simulation and late simulation with Windows thread cycle
+  counts in four alternating 16-wave pairs. Battle work was 25.45 →
+  25.41 billion cycles and volley work 14.78 → 14.85 billion. One
+  17.2 ms quiet tick consumed only 1.1 million cycles. Wall time can
+  include long pauses. The original frame 413 cause remains unproven.
+- In separate ten-wave runtime traces, foreground compilation of
+  `SolveDiscreteResponsePairs` and `DistributeCandidates` occupied
+  5.73 → 6.91 ms of the 16.42 → 16.58 ms volley impact on frame 94.
+  Other slow impacts had no foreground compilation. Keep startup
+  under [061](../benchmark-signal-hardening-backlog.md#grv-benchmark-061).
+
+#### Work removed from both paths
+
+Samples pointed to resident tracing and partition reads. Count the
+actual work in a separate two-wave run without rehearsal, from ready
+to report. Use the same instrumented GridForge (`8ee6425f` with the
+range API) and FixedMathSharp for all three builds. The pre-correction
+and merged builds had identical counts in this table.
+
+| Operation | Battle, either baseline → candidate | Volley, either baseline → candidate |
+| --- | --- | --- |
+| Voxel references copied from dense rows | 5,874,768 → 13,392 | 844,032 → 73,728 |
+| Scan-cell reads reaching the provider lock | 64,512 → 17,120 | 13,234 → 11,058 |
+| `Fixed64 / Fixed64` | 832,661 → 832,661 | 482,816 → 482,816 |
+
+Fixed64 multiplication counts changed by less than 0.013% with the
+corrections and stayed constant in the candidate. No monitor contention
+was recorded. A dense rectangular grid can
+return inclusive corners directly. Clip to eligible centers before
+publishing scan cells. Preserve the resident trace for holes, overlays
+and hex grids. A published awake source covering the nominated voxel
+can answer immediately. Otherwise check the live partition, including
+other awake members. These savings address work that predated the
+receiver fixes.
+
+#### Integrated comparison
+
+Compare the merged build on its pins to the candidate on GridForge
+`8ee6425f` plus the range API. Keep the other pins fixed. Use identical
+JIT harness binaries and publish the same runner separately for NativeAOT.
+Changing only the unmodified GridForge revision in two ten-wave pairs
+gave mixed results (battle 2,347 → 2,521 ms, volley 1,422 → 1,391 ms).
+Do not assign the combined time savings to that revision. In an earlier
+three-pair screen, using the shared range directly instead of normalizing
+and remapping corners in Gravitas saved 3.6% of battle thread cycles
+and 4.0% of volley cycles.
+
+Use the same 520-frame rehearsal and 26 waves. Compare total physics
+time per launch, pooled per-tick p99 and counts above 10 ms. The
+scenario includes host commands and bookkeeping in the benchmark.
+All four rows met every 31.25 ms scenario deadline. The candidate
+used less total physics time in every pair.
+
+| 512 workload | Pairs | Mean physics per launch (ms) | Physics p99 (ms) | Physics misses | Scenario p99 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| JIT battle | 6 | 3,245 → 2,904 | 5.60 → 5.04 | 7 → 0 | 5.88 → 5.16 |
+| JIT volley | 6 | 1,724 → 1,621 | 6.27 → 6.36 | 27 → 32 | 7.11 → 6.96 |
+| NativeAOT battle | 4 | 3,934 → 3,650 | 5.93 → 5.77 | 0 → 4 | 6.18 → 5.96 |
+| NativeAOT volley | 4 | 2,113 → 2,028 | 6.60 → 6.50 | 0 → 0 | 6.66 → 6.54 |
+
+JIT reported zero bytes after wave one. NativeAOT battle physics also
+stayed at zero. Both native volley builds still allocated 7,200 physics
+bytes per repeat wave. Keep [062](../benchmark-signal-hardening-backlog.md#grv-benchmark-062)
+open. The disposable Windows native runner rooted GridForge pool cleanup
+for the benchmark. Both publishes reported trim warnings for the
+reflective cleanup and MemoryPack.
+
+JIT volley impact misses were 24 → 30 in the first 48 impacts across
+launches. Median increased from 10.05 to 10.39 ms, mean fell from
+10.16 to 10.08 ms. The subsequent 108 impacts per build all fit and
+median fell from 5.38 to 5.30 ms.
+
+Reverse the starting order and run 14 additional ten-wave JIT volley
+pairs. The early cost repeated. In the first 112 impacts per build,
+median rose from 9.95 to 10.51 ms and misses from 53 to 74. Both
+builds cleared all 28 later impacts. Scenario p99 was 9.21 → 9.63 ms
+with no misses. Keep these shorter runs separate from the 26-wave set.
+
+Repeat the NativeAOT battle with four more pairs. Across all eight
+26-wave pairs the candidate used 5.2% less physics time. It allocated
+about 1 MB less through match warmup (39.72 → 38.67 MB), then recorded
+one collection per match versus none. The first approach allocated
+1,650,424 physics bytes on both builds and exceeded 10 ms in 0 → 7
+launches. Physics misses across all stages rose 0 → 17. Four additional
+ten-wave pairs showed the same opening shift in
+all four launches. One 26-wave candidate run also lost 51.46 ms on
+idle frame 710 amid a cluster of slower ticks. Keep that scenario
+miss in the totals. Its cause is unknown.
+
+In five disposable diagnostic runs, read `GC.CollectionCount` after
+each measured tick. All five first collected on frame 9, the first
+approach. Physics took 4.32 ms with a generation 0 collection and
+11.67–12.93 ms in the four runs that collected generation 1 too.
+Reducing the size of the loading scratch buffers changed when the
+process reached a collection. Adding padding or forcing a collection
+in the library would leave the first-movement allocation intact.
+
+#### Startup and sustained controls
+
+- With no rehearsal and two waves, JIT battle physics misses rose
+  236 → 246 in the first four pairs and fell 366 → 335 in six more.
+  Scenario misses fell 51 → 48 combined. Four direct-entry volley
+  pairs recorded 39 → 38 physics and 14 → 14 scenario misses.
+- With tiered compilation disabled **only for diagnosis**, four
+  ten-wave JIT volley pairs after rehearsal cleared all 32 early
+  impacts per build (median 5.55 → 5.59 ms). This implicates startup
+  timing. It does not identify a single responsible method.
+- Two ten-wave JIT pairs after rehearsal lowered total physics by
+  6.4% in the planar battle and 8.5% in spatial melee at 512. In the
+  1,024-body spatial battle, impact misses fell 2 → 1, refill misses
+  fell 19 → 16 and neither build missed a scenario deadline.
+- Short volley controls varied. The planar range cost 9.3% more in
+  two pairs and 0.9% more in eight further pairs, winning five of
+  the latter eight. At 1,024 spatial shots, two pairs showed 32 → 34
+  physics misses and one scenario miss each. Six more showed 88 → 83
+  physics misses and three scenario misses each.
+
+Extend the JIT range to 50 waves in four alternating pairs. Exclude
+the first eight waves **only in this table**. Each build contributes
+10,752 ticks and 168 impacts per workload. Physics time and scenario
+misses cover all stages in that window.
+
+| Range | Total physics (ms) | Impact median (ms) | Impact p99 (ms) | Impact misses | Scenario misses |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 128 planar | 3,264 → 3,198 | 1.73 → 1.76 | 19.04 → 14.69 | 4 → 3 | 1 → 0 |
+| 512 spatial | 9,997 → 9,460 | 5.07 → 5.02 | 7.22 → 6.79 | 0 → 0 | 0 → 0 |
+| 1,024 spatial | 12,654 → 11,604 | 10.07 → 9.82 | 18.88 → 12.79 | 92 → 71 | 2 → 0 |
+
+Including startup, the 512-shot physics miss count rose 8 → 19.
+All were in the first eight waves. At 1,024 the full count fell
+140 → 122, with 3 → 2 scenario misses. Keep 1,024 as a stress case.
+The planar total changed direction from the shorter comparisons.
+Its small median difference remains inconclusive.
+
+Four pairs of NativeAOT battles without rehearsal ran two waves each.
+Both recorded a generation 0 collection and cleared all physics and
+scenario deadlines. The fresh-match boundary after rehearsal matters.
+
+For a cadence control, run the 520 rehearsal frames unpaced. After
+the fresh world's eight warmup ticks, schedule eight waves at absolute
+32 Hz deadlines. Wait outside the measurement after each tick and
+retain overdue work. Across four alternating JIT pairs at 512 shots,
+impact misses fell 1 → 0 of 32. Impact median was 5.66 → 5.72 ms and
+total impact time 194 → 183 ms. Both builds missed the physics budget
+twice in 2,048 ticks. Scenario p99 fell 6.18 → 5.82 ms. The candidate
+missed one scenario deadline on march frame 89 (33.52 ms, zero bytes,
+next tick 2.03 ms). The reference missed none. This isolates pacing
+without the rest of a game host.
+
+Four final NativeAOT battle pairs reversed the later miss increase
+(8 → 3 after wave eight). Across **all 12** 26-wave pairs, physics
+time fell 4.9% but misses rose 8 → 24. First approaches accounted for
+0 → 11, other ticks through wave eight 0 → 1 and later ticks 8 → 12.
+Nine of the later candidate misses occurred in the single cluster
+around frame 710. Later impacts missed once each in 216 strikes.
+Scenario p99 was 6.45 → 6.50 ms with 0 → 1 misses. The opening
+collection repeated. The late stalls did not reliably favor either
+build. Recheck both at host cadence under 061 before claiming reserve.
+
+**Validation.** All paired runs checked per-frame work, order and
+terminal state. On both JIT and NativeAOT the candidate matched the
+merged reference for 640 replay ticks across both dimensions of melee
+and open battle plus the spatial volley. Both 256-body packed cases
+still stop at frame 29 with 128 handoffs. Windows x64 Release and
+ReleaseLean passed 10,495 and 10,355 Gravitas tests and 1,791 and
+1,789 GridForge tests with full reported line, branch and executable
+method coverage. Both documentation sites passed. Linux x64 ran
+focused tests. All 14 shared fixtures agreed across both profiles
+on Windows and Linux x64. ARM64 was outside this run.
