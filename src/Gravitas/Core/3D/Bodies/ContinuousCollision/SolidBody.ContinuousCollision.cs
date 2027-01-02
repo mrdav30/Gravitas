@@ -141,11 +141,12 @@ public partial class SolidBody
         _canReusePreparedEndpoint = canReuseEndpoint;
     }
 
-    // A stop at t=1 has no tail segment to distinguish it from a fresh path.
-    private bool _stoppedAtFrameEnd;
+    // A receiver can run out of usable time before its own turn. At t=1
+    // there is no stationary segment to distinguish the stop from the approach.
+    private Fixed64? _terminalImpactTime;
 
     internal bool HasContinuousCollisionApproach =>
-        HasPendingContinuousMotion || _stoppedAtFrameEnd || _continuousCollisionTrajectory.Count > 1;
+        HasPendingContinuousMotion || _terminalImpactTime.HasValue || _continuousCollisionTrajectory.Count > 1;
 
     internal bool HasPendingContinuousMotion =>
         _continuousCollisionHandoffPending && _continuousCollisionHandoffToken == Context.LateSimulateToken;
@@ -232,14 +233,14 @@ public partial class SolidBody
         {
             elapsed = Context.DeltaTime - _continuousCollisionHandoffRemainingTime;
         }
-        else if (_stoppedAtFrameEnd || _continuousCollisionTrajectory.Count > 1)
+        else if (_terminalImpactTime is { } stop)
         {
-            // Only an unprocessed receiver can have a retained approach here.
-            // For dt < 1, multiplying its rounded fraction by dt leaves less
-            // than half a raw unit of error. At dt = 1 the fraction is exact.
-            elapsed = _stoppedAtFrameEnd
-                ? Context.DeltaTime
-                : _continuousCollisionTrajectory[_continuousCollisionTrajectory.Count - 1].StartFraction * Context.DeltaTime;
+            // An impulse received after the last usable instant changes
+            // next-step momentum without scheduling another continuation.
+            elapsed = stop;
+            if (Context.DeltaTime - elapsed <= Fixed64.Epsilon)
+                return;
+
             _continuousCollisionHandoffToken = Context.LateSimulateToken;
             _continuousCollisionHandoffRemainingTime = Context.DeltaTime - elapsed;
             _continuousCollisionHandoffPending = true;
@@ -355,6 +356,7 @@ public partial class SolidBody
         _continuousCollisionAngularVelocityStepStart = Vector3d.Zero;
         SetOrbitSample(default);
         _recoil.Clear();
+        _terminalImpactTime = null;
         _continuousCollisionTrajectory.FastClear();
     }
 
@@ -366,8 +368,8 @@ public partial class SolidBody
         SetOrbitSample((Fixed64.One, MotionPivot, Context.DeltaTime, segment.EndPosition),
             canReuseEndpoint: MotionPivot != Vector3d.Zero);
         _recoil.Clear();
+        _terminalImpactTime = null;
         _continuousCollisionTrajectory.FastClear();
-        _stoppedAtFrameEnd = false;
         _continuousCollisionTrajectory.Add(segment);
         InitialContinuousCollisionPathIndexed = false;
     }
@@ -411,7 +413,10 @@ public partial class SolidBody
             startFraction,
             positionAtElapsedTime,
             rotationAtElapsedTime);
-        if (startFraction >= Fixed64.One && _continuousCollisionTrajectory.Count > 0)
+        // No segment follows a frame-end strike. Keep its velocity distinct
+        // from the approach when another source arrives at that instant.
+        _terminalImpactTime = startFraction >= Fixed64.One ? elapsedTime : null;
+        if (_terminalImpactTime.HasValue && _continuousCollisionTrajectory.Count > 0)
             return;
 
         _continuousCollisionTrajectory.Add(new ContinuousCollisionMotionSegment3D(

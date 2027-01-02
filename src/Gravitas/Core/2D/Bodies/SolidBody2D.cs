@@ -803,7 +803,8 @@ public sealed partial class SolidBody2D : IRecordable
                 return;
             }
 
-            if (_isSleeping)
+            // An earlier source already committed the endpoint. Recoil starts next step.
+            if (_isSleeping || _terminalImpactTime.HasValue)
                 return;
 
             Fixed64 startRotation = _rotation;

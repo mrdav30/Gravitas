@@ -316,7 +316,8 @@ public partial class SolidBody
         if (constrainedInverseMass <= Fixed64.Zero)
             return false;
 
-        Fixed64 hitTime = FixedMath.Clamp01(hitDistance / sourceLength);
+        Fixed64 hitTime = ContinuousCollisionMath.ResolveKinematicImpactTime(
+            hitDistance, sourceLength, deltaTime, out Fixed64 remainingTime);
         Vector3d sourceVelocity = SampleContinuousCollisionLinearVelocity(hitTime);
         Vector3d targetVelocity = target.GetContinuousCollisionImpactLinearVelocity(hitTime);
         bool relativeVelocityResolved = Vector3d.TrySubtract(
@@ -365,7 +366,7 @@ public partial class SolidBody
             target.SampleContinuousCollisionRotation(hitTime),
             targetPostVelocity,
             target.GetContinuousCollisionImpactAngularVelocity(hitTime),
-            deltaTime * (Fixed64.One - hitTime),
+            remainingTime,
             ignoredCollider3D: Collider);
     }
 
@@ -386,7 +387,8 @@ public partial class SolidBody
         Fixed64 deltaTime = Context.DeltaTime;
         Fixed64 inverseMass = target.EffectiveInverseMass;
 
-        Fixed64 hitTime = FixedMath.Clamp01(hitDistance / sourceLength);
+        Fixed64 hitTime = ContinuousCollisionMath.ResolveKinematicImpactTime(
+            hitDistance, sourceLength, deltaTime, out Fixed64 remainingTime);
         Vector3d sourceVelocity = SampleContinuousCollisionLinearVelocity(hitTime);
         Vector2d targetLinearVelocity = target.GetContinuousCollisionImpactLinearVelocity(hitTime);
         Vector3d targetVelocity = targetLinearVelocity.ToVector3d(Fixed64.Zero);
@@ -442,7 +444,7 @@ public partial class SolidBody
             target.SampleContinuousCollisionRotation(hitTime),
             targetPostVelocity,
             target.GetContinuousCollisionImpactAngularVelocity(hitTime),
-            deltaTime * (Fixed64.One - hitTime),
+            remainingTime,
             ignoredCollider3D: Collider);
     }
 

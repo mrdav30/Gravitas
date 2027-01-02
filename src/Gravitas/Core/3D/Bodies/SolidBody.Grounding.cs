@@ -177,6 +177,9 @@ public partial class SolidBody
 
     private bool _wasGrounded;
     private bool _groundedTransitionCapturedForStep;
+    // WasGrounded can predate an explicit host probe. A rewind needs the
+    // support policy actually used when this body began moving.
+    private bool _groundedBeforeMotion;
 
     /// <summary>
     /// Gets whether this body was grounded before the latest authoritative grounding refresh or manual grounding change.
@@ -324,25 +327,29 @@ public partial class SolidBody
     public void CheckGround()
     {
         CaptureGroundedTransitionState();
-        CheckGround(force: true);
+        CheckGround(force: true, grounded: IsGrounded);
     }
 
     private static void ValidateGroundMinNormalDot(Fixed64 value) =>
         ChronicleGuard.ThrowIfArgument(value < Fixed64.Zero || value > Fixed64.One,
             nameof(value), "Ground support normal threshold must be between zero and one.");
 
-    private void CheckGroundForSimulation()
+    private bool CheckGroundForSimulation(bool rewind = false)
     {
+        // An explicit change since the body's turn takes precedence.
+        bool grounded = rewind && !_groundedTransitionCapturedForStep ? _groundedBeforeMotion : IsGrounded;
         if (OnGrounded == null)
         {
-            CheckGround(force: false);
-            return;
+            CheckGround(force: rewind, grounded);
+            return true;
         }
 
         // The probe has already moved. Only other bodies can have new paths.
+        var registration = new ColliderLifetimeToken(Collider);
         using var changes = Context.CaptureMotionChanges(this);
-        CheckGround(force: false);
+        CheckGround(force: rewind, grounded);
         changes.Publish();
+        return registration.IsActive;
     }
 
     private bool HasCurrentGroundSupport => _isGrounded
@@ -377,7 +384,7 @@ public partial class SolidBody
         CaptureGroundedStepState();
         // Support can change again between indexing and this body's turn.
         using var changes = Context.CaptureMotionChanges();
-        CheckGround(force: true, pendingSnap);
+        CheckGround(force: true, grounded: !pendingSnap);
         changes.Publish();
         if (!registration.IsActive)
             return false;
@@ -403,13 +410,14 @@ public partial class SolidBody
 
     private void CaptureGroundedStepState()
     {
+        _groundedBeforeMotion = IsGrounded;
         if (!_groundedTransitionCapturedForStep)
             CaptureGroundedTransitionState();
     }
 
     private void CompleteGroundedStepState() => _groundedTransitionCapturedForStep = false;
 
-    private void CheckGround(bool force, bool pendingSnap = false)
+    private void CheckGround(bool force, bool grounded)
     {
         if (GroundingMode == GroundingMode.Manual)
             return;
@@ -436,7 +444,7 @@ public partial class SolidBody
         // but not to close...
         origin.Y += GroundOriginOffset;
 
-        Fixed64 dis = !IsGrounded || pendingSnap ? GroundDownDistanceOnAir : GroundedDistanceRay;
+        Fixed64 dis = grounded ? GroundedDistanceRay : GroundDownDistanceOnAir;
 
         GroundProbeMode mode = ResolveGroundProbeMode();
         Fixed64 radius = mode == GroundProbeMode.SweptSphere

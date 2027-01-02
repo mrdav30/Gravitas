@@ -8,12 +8,13 @@ namespace Gravitas.Tests.CollisionHandlingTests;
 public sealed partial class ContinuousCollisionDetectionTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ContinuousHandoff_WhenCorrectionChangesOneComponent_ShouldKeepBothBufferedChanges(bool rotate)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void ContinuousHandoff_WhenCorrectionChangesOneComponent_ShouldKeepBothBufferedChanges(bool rotate, bool queued)
     {
         using var scene = CreateCcdScenario();
-        scene.Context.Settings.ContinuousCollisionMaxToiIterations = 1;
+        scene.Context.Settings.ContinuousCollisionMaxToiIterations = queued ? 4 : 1;
         CreateStaticWall(scene, Fixed64.Zero);
         var receiver = scene.CreateSphere(new Vector3d(-2, 0, 0)).Body;
         DisableGroundQueries(receiver);
@@ -32,10 +33,13 @@ public sealed partial class ContinuousCollisionDetectionTests
         reports.Should().Be(1);
         var tail = receiver.GetContinuousCollisionTrajectorySegment(1);
         receiver.ApplyContinuousCollisionHandoff(
-            rotate ? receiver.Position3d : receiver.Position3d + Vector3d.Left,
+            rotate || queued ? receiver.Position3d : receiver.Position3d + Vector3d.Left,
             rotate ? FixedQuaternion.Identity : receiver.Rotation,
             Vector3d.Left, Vector3d.Zero, Fixed64.One - tail.StartFraction).Should().BeTrue();
-        receiver.PublishHandoffPose();
+        if (queued)
+            scene.Context.Physics.ProcessQueuedContinuousCollisionHandoffs().Should().BeTrue();
+        else
+            receiver.PublishHandoffPose();
 
         reports.Should().Be(2);
         receiver.CheckChangedValues();

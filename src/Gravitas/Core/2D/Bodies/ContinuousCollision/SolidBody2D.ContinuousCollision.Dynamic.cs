@@ -119,7 +119,8 @@ public sealed partial class SolidBody2D
         Fixed64 elapsedTime = Context.DeltaTime - remainingTime;
         Fixed64 resolvedRotation = CanonicalizeRotation(rotationAtImpact);
         bool spent = HasSpentContinuousCollisionBudget();
-        bool reuseTail = spent && CanReuseStoppedTail(resolvedPosition, resolvedRotation, remainingTime);
+        bool reuseTail = (spent || remainingTime <= Fixed64.Epsilon)
+            && CanReuseStoppedTail(resolvedPosition, resolvedRotation, remainingTime);
         if (reuseTail)
             _recoil.Record(elapsedTime, _linearVelocity, _angularVelocity);
         else
@@ -156,7 +157,8 @@ public sealed partial class SolidBody2D
         if (!hasRemainingMotion)
         {
             DiscardContinuousCollisionHandoff();
-            _stoppedAtFrameEnd = remainingTime == Fixed64.Zero;
+            if (!reuseTail)
+                _terminalImpactTime = elapsedTime;
             return;
         }
 
@@ -187,9 +189,12 @@ public sealed partial class SolidBody2D
                 rotationAtImpact, rotationAtImpact + angularVelocity * remainingTime);
     }
 
+    // Compare speed to epsilon in velocity units. Squaring a small speed
+    // first can round away motion that must advance for the remaining time.
     private static bool HasRemainingHandoffMotion(Vector2d linearVelocity, Fixed64 angularVelocity, Fixed64 remainingTime) =>
         remainingTime > Fixed64.Epsilon
-        && (linearVelocity.MagnitudeSquared > Fixed64.Epsilon || angularVelocity.Abs() > Fixed64.Epsilon);
+        && (Vector2d.CompareMagnitudeSquared(linearVelocity, Fixed64.Epsilon, 1) > 0
+            || angularVelocity.Abs() > Fixed64.Epsilon);
 
     internal bool CanApplyContinuousCollisionHandoffState(
         Vector2d positionAtImpact,
@@ -227,30 +232,35 @@ public sealed partial class SolidBody2D
     // still act on the momentum carried into the next frame. Earlier hits must
     // use the approach velocity at their own time of impact.
     internal Vector2d GetContinuousCollisionImpactLinearVelocity(Fixed64 frameFraction) =>
-        IsSpentStationaryTail(frameFraction)
+        UsesRetainedRecoil(frameFraction)
             ? ProjectLinearMotion(SampleRetainedRecoil(frameFraction).Linear)
             : SampleContinuousCollisionLinearVelocity(frameFraction);
 
     internal Fixed64 GetContinuousCollisionImpactAngularVelocity(Fixed64 frameFraction) =>
-        IsSpentStationaryTail(frameFraction)
+        UsesRetainedRecoil(frameFraction)
             ? SampleRetainedRecoil(frameFraction).Angular
             : SampleContinuousCollisionAngularVelocity(frameFraction);
 
-    // Kinematic casts provide a normalized fraction. Use the same remaining-time
-    // rounding as handoff commit so an equal-time hit sees the previous recoil.
-    private (Vector2d Linear, Fixed64 Angular) SampleRetainedRecoil(Fixed64 frameFraction)
-    {
-        Fixed64 dt = Context.DeltaTime;
-        return _recoil.Sample(dt - dt * (Fixed64.One - frameFraction), _linearVelocity, _angularVelocity);
-    }
+    private bool UsesRetainedRecoil(Fixed64 frameFraction) =>
+        (_terminalImpactTime is { } stop && Context.DeltaTime * frameFraction >= stop)
+        || IsStoppedTail(frameFraction);
 
-    private bool IsSpentStationaryTail(Fixed64 frameFraction)
+    private (Vector2d Linear, Fixed64 Angular) SampleRetainedRecoil(Fixed64 frameFraction)
+        => _recoil.Sample(Context.DeltaTime * frameFraction, _linearVelocity, _angularVelocity);
+
+    private bool IsStoppedTail(Fixed64 frameFraction)
     {
-        if (_continuousCollisionTrajectory.Count == 0 || !HasSpentContinuousCollisionBudget())
+        // A stop in the last sliver of a step also exhausts travel. Preserve
+        // its history if another impulse lands at the same pose.
+        if (_continuousCollisionTrajectory.Count == 0
+            || !(HasSpentContinuousCollisionBudget()
+                || (_terminalImpactTime is { } stop && Context.DeltaTime - stop <= Fixed64.Epsilon)))
             return false;
 
         var tail = _continuousCollisionTrajectory[_continuousCollisionTrajectory.Count - 1];
-        return tail.StartFraction <= frameFraction
+        // The segment fraction was reconstructed from elapsed step time.
+        Fixed64 dt = Context.DeltaTime;
+        return dt * tail.StartFraction <= dt * frameFraction
             & tail.Displacement == Vector2d.Zero
             & tail.AngularVelocity == Fixed64.Zero
             & tail.AngularDelta == Fixed64.Zero;
@@ -258,7 +268,7 @@ public sealed partial class SolidBody2D
 
     private bool CanReuseStoppedTail(Vector2d position, Fixed64 rotation, Fixed64 remainingTime)
     {
-        if (!IsSpentStationaryTail(ResolveContinuousCollisionFrameFraction(Context.DeltaTime - remainingTime)))
+        if (!IsStoppedTail(ResolveContinuousCollisionFrameFraction(Context.DeltaTime - remainingTime)))
             return false;
 
         var tail = _continuousCollisionTrajectory[_continuousCollisionTrajectory.Count - 1];
@@ -274,11 +284,9 @@ public sealed partial class SolidBody2D
         Fixed64 remainingTime = _continuousCollisionHandoffRemainingTime;
         _continuousCollisionHandoffPending = false;
         _continuousCollisionHandoffRemainingTime = Fixed64.Zero;
-        bool hasLinearMotion = CanTranslate
-            && _linearVelocity.MagnitudeSquared > Fixed64.Epsilon;
-        bool hasAngularMotion = CanRotate
-            && _angularVelocity.Abs() > Fixed64.Epsilon;
-        if (remainingTime == Fixed64.Zero || (!hasLinearMotion && !hasAngularMotion))
+        bool hasLinearMotion = CanTranslate && Vector2d.CompareMagnitudeSquared(_linearVelocity, Fixed64.Epsilon, 1) > 0;
+        bool hasAngularMotion = CanRotate && _angularVelocity.Abs() > Fixed64.Epsilon;
+        if (!hasLinearMotion && !hasAngularMotion)
         {
             _continuousCollisionHandoffIgnoredCollider3D = null;
             _continuousCollisionHandoffIgnoredCollider2D = null;
@@ -528,7 +536,15 @@ public sealed partial class SolidBody2D
                 remainingTime = remainingAfterHit;
                 elapsedTime = hitElapsedTime;
                 if (remainingTime <= Fixed64.Epsilon)
+                {
+                    // A final sliver of time cannot fund another sweep. Keep
+                    // the published endpoint at the impact even for a slide.
+                    if (remainingTime > Fixed64.Zero
+                        && (_linearVelocity != Vector2d.Zero | _angularVelocity != Fixed64.Zero))
+                        ClampTranslationalTrajectory(currentPosition, elapsedTime);
+                    _terminalImpactTime = elapsedTime;
                     break;
+                }
 
                 if (_angularVelocity != previousAngularVelocity && !HasRotationInvariantCollider)
                 {
@@ -539,16 +555,26 @@ public sealed partial class SolidBody2D
                     return true;
                 }
 
-                bool hasLinearMotion = _linearVelocity.MagnitudeSquared > Fixed64.Epsilon;
+                // Even a sub-threshold slide has a nonzero displacement.
+                // Freeze the path exactly when the budget stops all travel.
                 if (LastContinuousCollisionToiIterationCount >= maxToiIterations
-                    && (hasLinearMotion | _angularVelocity != Fixed64.Zero))
+                    && (_linearVelocity != Vector2d.Zero | _angularVelocity != Fixed64.Zero))
                 {
                     LastContinuousCollisionToiIterationLimitReached = true;
                     ClampTranslationalTrajectory(currentPosition, elapsedTime);
                     break;
                 }
 
-                if (!hasLinearMotion || (hitTime <= Fixed64.Epsilon && previousVelocity == _linearVelocity))
+                if (_linearVelocity.MagnitudeSquared <= Fixed64.Epsilon)
+                {
+                    // No further sweep is needed. Commit the same small slide
+                    // that later sources will sample from the prepared path.
+                    proposedPosition = ContinuousCollisionFrameEnd;
+                    proposedRotation = ContinuousCollisionFrameTargetRotation;
+                    return true;
+                }
+
+                if (hitTime <= Fixed64.Epsilon && previousVelocity == _linearVelocity)
                     break;
             }
 

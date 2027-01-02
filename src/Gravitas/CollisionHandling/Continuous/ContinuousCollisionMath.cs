@@ -28,6 +28,17 @@ internal static partial class ContinuousCollisionMath
     private static readonly Fixed64 ClosestFeatureRelativeUncertainty =
         Fixed64.MinIncrement * 128;
 
+    // Use the same elapsed time for selecting the receiver segment and
+    // committing the handoff. Rounding both halves independently can add or
+    // lose one raw unit when the step duration is odd.
+    internal static Fixed64 ResolveKinematicImpactTime(
+        Fixed64 hitDistance, Fixed64 sourceLength, Fixed64 deltaTime, out Fixed64 remainingTime)
+    {
+        Fixed64 elapsed = deltaTime * FixedMath.Clamp01(hitDistance / sourceLength);
+        remainingTime = deltaTime - elapsed;
+        return elapsed / deltaTime;
+    }
+
     public static bool TryResolveRotationalSearchLimit(
         RotationalInterval interval,
         int processedNodeCount,

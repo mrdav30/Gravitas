@@ -1059,15 +1059,19 @@ public sealed partial class ContinuousCollisionDetectionTests
         source.Body.LastContinuousCollisionToiIterationLimitReached.Should().BeFalse();
     }
 
-    [Fact]
-    public void ContinuousMode_WithNearSingularFrozenTargetMobility_ShouldApplyRepresentableResponse()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ContinuousMode_WithNearSingularFrozenTargetMobility_ShouldApplyRepresentableResponse(bool targetFirst)
     {
         using PhysicsScenarioBuilder scenario = CreateCcdScenario();
         Fixed64 smallOffset = Fixed64.FromFraction(1, 65536);
-        ScenarioBody<LSSphereCollider> source = scenario.CreateSphere(new Vector3d((Fixed64)(-2), Fixed64.Zero, Fixed64.Zero));
-        ScenarioBody<LSSphereCollider> target = scenario.CreateSphere(new Vector3d(Fixed64.Zero, smallOffset, Fixed64.Zero));
-        target.Body.FreezeAxes = BodyFreezeAxes3D.PositionX;
-        target.Body.Sleep();
+        var targetStart = new Vector3d(Fixed64.Zero, smallOffset, Fixed64.Zero);
+        var first = targetFirst ? scenario.CreateSphere(targetStart).Body : null;
+        var source = scenario.CreateSphere(new Vector3d(-2, 0, 0));
+        var target = first ?? scenario.CreateSphere(targetStart).Body;
+        target.FreezeAxes = BodyFreezeAxes3D.PositionX;
+        target.Sleep();
         source.Body.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
         DisableGroundQueries(source.Body);
 
@@ -1076,8 +1080,10 @@ public sealed partial class ContinuousCollisionDetectionTests
 
         source.Body.LastContinuousCollisionToiIterationCount.Should().Be(1);
         source.Body.LastContinuousCollisionToiIterationLimitReached.Should().BeFalse();
-        target.Body.Position3d.Should().Be(new Vector3d(Fixed64.Zero, smallOffset * (Fixed64)4, Fixed64.Zero));
-        target.Body.LinearVelocity.Should().Be(Vector3d.Up * (smallOffset * (Fixed64)3));
+        target.LinearVelocity.Should().Be(Vector3d.Up * (smallOffset * (Fixed64)3));
+        // Contact occurs halfway through this one-second step. The small
+        // unfrozen component travels only during the second half in either order.
+        target.Position3d.Should().Be(targetStart + target.LinearVelocity * Fixed64.Half);
     }
 
     [Fact]
