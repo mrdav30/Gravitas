@@ -41,10 +41,10 @@ the work order across plans.
 
 ## Active Signals
 
-**2027-01-02 · Five assigned decisions.** Next decide [061](#grv-benchmark-061)
-and recheck [050](#grv-benchmark-050) at actual host cadence in
-[Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10).
-Keep 049–051 with parity unless the host evidence changes priority.
+**2027-01-02 · Five assigned decisions.** Investigate [050](#grv-benchmark-050)
+next. The [Phase 10 screen](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10)
+found repeated spatial misses on digest ticks. [061](#grv-benchmark-061)
+awaits the downstream host. Keep 049 and 051 with parity.
 The NativeAOT plan owns 062. Follow [Active Coordination](feature-work-overview.md#active-coordination)
 for sequencing. The [investigation records](done/capacity-signal-evidence.md)
 retain prior comparisons.
@@ -55,23 +55,45 @@ retain prior comparisons.
 
 [Parity Phase 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-050)
 
+**2027-01-02 · Bring forward.** In the [32 Hz scripted comparison](done/capacity-startup-evidence.md#scheduled-hashing)
+on `dd969b5b`, the second spatial refill at 1,024 missed the
+scenario deadline in three of four launches with an authoritative
+digest every eighth tick and none without it. The digest alone took
+20.71–25.60 ms on that frame in two instrumented launches, versus
+3.58–3.84 ms at 512. Start with native 3D, separate roster writing
+and compilation from pair traversal and verify the same ordered
+sections. Keep the Mixed comparison. The game cadence remains unknown.
+
 On `ce0ed519` the planar digest alone took 3.57–3.71 ms at 1,024 and 14.43–14.86 ms
 at 2,048. Sparse Mixed replay adds cross-dimensional probes to native
 pair scans. Separate fixed-state hashing from the cost at gameplay
 cadence. Verify actual pair counts, complete frames and ordered sections
-in every mode and schema. Advance traversal work if hashing consumes
-the reserve or repeatedly causes misses. Otherwise decide at parity.
+in every mode and schema.
 
 [Scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
 
-Scheduled hashes fit the scenario window through 1,024. At 2,048,
-fixed-state spatial hashing alone exceeded a tick. Recheck at host cadence.
+The earlier scripted baseline fit the scenario window through 1,024.
+The paced Phase 10 check above supersedes that startup result.
+At 2,048, fixed-state spatial hashing alone exceeded a tick.
+Recheck at host cadence.
 
 <a id="grv-benchmark-061"></a>
 
 #### GRV-Benchmark-061 — First gameplay actions stall after initial warmup
 
 [Capacity Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-061)
+
+**2027-01-02 · Waiting for the downstream host.** The [paced screen](done/capacity-startup-evidence.md#phase-10)
+on `dd969b5b` cleared all 768 scenario deadlines in rehearsed
+1,024-body spatial melee, with 41 physics misses. The 512-shot
+control cleared all 16 rehearsed impacts. In the 128-player spatial
+objective, practice through respawn missed twice at impact but a
+complete cycle cleared both runs. Start with direct entry on
+NativeAOT. Disposable rehearsal increased first movement cost in the
+512-body spatial battle. Gravitas owns the remaining check with the
+game's real scheduler, deployment, memory limits and reserve. Compare
+first movement, impact, refill and subsequent holds. Keep the earlier
+tradeoffs below as comparison points.
 
 **2027-01-02 · Dense hex follow-up.** The [moving formations](done/capacity-melee-evidence.md#dense-hex-coverage-before-phase-10)
 still spend 37–38 ms on the first 512-body JIT step, down from 62–63 ms.
@@ -169,6 +191,11 @@ fire. Default JIT allocated zero physics bytes in those same cycles.
 The [2027-01-02 Windows check](done/capacity-melee-evidence.md#integrated-comparison)
 confirmed 7,200 bytes per repeated 512-shot spatial volley on both
 `7583eb0d` and the candidate. The open battle recorded zero.
+The [Phase 10 comparison](done/capacity-startup-evidence.md#phase-10)
+on `dd969b5b` reproduced 13,056 B in the second 128-player spatial
+objective cycle in all four NativeAOT launches, with or without
+rehearsal. The 512-body spatial battle still recorded zero after
+the first wave.
 Gravitas will refresh both OS controls, isolate callbacks and count actual
 partition visits before assigning the allocating operation to an owner.
 

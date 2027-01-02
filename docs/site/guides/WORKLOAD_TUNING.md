@@ -25,18 +25,23 @@ flowchart TB
     Tick["60 Hz tick: 16.67 ms"] -->|"Reserve 5 ms for other work"| Budget["Scenario budget: 11.67 ms"]
 ```
 
-Measure two windows on the target host:
+Measure three nested windows on the same tick. A larger window includes
+the smaller ones, so adding them would count the physics step more than once.
 
 1. **Physics step.** Time `Simulate()` and `LateSimulate()` together, including
    the hooks and coroutines that execute inside them.
-2. **Scenario frame.** Also include ordered command application, actor
-   registration and retirement, and scheduled queries. Reserve time only for
-   host work outside this window.
+2. **Scenario frame.** Include ordered commands, registration and retirement,
+   queries, combat and any scheduled gameplay hashes. Deduct the host's
+   reserve when checking this window.
+3. **Host tick.** Time the entire authoritative loop, including input,
+   world updates, steering, AI and checkpoints at their actual frequencies.
+   Compare this window to the full interval. A scripted scene can leave
+   time for those systems without showing that they fit.
 
 Keep wall-clock measurements outside authoritative decisions. Preallocate
 sample buffers and record the frame and stage for each miss. During clean
-timing runs, defer replay hashes, metric aggregation, and output until after
-the timed window. Use a separate pass for expensive observation or profiling
+timing runs, defer verification-only hashes, metric aggregation and output
+until after the timed window. Use a separate pass for profiling
 and compare its replay results with the timing control. [Host lifecycle](HOST_INTEGRATION.md#fixed-loop)
 and [diagnostics](DIAGNOSTICS.md) describe the available boundaries.
 
@@ -80,6 +85,19 @@ on the deployment build. Compare the starting state, ordered events and replay
 hashes with an unrehearsed run. Keep preparation optional and specific to the
 actions that benefit. A rehearsal can move compilation into loading while
 leaving later runtime optimization and per-world allocations in play.
+
+Record the scheduled start, actual start and finish of each gameplay tick.
+Advance the schedule by one interval even after an overrun. A 12 ms step
+at 60 Hz fits in isolation. Starting it 6 ms late puts its finish about
+1.33 ms past the deadline. Count how many ticks it takes to finish on
+time again. Compare the same burst at normal cadence and during catch-up.
+
+Start with one complete encounter. Then check whether another encounter
+during loading reduces late finishes enough to justify the extra time
+and memory. Rehearsing in a disposable world can prepare code, but the
+fresh world still grows its own contact and partition storage. Account
+for any capacity reserved in the actual match separately. Repeat on
+each deployment runtime before selecting a loading policy.
 
 ## Compare Partition Cell Sizes
 

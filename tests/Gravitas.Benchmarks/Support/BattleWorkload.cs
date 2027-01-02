@@ -22,6 +22,7 @@ internal sealed class BattleWorkload
     private const int Warmup = FormationWorkload.Warmup;
     private const int Clash = 9, Launch = 20, Impact = 21, LastStrike = 22, Death = 23, Refill = 24, Home = 32;
     private const int Health = 5;
+    private const int DigestInterval = 8;
     private readonly GravitasWorldContext _world;
     private readonly int _count, _half, _width;
     private readonly string _mode;
@@ -43,14 +44,14 @@ internal sealed class BattleWorkload
     private bool Firing => _mode is not ("march" or "melee");
     private bool Replacing => Firing && _mode != "fire";
     private int Shots => _mode == "half" ? _width / 2 : _width;
-    private bool DigestDue => _tick > 0 && _tick % 8 == 0;
+    private bool DigestDue => _tick > 0 && _tick % DigestInterval == 0;
 
     internal static void Sustain(SustainedRun run, string[] args)
     {
         var scene = new BattleWorkload(run.World, args[2] == "battle-3d",
             int.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture), args[4], args[5], args[6] == "digest");
         if (scene._digest && run.Measured && !run.Rehearsing)
-            scene._hashTicks = new long[(run.Last - Warmup) / 8];
+            scene._hashTicks = new long[(run.Last - Warmup) / DigestInterval];
         var regions = new[] { scene };
         for (int frame = 1; frame <= run.Last; frame++)
         {
@@ -63,6 +64,10 @@ internal sealed class BattleWorkload
         if (scene._hashTicks is { } ticks)
         {
             Require(scene._hashCount == ticks.Length, run.Last, "missing scheduled digest");
+            if (Environment.GetEnvironmentVariable("GRAVITAS_STRATEGY_FRAME_CSV") == "1")
+                for (int i = 0; i < ticks.Length; i++)
+                    Console.WriteLine(FormattableString.Invariant(
+                        $"digest,{Warmup + (i + 1) * DigestInterval},{Milliseconds(ticks[i]):F6}"));
             Array.Sort(ticks);
             Console.WriteLine(FormattableString.Invariant(
                 $"Scheduled digest {ticks.Length} samples p50 {Milliseconds(NearestRank(ticks, 50)):F3} ms max {Milliseconds(ticks[^1]):F3} ms"));

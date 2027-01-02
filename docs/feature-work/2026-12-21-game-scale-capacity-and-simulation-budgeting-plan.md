@@ -1,6 +1,6 @@
 # Game-Scale Capacity and Simulation Budgeting
 
-**Opened 2026-12-21 · Updated 2027-01-02 · Phase 8 measured, Phase 10 next**
+**Opened 2026-12-21 · Updated 2027-01-02 · Phase 10 scripted startup and recovery**
 
 How large a zombie horde can converge on armed agents, fight under fire and
 replace casualties while the game keeps up? Report the last passing
@@ -13,14 +13,15 @@ combatants as the engineering target even if the first limit is lower.
 Follow [Active Coordination](feature-work-overview.md#active-coordination).
 Phases 1–7 established isolated controls and Phase 9 established the
 runtime comparisons. The scripted battle now guides Phase 8.
-The real host trial stays in Phase 10.
+The [scripted startup check](#phase-10) covers both game types.
+The real host trial still needs a downstream loop and its budget.
 
 | Order | Objective | Evidence required for owner review |
 | --- | --- | --- |
 | 1 | [Stabilize the reference](#reference-and-validation) | Closed [063](benchmark-signal-hardening-backlog.md#grv-benchmark-063). Matched the pinned replays and one-library controls. |
 | 2 | [Measure the battle](#scripted-battle-baseline) | Screened 256–1,024 with and without scheduled hashing. Spatial replacement repeatedly missed the physics cap. |
 | 3 | [Phase 8 decisions](#remaining-phase-8-work) | Closed 057–059 at measured boundaries. Preserve the rejected packed ranks and the 512 controls. Recheck 050 at actual host cadence. |
-| 4 | [Finish Phase 10](#phase-10) | Strategy and action capacity matrix, first use and recovery decision for 061, host guidance and explicit limits on claims. |
+| 4 | [Finish Phase 10](#phase-10) | Investigate 050 before closeout. Keep the startup matrix, host guidance and remaining downstream decision for 061. |
 | 5 | [Finish parity](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#closeout-order) | Diagnostics, scaling decisions and joint validation on the same candidate revisions. |
 
 ### Review and stopping rules
@@ -299,11 +300,10 @@ host check. Compare automatic ground probes before and after rehearsal.
 Measure march and settle separately from flight and impact in the
 first two 512-shot waves.
 
-**Next is [Phase 10](#phase-10).** Carry the original 058 startup
-schedule into 061. Leave [050](benchmark-signal-hardening-backlog.md#grv-benchmark-050)
-with [parity Phase 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a)
-unless scheduled hashing consumes the host reserve or repeatedly
-causes misses. Preserve schema and section ordering across modes.
+**[Phase 10 handoff](#phase-10).** Keep the original 058 startup
+schedule with 061. The scheduled hash comparison triggered an early
+check for [050](benchmark-signal-hardening-backlog.md#grv-benchmark-050).
+Preserve schema and section ordering across modes.
 
 Keep distributed wake at 1,024, supported movement at 512 and 1,024
 and off-center rotation as controls. Change scan dimensions at fixed
@@ -467,6 +467,48 @@ or lost work. Label uncertain boundaries when repeated launches disagree.
 
 ## Phase 10 — Integrated host verification and guidance
 
+**2027-01-02 · [Scripted comparison](done/capacity-startup-evidence.md#phase-10).**
+On Windows x64 at `dd969b5b`, compare direct entry and optional
+rehearsal in fresh processes. The [runner](../../tests/Gravitas.Benchmarks/SCENARIOS.md#measure-startup-at-the-simulation-rate)
+can now pace a match from frame 1 or 9. Report start delay and finish
+overrun separately from elapsed time. No library policy changed.
+
+- **Strategy at 32 Hz.** Keep 512 as the primary control. In the 3D
+  battle one disposable cycle cleared all scenario deadlines across
+  two launches. With four practice cycles the first refill still took
+  11.48–12.52 ms of physics. At 1,024, every rehearsed 3D melee
+  approach immediately before contact and every initial clash exceeded
+  10 ms. Rehearsal cleared the 31.25 ms interval but left that
+  [density limit](#phase-8) intact. The 512-shot control cleared all
+  16 rehearsed impacts. At 1,024 shots 13 exceeded the physics cap
+  and one exceeded the full interval.
+- **Action at 60 Hz.** At 128 players on the spatial objective, practice
+  through the first respawn still left both first impacts over 16.67 ms.
+  A full cycle cleared all 720 scenario deadlines across two launches.
+  Both first impacts still exceeded the 5 ms physics allowance. Retain
+  both layouts, sizes and firing orders when changing the host.
+- **Deployment.** Test one representative cycle first on default JIT.
+  Charge it to loading and compare later holds before extending it.
+  Start with direct entry on NativeAOT. The spatial battle collected
+  an extra generation by first movement after rehearsal. Keep repeat
+  allocations with [062](benchmark-signal-hardening-backlog.md#grv-benchmark-062).
+
+**Next · Bring [050](benchmark-signal-hardening-backlog.md#grv-benchmark-050)
+forward.** With the [scheduled digest](done/capacity-startup-evidence.md#scheduled-hashing)
+enabled, the second spatial refill exceeded the 32 Hz scenario window in
+three of four 1,024-body runs. In the two frame-level checks, only
+10.39 and 10.20 ms of that tick fell outside hashing. Isolate the
+roster, native pair traversal and compilation costs before changing
+the writer. Use [parity Phase 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a)
+for that investigation. Keep the 512-body control and the real-host
+cadence check separate.
+
+**Open host check.** No shipping game loop, reserve, burst tolerance
+or checkpoint cadence was supplied. The scripted screens establish
+neither sustained capacity nor whole-game headroom. Gravitas retains
+[061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
+Keep the combined Trailblazer trial deferred until requested.
+
 Repeat one RTS and one action boundary case in a downstream host when
 available. Use the [horde combat workload](#horde-combat-and-scale-targets)
 for the RTS trial. Compare the combined front with matched movement,
@@ -526,6 +568,7 @@ for current priorities.
 | <a id="phase-7"></a>7 | [Sustained sessions](done/capacity-reference-evidence.md#phase-7) |
 | 8 | [Phase 8 controls](done/capacity-reference-evidence.md#phase-8) |
 | <a id="phase-9"></a>9 | [Compilation and rehearsal](done/capacity-startup-evidence.md#phase-9) |
+| 10 | [Startup and recovery at fixed cadence](done/capacity-startup-evidence.md#phase-10) |
 | <a id="regional-rotation"></a>Control | [Off-center motion](done/capacity-movement-evidence.md#regional-rotation) |
 | <a id="formation-layouts"></a>Control | [Supported movement](done/capacity-movement-evidence.md#formation-layouts) |
 | <a id="distributed-wake-closeout"></a>Control | [Mass wake-up](done/capacity-movement-evidence.md#distributed-wake-closeout) |

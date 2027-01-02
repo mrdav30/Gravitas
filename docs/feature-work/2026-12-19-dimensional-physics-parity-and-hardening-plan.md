@@ -1,11 +1,12 @@
 # Dimensional Physics Parity and Hardening
 
-**2026-12-19 · Phases 1–12 verified locally · Coordination updated 2027-01-01**
+**2026-12-19 · Phases 1–12 verified locally · Coordination updated 2027-01-02**
 
 [Physical support](#phase-12b) now selects the walkable floor and keeps
 the friction of the part underfoot. The [ramp anchor](#ramp-anchor) is
 fixed upstream. Both adapters now check the [resolved frame](#phase-12c)
-before publishing contact. Next review [diagnostics](#phase-13).
+before publishing contact. The [scheduled hash check](#phase-14a)
+now precedes [diagnostics](#phase-13) in the shared work order.
 
 [Native CI](#native-verification) covers Phases 1–11 through `19a59d6f`.
 The separate [GRV-Issue-202](issue-tracker.md#grv-issue-202) fix is recorded.
@@ -18,15 +19,16 @@ Treat trajectory, event, record and replay changes as major-version work.
 
 ## Closeout order
 
-1. **Gravitas owns the remaining physics decisions.** Finish
+1. **Gravitas owns the remaining physics decisions.** Include the
+   early 050 comparison below when finishing
    [capacity](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
-   first. [Diagnostics](#phase-13) can proceed independently with an
+   before the rest of parity. [Diagnostics](#phase-13) can proceed independently with an
    agreed owner, isolated builds and separate timing windows. Coordinate
    shared files before parallel work.
-2. **Use the battle measurements once.** Check scheduled hashing with
-   the scripted workload. Bring [050](#phase-14a) forward if it consumes
-   the reserve or repeatedly causes misses. Otherwise assess it alongside
-   joint traversal and the empty-dimension control in [Phase 14](#phase-14).
+2. **Use the battle measurements once.** The [scripted comparison](done/capacity-startup-evidence.md#scheduled-hashing)
+   triggered the early check for [050](#phase-14a). Bring the hash
+   investigation forward and reuse its results in [Phase 14](#phase-14).
+   Keep joint traversal and the empty-dimension control in their original order.
 3. **One final baseline.** Trailblazer owns its adapter. Coordinate the
    [surface](#phase-12b) and [continuation](#phase-12c) reruns on the same
    [source graph](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#reference-and-validation)
@@ -2469,6 +2471,11 @@ to registration, removal and the next step. Keep [052 registration
 bursts](benchmark-signal-hardening-backlog.md#grv-benchmark-052) distinct.
 
 **[050 · Replay hashing](benchmark-signal-hardening-backlog.md#grv-benchmark-050).**
+Start with the [Phase 10 refill](done/capacity-startup-evidence.md#scheduled-hashing).
+Separate roster writing from the authoritative physics hash on frames
+32 and 96 at 512 and 1,024. Compare the same post-step state with a
+fresh process and a longer rehearsal to isolate compilation and traversal.
+The observed miss occurs in a pure spatial scene.
 The earlier planar control spent 14.43–14.86 ms hashing alone at 2,048
 actors. Native writers scan possible pairs too. Isolate their cost
 before attributing the difference to Mixed.

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using Chronicler.Hashing;
 using static Gravitas.Benchmarks.StrategyWorkload;
 
@@ -26,6 +27,7 @@ internal sealed class SustainedRun
     private readonly Process _process;
     private readonly long _startupBytes = GC.GetAllocatedBytesForCurrentThread();
     private int _frame;
+    private int _paceFrom;
     private long _loadStart, _loadBytes, _readyTicks, _readyBytes;
 
     internal GravitasWorldContext World { get; private set; }
@@ -119,6 +121,14 @@ internal sealed class SustainedRun
             }
             using var process = Process.GetCurrentProcess();
             var run = new SustainedRun(process, args[1] == "measure", rate, cycle, cycles);
+            string pace = Environment.GetEnvironmentVariable("GRAVITAS_STRATEGY_PACE_FROM");
+            if (run.Measured && pace != null &&
+                (!int.TryParse(pace, NumberStyles.None, CultureInfo.InvariantCulture, out run._paceFrom)
+                || (run._paceFrom != 1 && run._paceFrom != Warmup + 1)))
+            {
+                Console.Error.WriteLine($"GRAVITAS_STRATEGY_PACE_FROM must be 1 or {Warmup + 1}.");
+                return 1;
+            }
             string id = $"sustain-{string.Join('-', args[2..])}-{cycles}-v1";
             Console.WriteLine($"{id} {args[1]} {cycles} x {cycle} ticks, {rate} Hz, {Warmup} warmup");
             run.Capture(play, rehearsal);
@@ -189,7 +199,7 @@ internal sealed class SustainedRun
     private void Memory(string label) =>
         StrategySoak.WriteMemory(_process, _startupBytes, label, World, forceCollection: true);
 
-    private int _gen0, _gen1, _gen2;
+    private int _gen0, _gen1, _gen2, _firstCollection;
 
     internal void Record(int frame, string stage, FrameTiming timing, SustainedWork work)
     {
@@ -197,8 +207,14 @@ internal sealed class SustainedRun
         Require(frame == _frame, frame, "missing sustained tick");
         if (Rehearsing)
             return;
+        if (Measured && frame > Warmup && _firstCollection == 0 && GC.CollectionCount(0) != _gen0)
+            _firstCollection = frame;
         if (Measured && frame == Last)
+        {
             Console.WriteLine($"Measured collections {GC.CollectionCount(0) - _gen0}/{GC.CollectionCount(1) - _gen1}/{GC.CollectionCount(2) - _gen2}");
+            if (_firstCollection != 0)
+                Console.WriteLine($"First collection observed by frame {_firstCollection}");
+        }
         var row = new Row(stage, timing, work, Detailed || frame == Last ? World.ComputeReplayHash() : default);
         ref var sample = ref _rows[frame - 1];
         if (sample.Stage != null)
@@ -221,7 +237,19 @@ internal sealed class SustainedRun
             _gen1 = GC.CollectionCount(1);
             _gen2 = GC.CollectionCount(2);
         }
+        if (_paceFrom != 0 && frame >= _paceFrom && frame < Last)
+        {
+            // Keep the original epoch through overruns. Checks between scenarios
+            // consume real time but stay outside the timed physics and game work.
+            long next = ScheduledStart(frame + 1);
+            // A coarse sleep can consume nearly the entire 60 Hz interval.
+            while (Stopwatch.GetTimestamp() < next)
+                Thread.SpinWait(64);
+        }
     }
+
+    private long ScheduledStart(int frame) => _rows[_paceFrom - 1].Timing.StartTimestamp
+        + (frame - _paceFrom) * Stopwatch.Frequency / Rate;
 
     private void Report(string id)
     {
@@ -244,6 +272,8 @@ internal sealed class SustainedRun
             Console.WriteLine("overall");
             FormationBudget.Windows(Warmup + 1, samples, Rate, cap);
             FormationBudget.WriteBacklog(samples, Rate);
+            if (_paceFrom != 0)
+                ReportPacing(csv);
         }
         if (csv)
             Console.WriteLine("frame,cycle,stage,physics_ms,scenario_ms,physics_bytes,scenario_bytes,registered,awake,commanded,moving,partitions,pairs,queries,query_hash,live,hits,toi,islands,handoffs,order,seen,occupants,enters,replaced,cleared,misses,island_iterations,peak,state");
@@ -269,6 +299,31 @@ internal sealed class SustainedRun
         if (Detailed)
             Console.WriteLine($"Replay {replay.ToHash()}");
         Console.WriteLine($"Work {work.ToHash()} terminal {_rows[^1].State}");
+    }
+
+    private void ReportPacing(bool csv)
+    {
+        int late = 0, behind = 0, missed = 0;
+        long maxDelay = 0, maxOverrun = 0;
+        for (int frame = Warmup + 1; frame <= Last; frame++)
+        {
+            var timing = _rows[frame - 1].Timing;
+            long delay = timing.StartTimestamp - ScheduledStart(frame);
+            long deadline = ScheduledStart(frame + 1);
+            long overrun = Math.Max(0, timing.StartTimestamp + timing.FrameTicks - deadline);
+            if (delay > 0)
+                late++;
+            if (timing.StartTimestamp >= deadline)
+                behind++;
+            if (overrun > 0)
+                missed++;
+            maxDelay = Math.Max(maxDelay, delay);
+            maxOverrun = Math.Max(maxOverrun, overrun);
+            if (csv)
+                Console.WriteLine(FormattableString.Invariant($"pace,{frame},{Milliseconds(delay):F6},{Milliseconds(overrun):F6}"));
+        }
+        Console.WriteLine($"Paced from frame {_paceFrom}, {Last - Warmup} gameplay ticks, late starts {late}, at least a tick behind {behind}, missed finishes {missed}");
+        Console.WriteLine(FormattableString.Invariant($"Max start delay {Milliseconds(maxDelay):F3} ms, max finish overrun {Milliseconds(maxOverrun):F3} ms"));
     }
 }
 

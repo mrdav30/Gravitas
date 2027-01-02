@@ -28,7 +28,7 @@ and coordinate cross-system work in a dated plan.
 
 ## Active Coordination
 
-**2027-01-01 · Finish game-scale capacity, then dimensional parity.**
+**2027-01-02 · Investigate scheduled hashing before capacity closeout.**
 In [dense melee](done/capacity-melee-evidence.md#dense-combat-boundary),
 the 1,024-body shared front exceeded the physics budget in both
 dimensions. [Replacement](done/capacity-volley-and-replacement-evidence.md#replacing-actors)
@@ -38,12 +38,15 @@ The [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan
 owns the protocol and the [tracker](benchmark-signal-hardening-backlog.md#active-signals)
 owns each decision.
 
-1. **Verify [host budgets](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10).**
-   Compare direct entry and rehearsal (061) for strategy and action.
-   Measure scheduled hashing (050) at host cadence. Advance it from
-   parity if it costs the reserve or repeatedly causes misses.
-   Keep the 128-player arena (060) as a control. Record any missing
-   trial, owner and next check before making game capacity claims.
+1. **Bring [050](benchmark-signal-hardening-backlog.md#grv-benchmark-050) forward.**
+   The [Phase 10 screen](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10)
+   repeatedly missed the 32 Hz deadline when the scheduled digest ran
+   on the second 1,024-body spatial refill. Start with that tick and
+   the 512-body control. Use [parity Phase 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a)
+   for the writer comparisons and preserve the replay schema.
+   Gravitas retains [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061)
+   for the actual game loop when available. Keep the 128-player arena
+   (060) as an action control.
 2. **Protect the [Phase 8 boundaries](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).**
    Repeat replacement, shared melee, the packed rejection and synchronized
    volleys after relevant changes. Keep startup separate from steady play.

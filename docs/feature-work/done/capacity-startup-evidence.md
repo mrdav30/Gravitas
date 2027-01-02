@@ -1,11 +1,11 @@
 # Runtime compilation, scheduling and rehearsal
 
-Historical evidence through 2027-01-01 at `192612c5`. Decisions and next steps
-below describe that revision. See the [capacity plan](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
+Historical sections describe their recorded revisions. See the
+[capacity plan](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#closeout-order)
 for current work and the [tracker](../benchmark-signal-hardening-backlog.md#active-signals)
 for current dispositions.
 
-[First use](#first-gameplay-action) · [Tiering](#volley-tiers) · [Early combat](#early-combat) · [Phase 9](#phase-9) · [Native allocations](#native-warm-allocations)
+[First use](#first-gameplay-action) · [Tiering](#volley-tiers) · [Early combat](#early-combat) · [Phase 9](#phase-9) · [Native allocations](#native-warm-allocations) · [Phase 10](#phase-10)
 
 <a id="first-gameplay-action"></a>
 
@@ -752,3 +752,315 @@ separates rotation and membership changes after warmup. Keep
 [Phase 10](../2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) checks startup, memory, pacing and gameplay headroom
 in the actual host. No platform setting or supported population follows
 from these short sessions.
+
+<a id="phase-10"></a>
+
+### Phase 10 — Startup and recovery at fixed cadence
+
+**2027-01-02.** Start with Gravitas `dd969b5b`, GridForge `815f971f`,
+FixedMathSharp `d35a8113`, SwiftCollections `825ac4dd` and Chronicler
+`9cf9296f`. Use isolated source archives, Windows x64, i7-9700K, High
+performance, .NET 10.0.16, SDK 10.0.405, Release, default JIT. Keep the
+six passes, contact settings, support checks, shot order and CCD limits
+from the [scripted scenes](../../../tests/Gravitas.Benchmarks/SCENARIOS.md#sustained-load-and-recovery).
+The benchmark changes leave the loaded library binaries identical.
+
+**Baseline.** Before changing the runner, measure three cycles flat out
+from direct entry with frame CSV. The spatial 1,024-body melee missed
+31.25 ms on 24 of 192 ticks, the open 512-body battle on four and the
+512-shot volley on nine. The spatial 128-player objective missed
+16.67 ms on 11 of 540 ticks and the planar dispersed control on three.
+These first runs establish exposure. Use the same paced driver for both
+sides of the preparation comparison.
+
+**Protocol.** Follow [Measure startup at the simulation rate](../../../tests/Gravitas.Benchmarks/SCENARIOS.md#measure-startup-at-the-simulation-rate).
+Alternate fresh processes in direct and rehearsed order, then reverse.
+Pace from frame 1 except for standalone volleys, which start at frame 9.
+Time loading through frame 8 including setup, disposable practice,
+disposal and any waits. Count stepping-thread bytes. No extra match
+capacity was reserved. Process launch, parsing and sample arrays precede
+loading. Both paths start a fresh match with the same eight warmup ticks.
+
+Compare physics to 10 ms at 32 Hz and 5 ms at 60 Hz. Compare scenario
+duration to the full interval with zero external reserve. A late finish
+also includes the start delay against the original timetable. Checks
+between ticks can delay the next start. No frames are dropped. These
+short screens measure startup and catch-up. Use the earlier long runs for
+sustained limits. No downstream game, navigation, networking or checkpoint
+cadence was available.
+
+**Why measure finishes separately?** In two initial trials with whole
+millisecond sleeps, the rehearsed spatial objective fit every interval
+on duration but finished late on 7 and 6 of 360 gameplay ticks. Waiting
+on the stepping thread with `SpinWait` reduced those counts to zero and
+kept maximum start delay below 0.1 ms. The dedicated thread helps isolate
+the simulation. Repeat with the game's scheduler and competing work.
+
+#### Direct entry and representative rehearsal
+
+Use `sustain measure` with these arguments and practice lengths. A cycle
+is 64 ticks at 32 Hz or 180 ticks at 60 Hz. The frame counts include
+the initial eight ticks. Each row uses two pairs except spatial melee
+at 1,024, which uses four.
+
+| Arguments | Cycles | Rehearsal frames |
+| --- | ---: | ---: |
+| `battle-2d` or `battle-3d`, size, `open reuse off` | 3 | 264 |
+| `melee-3d 1024`, shared front | 3 | 520 |
+| `melee-3d 512` or `melee-2d 1024`, shared front | 3 | 264 |
+| `volley-3d 512` or `volley-3d 1024` | 8 | 520 |
+| `volley-2d` | 2 | 991 |
+| `arena-2d` or `arena-3d`, size, `objective` or `dispersed` | 2 | 188 |
+
+Read each arrow as direct → rehearsed. Samples are gameplay ticks per
+side. Load is median elapsed time and median allocated MB. Count all
+physics and scenario overruns and all finishes after the deadline.
+The streak is the longest run of late finishes. The last two columns
+give the worst rehearsed scenario duration and the smallest margin
+over each launch's nearest-rank p99, physics then scenario, in ms.
+Positive margins can coexist with isolated misses. The margins describe
+duration alone. They cannot establish game headroom.
+
+| Scene | Ticks | Load ms | Load MB | Physics misses | Scenario misses | Late finishes | Streak | Peak ms | p99 margins ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3D battle 256 | 384 | 447 → 1628 | 10.05 → 21.24 | 12 → 0 | 4 → 0 | 6 → 0 | 2 → 0 | 3.26 | +7.07 / +28.32 |
+| 3D battle 512 | 384 | 468 → 2176 | 18.06 → 38.65 | 28 → 2 | 6 → 0 | 9 → 0 | 3 → 0 | 12.77 | +2.19 / +23.35 |
+| 3D battle 1,024 | 384 | 628 → 3196 | 34.01 → 73.17 | 123 → 5 | 30 → 0 | 90 → 0 | 55 → 0 | 19.90 | -8.70 / +12.54 |
+| 2D battle 256 | 384 | 407 → 1078 | 2.22 → 4.93 | 9 → 2 | 3 → 0 | 3 → 0 | 1 → 0 | 11.53 | +7.48 / +28.43 |
+| 2D battle 512 | 384 | 415 → 1324 | 3.89 → 8.89 | 17 → 4 | 4 → 0 | 5 → 0 | 2 → 0 | 12.15 | -1.16 / +19.98 |
+| 2D battle 1,024 | 384 | 428 → 1986 | 7.17 → 16.68 | 37 → 2 | 8 → 0 | 11 → 0 | 3 → 0 | 16.78 | +5.61 / +25.34 |
+| 3D melee 512 | 384 | 428 → 2475 | 4.62 → 16.34 | 67 → 1 | 11 → 0 | 34 → 0 | 18 → 0 | 14.28 | +1.96 / +23.14 |
+| 3D melee 1,024 | 768 | 439 → 4960 | 8.71 → 31.70 | 193 → 41 | 63 → 0 | 169 → 0 | 47 → 0 | 18.01 | -4.85 / +14.10 |
+| 2D melee 1,024 | 384 | 420 → 2396 | 5.58 → 14.05 | 54 → 6 | 20 → 0 | 52 → 0 | 25 → 0 | 15.19 | -1.55 / +19.57 |
+| 3D volley 512 | 1024 | 252 → 1963 | 3.30 → 12.13 | 11 → 0 | 5 → 0 | 6 → 0 | 1 → 0 | 6.88 | +4.85 / +26.04 |
+| 3D volley 1,024 | 1024 | 284 → 2354 | 3.30 → 16.98 | 41 → 16 | 8 → 1 | 19 → 1 | 10 → 1 | 32.11 | -0.87 / +20.00 |
+| 2D volley 128 | 256 | 249 → 1209 | 2.32 → 6.04 | 6 → 0 | 2 → 0 | 4 → 0 | 2 → 0 | 2.71 | +8.35 / +29.44 |
+| 3D objective 64 | 720 | 333 → 1277 | 1.69 → 3.56 | 4 → 0 | 4 → 0 | 8 → 0 | 4 → 0 | 6.37 | +3.33 / +13.28 |
+| 3D dispersed 64 | 720 | 321 → 983 | 1.62 → 3.40 | 4 → 1 | 2 → 0 | 4 → 0 | 2 → 0 | 6.59 | +3.33 / +14.26 |
+| 3D objective 128 | 720 | 388 → 1722 | 2.51 → 5.47 | 5 → 2 | 4 → 0 | 29 → 0 | 10 → 0 | 9.05 | +3.14 / +10.97 |
+| 3D dispersed 128 | 720 | 336 → 1248 | 2.44 → 5.33 | 4 → 2 | 4 → 0 | 8 → 0 | 4 → 0 | 8.72 | +2.33 / +13.27 |
+| 2D objective 64 | 720 | 331 → 1295 | 1.05 → 2.21 | 6 → 2 | 4 → 0 | 10 → 0 | 4 → 0 | 6.73 | +3.33 / +12.08 |
+| 2D dispersed 64 | 720 | 308 → 858 | 0.99 → 2.05 | 4 → 0 | 2 → 0 | 4 → 1 | 2 → 1 | 4.82 | +3.93 / +14.19 |
+| 2D objective 128 | 720 | 387 → 1425 | 1.54 → 3.41 | 9 → 2 | 5 → 0 | 41 → 0 | 20 → 0 | 7.04 | +3.19 / +12.91 |
+| 2D dispersed 128 | 720 | 393 → 1062 | 1.45 → 3.17 | 5 → 4 | 4 → 1 | 16 → 4 | 6 → 2 | 33.42 | -0.08 / +10.75 |
+
+Repeat the 256-body controls after concurrent validation. The table
+uses the separate repeat. The earlier runs included a 13.29 ms
+spatial refill. In the quiet comparison all spatial physics ticks
+fit at 256. Short p99 readings can miss the only expensive tick of a
+given kind. For instance, the planar 1,024 battle exceeded 10 ms
+twice at impact despite its positive overall p99 margin.
+
+Across the main default JIT table, starts at least a full tick behind
+fell from 85 to zero for battles, 224 to zero for melee and volleys
+and 81 to four for arenas. Every measured run caught up by its end.
+In the arena controls, scenario misses fell from 29 to one across
+5,760 ticks per side. Late finishes fell from 120 to five.
+On the planar dispersed map at 64, frame 274 took 0.15 ms but started
+29.16 ms late. At 128, frame 121 took 33.42 ms and delayed frame 122.
+Frames 263 and 342 also started late. Two further quiet pairs at 128
+cleared all 720 rehearsed ticks. Keep the original spike in the table.
+
+#### First actions and later encounters
+
+**Spatial melee.** With 1,788 contacts, direct entry accumulated up to
+402 ms of scenario backlog. Including delayed starts, the worst finish
+was 479 ms late and the longest late streak lasted 47 ticks. After
+520 practice frames, the largest scenario duration was 18.01 ms.
+All 24 last approaches and impacts across the three encounters still
+took 11.17–16.89 ms of physics. The recurring cost belongs to the
+[density boundary](capacity-melee-evidence.md#dense-combat-boundary).
+
+| Rehearsed frames | Physics over 10 ms | Largest scenario, ms |
+| --- | ---: | ---: |
+| 16–30 | 13/60 | 17.15 |
+| 33 | 2/4 | 10.72 |
+| 47 | 0/4 | 6.96 |
+| 75–76 | 0/8 | 6.93 |
+| 81–82 | 6/8 | 14.12 |
+| 97 | 1/4 | 10.40 |
+| 161 | 0/4 | 10.08 |
+
+**Spatial battle.** Match by event. The first clash, projectile impact
+and refill are frames 17, 29 and 32. At 512 the shots produced 48
+hits and 16 misses, then 48 replacements each wave. At 1,024 those
+counts doubled. Both rehearsed 512 runs missed the physics allowance
+on the first refill (11.48 and 12.52 ms). The next four refills took
+4.56–4.73 ms. At 1,024 the five misses
+included two refills, a hold, a settle and a second approach.
+
+**Planar battle.** At 512 the four rehearsed physics misses came on
+frame 20 during the hold and frames 33–34 on withdrawal. At 1,024
+the two misses were both on frame 29 at impact (16.08 and 16.60 ms).
+The stage that limits the smaller population does not predict the
+one that limits the larger population.
+
+**Matched routes.** In separate unpaced controls, run two cycles at
+512 with 264 rehearsal frames twice in each dimension. Keep the open
+layout and hashing off. Planar scenario maxima across `march`, `melee`,
+`fire` and `reuse` were 1.50, 4.40, 5.40 and 4.90 ms respectively
+to the nearest tenth. Spatial march and melee exceeded 10 ms of
+physics on first movement in each run. Fire without replacement
+fit the cap. Reuse missed on all four refills. All scenarios fit
+31.25 ms. Each variant changes the resulting contacts and work.
+Subtracting totals would not isolate the cost of one operation.
+
+**Spatial volleys.** At 512 shots each wave produced 384 hits and
+128 misses. After rehearsal all 16 impacts fit the physics allowance,
+including 6.43 and 6.82 ms on frame 30. March and settle stayed below
+1.60 ms. At 1,024 shots, 13 of 16 impacts exceeded 10 ms. Both first
+impacts were costly (24.30 and 32.06 ms of physics). The slower one
+missed the full interval and the next tick recovered. Direct entry
+allocated 88 scenario bytes outside physics at frame 155 in both
+1,024-shot runs. Neither rehearsed volley size allocated during
+later waves.
+
+#### How much practice helped?
+
+Repeat each shorter prefix in two fresh processes. Keep the main
+table's match lengths except for the shorter 512-shot checks, which
+measure three waves. Load includes the source world's disposal and
+the new world's eight warmup ticks, ending before the wait for frame 9.
+
+| Scene | Practice frames | Median load, ms | Physics misses | Scenario misses | Max scenario, ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3D battle 512 | 72 | 1,401 | 6/384 | 0 | 15.21 |
+| 3D melee 1,024 | 72 | 2,007 | 52/384 | 1 | 38.72 |
+| 3D melee 1,024 | 136 | 2,535 | 29/384 | 0 | 30.53 |
+| 3D volley 512 | 72 | 786 | 5/384 | 0 | 14.09 |
+| 3D volley 512 | 264 | 1,593 | 2/384 | 0 | 11.37 |
+| 3D objective 128 | 35 | 816 | 2/720 | 2 | 17.90 |
+
+One full battle cycle was enough to clear scenario deadlines at
+512 in this screen. A single melee cycle left a 38.72 ms strike on
+frame 26 at 1,024. Two cycles left only 0.72 ms on the worst tick.
+In the arena both 35-frame rehearsals missed on the first impact.
+One complete 180-tick cycle plus warmup included both firing orders
+and cleared the scenario window. Choose a prefix per workload and
+reserve. More practice still leaves per-world allocation and recurring
+collision costs.
+
+**Catch-up control.** Leave pacing unset. In two three-cycle runs per
+scene, the rehearsed 1,024-body 3D melee (520 frames), 512-body battle
+(264) and 512-shot volley (520) met all scenario deadlines. Four of
+six volley impacts still exceeded the physics cap. The rehearsed
+128-player spatial objective (188) missed during return on frames
+51 and 53 in one run, with a 43.93 ms peak. The other run cleared
+all deadlines. Keep that variability in the catch-up check.
+
+#### First movement on hex grids
+
+Repeat the [moving spheres](capacity-melee-evidence.md#dense-hex-coverage-before-phase-10)
+with automatic ground probes, alternating two fresh pairs at 32 Hz.
+Replace an initial block affected by concurrent builds. At 512,
+rehearse 32 steps in a disposable world or enter directly. The first
+flat-top move fell from 39.71–39.92 to 4.97–5.43 ms and pointy-top
+from 39.32–43.79 to 9.64–14.13 ms. All four rehearsed first moves
+fit the interval. One still exceeded the physics allowance.
+
+After 32 fresh ticks, the next 64 cost 8.3% less in total for flat-top
+but 5.2% more for pointy-top after rehearsal. This probe timed steps,
+excluding world creation, practice and disposal. Use it to locate the
+stall, not to choose a loading budget. At 128 rectangular and 64 sparse
+movers, compare `8bed9c84` with GridForge `239e45fe` against the current
+pair after 128 paced ticks. The next 64 cost 5.5% and 4.2% less in
+total respectively. All four comparisons preserved position and cell
+checksums and terminal state with zero measured warm allocations.
+
+#### NativeAOT first movement and arena
+
+Use the [Phase 9 console entry point](#native-comparison-and-handoff)
+on Windows x64 with the same library inputs and benchmark sources.
+Keep the reflection and MemoryPack analysis warnings visible. This
+probe measures two workloads and does not validate package trimming.
+
+In the 512-body spatial battle, frame 9 still allocated about 1.65 MB
+inside physics. Across four unpaced launches per setting, direct
+entry took 4.22–5.59 ms on that move. Rehearsing 72 frames raised
+it to 11.96–15.34 ms and 264 frames to 11.18–12.56 ms. In every
+run the first collection was visible by frame 9. Direct entry saw
+only generation 0, both rehearsals included generation 1. Counts
+span the measured match. They locate the first observation and
+cannot attribute the entire elapsed difference to GC.
+
+Repeat all three loading choices at 32 Hz in forward and reverse
+order. Frame 9 took 4.95–5.54 ms direct, 11.53–12.51 ms after
+72 frames and 11.91–12.23 ms after 264. The generation counts held.
+All six scenarios stayed inside the interval. Two earlier 72-frame
+launches also showed first-move physics misses, then hit 48.05 ms
+on a second-wave strike and 43.53 ms on settle respectively. Those
+later stalls did not recur. Both happened without measured allocation
+on the affected ticks. Do not infer a collection on those ticks.
+The earlier direct and 264-frame controls had isolated physics misses
+but no scenario overrun.
+
+In the 128-player spatial objective, the second cycle allocated
+13,056 physics bytes on each of four runs, 96 B on 136 ticks.
+That reproduces [062](../benchmark-signal-hardening-backlog.md#grv-benchmark-062).
+Both direct and rehearsed scenarios fit 16.67 ms, but three direct
+finishes and one rehearsed finish were late. Rehearsed frame 141
+started 26.71 ms late and took 2.80 ms. Loading rose from 122 ms
+to 613 ms. Start with direct entry on this runtime.
+
+#### Scheduled hashing
+
+Use `battle-3d` and `battle-2d` at 32 Hz, `open reuse`, 264 practice
+frames and two measured waves. Alternate `off` and `digest` in fresh
+processes and reverse order. The digest includes the roster and
+`ComputeReplayHash()` every eighth tick. It coincides with refill
+at frames 32 and 96 and skips impact. This is a cadence sensitivity
+check. The game has yet to specify its cadence or reserve.
+
+The first two pairs recorded the existing digest summary. Two further
+pairs retain each sample's frame before sorting, except at 512 planar.
+Exclude a separate block at 1,024 that overlapped other builds and
+tests. In that block the spatial digest runs missed four times, once
+on the second refill. Keep the following counts separate from it.
+
+| Scene | Pairs | Scenario misses off → on | Peak scenario ms off → on | Range of digest medians, ms |
+| --- | ---: | ---: | ---: | ---: |
+| 2D 512 | 2 | 0 → 0 | 12.32 → 18.46 | 1.63–1.65 |
+| 2D 1,024 | 4 | 0 → 2 | 17.06 → 40.57 | 4.62–4.98 |
+| 3D 512 | 4 | 0 → 0 | 11.83 → 16.52 | 3.45–3.50 |
+| 3D 1,024 | 4 | 0 → 6 | 29.82 → 55.90 | 10.22–11.99 |
+
+Both planar misses fell on frames without hashing (23 and 30).
+The spatial misses at 1,024 fell on 32, 40, 96 three times and 105.
+Frame 105 had no digest. Frame 96 reached 31.258 and 55.901 ms in
+the first two digest launches. The latter included 21.64 ms of
+physics. Neither recorded a separate digest time on that frame.
+The driver with per-frame output isolated the following costs on
+that second refill in the next two uncontested pairs.
+
+| 3D size | Physics ms | Scheduled digest ms | Full scenario ms | Margin vs 31.25 ms |
+| --- | ---: | ---: | ---: | ---: |
+| 512 | 5.03 / 5.45 | 3.58 / 3.84 | 8.79 / 9.51 | +22.46 / +21.74 |
+| 1,024 | 9.98 / 9.77 | 25.60 / 20.71 | 35.99 / 30.91 | −4.74 / +0.34 |
+
+One spatial run without hashing also finished a tick late despite
+fitting the duration budget. Compare the two metrics independently.
+The recurring refill loss warrants [050](../benchmark-signal-hardening-backlog.md#grv-benchmark-050)
+before capacity closeout. Time the roster and authoritative writer
+separately on the same post-step states. Check foreground compilation
+before attributing the spikes to traversal. This scene runs pure 3D.
+
+#### Verification and limits
+
+Across 39 schedules, 78 replay processes covered 18,160 gameplay
+ticks. Each pair agreed on ordered work, replay and terminal state.
+Replay verified disposal and compared the first cycle with a fresh
+world. Scheduled and unscheduled battle runs matched every frame's
+physics state, roster hash and counters. Only event hashes on digest
+ticks differed in the frame CSV. The scenario IDs also differ.
+
+With collection forced outside timing, managed memory in the rehearsed
+512-body spatial replay measured 20.53 MB after both the first and
+third waves and 0.45 MB after disposal. The spatial objective at 128
+measured 3.30 MB after both cycles and 0.45 MB after disposal. Those
+short checks do not replace the long-session retention tests.
+
+Release and ReleaseLean each matched the other profile's 128-player
+spatial objective work, terminal and replay hashes for one cycle.
+Both profiles rejected the 256-body packed battle in both dimensions
+at frame 29 after 128 handoffs as expected. Keep that quality gate.
+No changes to runtime code, saves, physical behavior or dependency pins.

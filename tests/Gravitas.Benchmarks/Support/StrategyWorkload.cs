@@ -129,7 +129,7 @@ internal static class StrategyWorkload
             foreach (TRegion region in regions)
                 runQueries(region);
         timing = sample ? new FrameTiming(stepTicks, Stopwatch.GetTimestamp() - frameStart, stepBytes,
-            measureScenarioBytes ? GC.GetAllocatedBytesForCurrentThread() - scenarioBefore : 0) : default;
+            measureScenarioBytes ? GC.GetAllocatedBytesForCurrentThread() - scenarioBefore : 0, frameStart) : default;
 
         Require(context.FrameCount == frame && context.LateSimulateToken == frame,
             frame, "the complete host step did not advance both clocks");
@@ -282,7 +282,8 @@ internal static class StrategyWorkload
         }
     }
 
-    internal readonly record struct FrameTiming(long StepTicks, long FrameTicks, long StepBytes, long FrameBytes);
+    internal readonly record struct FrameTiming(long StepTicks, long FrameTicks, long StepBytes, long FrameBytes,
+        long StartTimestamp);
 
     internal readonly record struct Observation(ChronicleHash State, ChronicleHash? Queries, int Registered,
         int Awake, int Pairs, int ChainContacts, int LargestChain, int ToiIterations);

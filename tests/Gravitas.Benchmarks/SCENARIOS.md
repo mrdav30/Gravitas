@@ -688,6 +688,7 @@ $env:DOTNET_TieredCompilation = '0'
 $env:GRAVITAS_STRATEGY_FRAME_CSV = '1'
 Remove-Item Env:GRAVITAS_STRATEGY_SOAK_CYCLES -ErrorAction SilentlyContinue
 Remove-Item Env:GRAVITAS_STRATEGY_REHEARSAL_FRAMES -ErrorAction SilentlyContinue
+Remove-Item Env:GRAVITAS_STRATEGY_PACE_FROM -ErrorAction SilentlyContinue
 dotnet $dll sustain replay arena-3d 128 objective > replay-a.log
 dotnet $dll sustain replay arena-3d 128 objective > replay-b.log
 dotnet $dll sustain measure arena-3d 128 objective > measure-a.log
@@ -829,6 +830,51 @@ rehearsal line breaks out part of that total. Both report wall time and
 stepping-thread bytes. Process startup, argument handling and sample storage
 allocation precede the window. Compare the loading cost, first command, return
 burst and later misses together.
+
+### Measure startup at the simulation rate
+
+Run the default JIT in a fresh shell. The tiering override in the sustained
+example above is a separate diagnostic. Start with a direct match and one
+disposable rehearsal. Repeat in reverse order, using fresh output names.
+
+```powershell
+$dll = 'tests/Gravitas.Benchmarks/bin/Release/net10.0/Gravitas.Benchmarks.dll'
+$env:GRAVITAS_STRATEGY_FRAME_CSV = '1'
+$env:GRAVITAS_STRATEGY_SOAK_CYCLES = '3'
+$env:GRAVITAS_STRATEGY_PACE_FROM = '1'
+foreach ($frames in 0, 264) {
+    $env:GRAVITAS_STRATEGY_REHEARSAL_FRAMES = "$frames"
+    dotnet $dll sustain replay battle-3d 512 open reuse off > "battle-replay-$frames.log"
+    dotnet $dll sustain measure battle-3d 512 open reuse off > "battle-timed-$frames.log"
+}
+Remove-Item Env:GRAVITAS_STRATEGY_PACE_FROM, Env:GRAVITAS_STRATEGY_REHEARSAL_FRAMES, Env:GRAVITAS_STRATEGY_SOAK_CYCLES
+```
+
+Set `GRAVITAS_STRATEGY_PACE_FROM` to `1` to pace the fresh match from its
+first command. The loading total then includes waiting during the eight
+warmup ticks. Use `9` to start the clock at the first gameplay command
+after unpaced warmup. Unset the variable for maximum throughput. Replay
+and disposable rehearsal always run unpaced.
+
+The benchmark dedicates the stepping thread to the run, spinning between
+ticks to avoid coarse sleep delays. This costs CPU. Each deadline follows
+the original start time at the scenario rate. An overrun consumes the next
+gap and never skips a step. The pacing summary covers gameplay from frame
+9 in both modes. CSV adds `pace,frame,start_delay_ms,finish_overrun_ms`
+records before the normal header. A positive delay can be timer noise.
+Check starts at least one interval behind, consecutive late finishes and
+time to recover. Finish overrun measures how far the scenario ended past
+its scheduled deadline, floored at zero. Verification outside the timed
+scenario can delay the next start. The first collection observation also
+includes that intervening work. Use a trace for attribution.
+
+For a battle with `digest`, `sustain measure` also emits `digest,frame,elapsed_ms` in CSV
+before the header. Match these records to the same gameplay frames.
+The digest is already part of scenario time. It falls on refill and
+skips projectile impact. Across `off` and `digest`, use replay CSV to
+compare per-frame states and counts. The ordered event stream includes the scheduled
+digest and the two scenario IDs differ, so compare full `Work` and
+`Replay` lines only within one schedule.
 
 <a id="volley-compilation"></a>
 
