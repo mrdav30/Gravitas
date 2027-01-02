@@ -7,6 +7,38 @@ namespace Gravitas.Tests.CollisionHandlingTests;
 /// <content>Checks CCD frame ownership when a host steps a spatial body directly.</content>
 public sealed partial class ContinuousCollisionDetectionTests
 {
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void LateSimulate_WhenStandaloneStrikeFollowsStop_ShouldRetainRecoilAndImpactCount(int limit)
+    {
+        using var scene = CreateCcdScenario();
+        scene.Context.Settings.ContinuousCollisionMaxToiIterations = limit;
+        _ = scene.CreateStaticSphere(Vector3d.Right);
+        var receiver = scene.CreateSphere(new Vector3d(-2, 0, 0)).Body;
+        DisableGroundQueries(receiver);
+        receiver.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+        receiver.AddLinearImpulse(new Vector3d(4, 0, 0));
+        var striker = CreateKinematicCcdSphere(scene.Context, new Vector3d(0, 0, -4));
+        striker.Agent.Transform.LocalPosition = Vector3d.Zero;
+
+        // The receiver stops halfway through the step. The striker arrives at three quarters.
+        receiver.LateSimulate();
+        receiver.Position3d.Should().Be(Vector3d.Zero);
+        receiver.LastContinuousCollisionToiIterationCount.Should().Be(1);
+        striker.LateSimulate();
+
+        var recoil = receiver.LinearVelocity;
+        recoil.Z.Should().BeGreaterThan(Fixed64.Zero);
+        receiver.HasPendingContinuousMotion.Should().Be(limit > 1);
+        if (limit > 1)
+            receiver.LateSimulate();
+
+        receiver.Position3d.Should().Be(limit > 1 ? recoil * Fixed64.Quarter : Vector3d.Zero);
+        receiver.LastContinuousCollisionToiIterationCount.Should().Be(1);
+        receiver.LastContinuousCollisionToiIterationLimitReached.Should().Be(limit == 1);
+    }
+
     [Fact]
     public void LateSimulate_WhenNewHandoffFollowsStandaloneTurn_ShouldConsumeOnlyRemainingTime()
     {

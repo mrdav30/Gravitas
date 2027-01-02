@@ -176,7 +176,7 @@ public sealed partial class SolidBody2D
     private bool HasSpentContinuousCollisionBudget() =>
         (LastContinuousCollisionToiIterationLimitReached
             || LastContinuousCollisionToiIterationCount >= Context.ContinuousCollisionIterationLimit)
-        && Context.Physics2D.HasProcessedMotion(this);
+        && ((_standaloneTurnCompleted & HasPreparedContinuousMotion) || Context.Physics2D.HasProcessedMotion(this));
 
     internal void ValidateContinuousCollisionHandoffPosition(
         Vector2d position, Vector2d linearVelocity, Fixed64 angularVelocity, Fixed64 remainingTime, Fixed64 rotationAtImpact)
@@ -255,15 +255,19 @@ public sealed partial class SolidBody2D
     {
         // A stop in the last sliver of a step also exhausts travel. Preserve
         // its history if another impulse lands at the same pose.
-        if (_continuousCollisionTrajectory.Count == 0
-            || !(HasSpentContinuousCollisionBudget()
-                || (_terminalImpactTime is { } stop && Context.DeltaTime - stop <= Fixed64.Epsilon)))
+        if (_continuousCollisionTrajectory.Count == 0)
+            return false;
+
+        Fixed64 dt = Context.DeltaTime;
+        Fixed64 elapsed = dt * frameFraction;
+        // An endpoint hit can leave an entire stationary approach intact.
+        // That approach does not carry the impulse until the instant of impact.
+        if (!HasSpentContinuousCollisionBudget()
+            && !(_terminalImpactTime is { } stop && dt - stop <= Fixed64.Epsilon && elapsed >= stop))
             return false;
 
         var tail = _continuousCollisionTrajectory[_continuousCollisionTrajectory.Count - 1];
-        // The segment fraction was reconstructed from elapsed step time.
-        Fixed64 dt = Context.DeltaTime;
-        return dt * tail.StartFraction <= dt * frameFraction
+        return dt * tail.StartFraction <= elapsed
             & tail.Displacement == Vector2d.Zero
             & tail.AngularVelocity == Fixed64.Zero
             & tail.AngularDelta == Fixed64.Zero;

@@ -108,6 +108,14 @@ preparation on the body's next direct turn. Check the opposite order
 too. A later source still needs the completed approach, and a pending
 handoff still owns its remaining time.
 
+Eight targeted cases failed on `0bce405b`. A stationary approach could
+expose a frame-end impulse to an earlier hit. A 32 Hz impact could round
+to the step duration while leaving the sampled endpoint 16 raw units
+past the wall. Direct turns could lose recoil or reset the impact count.
+Gate retained recoil by elapsed time, correct the final segment at the
+actual hit and count a completed direct turn only with its current path.
+All 39 focused cases passed in both dimensions.
+
 <a id="grv-issue-219"></a>
 
 ### GRV-Issue-219 — Coverage startup affected the empty pair allocation check

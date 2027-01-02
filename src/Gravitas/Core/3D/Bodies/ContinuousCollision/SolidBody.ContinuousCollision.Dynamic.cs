@@ -140,7 +140,7 @@ public partial class SolidBody
     private bool HasSpentContinuousCollisionBudget() =>
         (LastContinuousCollisionToiIterationLimitReached
             || LastContinuousCollisionToiIterationCount >= Context.ContinuousCollisionIterationLimit)
-        && Context.Physics.HasProcessedMotion(this);
+        && ((_standaloneTurnCompleted & HasPreparedContinuousMotion) || Context.Physics.HasProcessedMotion(this));
 
     internal void ValidateContinuousCollisionHandoffPosition(
         Vector3d position, Vector3d linearVelocity, Vector3d angularVelocity, Fixed64 remainingTime,
@@ -220,15 +220,19 @@ public partial class SolidBody
     {
         // A stop in the last sliver of a step also exhausts travel. Preserve
         // its history if another impulse lands at the same pose.
-        if (_continuousCollisionTrajectory.Count == 0
-            || !(HasSpentContinuousCollisionBudget()
-                || (_terminalImpactTime is { } stop && Context.DeltaTime - stop <= Fixed64.Epsilon)))
+        if (_continuousCollisionTrajectory.Count == 0)
+            return false;
+
+        Fixed64 dt = Context.DeltaTime;
+        Fixed64 elapsed = dt * frameFraction;
+        // An endpoint hit can leave an entire stationary approach intact.
+        // That approach does not carry the impulse until the instant of impact.
+        if (!HasSpentContinuousCollisionBudget()
+            && !(_terminalImpactTime is { } stop && dt - stop <= Fixed64.Epsilon && elapsed >= stop))
             return false;
 
         var tail = _continuousCollisionTrajectory[_continuousCollisionTrajectory.Count - 1];
-        // The segment fraction was reconstructed from elapsed step time.
-        Fixed64 dt = Context.DeltaTime;
-        return dt * tail.StartFraction <= dt * frameFraction
+        return dt * tail.StartFraction <= elapsed
             & tail.Displacement == Vector3d.Zero
             & tail.AngularVelocity == Vector3d.Zero
             & tail.StartRotation == tail.TargetRotation;

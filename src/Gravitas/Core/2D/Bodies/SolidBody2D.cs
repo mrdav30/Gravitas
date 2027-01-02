@@ -791,8 +791,12 @@ public sealed partial class SolidBody2D : IRecordable
         CaptureGroundedStepState();
         try
         {
-            LastContinuousCollisionToiIterationCount = 0;
-            LastContinuousCollisionToiIterationLimitReached = false;
+            // A direct call may finish an earlier turn under the same token.
+            if (!_standaloneTurnCompleted || !HasPendingContinuousMotion)
+            {
+                LastContinuousCollisionToiIterationCount = 0;
+                LastContinuousCollisionToiIterationLimitReached = false;
+            }
 
             if (TryConsumeContinuousCollisionHandoff(updateSleepState, updateColliderState))
                 return;

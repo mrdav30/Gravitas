@@ -25,6 +25,7 @@ public sealed partial class ContinuousCollisionDetectionTests
 
         receiver.LinearVelocity.X.Should().BeGreaterThan(Fixed64.Zero);
         receiver.Position3d.Should().Be(Vector3d.Zero);
+        receiver.GetContinuousCollisionImpactLinearVelocity(Fixed64.Half).Should().Be(Vector3d.Zero);
         receiver.GetContinuousCollisionImpactLinearVelocity(Fixed64.One).Should().Be(receiver.LinearVelocity);
         context.LateSimulate();
         receiver.Position3d.X.Should().BeGreaterThan(Fixed64.Zero);

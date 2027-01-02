@@ -735,8 +735,12 @@ public partial class SolidBody : IRecordable
         CaptureGroundedStepState();
         try
         {
-            LastContinuousCollisionToiIterationCount = 0;
-            LastContinuousCollisionToiIterationLimitReached = false;
+            // A direct call may finish an earlier turn under the same token.
+            if (!_standaloneTurnCompleted || !HasPendingContinuousMotion)
+            {
+                LastContinuousCollisionToiIterationCount = 0;
+                LastContinuousCollisionToiIterationLimitReached = false;
+            }
 
             if (!EnsureContinuousCollisionFramePrepared(Context.LateSimulateToken, refreshGroundSupport: true))
                 return;

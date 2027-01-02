@@ -554,20 +554,28 @@ public sealed partial class SolidBody2D
         int predecessorIndex = _continuousCollisionTrajectory.Count - 1;
         ContinuousCollisionMotionSegment2D predecessor =
             _continuousCollisionTrajectory[predecessorIndex];
-        if (predecessor.EndFraction <= startFraction)
+        // A distance just short of the endpoint can round to the full
+        // step duration. Preserve the actual hit without spending a slot.
+        bool atEnd = startFraction == Fixed64.One;
+        if (predecessor.EndFraction <= startFraction && (!atEnd || predecessor.EndPosition == positionAtElapsedTime))
             return;
 
         Fixed64 localFraction = (startFraction - predecessor.StartFraction)
             / (predecessor.EndFraction - predecessor.StartFraction);
+        // The stored displacement is pivot travel. Only the endpoint error
+        // belongs to translation when the origin also follows a rotation.
+        Vector2d displacement = atEnd
+            ? predecessor.Displacement + (positionAtElapsedTime - predecessor.EndPosition)
+            : MotionPivot == Vector2d.Zero
+                ? positionAtElapsedTime - predecessor.StartPosition
+                : predecessor.Displacement * localFraction;
         _continuousCollisionTrajectory[predecessorIndex] =
             new ContinuousCollisionMotionSegment2D(
                 predecessor.StartFraction,
                 startFraction,
                 predecessor.StartPosition,
                 positionAtElapsedTime,
-                MotionPivot == Vector2d.Zero
-                    ? positionAtElapsedTime - predecessor.StartPosition
-                    : predecessor.Displacement * localFraction,
+                displacement,
                 predecessor.StartRotation,
                 predecessor.AngularDelta * localFraction,
                 predecessor.AngularVelocity);

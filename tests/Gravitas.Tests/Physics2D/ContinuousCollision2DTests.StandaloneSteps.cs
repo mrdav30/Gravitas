@@ -8,6 +8,40 @@ namespace Gravitas.Tests.Physics2D;
 /// <content>Checks CCD frame ownership when stepping a planar body directly.</content>
 public sealed partial class ContinuousCollision2DTests
 {
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void LateSimulate_WhenStandaloneStrikeFollowsStop_ShouldRetainRecoilAndImpactCount(int limit)
+    {
+        using var context = CreateContext(frameRate: 1);
+        context.Settings.ContinuousCollisionMaxToiIterations = limit;
+        _ = CreateBody(context, new LSCircleCollider2D(Fixed64.Half), Vector2d.Right, immovable: true);
+        var receiver = CreateBody(context, new LSCircleCollider2D(Fixed64.Half),
+            new Vector2d(-2, 0), immovable: false);
+        receiver.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+        receiver.AddLinearImpulse(new Vector2d(4, 0));
+        var striker = CreateBody(context, new LSCircleCollider2D(Fixed64.Half),
+            new Vector2d(0, -4), immovable: false, isKinematic: true);
+        striker.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+        striker.Agent.Transform.LocalPosition = Vector3d.Zero;
+
+        // The receiver stops halfway through the step. The striker arrives at three quarters.
+        receiver.LateSimulate();
+        receiver.Position.Should().Be(Vector2d.Zero);
+        receiver.LastContinuousCollisionToiIterationCount.Should().Be(1);
+        striker.LateSimulate();
+
+        var recoil = receiver.LinearVelocity;
+        recoil.Y.Should().BeGreaterThan(Fixed64.Zero);
+        receiver.HasPendingContinuousMotion.Should().Be(limit > 1);
+        if (limit > 1)
+            receiver.LateSimulate();
+
+        receiver.Position.Should().Be(limit > 1 ? recoil * Fixed64.Quarter : Vector2d.Zero);
+        receiver.LastContinuousCollisionToiIterationCount.Should().Be(1);
+        receiver.LastContinuousCollisionToiIterationLimitReached.Should().Be(limit == 1);
+    }
+
     [Fact]
     public void LateSimulate_WhenNewHandoffFollowsStandaloneTurn_ShouldConsumeOnlyRemainingTime()
     {
