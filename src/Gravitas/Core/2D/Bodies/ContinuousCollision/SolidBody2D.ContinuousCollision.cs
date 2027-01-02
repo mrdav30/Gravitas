@@ -257,6 +257,11 @@ public sealed partial class SolidBody2D
         if (_continuousCollisionFrameToken == token)
             return !refreshGroundSupport || RefreshAutomaticGroundSupportBeforeMotion();
 
+        // A paused mixed receiver never drained its handoff. Its recoil carries
+        // forward, but the ignored partner belongs only to the previous step.
+        if (_continuousCollisionHandoffPending & _continuousCollisionHandoffToken != token)
+            DiscardContinuousCollisionHandoff();
+
         // Publish pending authoring before inertia integration and CCD indexing;
         // rotational samples must not introduce a different geometry epoch.
         Collider.Rebuild(geometryOnly: true);

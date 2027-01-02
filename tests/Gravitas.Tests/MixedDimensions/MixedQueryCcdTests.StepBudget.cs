@@ -8,7 +8,7 @@ namespace Gravitas.Tests.MixedDimensions;
 public sealed partial class MixedQueryCcdTests
 {
     [Fact]
-    public void LateSimulate_WhenPausedSpatialReceiverSpentPreviousBudget_ShouldPublishNewPlanarHit()
+    public void LateSimulate_WhenPausedSpatialReceiverSpentPreviousBudget_ShouldPublishHitAndSweepSameDriverOnResume()
     {
         using var context = CreateMixedContext(frameRate: 1);
         context.Environment.Gravity = Fixed64.Zero;
@@ -28,10 +28,25 @@ public sealed partial class MixedQueryCcdTests
         receiver.LinearVelocity.Z.Should().BeGreaterThan(Fixed64.Zero);
         receiver.SampleContinuousCollisionPosition(Fixed64.One).Z.Should().BeGreaterThan(receiver.Position3d.Z);
         context.Physics.HasProcessedMotion(receiver).Should().BeFalse();
+
+        // Only the interrupted continuation may ignore the driver. Put it in
+        // the path of the retained recoil and let the receiver own the sweep.
+        context.Physics.SimulatePhysics = true;
+        driver.ContinuousCollisionMode = ContinuousCollisionMode.Discrete;
+        driver.ResetPosition(new Vector2d(0, 3));
+        context.Simulate();
+        context.LateSimulate();
+
+        receiver.LastContinuousCollisionToiIterationCount.Should().Be(1);
+        receiver.Position3d.Z.Should().BeLessThan((Fixed64)3);
+        driver.LinearVelocity.Y.Should().BeGreaterThan(Fixed64.Zero);
+        var hash = context.ComputeReplayHash();
+        receiver.DiscardContinuousCollisionHandoff();
+        context.ComputeReplayHash().Should().Be(hash);
     }
 
     [Fact]
-    public void LateSimulate_WhenPausedPlanarReceiverSpentPreviousBudget_ShouldPublishNewSpatialHit()
+    public void LateSimulate_WhenPausedPlanarReceiverSpentPreviousBudget_ShouldPublishHitAndSweepSameDriverOnResume()
     {
         using var context = CreateMixedContext(frameRate: 1);
         context.Environment.Gravity = Fixed64.Zero;
@@ -51,6 +66,19 @@ public sealed partial class MixedQueryCcdTests
         receiver.LinearVelocity.Y.Should().BeGreaterThan(Fixed64.Zero);
         receiver.SampleContinuousCollisionPosition(Fixed64.One).Y.Should().BeGreaterThan(receiver.Position.Y);
         context.Physics2D.HasProcessedMotion(receiver).Should().BeFalse();
+
+        context.Physics2D.SimulatePhysics = true;
+        driver.ContinuousCollisionMode = ContinuousCollisionMode.Discrete;
+        driver.ResetPosition(new Vector3d(0, 0, 3));
+        context.Simulate();
+        context.LateSimulate();
+
+        receiver.LastContinuousCollisionToiIterationCount.Should().Be(1);
+        receiver.Position.Y.Should().BeLessThan((Fixed64)3);
+        driver.LinearVelocity.Z.Should().BeGreaterThan(Fixed64.Zero);
+        var hash = context.ComputeReplayHash();
+        receiver.DiscardContinuousCollisionHandoff();
+        context.ComputeReplayHash().Should().Be(hash);
     }
 
     [Fact]
