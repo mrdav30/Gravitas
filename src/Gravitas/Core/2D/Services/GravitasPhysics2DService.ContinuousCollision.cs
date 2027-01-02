@@ -265,7 +265,7 @@ public sealed partial class GravitasPhysics2DService
     }
 
     internal bool ProcessQueuedContinuousCollisionHandoffs() =>
-        ProcessQueuedContinuousCollisionHandoffs(_context.Settings.ContinuousCollisionMaxToiIterations) > 0;
+        ProcessQueuedContinuousCollisionHandoffs(_context.ContinuousCollisionIterationLimit) > 0;
 
     internal void ReportContinuousCollisionIterationLimit() =>
         LastContinuousCollisionIslandLimitReached = true;

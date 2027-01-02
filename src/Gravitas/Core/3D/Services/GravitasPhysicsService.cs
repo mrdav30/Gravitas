@@ -207,6 +207,7 @@ public sealed partial class GravitasPhysicsService
 
     internal void CompleteLateSimulatePhysicsStep(bool deferSleep = false)
     {
+        PublishHandoffPoses();
         PrepareCollisionPartitions();
         RunDiscreteCollisionStep();
         ProcessActiveCollisionPairs();

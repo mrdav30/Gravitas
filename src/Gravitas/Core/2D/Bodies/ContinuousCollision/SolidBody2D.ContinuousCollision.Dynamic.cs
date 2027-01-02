@@ -132,12 +132,17 @@ public sealed partial class SolidBody2D
             hasRemainingMotion = false;
         }
 
-        AppendContinuousCollisionFrameSegment(
-            resolvedPosition,
-            _rotation,
-            hasRemainingMotion ? _linearVelocity : Vector2d.Zero,
-            hasRemainingMotion ? _angularVelocity : Fixed64.Zero,
-            Context.DeltaTime - remainingTime);
+        Fixed64 elapsedTime = Context.DeltaTime - remainingTime;
+        // Admission without a free slot proved the stopped tail already describes this pose.
+        if (hasRemainingMotion || CanAppendContinuousCollisionFrameSegment(elapsedTime))
+        {
+            AppendContinuousCollisionFrameSegment(
+                resolvedPosition,
+                _rotation,
+                hasRemainingMotion ? _linearVelocity : Vector2d.Zero,
+                hasRemainingMotion ? _angularVelocity : Fixed64.Zero,
+                elapsedTime);
+        }
         Context.Physics2D.RefreshContinuousCollisionCandidate(this);
         if (!hasRemainingMotion)
         {
@@ -159,7 +164,7 @@ public sealed partial class SolidBody2D
     // Before the body's own turn the counters still describe the prior step.
     private bool HasSpentContinuousCollisionBudget() =>
         (LastContinuousCollisionToiIterationLimitReached
-            || LastContinuousCollisionToiIterationCount >= Context.Settings.ContinuousCollisionMaxToiIterations)
+            || LastContinuousCollisionToiIterationCount >= Context.ContinuousCollisionIterationLimit)
         && Context.Physics2D.HasProcessedMotion(this);
 
     internal void ValidateContinuousCollisionHandoffPosition(
@@ -197,17 +202,47 @@ public sealed partial class SolidBody2D
             lockedOrigin,
             ProjectLinearMotion(positionDelta),
             out resolvedPosition);
-        if (!(hasMobility
-                & hasTrajectoryCapacity
-                & positionDeltaResolved
-                & positionResolved))
-        {
+        if (!(hasMobility & positionDeltaResolved & positionResolved))
             return false;
-        }
 
-        return Collider.TryPrepareBodyPose(
-            resolvedPosition,
-            CanonicalizeRotation(rotationAtImpact));
+        Fixed64 resolvedRotation = CanonicalizeRotation(rotationAtImpact);
+        if (!hasTrajectoryCapacity && !CanReuseStoppedTail(resolvedPosition, resolvedRotation, remainingTime))
+            return false;
+
+        return Collider.TryPrepareBodyPose(resolvedPosition, resolvedRotation);
+    }
+
+    // The trajectory stops when travel runs out. Impulses on that stationary tail
+    // still act on the momentum carried into the next frame. Earlier hits must
+    // use the approach velocity at their own time of impact.
+    internal Vector2d GetContinuousCollisionImpactLinearVelocity(Fixed64 frameFraction) =>
+        IsSpentStationaryTail(frameFraction)
+            ? ProjectLinearMotion(_linearVelocity)
+            : SampleContinuousCollisionLinearVelocity(frameFraction);
+
+    internal Fixed64 GetContinuousCollisionImpactAngularVelocity(Fixed64 frameFraction) =>
+        IsSpentStationaryTail(frameFraction)
+            ? _angularVelocity
+            : SampleContinuousCollisionAngularVelocity(frameFraction);
+
+    private bool IsSpentStationaryTail(Fixed64 frameFraction)
+    {
+        if (_continuousCollisionTrajectory.Count == 0 || !HasSpentContinuousCollisionBudget())
+            return false;
+
+        var tail = _continuousCollisionTrajectory[_continuousCollisionTrajectory.Count - 1];
+        return tail.StartFraction <= frameFraction
+            & tail.Displacement == Vector2d.Zero
+            & tail.AngularVelocity == Fixed64.Zero
+            & tail.AngularDelta == Fixed64.Zero;
+    }
+
+    private bool CanReuseStoppedTail(Vector2d position, Fixed64 rotation, Fixed64 remainingTime)
+    {
+        var tail = _continuousCollisionTrajectory[_continuousCollisionTrajectory.Count - 1];
+        return IsSpentStationaryTail(ResolveContinuousCollisionFrameFraction(Context.DeltaTime - remainingTime))
+            & tail.StartPosition == position & tail.EndPosition == position
+            & tail.StartRotation == rotation;
     }
 
     internal bool TryConsumeContinuousCollisionHandoff(bool updateSleepState, bool updateColliderState)
@@ -346,7 +381,7 @@ public sealed partial class SolidBody2D
         Vector2d currentPosition = startPosition;
         Fixed64 remainingTime = initialRemainingTime;
         Fixed64 elapsedTime = initialElapsedTime;
-        int maxToiIterations = Context.Settings.ContinuousCollisionMaxToiIterations;
+        int maxToiIterations = Context.ContinuousCollisionIterationLimit;
         LSCollider2D? originalIgnoredCollider2D = _continuousCollisionHandoffIgnoredCollider2D;
         LSCollider? originalIgnoredCollider3D = _continuousCollisionHandoffIgnoredCollider3D;
         try
@@ -529,7 +564,7 @@ public sealed partial class SolidBody2D
     {
         ContinuousCollisionMotionSegment2D tail =
             _continuousCollisionTrajectory[_continuousCollisionTrajectory.Count - 1];
-        if (LastContinuousCollisionToiIterationCount >= Context.Settings.ContinuousCollisionMaxToiIterations)
+        if (LastContinuousCollisionToiIterationCount >= Context.ContinuousCollisionIterationLimit)
         {
             LastContinuousCollisionToiIterationLimitReached = true;
             proposedPosition = tail.StartPosition;
@@ -606,7 +641,7 @@ public sealed partial class SolidBody2D
         Fixed64 constrainedInverseMassA = GetConstrainedInverseMass(normal);
         Fixed64 constrainedInverseMassB = target.GetConstrainedInverseMass(normal);
         Fixed64 frameFraction = ResolveContinuousCollisionFrameFraction(hitElapsedTime);
-        Vector2d targetLinearVelocity = target.SampleContinuousCollisionLinearVelocity(frameFraction);
+        Vector2d targetLinearVelocity = target.GetContinuousCollisionImpactLinearVelocity(frameFraction);
         bool inverseMassResolved = Fixed64.TryAdd(
             constrainedInverseMassA,
             constrainedInverseMassB,
@@ -675,7 +710,7 @@ public sealed partial class SolidBody2D
         Vector2d targetResolvedPosition = default;
         Vector2d targetPostLinearVelocity = targetLinearVelocity;
         Fixed64 targetRotationAtImpact = target.SampleContinuousCollisionRotation(frameFraction);
-        Fixed64 targetAngularVelocity = target.SampleContinuousCollisionAngularVelocity(frameFraction);
+        Fixed64 targetAngularVelocity = target.GetContinuousCollisionImpactAngularVelocity(frameFraction);
         bool targetStateAvailable = true;
         if (target.CanTranslate)
         {
@@ -749,7 +784,7 @@ public sealed partial class SolidBody2D
         Fixed64 constrainedInverseMassA = GetConstrainedInverseMass(normal);
         Fixed64 constrainedInverseMassB = target.GetConstrainedInverseMass(normal3D);
         Fixed64 frameFraction = ResolveContinuousCollisionFrameFraction(hitElapsedTime);
-        Vector3d targetVelocity = target.SampleContinuousCollisionLinearVelocity(
+        Vector3d targetVelocity = target.GetContinuousCollisionImpactLinearVelocity(
             frameFraction);
         bool inverseMassResolved = Fixed64.TryAdd(
             constrainedInverseMassA,
@@ -796,7 +831,7 @@ public sealed partial class SolidBody2D
         Vector3d targetResolvedPosition = default;
         Vector3d targetPostLinearVelocity = targetVelocity;
         FixedQuaternion targetRotationAtImpact = target.SampleContinuousCollisionRotation(frameFraction);
-        Vector3d targetAngularVelocity = target.SampleContinuousCollisionAngularVelocity(frameFraction);
+        Vector3d targetAngularVelocity = target.GetContinuousCollisionImpactAngularVelocity(frameFraction);
         bool targetStateAvailable = true;
         if (target.CanTranslate)
         {

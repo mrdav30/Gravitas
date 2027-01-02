@@ -53,6 +53,18 @@ including sliding, checked endpoint overflow and the next step.
 Recheck on changes to [handoff ownership](../site/guides/CONTINUOUS_COLLISION_DETECTION.md)
 or queue limits. The separate service limit can still stop packed ranks.
 
+Review of `7cd15b19` exposed three related cases. A callback lowering
+the limit let a receiver pass a second wall. A hit after a stop could
+lose recoil when the trajectory was full. A later source could change
+a 3D stop without notifying the host. Nine focused cases failed on that
+revision. Freeze the limit for the step, reuse an unchanged stationary
+tail in both dimensions and publish corrected 3D stops after the handoffs
+commit. Two additional response tests caught a hit along X erasing four
+units of sideways velocity when recoil used the stationary path's zero
+velocity. Resolve impacts on that tail with the body's retained momentum.
+All 51 focused cases passed, including mixed queue draining and receiver
+deactivation.
+
 <a id="grv-issue-219"></a>
 
 ### GRV-Issue-219 — Coverage startup affected the empty pair allocation check

@@ -462,7 +462,7 @@ public sealed partial class SolidBody2D
             retainedCount--;
         }
 
-        return retainedCount <= Context.Settings.ContinuousCollisionMaxToiIterations;
+        return retainedCount <= Context.ContinuousCollisionIterationLimit;
     }
 
     internal bool TryResolveContinuousCollisionMotionBound(

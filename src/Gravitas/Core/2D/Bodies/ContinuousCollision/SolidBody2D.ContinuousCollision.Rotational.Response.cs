@@ -41,8 +41,8 @@ public partial class SolidBody2D
         Fixed64 sourceAngularVelocity = IsKinematic
             ? angularDelta / remainingTime
             : _angularVelocity;
-        Vector2d targetLinearVelocity = target.SampleContinuousCollisionLinearVelocity(frameFraction);
-        Fixed64 targetAngularVelocity = target.SampleContinuousCollisionAngularVelocity(frameFraction);
+        Vector2d targetLinearVelocity = target.GetContinuousCollisionImpactLinearVelocity(frameFraction);
+        Fixed64 targetAngularVelocity = target.GetContinuousCollisionImpactAngularVelocity(frameFraction);
         SolidBody2D? sourceResponseBody = HasSolverMobility ? this : null;
         SolidBody2D? targetResponseBody = target.HasSolverMobility ? target : null;
         Fixed64 restitution = PhysicsMaterial.CombineRestitution(

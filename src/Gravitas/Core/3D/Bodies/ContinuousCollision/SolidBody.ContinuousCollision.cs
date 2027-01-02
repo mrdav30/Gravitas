@@ -327,6 +327,7 @@ public partial class SolidBody
         }
 
         _continuousCollisionFrameToken = token;
+        _handoffPosePending = false;
         SetSingleContinuousCollisionSegment(new ContinuousCollisionMotionSegment3D(
             Fixed64.Zero,
             Fixed64.One,
@@ -344,6 +345,7 @@ public partial class SolidBody
     private void InvalidateContinuousCollisionTrajectory()
     {
         _continuousCollisionFrameToken = -1;
+        _handoffPosePending = false;
         InitialContinuousCollisionPathIndexed = false;
         _continuousCollisionAngularVelocityStepStart = Vector3d.Zero;
         SetOrbitSample(default);
@@ -453,7 +455,7 @@ public partial class SolidBody
             retainedCount--;
         }
 
-        return retainedCount <= Context.Settings.ContinuousCollisionMaxToiIterations;
+        return retainedCount <= Context.ContinuousCollisionIterationLimit;
     }
 
     internal bool TryResolveContinuousCollisionMotionBound(
