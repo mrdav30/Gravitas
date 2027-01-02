@@ -22,6 +22,9 @@ public sealed partial class GravitasPhysicsService
 
     private bool _handoffPosesPending;
 
+    // A mixed sweep can prepare a paused service's candidates without advancing its bodies.
+    private long _processedMotionToken = -1;
+
     internal void MarkHandoffPosePending() => _handoffPosesPending = true;
 
     // Wait for native and mixed sources to commit their poses. A corrected
@@ -38,7 +41,8 @@ public sealed partial class GravitasPhysicsService
                 body.PublishHandoffPose();
     }
 
-    internal bool HasProcessedMotion(SolidBody body) => _processedContinuousCollisionBodies.Contains(body);
+    internal bool HasProcessedMotion(SolidBody body) =>
+        _processedMotionToken == _context.LateSimulateToken && _processedContinuousCollisionBodies.Contains(body);
 
     internal void RefreshChangedMotion(SolidBody body)
     {
@@ -287,6 +291,7 @@ public sealed partial class GravitasPhysicsService
     {
         _handoffPosesPending = false;
         _processedContinuousCollisionBodies.Clear();
+        _processedMotionToken = _context.LateSimulateToken;
         PrepareContinuousCollisionFrame();
         DiscardContinuousCollisionHandoffQueue();
         LastContinuousCollisionIslandCount = 0;

@@ -24,14 +24,16 @@ public partial class SolidBody
         LSCollider? ignoredCollider3D = null,
         LSCollider2D? ignoredCollider2D = null)
     {
-        if (!Vector3d.TryAdd(_linearVelocity, ProjectLinearMotion(velocityDelta), out Vector3d postLinearVelocity))
+        var prior = _recoil.Sample(Context.DeltaTime - remainingTime,
+            _linearVelocity, _angularVelocity);
+        if (!Vector3d.TryAdd(prior.Linear, ProjectLinearMotion(velocityDelta), out Vector3d postLinearVelocity))
             return false;
 
         return ApplyContinuousCollisionHandoff(
             positionAtImpact,
             Rotation,
             postLinearVelocity,
-            _angularVelocity,
+            prior.Angular,
             remainingTime,
             ignoredCollider3D,
             ignoredCollider2D);
@@ -77,6 +79,14 @@ public partial class SolidBody
         LSCollider2D? ignoredCollider2D = null)
     {
         FixedQuaternion resolvedRotation = rotationAtImpact.Normalized;
+        Fixed64 elapsedTime = Context.DeltaTime - remainingTime;
+        bool spent = HasSpentContinuousCollisionBudget();
+        bool reuseTail = spent && CanReuseStoppedTail(resolvedPosition, resolvedRotation, remainingTime);
+        if (reuseTail)
+            _recoil.Record(elapsedTime, _linearVelocity, _angularVelocity);
+        else
+            _recoil.Clear();
+
         Vector3d previousPosition = Position3d;
         FixedQuaternion previousRotation = Rotation;
         Position3d = resolvedPosition;
@@ -85,7 +95,7 @@ public partial class SolidBody
         UpdateInertiaTensorOrientation();
         ApplyCollisionVelocityState(postLinearVelocity, postAngularVelocity);
         bool hasRemainingMotion = HasRemainingHandoffMotion(_linearVelocity, _angularVelocity, remainingTime);
-        if (HasSpentContinuousCollisionBudget())
+        if (spent)
         {
             LastContinuousCollisionToiIterationLimitReached |= hasRemainingMotion;
             hasRemainingMotion = false;
@@ -98,9 +108,7 @@ public partial class SolidBody
             }
         }
 
-        Fixed64 elapsedTime = Context.DeltaTime - remainingTime;
-        // Admission without a free slot proved the stopped tail already describes this pose.
-        if (hasRemainingMotion || CanAppendContinuousCollisionSegment(elapsedTime))
+        if (!reuseTail)
         {
             AppendContinuousCollisionSegment(
                 resolvedPosition,
@@ -181,18 +189,28 @@ public partial class SolidBody
         return Collider.TryPrepareBodyPose(resolvedPosition, resolvedRotation);
     }
 
+    private ContinuousCollisionRecoil<Vector3d, Vector3d> _recoil;
+
     // The trajectory stops when travel runs out. Impulses on that stationary tail
     // still act on the momentum carried into the next frame. Earlier hits must
     // use the approach velocity at their own time of impact.
     internal Vector3d GetContinuousCollisionImpactLinearVelocity(Fixed64 frameFraction) =>
         IsSpentStationaryTail(frameFraction)
-            ? ProjectLinearMotion(_linearVelocity)
+            ? ProjectLinearMotion(SampleRetainedRecoil(frameFraction).Linear)
             : SampleContinuousCollisionLinearVelocity(frameFraction);
 
     internal Vector3d GetContinuousCollisionImpactAngularVelocity(Fixed64 frameFraction) =>
         IsSpentStationaryTail(frameFraction)
-            ? _angularVelocity
+            ? SampleRetainedRecoil(frameFraction).Angular
             : SampleContinuousCollisionAngularVelocity(frameFraction);
+
+    // Kinematic casts provide a normalized fraction. Use the same remaining-time
+    // rounding as handoff commit so an equal-time hit sees the previous recoil.
+    private (Vector3d Linear, Vector3d Angular) SampleRetainedRecoil(Fixed64 frameFraction)
+    {
+        Fixed64 dt = Context.DeltaTime;
+        return _recoil.Sample(dt - dt * (Fixed64.One - frameFraction), _linearVelocity, _angularVelocity);
+    }
 
     private bool IsSpentStationaryTail(Fixed64 frameFraction)
     {
@@ -208,9 +226,11 @@ public partial class SolidBody
 
     private bool CanReuseStoppedTail(Vector3d position, FixedQuaternion rotation, Fixed64 remainingTime)
     {
+        if (!IsSpentStationaryTail(ResolveContinuousCollisionFrameFraction(Context.DeltaTime - remainingTime)))
+            return false;
+
         var tail = _continuousCollisionTrajectory[_continuousCollisionTrajectory.Count - 1];
-        return IsSpentStationaryTail(ResolveContinuousCollisionFrameFraction(Context.DeltaTime - remainingTime))
-            & tail.StartPosition == position & tail.EndPosition == position
+        return tail.StartPosition == position & tail.EndPosition == position
             & tail.StartRotation == rotation;
     }
 
@@ -324,7 +344,7 @@ public partial class SolidBody
             return;
 
         _handoffPosePending = false;
-        CheckChangedValues();
+        BufferPoseChanges();
         NotifyAuthoritativeMovement();
     }
 
@@ -439,12 +459,7 @@ public partial class SolidBody
                         remainingAfterHit > Fixed64.Epsilon;
                     _ = Context.Physics
                         .TryReserveContinuousCollisionCandidateRefresh(this);
-                    UpdateContinuousCollisionFrameTrajectory(
-                        currentPosition,
-                        Vector3d.Zero,
-                        hitElapsedTime);
-                    Context.Physics
-                        .RefreshContinuousCollisionCandidate(this);
+                    ClampTranslationalTrajectory(currentPosition, hitElapsedTime);
 
                     if (LastContinuousCollisionToiIterationLimitReached)
                         Context.Physics.ReportContinuousCollisionIterationLimit();
@@ -461,11 +476,7 @@ public partial class SolidBody
                         activeSegment.StartPosition, Vector3d.Zero, activeSegment.StartRotation, Rotation);
                     elapsedTime = activeSegment.StartFraction * Context.DeltaTime;
                     RemoveClosingContinuousCollisionVelocity(hitNormal);
-                    UpdateContinuousCollisionFrameTrajectory(
-                        currentPosition,
-                        Vector3d.Zero,
-                        elapsedTime);
-                    Context.Physics.RefreshContinuousCollisionCandidate(this);
+                    ClampTranslationalTrajectory(currentPosition, elapsedTime);
                     LastContinuousCollisionToiIterationCount++;
                     LastContinuousCollisionToiIterationLimitReached = true;
                     Context.Physics.ReportContinuousCollisionIterationLimit();
@@ -526,18 +537,19 @@ public partial class SolidBody
                     return;
                 }
 
-                if (remainingTime <= Fixed64.Epsilon || _linearVelocity.MagnitudeSquared <= Fixed64.Epsilon)
+                if (remainingTime <= Fixed64.Epsilon)
                     break;
 
-                if (LastContinuousCollisionToiIterationCount >= maxToiIterations)
+                bool hasLinearMotion = _linearVelocity.MagnitudeSquared > Fixed64.Epsilon;
+                if (LastContinuousCollisionToiIterationCount >= maxToiIterations
+                    && (hasLinearMotion | _angularVelocity != Vector3d.Zero))
                 {
                     LastContinuousCollisionToiIterationLimitReached = true;
-                    UpdateContinuousCollisionFrameTrajectory(currentPosition, Vector3d.Zero, elapsedTime);
-                    Context.Physics.RefreshContinuousCollisionCandidate(this);
+                    ClampTranslationalTrajectory(currentPosition, elapsedTime);
                     break;
                 }
 
-                if (hitTime <= Fixed64.Epsilon && previousVelocity == _linearVelocity)
+                if (!hasLinearMotion || (hitTime <= Fixed64.Epsilon && previousVelocity == _linearVelocity))
                     break;
             }
 
@@ -890,6 +902,15 @@ public partial class SolidBody
         }
 
         return true;
+    }
+
+    // The straight cast holds the initial orientation. Freeze the actual impact pose,
+    // including the origin's turn around its pivot, without clearing next-step spin.
+    private void ClampTranslationalTrajectory(Vector3d castPosition, Fixed64 elapsedTime)
+    {
+        FixedQuaternion rotation = SampleContinuousCollisionRotation(ResolveContinuousCollisionFrameFraction(elapsedTime));
+        Vector3d position = ResolveMotionPosition(castPosition, Vector3d.Zero, Rotation, rotation);
+        ClampRotationalTrajectory(position, rotation, elapsedTime);
     }
 
     private void UpdateContinuousCollisionFrameTrajectory(

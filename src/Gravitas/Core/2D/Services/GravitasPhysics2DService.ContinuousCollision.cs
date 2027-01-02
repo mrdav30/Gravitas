@@ -20,7 +20,11 @@ public sealed partial class GravitasPhysics2DService
     // Reuse the spatial lookup only. Lifetimes, shadowing and motion still need checking.
     private DynamicCcdPlanarBounds? _lastPlanarQuery;
 
-    internal bool HasProcessedMotion(SolidBody2D body) => _processedContinuousCollisionBodies.Contains(body);
+    // A mixed sweep can prepare a paused service's candidates without advancing its bodies.
+    private long _processedMotionToken = -1;
+
+    internal bool HasProcessedMotion(SolidBody2D body) =>
+        _processedMotionToken == _context.LateSimulateToken && _processedContinuousCollisionBodies.Contains(body);
 
     internal void RefreshChangedMotion(SolidBody2D body)
     {
@@ -323,6 +327,7 @@ public sealed partial class GravitasPhysics2DService
     internal void BeginContinuousCollisionFrame()
     {
         _processedContinuousCollisionBodies.Clear();
+        _processedMotionToken = _context.LateSimulateToken;
         PrepareContinuousCollisionFrame();
         DiscardContinuousCollisionHandoffQueue();
         LastContinuousCollisionIslandCount = 0;

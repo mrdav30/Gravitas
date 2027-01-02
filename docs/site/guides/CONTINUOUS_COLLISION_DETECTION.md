@@ -300,17 +300,24 @@ The receiver keeps the impact pose and new velocity. It spends no further
 time moving in this step, even if the queue still has room. Its next
 motion step starts with a fresh allowance.
 
-A later hit during the stationary part of a stopped body's trajectory
-can still apply recoil. Collision searches see a stationary body, while
-the response uses its retained linear and angular velocities. If the pose
-stays the same, the body can reuse that part of the trajectory even when
-its storage is full.
+A body stopped by the limit holds its impact position and orientation,
+including a spinning sphere or circle. A later hit can still apply recoil.
+Collision searches see a stationary body. The response uses the linear
+and angular velocities retained at the hit time. An unchanged pose reuses
+the stationary segment even when trajectory storage is full.
+
+Sources can arrive out of time order. A stopped receiver keeps a separate
+history of velocity changes for the step. Hits at the same elapsed time
+see earlier responses in processing order. A hit at an earlier time
+replaces subsequent receiver states, just as a revision to a moving path
+does. This does not rerun sources that have already stepped.
 
 A source processed later can also hit a 3D receiver earlier on its path,
 changing a stop the host already observed. After native and mixed
 continuations finish, each such receiver still registered reports its
 corrected pose through `OnMoved` in body slot order, before discrete
-collision processing. This notification uses no continuation slot.
+collision processing. The correction preserves position and rotation
+changes already buffered for presentation. It uses no continuation slot.
 
 For example, suppose five independent shots each leave a moving receiver
 with time remaining. If four receivers already stepped and one continues

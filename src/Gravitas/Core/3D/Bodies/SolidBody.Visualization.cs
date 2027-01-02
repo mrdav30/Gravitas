@@ -90,29 +90,20 @@ public partial class SolidBody
     /// <summary>Advances authoritative pose-change buffers used by presentation and culling.</summary>
     public void CheckChangedValues()
     {
-        // Keep each buffer set until the next visualization pass so the host
-        // observes at least one presentation update after a state change.
-        if (_positionMutated)
-        {
-            _positionChangedBuffer = _positionMutated;
-            _positionMutated = false;
-            _settingVisualsCounter = Context.FrameRate;
-        }
-        else
-        {
-            _positionChangedBuffer = false;
-        }
+        _positionChangedBuffer = false;
+        _rotationChangedBuffer = false;
+        BufferPoseChanges();
+    }
 
-        if (_rotationMutated)
-        {
-            _rotationChangedBuffer = _rotationMutated;
-            _rotationMutated = false;
+    // A corrected stop can add to the body's first report in the same step.
+    private void BufferPoseChanges()
+    {
+        if (_positionMutated || _rotationMutated)
             _settingVisualsCounter = Context.FrameRate;
-        }
-        else
-        {
-            _rotationChangedBuffer = false;
-        }
+        _positionChangedBuffer |= _positionMutated;
+        _rotationChangedBuffer |= _rotationMutated;
+        _positionMutated = false;
+        _rotationMutated = false;
     }
 
     /// <summary>Advances the position interpolation endpoints.</summary>

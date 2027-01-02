@@ -4,9 +4,45 @@ using Xunit;
 
 namespace Gravitas.Tests.CollisionHandlingTests;
 
-/// <content>Checks that movement callbacks cannot invalidate an admitted continuation.</content>
+/// <content>Checks continuation budgets and movement reports for stopped receivers.</content>
 public sealed partial class ContinuousCollisionDetectionTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ContinuousHandoff_WhenCorrectionChangesOneComponent_ShouldKeepBothBufferedChanges(bool rotate)
+    {
+        using var scene = CreateCcdScenario();
+        scene.Context.Settings.ContinuousCollisionMaxToiIterations = 1;
+        CreateStaticWall(scene, Fixed64.Zero);
+        var receiver = scene.CreateSphere(new Vector3d(-2, 0, 0)).Body;
+        DisableGroundQueries(receiver);
+        receiver.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+        receiver.SetRotation(FixedQuaternion.FromAxisAngle(Vector3d.Up, Fixed64.Half));
+        receiver.AddLinearImpulse(new Vector3d(4, 0, 0));
+        int reports = 0;
+        receiver.OnMoved += () =>
+        {
+            reports++;
+            receiver.PositionChangePending.Should().BeTrue();
+            receiver.RotationChangePending.Should().BeTrue();
+        };
+
+        scene.Context.Physics.BeginLateSimulateBodies(continuousCollisionFramePrepared: false).Should().BeTrue();
+        reports.Should().Be(1);
+        var tail = receiver.GetContinuousCollisionTrajectorySegment(1);
+        receiver.ApplyContinuousCollisionHandoff(
+            rotate ? receiver.Position3d : receiver.Position3d + Vector3d.Left,
+            rotate ? FixedQuaternion.Identity : receiver.Rotation,
+            Vector3d.Left, Vector3d.Zero, Fixed64.One - tail.StartFraction).Should().BeTrue();
+        receiver.PublishHandoffPose();
+
+        reports.Should().Be(2);
+        receiver.CheckChangedValues();
+        receiver.PositionChangePending.Should().BeFalse();
+        receiver.RotationChangePending.Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -114,8 +114,9 @@ public partial class SolidBody2D
         Vector2d targetPostLinearVelocity = targetLinearVelocity;
         Fixed64 targetPostAngularVelocity = targetAngularVelocity;
         Vector2d targetResolvedPosition = default;
-        Fixed64 impactElapsedTime = elapsedTime + remainingTime * contactTime;
-        Fixed64 remainingAfterImpact = remainingTime * (Fixed64.One - contactTime);
+        Fixed64 consumedTime = remainingTime * contactTime;
+        Fixed64 impactElapsedTime = elapsedTime + consumedTime;
+        Fixed64 remainingAfterImpact = remainingTime - consumedTime;
         if (sourceResponseBody != null)
         {
             bool sourceResponseAdmissible = CanApplyCollisionVelocityDeltas(

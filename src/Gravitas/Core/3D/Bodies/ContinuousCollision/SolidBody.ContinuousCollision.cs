@@ -349,6 +349,7 @@ public partial class SolidBody
         InitialContinuousCollisionPathIndexed = false;
         _continuousCollisionAngularVelocityStepStart = Vector3d.Zero;
         SetOrbitSample(default);
+        _recoil.Clear();
         _continuousCollisionTrajectory.FastClear();
     }
 
@@ -359,6 +360,7 @@ public partial class SolidBody
         // Only preparation can enable reuse. A handoff or changed orbit clears it.
         SetOrbitSample((Fixed64.One, MotionPivot, Context.DeltaTime, segment.EndPosition),
             canReuseEndpoint: MotionPivot != Vector3d.Zero);
+        _recoil.Clear();
         _continuousCollisionTrajectory.FastClear();
         _stoppedAtFrameEnd = false;
         _continuousCollisionTrajectory.Add(segment);

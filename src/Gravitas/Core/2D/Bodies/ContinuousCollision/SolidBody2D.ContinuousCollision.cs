@@ -362,6 +362,7 @@ public sealed partial class SolidBody2D
         // Only preparation can enable reuse. A handoff or changed orbit clears it.
         SetOrbitSample((Fixed64.One, MotionPivot, segment.EndPosition),
             canReuseEndpoint: MotionPivot != Vector2d.Zero);
+        _recoil.Clear();
         _continuousCollisionTrajectory.FastClear();
         _stoppedAtFrameEnd = false;
         _continuousCollisionTrajectory.Add(segment);
@@ -586,6 +587,7 @@ public sealed partial class SolidBody2D
         _continuousCollisionFrameToken = -1;
         InitialContinuousCollisionPathIndexed = false;
         SetOrbitSample(default);
+        _recoil.Clear();
         _continuousCollisionTrajectory.FastClear();
     }
 }

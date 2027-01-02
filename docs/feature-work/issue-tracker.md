@@ -65,6 +65,16 @@ velocity. Resolve impacts on that tail with the body's retained momentum.
 All 51 focused cases passed, including mixed queue draining and receiver
 deactivation.
 
+Re-review of `116a320e` reproduced eight failures. Paused mixed targets
+inherited the previous step's spent status, a second movement report
+cleared presentation flags, spinning stops retained a moving arc and
+earlier hits read later recoil. Bind processed membership to the late
+step, merge corrected poses into the current presentation buffer and
+freeze stopped orientations. Keep recoil history separate from the path.
+Two additional 32 Hz checks exposed rounding at three fifths of a frame.
+Use elapsed fixed-step time for both history lookup and commit. All 61
+focused cases passed, including equal-time and out-of-order strikes.
+
 <a id="grv-issue-219"></a>
 
 ### GRV-Issue-219 — Coverage startup affected the empty pair allocation check

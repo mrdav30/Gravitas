@@ -151,6 +151,27 @@ public sealed partial class ContinuousCollision2DTests
     }
 
     [Fact]
+    public void ContinuousHandoff_WhenKinematicHitFractionRounds_ShouldObserveEqualTimeRecoil()
+    {
+        using GravitasWorldContext context = CreateContext(frameRate: 32);
+        var mover = CreateBody(context, new LSCircleCollider2D(Fixed64.Half),
+            Vector2d.Left * Fixed64.FromFraction(5, 8), immovable: false);
+        _ = CreateBody(context, new LSAABBoxCollider2D(new Vector2d(Fixed64.FromFraction(1, 10), (Fixed64)8)),
+            Vector2d.Zero, immovable: true);
+        context.Settings.ContinuousCollisionMaxToiIterations = 1;
+        mover.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+        mover.AddLinearImpulse(Vector2d.Right * (Fixed64)8);
+        context.Physics2D.BeginLateSimulateBodies(continuousCollisionFramePrepared: false).Should().BeTrue();
+        mover.LastContinuousCollisionToiIterationCount.Should().Be(1);
+        Fixed64 hitTime = Fixed64.FromFraction(3, 5);
+        Fixed64 remaining = context.DeltaTime * (Fixed64.One - hitTime);
+
+        mover.ApplyContinuousCollisionHandoff(mover.Position, Vector2d.Left, remaining).Should().BeTrue();
+
+        mover.GetContinuousCollisionImpactLinearVelocity(hitTime).Should().Be(Vector2d.Left);
+    }
+
+    [Fact]
     public void ContinuousHandoff_WhenStruckAcrossStoppedSlide_ShouldRetainTangentialVelocity()
     {
         using GravitasWorldContext context = CreateContext(frameRate: 1);
@@ -174,6 +195,7 @@ public sealed partial class ContinuousCollision2DTests
         mover.AddAngularImpulse(Fixed64.One);
         var spin = mover.AngularVelocity;
         spin.Should().NotBe(Fixed64.Zero);
+        var before = mover.LinearVelocity;
         source.AddLinearImpulse(Vector2d.Right * (Fixed64)6);
 
         source.TryApplyContinuousCollisionDynamicResponse(mover, Vector2d.Left,
@@ -184,18 +206,41 @@ public sealed partial class ContinuousCollision2DTests
         mover.AngularVelocity.Should().Be(spin);
         mover.LinearVelocity.Should().NotBe(approach);
         mover.GetContinuousCollisionImpactLinearVelocity(Fixed64.Zero).Should().Be(approach);
+        var earlier = tail.StartFraction + remaining * Fixed64.Half;
+        mover.GetContinuousCollisionImpactLinearVelocity(earlier).Should().Be(before);
+        mover.GetContinuousCollisionImpactAngularVelocity(earlier).Should().Be(spin);
         mover.SampleContinuousCollisionAngularVelocity(Fixed64.One).Should().Be(Fixed64.Zero);
         mover.SampleContinuousCollisionLinearVelocity(Fixed64.One).Should().Be(Vector2d.Zero);
         mover.SampleContinuousCollisionPosition(Fixed64.One).Should().Be(impact);
+
+        // A second hit at the same time sees the first response. An earlier
+        // replacement must see neither it nor a later change in spin.
+        var first = mover.LinearVelocity;
+        mover.ApplyContinuousCollisionHandoff(impact, Vector2d.Left, remaining).Should().BeTrue();
+        var second = first + Vector2d.Left;
+        mover.LinearVelocity.Should().Be(second);
+        mover.ApplyContinuousCollisionHandoffState(impact, mover.Rotation, Vector2d.Right, -Fixed64.One,
+            remaining * Fixed64.Half).Should().BeTrue();
+        mover.GetContinuousCollisionImpactLinearVelocity(Fixed64.One - remaining).Should().Be(second);
+        mover.GetContinuousCollisionImpactAngularVelocity(earlier).Should().Be(spin);
+        mover.GetContinuousCollisionImpactAngularVelocity(Fixed64.One).Should().Be(-Fixed64.One);
+
+        mover.ApplyContinuousCollisionHandoff(impact, Vector2d.Left, Fixed64.One - earlier).Should().BeTrue();
+        mover.LinearVelocity.Should().Be(before + Vector2d.Left);
+        mover.AngularVelocity.Should().Be(spin);
+        mover.GetContinuousCollisionImpactLinearVelocity(tail.StartFraction).Should().Be(before);
+        mover.ContinuousCollisionTrajectoryCount.Should().Be(2);
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, true)]
     public void ContinuousHandoff_WhenBodyBudgetIsSpent_ShouldKeepRecoilWithoutUncheckedTravel(
-        bool sliding, bool afterStop)
+        bool sliding, bool afterStop, bool spinning)
     {
         using GravitasWorldContext context = CreateContext(frameRate: 1);
         context.Settings.ContinuousCollisionMaxToiIterations = 1;
@@ -204,10 +249,12 @@ public sealed partial class ContinuousCollision2DTests
         _ = CreateBody(context, new LSAABBoxCollider2D(new Vector2d(Fixed64.FromFraction(1, 10), (Fixed64)8)),
             Vector2d.Zero, immovable: true);
         mover.ContinuousCollisionMode = ContinuousCollisionMode.Continuous;
+        if (spinning)
+            mover.ApplyCollisionAngularVelocityDelta(Fixed64.One);
         mover.AddForce(new Vector2d((Fixed64)4, sliding ? (Fixed64)4 : Fixed64.Zero));
         context.Physics2D.BeginLateSimulateBodies(continuousCollisionFramePrepared: false).Should().BeTrue();
         mover.LastContinuousCollisionToiIterationCount.Should().Be(1);
-        mover.LastContinuousCollisionToiIterationLimitReached.Should().Be(sliding);
+        mover.LastContinuousCollisionToiIterationLimitReached.Should().Be(sliding || spinning);
 
         // A return at or after the stop must fit in the original approach and stationary tail.
         mover.ContinuousCollisionTrajectoryCount.Should().Be(2);
@@ -226,6 +273,14 @@ public sealed partial class ContinuousCollision2DTests
 
         remaining.Should().BeGreaterThan(Fixed64.Zero);
         mover.ApplyContinuousCollisionHandoff(impact, Vector2d.Left, remaining).Should().BeTrue();
+        if (spinning)
+        {
+            tail.StartRotation.Should().NotBe(Fixed64.Zero);
+            tail.AngularVelocity.Should().Be(Fixed64.Zero);
+            mover.Rotation.Should().Be(tail.StartRotation);
+            mover.SampleContinuousCollisionRotation(Fixed64.One).Should().Be(tail.StartRotation);
+            mover.AngularVelocity.Should().Be(Fixed64.One);
+        }
         mover.ContinuousCollisionTrajectoryCount.Should().Be(2);
         mover.GetContinuousCollisionTrajectorySegment(1).StartFraction.Should().Be(tail.StartFraction);
         context.Physics2D.ProcessQueuedContinuousCollisionHandoffs(iterationBudget: 1);
@@ -249,5 +304,7 @@ public sealed partial class ContinuousCollision2DTests
         mover.LastContinuousCollisionToiIterationCount.Should().Be(0);
         mover.LastContinuousCollisionToiIterationLimitReached.Should().BeFalse();
         mover.Position.X.Should().Be(impact.X - Fixed64.One);
+        if (spinning)
+            mover.Rotation.Should().NotBe(tail.StartRotation);
     }
 }
