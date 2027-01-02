@@ -14,14 +14,16 @@ Follow [Active Coordination](feature-work-overview.md#active-coordination).
 Phases 1–7 established isolated controls and Phase 9 established the
 runtime comparisons. The scripted battle now guides Phase 8.
 The [scripted startup check](#phase-10) covers both game types.
-The real host trial still needs a downstream loop and its budget.
+Use scripted movement, sensing, combat, replacement and digest schedules
+to decide physics costs. A downstream project can measure whole-game
+headroom when its loop and budget exist.
 
 | Order | Objective | Evidence required for owner review |
 | --- | --- | --- |
 | 1 | [Stabilize the reference](#reference-and-validation) | Closed [063](benchmark-signal-hardening-backlog.md#grv-benchmark-063). Matched the pinned replays and one-library controls. |
 | 2 | [Measure the battle](#scripted-battle-baseline) | Screened 256–1,024 with and without scheduled hashing. Spatial replacement repeatedly missed the physics cap. |
-| 3 | [Phase 8 decisions](#remaining-phase-8-work) | Closed 057–059 at measured boundaries. Preserve the rejected packed ranks and the 512 controls. Recheck 050 at actual host cadence. |
-| 4 | [Finish Phase 10](#phase-10) | Investigate 050 before closeout. Keep the startup matrix, host guidance and remaining downstream decision for 061. |
+| 3 | [Phase 8 decisions](#remaining-phase-8-work) | Closed 057–059 at measured boundaries. Preserve the rejected packed ranks and the 512 controls. |
+| 4 | [Finish Phase 10](#phase-10) | Review the [050 results](done/capacity-signal-evidence.md#scheduled-replay-cost) and scripted limits. Keep 061 Experimental. |
 | 5 | [Finish parity](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#closeout-order) | Diagnostics, scaling decisions and joint validation on the same candidate revisions. |
 
 ### Review and stopping rules
@@ -244,8 +246,8 @@ processes. Hashes held with zero measured bytes. Refill medians at 1,024
 were 5.25–5.57 ms planar and 12.29–13.46 spatial. At 2,048 they reached
 19.99–20.37 and 51.88–52.11 ms respectively. Even idle 3D hashing cost
 48.40–52.18 ms there. This measures physics alone on fixed state.
-Retain 050 for parity unless the host needs that tier, its reserve is
-lost or scheduled hashing repeatedly causes misses at target scale.
+The [scheduled comparison](#phase-10) triggered the 050 investigation.
+Keep these earlier results as the pre-change reference.
 
 **Still open.** Verify sustained sessions, cold starts, adjacent sizes,
 digest alignment with impacts, retained memory, actual navigation and AI,
@@ -310,8 +312,8 @@ and off-center rotation as controls. Change scan dimensions at fixed
 physical voxel size and storage layout. Check storage changes separately.
 Use the [prior controls](done/capacity-reference-evidence.md#remaining-phase-8-work)
 for counterexamples, registration orders, geometry and test recipes.
-Mixed pair hashing and planar pair versioning stay optional until probes
-dominate a representative workload. Keep [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053)
+Planar pair versioning stays optional until probes dominate a representative
+workload. Keep [053](benchmark-signal-hardening-backlog.md#grv-benchmark-053)
 and [060](benchmark-signal-hardening-backlog.md#grv-benchmark-060)
 experimental. Preserve [arena follow-ups](done/capacity-arena-evidence.md#arena-follow-ups)
 for glancing hit ownership, both firing orders and CCD limits.
@@ -338,8 +340,8 @@ to check future changes.
 - **059.** The spatial range missed 3 of 320 impacts at 512, all during
   startup. At 1,024, misses fell from 320 to 79. Keep the larger burst
   outside the passing tier. Reopen for greater demand or lost reserve.
-- **061 stays open.** The owner accepted the [startup tradeoff](done/capacity-volley-and-replacement-evidence.md#final-volley-check)
-  for review. Repeat at host cadence. At 512 the early impact median
+- **061 is experimental.** The owner accepted the [startup tradeoff](done/capacity-volley-and-replacement-evidence.md#final-volley-check)
+  for review. Retain the original comparison. At 512 the early impact median
   rose 0.80 ms despite fewer misses. At 1,024 early scenario p99 rose
   1.03 ms and misses rose from eight to ten across 14 launches.
 
@@ -493,24 +495,25 @@ overrun separately from elapsed time. No library policy changed.
   an extra generation by first movement after rehearsal. Keep repeat
   allocations with [062](benchmark-signal-hardening-backlog.md#grv-benchmark-062).
 
-**Next · Bring [050](benchmark-signal-hardening-backlog.md#grv-benchmark-050)
-forward.** With the [scheduled digest](done/capacity-startup-evidence.md#scheduled-hashing)
-enabled, the second spatial refill exceeded the 32 Hz scenario window in
-three of four 1,024-body runs. In the two frame-level checks, only
-10.39 and 10.20 ms of that tick fell outside hashing. Isolate the
-roster, native pair traversal and compilation costs before changing
-the writer. Use [parity Phase 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a)
-for that investigation. Keep the 512-body control and the real-host
-cadence check separate.
+**2027-01-02 · [Scheduled replay hashing](done/capacity-signal-evidence.md#scheduled-replay-cost).**
+The [original screen](done/capacity-startup-evidence.md#scheduled-hashing)
+missed three of four second refills at 1,024 spatial fighters. Pair
+searches and synchronous compilation both contributed. On `49e28af4`
+versus the revised writers the median full tick fell from 30.47 to
+15.40 ms across four rehearsed pairs. The same tick at 512 fell from
+8.57 to 7.74 ms across two pairs. Both builds met all 512 scenario
+deadlines at 1,024. Two revised ticks exceeded the 10 ms physics allowance.
+Keep the [melee and replacement limits](#remaining-phase-8-work).
 
-**Open host check.** No shipping game loop, reserve, burst tolerance
-or checkpoint cadence was supplied. The scripted screens establish
-neither sustained capacity nor whole-game headroom. Gravitas retains
-[061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
-Keep the combined Trailblazer trial deferred until requested.
+**Physics scope.** The [scripted startup and recovery runs](done/capacity-startup-evidence.md#phase-10)
+complete the engine check for [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061).
+Keep it Experimental. Reopen on repeated losses after rehearsal, reduced
+sustained reserve or a new reproducible physics cost in integration.
+No whole-game capacity claim follows. Keep the combined Trailblazer trial
+deferred until requested.
 
-Repeat one RTS and one action boundary case in a downstream host when
-available. Use the [horde combat workload](#horde-combat-and-scale-targets)
+**Future integration handoff.** Repeat one RTS and one action boundary
+case when a downstream host is available. Use the [horde combat workload](#horde-combat-and-scale-targets)
 for the RTS trial. Compare the combined front with matched movement,
 melee and no-fire controls. Verify progress, physical support, attacks,
 hits, retirement and recovery under repeated waves. Retain both layouts
@@ -541,12 +544,10 @@ Investigate any recurrence after rehearsal or spread to later encounters.
 Keep unpaced opening tails separate. Leave compilation and warmup policy
 with the host.
 
-**Exit.** Report tested limits by scene, rate, dimension, hardware and
+**Exit.** Report scripted limits by scene, rate, dimension, hardware and
 quality settings. Give the last passing and first failing tiers, worst
-stage, host reserve, remaining risks and next check. If a real host is
-unavailable, leave its budget unverified. Keep 061 open under Gravitas
-even if the plan is archived. Record the missing workload and cadence
-and repeat direct entry and rehearsal when the host is available.
+stage, remaining risks and reopening conditions. The scripted scenario
+allows zero external reserve. Leave the game's budget unverified.
 Update [host guidance](../site/guides/WORKLOAD_TUNING.md) with verified
 choices. Keep dated results here and reconcile tracker entries before
 archiving. No release or packaging work is required.

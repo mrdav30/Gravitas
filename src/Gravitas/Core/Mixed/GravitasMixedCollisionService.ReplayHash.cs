@@ -25,17 +25,7 @@ internal sealed partial class GravitasMixedCollisionService
         writer.WriteUInt32(Version);
         writer.WriteInt32(ActivePairCount);
 
-        for (int i = 0; i < replay3DColliders.Count; i++)
-        {
-            int collider3DId = replay3DColliders[i].Id;
-            for (int j = 0; j < replay2DColliders.Count; j++)
-            {
-                int collider2DId = replay2DColliders[j].Id;
-                ulong key = MixedColliderKey.CreateKey(collider3DId, collider2DId);
-                if (_pairs.TryGetValue(key, out CollisionPairMixed? pair))
-                    pair!.ContributeReplayHash(ref writer, mode);
-            }
-        }
+        ContributeReplayPairs(ref writer, mode, replay3DColliders, replay2DColliders);
 
         if (mode != GravitasReplayHashMode.AuthoritativeWithSolverCaches)
             return;
@@ -54,5 +44,29 @@ internal sealed partial class GravitasMixedCollisionService
         writer.WriteInt64(_cached3DQueryRefreshLateToken);
         writer.WriteInt64(_cached2DQueryRefreshFrame);
         writer.WriteInt64(_cached2DQueryRefreshLateToken);
+    }
+
+    internal void ContributeReplayPairs(
+        ref ChronicleHashWriter writer,
+        GravitasReplayHashMode mode,
+        SwiftList<LSCollider> replay3DColliders,
+        SwiftList<LSCollider2D> replay2DColliders)
+    {
+        if (_pairs.Count == 0)
+            return;
+
+        using var order = new ReplayPairOrder(_pairs.Count);
+        foreach (var entry in _pairs)
+        {
+            CollisionPairMixed pair = entry.Value;
+            order.AddMixed(pair.Collider3D.ReplayOrdinal, pair.Collider2D.ReplayOrdinal);
+        }
+
+        foreach (ulong key in order.Sort())
+        {
+            var (i, j) = ReplayPairOrder.Decode(key);
+            ulong id = MixedColliderKey.CreateKey(replay3DColliders[i].Id, replay2DColliders[j].Id);
+            _pairs[id].ContributeReplayHash(ref writer, mode);
+        }
     }
 }

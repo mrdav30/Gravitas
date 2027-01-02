@@ -6,7 +6,7 @@
 the friction of the part underfoot. The [ramp anchor](#ramp-anchor) is
 fixed upstream. Both adapters now check the [resolved frame](#phase-12c)
 before publishing contact. The [scheduled hash check](#phase-14a)
-now precedes [diagnostics](#phase-13) in the shared work order.
+ran ahead of [diagnostics](#phase-13) in the shared work order.
 
 [Native CI](#native-verification) covers Phases 1–11 through `19a59d6f`.
 The separate [GRV-Issue-202](issue-tracker.md#grv-issue-202) fix is recorded.
@@ -26,8 +26,8 @@ Treat trajectory, event, record and replay changes as major-version work.
    agreed owner, isolated builds and separate timing windows. Coordinate
    shared files before parallel work.
 2. **Use the battle measurements once.** The [scripted comparison](done/capacity-startup-evidence.md#scheduled-hashing)
-   triggered the early check for [050](#phase-14a). Bring the hash
-   investigation forward and reuse its results in [Phase 14](#phase-14).
+   triggered the early check for [050](#phase-14a). Reuse the
+   [results](done/capacity-signal-evidence.md#scheduled-replay-cost) in [Phase 14](#phase-14).
    Keep joint traversal and the empty-dimension control in their original order.
 3. **One final baseline.** Trailblazer owns its adapter. Coordinate the
    [surface](#phase-12b) and [continuation](#phase-12c) reruns on the same
@@ -839,8 +839,7 @@ authoritative medians rose at 512 in the first comparison. A separate
 candidate/baseline/baseline/candidate repeat with only the 512 Both
 lattice and the four ordinary body cases gave 1,348–1,361 µs baseline
 and 1,330–1,341 µs candidate. Some site checking overlapped the start
-of the repeat. The direction did not hold. The quadratic pair scans
-remain open under GRV-Benchmark-050.
+of the repeat. The direction did not hold. See [050](#phase-14a) for the subsequent pair traversal change.
 
 Median resumed allocations were zero. Reverse-order 3D MemoryPack resumes
 peaked at 7,888 B baseline and 6,136 B candidate. The pending 2D MemoryPack
@@ -2471,29 +2470,16 @@ to registration, removal and the next step. Keep [052 registration
 bursts](benchmark-signal-hardening-backlog.md#grv-benchmark-052) distinct.
 
 **[050 · Replay hashing](benchmark-signal-hardening-backlog.md#grv-benchmark-050).**
-Start with the [Phase 10 refill](done/capacity-startup-evidence.md#scheduled-hashing).
-Separate roster writing from the authoritative physics hash on frames
-32 and 96 at 512 and 1,024. Compare the same post-step state with a
-fresh process and a longer rehearsal to isolate compilation and traversal.
-The observed miss occurs in a pure spatial scene.
-The earlier planar control spent 14.43–14.86 ms hashing alone at 2,048
-actors. Native writers scan possible pairs too. Isolate their cost
-before attributing the difference to Mixed.
 
-1. Complete `LateSimulate` in the [Mixed benchmark setup](../../tests/Gravitas.Benchmarks/Core/ReplayHashBenchmarks.cs).
-   Verify actual native and cross-pair counts, including positive contacts.
-   The benchmark's collider count is a total. The [earlier lattice](#sparse-replay-costs)
-   specifies a count per dimension.
-2. Compare native, `Both` and `Mixed` worlds with matching registrations.
-   Hold counts fixed while varying contacts from zero to sparse to dense.
-   Measure a fixed post-step hash, a complete step, and step plus hash
-   independently. Repeat with churn and the host's real digest cadence.
-3. Profile each writer. Compare skipping provably empty sections of pair
-   traversal and visiting only live pairs in canonical order. Retain
-   section headers and counts. Require identical ordered contributions
-   and same-schema hashes against each mode's own baseline, including
-   solver-cache hashes within the same layout. Recheck ID reuse and
-   checkpoint continuation.
+**2027-01-02 · [Comparison and replay checks](done/capacity-signal-evidence.md#scheduled-replay-cost).**
+The [Phase 10 refill](done/capacity-startup-evidence.md#scheduled-hashing)
+reproduced in pure 3D. The roster contributed less than 0.04 ms
+after rehearsal. Use owned links for native pairs and the retained
+dictionary for Mixed. Preserve the existing registration order,
+oriented contacts, empty sections and cache data. On the historical
+lattice at 512 per dimension the fixed Mixed hash fell from 4.55 to
+0.80 ms with tiering disabled. Keep the populated, reused-ID and
+checkpoint tests for final verification. No schema change.
 
 **Exit.** Decide each optimization independently. Include complete host
 cost and any extra storage or mutation work. Keep collection primitives

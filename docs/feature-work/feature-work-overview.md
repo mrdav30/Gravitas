@@ -28,7 +28,7 @@ and coordinate cross-system work in a dated plan.
 
 ## Active Coordination
 
-**2027-01-02 · Investigate scheduled hashing before capacity closeout.**
+**2027-01-02 · Review the physics capacity boundaries before parity closeout.**
 In [dense melee](done/capacity-melee-evidence.md#dense-combat-boundary),
 the 1,024-body shared front exceeded the physics budget in both
 dimensions. [Replacement](done/capacity-volley-and-replacement-evidence.md#replacing-actors)
@@ -38,20 +38,16 @@ The [capacity plan](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan
 owns the protocol and the [tracker](benchmark-signal-hardening-backlog.md#active-signals)
 owns each decision.
 
-1. **Bring [050](benchmark-signal-hardening-backlog.md#grv-benchmark-050) forward.**
-   The [Phase 10 screen](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10)
-   repeatedly missed the 32 Hz deadline when the scheduled digest ran
-   on the second 1,024-body spatial refill. Start with that tick and
-   the 512-body control. Use [parity Phase 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a)
-   for the writer comparisons and preserve the replay schema.
-   Gravitas retains [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061)
-   for the actual game loop when available. Keep the 128-player arena
-   (060) as an action control.
+1. **Review the [scripted capacity results](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10).**
+   Include the [050 comparison](done/capacity-signal-evidence.md#scheduled-replay-cost)
+   and preserve both hash modes. Use scripted actors and the 128-player
+   arena (060) as controls. Keep [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061)
+   Experimental. A future integration project owns whole-game capacity.
 2. **Protect the [Phase 8 boundaries](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).**
    Repeat replacement, shared melee, the packed rejection and synchronized
    volleys after relevant changes. Keep startup separate from steady play.
 3. **Finish [dimensional parity](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#closeout-order).**
-   Gravitas owns diagnostics and decisions on 049–051. Independent
+   Gravitas owns diagnostics and decisions on 049 and 051. Independent
    diagnostics can proceed by agreement. Coordinate adapter verification
    with Trailblazer and repeat the native matrix on the final revisions.
    Hand off [release risks and package order](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#hand-off-to-stack-release-planning)

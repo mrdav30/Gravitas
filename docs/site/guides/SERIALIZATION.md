@@ -411,6 +411,19 @@ following rules apply to the sections included by the current mode.
 - additional solver cache state and diagnostic counters are included in
   `AuthoritativeWithSolverCaches` mode for RCA.
 
+### Pair Ordering And Temporary Storage
+
+Both hash modes write retained pairs in registration order. Native pairs
+sort by the earlier endpoint and then the later one. Mixed pairs sort by
+the 3D endpoint and then the 2D endpoint. Sorting preserves the original
+contact orientation and ignores recycled collider IDs.
+
+Each nonempty pair section rents a temporary array of eight-byte ordering
+keys, one per retained pair. The pool rounds capacity up and can allocate
+on first use, growth or after trimming. To measure a scheduled hash, include
+representative contacts in rehearsal and check the whole tick at the intended
+cadence. An empty world skips this rental.
+
 ### Hash Schema
 
 Replay hashes use `Chronicler.Hashing.ChronicleHash` and Chronicler's

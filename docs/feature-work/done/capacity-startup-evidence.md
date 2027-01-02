@@ -1039,10 +1039,13 @@ that second refill in the next two uncontested pairs.
 
 One spatial run without hashing also finished a tick late despite
 fitting the duration budget. Compare the two metrics independently.
-The recurring refill loss warrants [050](../benchmark-signal-hardening-backlog.md#grv-benchmark-050)
-before capacity closeout. Time the roster and authoritative writer
-separately on the same post-step states. Check foreground compilation
-before attributing the spikes to traversal. This scene runs pure 3D.
+The [050 comparison](capacity-signal-evidence.md#grv-benchmark-050)
+separates roster writing, pair traversal and synchronous compilation
+on the next revision. Keep the runs above as the pre-change reference.
+
+**Scope decision, 2027-01-02.** Scripted actors and commands define
+the Gravitas startup workload. The [061 controls](../benchmark-signal-hardening-backlog.md#grv-benchmark-061)
+are Experimental. A future game loop can establish its own reserve.
 
 #### Verification and limits
 

@@ -5,6 +5,7 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System.Runtime.CompilerServices;
 using Chronicler.Hashing;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
@@ -15,6 +16,11 @@ namespace Gravitas;
 /// <content>Writes spatial collider, body, pair, and optional solver-cache state to the replay hash.</content>
 public sealed partial class GravitasPhysicsService
 {
+    // A large spatial digest can trigger synchronous recompilation in both
+    // loops during a later refill. Compile them on the first digest instead.
+#if NET10_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
     internal void ContributeReplayHash(
         ref ChronicleHashWriter writer,
         GravitasReplayHashMode mode,
@@ -27,9 +33,8 @@ public sealed partial class GravitasPhysicsService
         writer.WriteInt32(_dynamicBodies.PeakCount);
         writer.WriteInt32(replayColliders.Count);
 
-        for (int i = 0; i < replayColliders.Count; i++)
+        foreach (LSCollider collider in replayColliders.AsReadOnlySpan())
         {
-            LSCollider collider = replayColliders[i];
             collider.ContributeReplayHash(ref writer, mode);
             if (collider.Body == null)
                 writer.WriteBool(false);
@@ -51,21 +56,7 @@ public sealed partial class GravitasPhysicsService
         }
 
         writer.WriteSection("physics.3d.pairs", 2);
-        for (int i = 0; i < replayColliders.Count; i++)
-        {
-            LSCollider collider = replayColliders[i];
-
-            for (int j = i + 1; j < replayColliders.Count; j++)
-            {
-                LSCollider other = replayColliders[j];
-                if (!TryGetReplayHashPair(collider, other, out CollisionPair? pair))
-                {
-                    continue;
-                }
-
-                pair!.ContributeReplayHash(ref writer, mode);
-            }
-        }
+        ContributeReplayPairs(ref writer, mode, replayColliders);
 
         if (mode != GravitasReplayHashMode.AuthoritativeWithSolverCaches)
             return;
@@ -90,10 +81,40 @@ public sealed partial class GravitasPhysicsService
         writer.WriteBool(LastContinuousCollisionIslandLimitReached);
     }
 
-    private static bool TryGetReplayHashPair(
-        LSCollider first,
-        LSCollider second,
-        out CollisionPair? pair) =>
-        first.TryGetCollisionPair(second.Id, out pair)
-        || second.TryGetCollisionPair(first.Id, out pair);
+#if NET10_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
+    internal void ContributeReplayPairs(
+        ref ChronicleHashWriter writer,
+        GravitasReplayHashMode mode,
+        SwiftList<LSCollider> replayColliders)
+    {
+        int count = 0;
+        foreach (var collider in replayColliders.AsReadOnlySpan())
+            count += collider.CollisionPairCount;
+        if (count == 0)
+            return;
+
+        // Visit each owned link once. Holder links point back to the same pair.
+        using var order = new ReplayPairOrder(count);
+        foreach (var collider in replayColliders.AsReadOnlySpan())
+        {
+            if (collider.CollisionPairCount == 0)
+                continue;
+
+            var links = collider.ReadPairs();
+            while (links.NextOwned() is CollisionPair pair)
+                order.AddNative(pair.ColliderA.ReplayOrdinal, pair.ColliderB.ReplayOrdinal);
+        }
+
+        foreach (ulong key in order.Sort())
+        {
+            var (i, j) = ReplayPairOrder.Decode(key);
+            LSCollider first = replayColliders[i];
+            LSCollider second = replayColliders[j];
+            if (!first.TryGetCollisionPair(second.Id, out var pair))
+                second.TryGetCollisionPair(first.Id, out pair);
+            pair!.ContributeReplayHash(ref writer, mode);
+        }
+    }
 }

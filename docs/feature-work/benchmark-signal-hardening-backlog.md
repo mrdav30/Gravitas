@@ -41,116 +41,11 @@ the work order across plans.
 
 ## Active Signals
 
-**2027-01-02 · Five assigned decisions.** Investigate [050](#grv-benchmark-050)
-next. The [Phase 10 screen](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10)
-found repeated spatial misses on digest ticks. [061](#grv-benchmark-061)
-awaits the downstream host. Keep 049 and 051 with parity.
-The NativeAOT plan owns 062. Follow [Active Coordination](feature-work-overview.md#active-coordination)
-for sequencing. The [investigation records](done/capacity-signal-evidence.md)
-retain prior comparisons.
-
-<a id="grv-benchmark-050"></a>
-
-#### GRV-Benchmark-050 — Sparse Mixed replay visits the collider cross product
-
-[Parity Phase 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-050)
-
-**2027-01-02 · Bring forward.** In the [32 Hz scripted comparison](done/capacity-startup-evidence.md#scheduled-hashing)
-on `dd969b5b`, the second spatial refill at 1,024 missed the
-scenario deadline in three of four launches with an authoritative
-digest every eighth tick and none without it. The digest alone took
-20.71–25.60 ms on that frame in two instrumented launches, versus
-3.58–3.84 ms at 512. Start with native 3D, separate roster writing
-and compilation from pair traversal and verify the same ordered
-sections. Keep the Mixed comparison. The game cadence remains unknown.
-
-On `ce0ed519` the planar digest alone took 3.57–3.71 ms at 1,024 and 14.43–14.86 ms
-at 2,048. Sparse Mixed replay adds cross-dimensional probes to native
-pair scans. Separate fixed-state hashing from the cost at gameplay
-cadence. Verify actual pair counts, complete frames and ordered sections
-in every mode and schema.
-
-[Scripted battle](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#scripted-battle-baseline)
-
-The earlier scripted baseline fit the scenario window through 1,024.
-The paced Phase 10 check above supersedes that startup result.
-At 2,048, fixed-state spatial hashing alone exceeded a tick.
-Recheck at host cadence.
-
-<a id="grv-benchmark-061"></a>
-
-#### GRV-Benchmark-061 — First gameplay actions stall after initial warmup
-
-[Capacity Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-061)
-
-**2027-01-02 · Waiting for the downstream host.** The [paced screen](done/capacity-startup-evidence.md#phase-10)
-on `dd969b5b` cleared all 768 scenario deadlines in rehearsed
-1,024-body spatial melee, with 41 physics misses. The 512-shot
-control cleared all 16 rehearsed impacts. In the 128-player spatial
-objective, practice through respawn missed twice at impact but a
-complete cycle cleared both runs. Start with direct entry on
-NativeAOT. Disposable rehearsal increased first movement cost in the
-512-body spatial battle. Gravitas owns the remaining check with the
-game's real scheduler, deployment, memory limits and reserve. Compare
-first movement, impact, refill and subsequent holds. Keep the earlier
-tradeoffs below as comparison points.
-
-**2027-01-02 · Dense hex follow-up.** The [moving formations](done/capacity-melee-evidence.md#dense-hex-coverage-before-phase-10)
-still spend 37–38 ms on the first 512-body JIT step, down from 62–63 ms.
-The smaller rectangular and sparse controls cost 0.06 and 0.15 ms
-more per step after 128 unpaced ticks. Both improved after 1,024 ticks.
-At 32 Hz both improved in all four pairs each after 128 ticks.
-For the 512-shot volley, six waves cost 4.14% more physics time,
-mostly during march and settle in the first two waves. Over 24
-waves, the first two cost 18.68 ms more per launch on average.
-Later waves recovered most of that cost. Across 12 pairs, physics
-misses fell from 65 to 56 but impact misses rose from 53 to 56.
-Neither build missed a scenario deadline. Keep the early cost
-open. Compare first movement, automatic ground probes
-and the first two waves at host cadence and in catch-up runs in
-Phase 10. Revisit if the cost persists after rehearsal or erodes
-the host's reserve.
-
-**2027-01-02.** In the [post-merge comparison](done/capacity-melee-evidence.md#post-merge-impact-and-coverage-check),
-foreground compilation occupied 5.73–6.91 ms of frame 94 before and
-after the receiver corrections. On the subsequent GridForge and Gravitas
-candidate, 512-shot spatial impact misses in the first eight waves after
-rehearsal rose 53 → 74 of 112 running flat out. At 32 Hz impact misses
-fell 1 → 0 of 32, with one candidate scenario miss during march.
-In longer runs all 168 later impacts fit on both builds. NativeAOT
-battle loading allocated about 1 MB less but a collection landed on
-frame 9. First approaches over 10 ms rose 0 → 11 of 12. Later misses
-varied, including a 51 ms idle tick. Separate direct launch, disposable
-rehearsal and sustained play. Check first-movement allocations and
-collection timing before changing warmup policy. Revisit on repeated
-host deadline misses or loss of warmed reserve.
-
-**Accepted for draft review, 2027-01-01.** Keep the early tradeoff open.
-[Spatial volley startup](done/capacity-volley-and-replacement-evidence.md#final-volley-check)
-against `fe52c010`. After eight rehearsal waves, the initial box-only
-change raised early 512-shot impact misses from 13 to 33 of 48.
-After optimizing the query loops and separating individual address
-checks, 14 paired launches recorded 21/112 versus 36/112 on the
-reference. Mean impact fell from 10.32 to 8.94 ms, but pooled median
-rose from 8.38 to 9.18 ms. At 1,024, first-eight-wave scenario p99
-rose from 16.00 to 17.03 ms and misses from 8 to 10 of 7,168.
-Repeat at host cadence. Check frame 30 and automatic CCD launch and
-flight separately. Reopen 059 if a host loses headroom at 512.
-
-**Provisionally accepted for review, 2027-01-01.** Across 20 paced
-1,024-body spatial pairs against `0a792ccd`, scenario p99 improved
-73.74 → 69.23 ms. Physics misses rose 907 → 973, including 0 → 12 on
-frame 47. Both builds missed 284 scenario deadlines, with two misses
-moving to frames 97 and 161. Unpaced p99 rose 90.29 → 96.65 ms and
-reversed on repeat. Keep both results.
-
-Compare direct entry, paced rehearsal and later holds. Check unpaced
-frames 16–18 separately. Retain short third-world, planar, volley and
-arena controls. Charge loading, memory, late starts and recovery before
-recommending a host policy. Revisit any repeat after rehearsal or spread
-into later encounters before claiming startup capacity. If the host
-trial is unavailable, Gravitas retains 061 until it can repeat the
-comparison at the host's cadence.
+**2027-01-02 · Three assigned decisions.** Parity owns [049](#grv-benchmark-049)
+and [051](#grv-benchmark-051). The NativeAOT plan owns [062](#grv-benchmark-062).
+[050](#grv-benchmark-050) is resolved. Keep [061](#grv-benchmark-061)
+Experimental after scripted verification. Follow [Active Coordination](feature-work-overview.md#active-coordination)
+for sequencing.
 
 <a id="grv-benchmark-049"></a>
 
@@ -196,10 +91,99 @@ on `dd969b5b` reproduced 13,056 B in the second 128-player spatial
 objective cycle in all four NativeAOT launches, with or without
 rehearsal. The 512-body spatial battle still recorded zero after
 the first wave.
+The [replay controls](done/capacity-signal-evidence.md#scheduled-replay-cost)
+also reproduced allocations in advancing Mixed worlds on Windows
+NativeAOT, even with separated populations. Four steps with 1,024
+movers per dimension allocated 59,520 B on both `49e28af4` and the
+revision. Warm fixed-state hashes allocated zero. Include the separated
+Mixed and Both controls when isolating the step.
 Gravitas will refresh both OS controls, isolate callbacks and count actual
 partition visits before assigning the allocating operation to an owner.
 
 ## Experimental Signals
+
+<a id="grv-benchmark-061"></a>
+
+#### GRV-Benchmark-061 — First gameplay actions stall after initial warmup
+
+[Capacity Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-061)
+
+**2027-01-02 · Experimental after the scripted checks.** The [paced screen](done/capacity-startup-evidence.md#phase-10)
+on `dd969b5b` cleared all 768 scenario deadlines in rehearsed
+1,024-body spatial melee, with 41 physics misses. The 512-shot
+control cleared all 16 rehearsed impacts. In the 128-player spatial
+objective, practice through respawn missed twice at impact but a
+complete cycle cleared both runs. Start with direct entry on
+NativeAOT. Disposable rehearsal increased first movement cost in the
+512-body spatial battle. Gravitas has completed the scripted comparison.
+A future integration project owns the game scheduler, deployment,
+memory limits and reserve. Compare first movement, impact, refill
+and subsequent holds against the earlier tradeoffs below.
+
+In the [scheduled replay comparison](done/capacity-signal-evidence.md#scheduled-replay-cost)
+the revised spatial battle still missed 8 of 256 scenario deadlines
+at 512 bodies and 25 of 256 at 1,024 on direct entry with default JIT.
+All were in the first wave. After rehearsal both sizes cleared every
+scenario deadline. Retain these as cold controls. Promote on repeated
+losses after rehearsal or a new reproducible physics cost.
+
+**2027-01-02 · Dense hex follow-up.** The [moving formations](done/capacity-melee-evidence.md#dense-hex-coverage-before-phase-10)
+still spend 37–38 ms on the first 512-body JIT step, down from 62–63 ms.
+The smaller rectangular and sparse controls cost 0.06 and 0.15 ms
+more per step after 128 unpaced ticks. Both improved after 1,024 ticks.
+At 32 Hz both improved in all four pairs each after 128 ticks.
+For the 512-shot volley, six waves cost 4.14% more physics time,
+mostly during march and settle in the first two waves. Over 24
+waves, the first two cost 18.68 ms more per launch on average.
+Later waves recovered most of that cost. Across 12 pairs, physics
+misses fell from 65 to 56 but impact misses rose from 53 to 56.
+Neither build missed a scenario deadline. Keep the early cost
+open. Compare first movement, automatic ground probes
+and the first two waves at host cadence and in catch-up runs in
+Phase 10. Revisit if the cost persists after rehearsal or erodes
+the host's reserve.
+
+**2027-01-02.** In the [post-merge comparison](done/capacity-melee-evidence.md#post-merge-impact-and-coverage-check),
+foreground compilation occupied 5.73–6.91 ms of frame 94 before and
+after the receiver corrections. On the subsequent GridForge and Gravitas
+candidate, 512-shot spatial impact misses in the first eight waves after
+rehearsal rose 53 → 74 of 112 running flat out. At 32 Hz impact misses
+fell 1 → 0 of 32, with one candidate scenario miss during march.
+In longer runs all 168 later impacts fit on both builds. NativeAOT
+battle loading allocated about 1 MB less but a collection landed on
+frame 9. First approaches over 10 ms rose 0 → 11 of 12. Later misses
+varied, including a 51 ms idle tick. Separate direct launch, disposable
+rehearsal and sustained play. Check first-movement allocations and
+collection timing before changing warmup policy. Revisit on repeated
+host deadline misses or loss of warmed reserve.
+
+**Accepted for draft review, 2027-01-01.**
+[Spatial volley startup](done/capacity-volley-and-replacement-evidence.md#final-volley-check)
+against `fe52c010`. After eight rehearsal waves, the initial box-only
+change raised early 512-shot impact misses from 13 to 33 of 48.
+After optimizing the query loops and separating individual address
+checks, 14 paired launches recorded 21/112 versus 36/112 on the
+reference. Mean impact fell from 10.32 to 8.94 ms, but pooled median
+rose from 8.38 to 9.18 ms. At 1,024, first-eight-wave scenario p99
+rose from 16.00 to 17.03 ms and misses from 8 to 10 of 7,168.
+Repeat at host cadence. Check frame 30 and automatic CCD launch and
+flight separately. Reopen 059 if a host loses headroom at 512.
+
+**Provisionally accepted for review, 2027-01-01.** Across 20 paced
+1,024-body spatial pairs against `0a792ccd`, scenario p99 improved
+73.74 → 69.23 ms. Physics misses rose 907 → 973, including 0 → 12 on
+frame 47. Both builds missed 284 scenario deadlines, with two misses
+moving to frames 97 and 161. Unpaced p99 rose 90.29 → 96.65 ms and
+reversed on repeat. Keep both results.
+
+Compare direct entry, paced rehearsal and later holds. Check unpaced
+frames 16–18 separately. Retain short third-world, planar, volley and
+arena controls. Charge loading, memory, late starts and recovery before
+recommending a host policy. Revisit any repeat after rehearsal or spread
+into later encounters before claiming startup capacity. Promote if
+a scripted control repeatedly loses its rehearsed deadline or warmed
+reserve, or a downstream trace isolates a new physics startup cost.
+A missing game loop by itself requires no further Gravitas work.
 
 <a id="grv-benchmark-060"></a>
 
@@ -380,6 +364,7 @@ signal anchors remain on the rows below.
 
 | Signal                                                                                                                                                                                                    | Closed     | Outcome                                                                                                                                                                                                                        | Evidence                                                                                                                                 |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="grv-benchmark-050"></a>GRV-Benchmark-050 — Replay pair traversal | 2027-01-02 | Fixed. Sort retained pairs by registration order in native and Mixed hashes. Empty sections skip pair searches. Both hash modes keep their schemas. First-use buffer growth accepted with zero warm hash allocations. Reopen for repeated deadline losses attributable to scheduled hashing or a new contact-density limit. | [Scheduled battle and lattice](done/capacity-signal-evidence.md#scheduled-replay-cost) · [Parity 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a) |
 | <a id="grv-benchmark-058"></a>GRV-Benchmark-058 — Dense melee | 2027-01-01 | At 32 Hz retain 512 with occasional spatial misses. At 1,024 all 320 clashes fit 10 ms at 1,280 pairs in 2D and 768 in 3D. At 1,536 and 1,280 respectively, misses recurred. Isolated scenario misses recovered next tick on the lighter fronts. Packed fire remains rejected. Gravitas reopens for denser demand, lost reserve or changed contact response. Startup stays with 061. | [Density and recovery](done/capacity-melee-evidence.md#dense-combat-boundary) · [Packed handoffs](done/capacity-melee-evidence.md#packed-receiver-handoffs) · [Earlier evidence](done/capacity-signal-evidence.md#grv-benchmark-058) |
 | <a id="grv-benchmark-059"></a>GRV-Benchmark-059 — Synchronized volleys | 2027-01-01 | Measured boundary. After wave eight, 512 spatial shots fit and 1,024 missed 66/304 physics ticks at impact. Reopen for a larger host burst or lost reserve. Keep packed ranks with 058 and startup with 061. | [Range and battle](done/capacity-volley-and-replacement-evidence.md#synchronized-shots) · [Earlier evidence](done/capacity-signal-evidence.md#grv-benchmark-059) |
 | <a id="grv-benchmark-057"></a>GRV-Benchmark-057 — Formation replacement | 2027-01-01 | Measured boundary. Reused 2,048-body planar waves fit. At 32 Hz under fire, 48 spatial arrivals every two seconds fit at 512, while 96 at 1,024 still stressed contact response. Reopen for wider fronts, greater churn, lost reserve or changed exact arithmetic. | [Replacement decisions](done/capacity-volley-and-replacement-evidence.md#replacing-actors) · [Earlier evidence](done/capacity-signal-evidence.md#grv-benchmark-057) |

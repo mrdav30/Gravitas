@@ -7,6 +7,7 @@
 
 using Chronicler.Hashing;
 using Gravitas.Colliders;
+using Gravitas.CollisionHandling;
 using SwiftCollections;
 
 namespace Gravitas;
@@ -26,9 +27,8 @@ public sealed partial class GravitasPhysics2DService
         writer.WriteInt32(_dynamicBodies.PeakCount);
         writer.WriteInt32(replayColliders.Count);
 
-        for (int i = 0; i < replayColliders.Count; i++)
+        foreach (LSCollider2D collider in replayColliders.AsReadOnlySpan())
         {
-            LSCollider2D collider = replayColliders[i];
             collider.ContributeReplayHash(ref writer, mode);
             if (collider.Body == null)
                 writer.WriteBool(false);
@@ -50,21 +50,7 @@ public sealed partial class GravitasPhysics2DService
         }
 
         writer.WriteSection("physics.2d.pairs", 2);
-        for (int i = 0; i < replayColliders.Count; i++)
-        {
-            LSCollider2D collider = replayColliders[i];
-
-            for (int j = i + 1; j < replayColliders.Count; j++)
-            {
-                LSCollider2D other = replayColliders[j];
-                if (!TryGetPair(collider, other, out CollisionPair2D? pair))
-                {
-                    continue;
-                }
-
-                pair!.ContributeReplayHash(ref writer, mode);
-            }
-        }
+        ContributeReplayPairs(ref writer, mode, replayColliders);
 
         if (mode != GravitasReplayHashMode.AuthoritativeWithSolverCaches)
             return;
@@ -94,5 +80,36 @@ public sealed partial class GravitasPhysics2DService
         writer.WriteInt32(LastContinuousCollisionIslandCount);
         writer.WriteInt32(LastContinuousCollisionIslandIterationCount);
         writer.WriteBool(LastContinuousCollisionIslandLimitReached);
+    }
+
+    internal void ContributeReplayPairs(
+        ref ChronicleHashWriter writer,
+        GravitasReplayHashMode mode,
+        SwiftList<LSCollider2D> replayColliders)
+    {
+        int count = 0;
+        foreach (var collider in replayColliders.AsReadOnlySpan())
+            count += collider.CollisionPairCount;
+        if (count == 0)
+            return;
+
+        // Visit each owned link once. Holder links point back to the same pair.
+        using var order = new ReplayPairOrder(count);
+        foreach (var collider in replayColliders.AsReadOnlySpan())
+        {
+            if (collider.CollisionPairCount == 0)
+                continue;
+
+            var links = collider.ReadPairs();
+            while (links.NextOwned() is CollisionPair2D pair)
+                order.AddNative(pair.ColliderA.ReplayOrdinal, pair.ColliderB.ReplayOrdinal);
+        }
+
+        foreach (ulong key in order.Sort())
+        {
+            var (i, j) = ReplayPairOrder.Decode(key);
+            TryGetPair(replayColliders[i], replayColliders[j], out var pair);
+            pair!.ContributeReplayHash(ref writer, mode);
+        }
     }
 }

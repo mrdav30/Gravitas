@@ -7,6 +7,7 @@ using GridForge.Configuration;
 
 namespace Gravitas.Benchmarks;
 
+/// <summary>Hashes a completed step. ColliderCount includes both dimensions together.</summary>
 [MemoryDiagnoser]
 public class ReplayHashBenchmarks
 {
@@ -14,19 +15,11 @@ public class ReplayHashBenchmarks
     private GravitasWorldContext _churned3DContext;
     private GravitasWorldContext _dense3DContext;
     private GravitasWorldContext _sparse2DContext;
+    private GravitasWorldContext _dense2DContext;
     private GravitasWorldContext _churned2DContext;
     private GravitasWorldContext _mixedContext;
     private GravitasWorldContext _churnedMixedContext;
-    private GravitasWorldContext _solverCacheContext;
-
-    private int _sparse3DBodyCount;
-    private int _churned3DLiveColliderCount;
-    private int _dense3DBodyCount;
-    private int _sparse2DBodyCount;
-    private int _churned2DLiveColliderCount;
-    private int _mixedColliderCount;
-    private int _churnedMixedColliderCount;
-    private int _solverCacheContactSeedCount;
+    private GravitasWorldContext _bothContext;
 
     [Params(64, 256)]
     public int ColliderCount { get; set; }
@@ -37,38 +30,76 @@ public class ReplayHashBenchmarks
         int gridExtent = BenchmarkPhysicsScene.GridExtentForGrid(ColliderCount);
 
         _sparse3DContext = BenchmarkPhysicsScene.CreateContext(gridExtent, clearAllPools: true);
-        _sparse3DBodyCount = BenchmarkPhysicsScene.CreateDynamicSphereGrid(_sparse3DContext, ColliderCount);
-        _sparse3DContext.LateSimulate();
+        BenchmarkPhysicsScene.CreateDynamicSphereGrid(_sparse3DContext, ColliderCount);
+        CompleteStep(_sparse3DContext);
 
         _churned3DContext = BenchmarkPhysicsScene.CreateContext(gridExtent);
-        _churned3DLiveColliderCount = CreateChurnedStaticColliders3D(_churned3DContext, ColliderCount);
-        _churned3DContext.LateSimulate();
+        CreateChurnedStaticColliders3D(_churned3DContext, ColliderCount);
+        CompleteStep(_churned3DContext);
 
         _dense3DContext = BenchmarkPhysicsScene.CreateContext(gridExtent);
-        _dense3DBodyCount = BenchmarkPhysicsScene.CreateOverlappingDynamicSpherePairs(_dense3DContext, ColliderCount / 2);
-        _dense3DContext.Simulate();
+        BenchmarkPhysicsScene.CreateOverlappingDynamicSpherePairs(_dense3DContext, ColliderCount / 2);
+        CompleteStep(_dense3DContext, spatialPairs: ColliderCount / 2);
 
         _sparse2DContext = Create2DContext(gridExtent);
-        _sparse2DBodyCount = CreateCircleGrid2D(_sparse2DContext, ColliderCount);
-        _sparse2DContext.LateSimulate();
+        CreateCircleGrid2D(_sparse2DContext, ColliderCount);
+        CompleteStep(_sparse2DContext);
+
+        _dense2DContext = Create2DContext(gridExtent);
+        for (int i = 0; i < ColliderCount / 2; i++)
+        {
+            Vector2d position = Position2DForGridIndex(i);
+            CreateCircle2D(_dense2DContext, position);
+            CreateCircle2D(_dense2DContext, position + new Vector2d(Fixed64.Half, Fixed64.Zero));
+        }
+        CompleteStep(_dense2DContext, planarPairs: ColliderCount / 2);
 
         _churned2DContext = Create2DContext(gridExtent);
-        _churned2DLiveColliderCount = CreateChurnedStaticColliders2D(_churned2DContext, ColliderCount);
-        _churned2DContext.LateSimulate();
+        CreateChurnedStaticColliders2D(_churned2DContext, ColliderCount);
+        CompleteStep(_churned2DContext);
 
         _mixedContext = CreateMixedContext(gridExtent);
-        _mixedColliderCount = CreateMixedPairs(_mixedContext, ColliderCount / 2);
-        _mixedContext.Simulate();
+        CreateMixedPairs(_mixedContext, ColliderCount / 2);
+        CompleteStep(_mixedContext, mixedPairs: ColliderCount / 2);
 
         _churnedMixedContext = CreateMixedContext(gridExtent);
-        _churnedMixedColliderCount = CreateChurnedMixedStaticColliders(_churnedMixedContext, ColliderCount);
-        _churnedMixedContext.LateSimulate();
+        CreateChurnedStaticColliders3D(_churnedMixedContext, ColliderCount / 2);
+        CreateChurnedStaticColliders2D(_churnedMixedContext, ColliderCount / 2);
+        CompleteStep(_churnedMixedContext);
 
-        _solverCacheContext = BenchmarkPhysicsScene.CreateContext(gridExtent);
-        _solverCacheContactSeedCount = BenchmarkPhysicsScene.CreateOverlappingDynamicSpherePairs(
-            _solverCacheContext,
-            ColliderCount / 2);
-        _solverCacheContext.Simulate();
+        _bothContext = CreateMixedContext(gridExtent);
+        _bothContext.Settings.RuntimeMode = PhysicsRuntimeMode.Both;
+        CreateMixedPairs(_bothContext, ColliderCount / 2);
+        CompleteStep(_bothContext);
+    }
+
+    private void CompleteStep(GravitasWorldContext context, int spatialPairs = 0, int planarPairs = 0, int mixedPairs = 0)
+    {
+        int spatialContacts = 0, planarContacts = 0, mixedContacts = 0;
+        foreach (LSCollider collider in context.Physics.PrepareReplayColliders())
+        {
+            collider.OnContactEnter += _ => spatialContacts++;
+            collider.OnMixedContactEnter += _ => mixedContacts++;
+        }
+
+        foreach (LSCollider2D collider in context.Physics2D.PrepareReplayColliders())
+            collider.OnContactEnter += _ => planarContacts++;
+
+        context.Simulate();
+        context.LateSimulate();
+
+        int spatial = 0, planar = 0;
+        foreach (LSCollider collider in context.Physics.PrepareReplayColliders())
+            spatial += collider.CollisionPairCount;
+        foreach (LSCollider2D collider in context.Physics2D.PrepareReplayColliders())
+            planar += collider.CollisionPairCount;
+
+        // A native contact notifies both bodies. Count cross contacts on the spatial side only.
+        ChronicleGuard.ThrowIfTrue(context.Physics.ColliderCount + context.Physics2D.ColliderCount != ColliderCount
+            || spatial != spatialPairs || planar != planarPairs || context.MixedCollisions.ActivePairCount != mixedPairs
+            || spatialContacts != 2 * spatialPairs || planarContacts != 2 * planarPairs
+            || mixedContacts != mixedPairs,
+            message: "Unexpected replay benchmark registrations, retained pairs or contacts.");
     }
 
     [GlobalCleanup]
@@ -78,76 +109,62 @@ public class ReplayHashBenchmarks
         _churned3DContext?.Dispose();
         _dense3DContext?.Dispose();
         _sparse2DContext?.Dispose();
+        _dense2DContext?.Dispose();
         _churned2DContext?.Dispose();
         _mixedContext?.Dispose();
         _churnedMixedContext?.Dispose();
-        _solverCacheContext?.Dispose();
+        _bothContext?.Dispose();
 
         _sparse3DContext = null;
         _churned3DContext = null;
         _dense3DContext = null;
         _sparse2DContext = null;
+        _dense2DContext = null;
         _churned2DContext = null;
         _mixedContext = null;
         _churnedMixedContext = null;
-        _solverCacheContext = null;
+        _bothContext = null;
     }
 
     [Benchmark(Description = "replay-hash-3d-sparse")]
-    public ChronicleHash ReplayHash3DSparse()
-    {
-        ChronicleGuard.ThrowIfTrue(_sparse3DBodyCount != ColliderCount);
-        return _sparse3DContext.ComputeReplayHash();
-    }
+    public ChronicleHash ReplayHash3DSparse() =>
+        _sparse3DContext.ComputeReplayHash();
 
     [Benchmark(Description = "replay-hash-3d-churned-ids")]
-    public ChronicleHash ReplayHash3DChurnedIds()
-    {
-        ChronicleGuard.ThrowIfTrue(_churned3DLiveColliderCount != ColliderCount);
-        return _churned3DContext.ComputeReplayHash();
-    }
+    public ChronicleHash ReplayHash3DChurnedIds() =>
+        _churned3DContext.ComputeReplayHash();
 
     [Benchmark(Description = "replay-hash-3d-dense")]
-    public ChronicleHash ReplayHash3DDense()
-    {
-        ChronicleGuard.ThrowIfTrue(_dense3DBodyCount != ColliderCount);
-        return _dense3DContext.ComputeReplayHash();
-    }
+    public ChronicleHash ReplayHash3DDense() =>
+        _dense3DContext.ComputeReplayHash();
 
     [Benchmark(Description = "replay-hash-2d-sparse")]
-    public ChronicleHash ReplayHash2DSparse()
-    {
-        ChronicleGuard.ThrowIfTrue(_sparse2DBodyCount != ColliderCount);
-        return _sparse2DContext.ComputeReplayHash();
-    }
+    public ChronicleHash ReplayHash2DSparse() =>
+        _sparse2DContext.ComputeReplayHash();
+
+    [Benchmark(Description = "replay-hash-2d-dense")]
+    public ChronicleHash ReplayHash2DDense() =>
+        _dense2DContext.ComputeReplayHash();
 
     [Benchmark(Description = "replay-hash-2d-churned-ids")]
-    public ChronicleHash ReplayHash2DChurnedIds()
-    {
-        ChronicleGuard.ThrowIfTrue(_churned2DLiveColliderCount != ColliderCount);
-        return _churned2DContext.ComputeReplayHash();
-    }
+    public ChronicleHash ReplayHash2DChurnedIds() =>
+        _churned2DContext.ComputeReplayHash();
+
+    [Benchmark(Description = "replay-hash-both")]
+    public ChronicleHash ReplayHashBoth() =>
+        _bothContext.ComputeReplayHash();
 
     [Benchmark(Description = "replay-hash-mixed")]
-    public ChronicleHash ReplayHashMixed()
-    {
-        ChronicleGuard.ThrowIfTrue(_mixedColliderCount != ColliderCount);
-        return _mixedContext.ComputeReplayHash();
-    }
+    public ChronicleHash ReplayHashMixed() =>
+        _mixedContext.ComputeReplayHash();
 
     [Benchmark(Description = "replay-hash-mixed-churned-ids")]
-    public ChronicleHash ReplayHashMixedChurnedIds()
-    {
-        ChronicleGuard.ThrowIfTrue(_churnedMixedColliderCount != ColliderCount);
-        return _churnedMixedContext.ComputeReplayHash();
-    }
+    public ChronicleHash ReplayHashMixedChurnedIds() =>
+        _churnedMixedContext.ComputeReplayHash();
 
     [Benchmark(Description = "replay-hash-with-solver-caches")]
-    public ChronicleHash ReplayHashWithSolverCaches()
-    {
-        ChronicleGuard.ThrowIfTrue(_solverCacheContactSeedCount != ColliderCount);
-        return _solverCacheContext.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
-    }
+    public ChronicleHash ReplayHashWithSolverCaches() =>
+        _dense3DContext.ComputeReplayHash(GravitasReplayHashMode.AuthoritativeWithSolverCaches);
 
     private static GravitasWorldContext Create2DContext(int gridExtent)
     {
@@ -174,15 +191,13 @@ public class ReplayHashBenchmarks
         return context;
     }
 
-    private static int CreateCircleGrid2D(GravitasWorldContext context, int count)
+    private static void CreateCircleGrid2D(GravitasWorldContext context, int count)
     {
         for (int i = 0; i < count; i++)
             _ = CreateCircle2D(context, Position2DForGridIndex(i));
-
-        return count;
     }
 
-    private static int CreateMixedPairs(GravitasWorldContext context, int pairCount)
+    private static void CreateMixedPairs(GravitasWorldContext context, int pairCount)
     {
         for (int i = 0; i < pairCount; i++)
         {
@@ -193,80 +208,43 @@ public class ReplayHashBenchmarks
                 new Vector3d(position.X, Fixed64.Zero, position.Y));
             _ = CreateCircle2D(context, position);
         }
-
-        return pairCount * 2;
     }
 
-    private static int CreateChurnedStaticColliders3D(GravitasWorldContext context, int liveCount)
-    {
-        const int churnMultiplier = 8;
-        int retiredCount = liveCount * (churnMultiplier - 1);
+    // Retire a whole batch in order. Retiring each spare immediately would
+    // repeatedly reuse one ID and leave live IDs in registration order.
+    private const int RetiredBatches = 7;
 
-        for (int i = 0; i < retiredCount; i++)
-        {
-            LSSphereCollider collider = BenchmarkPhysicsScene.CreateStaticCollider(
-                context,
-                new LSSphereCollider(),
-                Position3DForGridIndex(i % liveCount));
+    private static void CreateChurnedStaticColliders3D(GravitasWorldContext context, int liveCount)
+    {
+        LSSphereCollider Create(int i) => BenchmarkPhysicsScene.CreateStaticCollider(
+            context, new LSSphereCollider(), Position3DForGridIndex(i));
+
+        var retired = new LSSphereCollider[liveCount * RetiredBatches];
+        for (int i = 0; i < retired.Length; i++)
+            retired[i] = Create(i % liveCount);
+        foreach (var collider in retired)
             collider.Deactivate();
-        }
 
         for (int i = 0; i < liveCount; i++)
-        {
-            _ = BenchmarkPhysicsScene.CreateStaticCollider(
-                context,
-                new LSSphereCollider(),
-                Position3DForGridIndex(i));
-        }
+            Create(i);
 
-        return context.Physics.ColliderCount;
+        var live = context.Physics.PrepareReplayColliders();
+        ChronicleGuard.ThrowIfTrue(live[0].Id <= live[liveCount - 1].Id);
     }
 
-    private static int CreateChurnedStaticColliders2D(GravitasWorldContext context, int liveCount)
+    private static void CreateChurnedStaticColliders2D(GravitasWorldContext context, int liveCount)
     {
-        const int churnMultiplier = 8;
-        int retiredCount = liveCount * (churnMultiplier - 1);
-
-        for (int i = 0; i < retiredCount; i++)
-        {
-            LSCircleCollider2D collider = CreateBodylessCircle2D(context, Position2DForGridIndex(i % liveCount));
+        var retired = new LSCircleCollider2D[liveCount * RetiredBatches];
+        for (int i = 0; i < retired.Length; i++)
+            retired[i] = CreateBodylessCircle2D(context, Position2DForGridIndex(i % liveCount));
+        foreach (var collider in retired)
             collider.Deactivate();
-        }
 
         for (int i = 0; i < liveCount; i++)
-            _ = CreateBodylessCircle2D(context, Position2DForGridIndex(i));
+            CreateBodylessCircle2D(context, Position2DForGridIndex(i));
 
-        return context.Physics2D.ColliderCount;
-    }
-
-    private static int CreateChurnedMixedStaticColliders(GravitasWorldContext context, int liveCount)
-    {
-        const int churnMultiplier = 8;
-        int perDimension = liveCount / 2;
-        int retiredPerDimension = perDimension * (churnMultiplier - 1);
-
-        for (int i = 0; i < retiredPerDimension; i++)
-        {
-            int index = i % perDimension;
-            LSSphereCollider collider3D = BenchmarkPhysicsScene.CreateStaticCollider(
-                context,
-                new LSSphereCollider(),
-                Position3DForGridIndex(index));
-            LSCircleCollider2D collider2D = CreateBodylessCircle2D(context, Position2DForGridIndex(index));
-            collider3D.Deactivate();
-            collider2D.Deactivate();
-        }
-
-        for (int i = 0; i < perDimension; i++)
-        {
-            _ = BenchmarkPhysicsScene.CreateStaticCollider(
-                context,
-                new LSSphereCollider(),
-                Position3DForGridIndex(i));
-            _ = CreateBodylessCircle2D(context, Position2DForGridIndex(i));
-        }
-
-        return context.Physics.ColliderCount + context.Physics2D.ColliderCount;
+        var live = context.Physics2D.PrepareReplayColliders();
+        ChronicleGuard.ThrowIfTrue(live[0].Id <= live[liveCount - 1].Id);
     }
 
     private static SolidBody2D CreateCircle2D(

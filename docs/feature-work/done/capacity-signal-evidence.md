@@ -368,7 +368,8 @@ misses rose 907 → 973. Both missed 284 scenario deadlines. Two
 misses moved to the last hold on frames 97 and 161. Unpaced
 scenario misses fell 281 → 261 but p99 rose 90.29 → 96.65 ms.
 The owner provisionally accepted this revision for review on
-2027-01-01. Keep 061 open through the host check.
+2027-01-01. The [scripted host check](capacity-startup-evidence.md#phase-10)
+records the follow-up and scope decision.
 
 **Unpaced follow-up.** Isolate frames 16–18. They account for all
 39 ticks at or above p99 on each build. Repeat both launch orders.
@@ -451,8 +452,8 @@ medians does not isolate hashing. An earlier tiered run at 512 (96 warmups,
 three blocks of 96) dropped from 7,267 to 2,757 µs with hash. No JIT trace
 establishes the cause.
 
-The Mixed writer probes N² cross-dimensional combinations even with zero live
-pairs. Each native writer also scans N(N−1)/2 combinations. At 512 per dimension
+The original Mixed writer probed N² cross-dimensional combinations even with zero live
+pairs. Each native writer also scanned N(N−1)/2 combinations. At 512 per dimension
 that is 262,144 Mixed and 261,632 combined native checks. The timings include
 all three writers.
 
@@ -464,22 +465,7 @@ with tiering off, 40 warmups and 96 samples. Warm hashes allocated zero bytes.
 At 512, the direction of the Both timing difference reversed on repeat. See the
 [sparse measurements](../2026-12-19-dimensional-physics-parity-and-hardening-plan.md#sparse-replay-costs)
 for both modes and step controls. No traversal change or occupancy comparison
-was attempted. Keep the scaling signal open.
-
-**Next comparison.** Use fresh matched Both and Mixed worlds with N per
-dimension. Alternate workload order across independent launches. Measure hash
-alone on a fixed post-step state, step alone and step plus hash. Verify native
-and Mixed live pair counts after LateSimulate before timing. Hold registrations
-fixed and vary occupancy from zero to sparse and dense, including a Mixed
-control with verified cross contacts. The existing
-[ReplayHashBenchmarks](../../../tests/Gravitas.Benchmarks/Core/ReplayHashBenchmarks.cs)
-Mixed setup calls only Simulate and checks total collider count. Its
-ColliderCount is the total across dimensions. Complete the frame and verify
-actual pairs before using it as a populated control.
-
-Profile each writer before comparing a zero-pair fast path or canonical live
-traversal. Require identical ordered sections within each runtime mode and
-schema against its own baseline, including the solver-cache mode.
+was attempted in that comparison.
 
 **2026-12-23 · Pure planar control · [Phase 7](capacity-reference-evidence.md#phase-7).** In a temporary
 probe on `ce0ed519`, bracket `ComputeReplayHash` alone in both
@@ -487,9 +473,243 @@ probe on `ce0ed519`, bracket `ComputeReplayHash` alone in both
 two launches the median rose from 3.71 / 3.57 ms at 1,024 to
 14.86 / 14.43 ms at 2,048. Traces matched the original commands.
 The [planar pair writer](../../../src/Gravitas/Core/2D/Services/GravitasPhysics2DService.ReplayHash.cs)
-visits 2,100,225 unordered pairs for 2,050 colliders. Profile its
-share separately. Exclude hash time from the step budget and account
-for any host digest cadence in the integrated run.
+visited 2,100,225 unordered pairs for 2,050 colliders.
+
+<a id="scheduled-replay-cost"></a>
+
+#### 2027-01-02 · Scheduled replay and retained pairs
+
+**Reference.** Windows x64, i7-9700K, High Performance, SDK 10.0.405,
+.NET 10.0.16. Compare Release at `49e28af4` with the working change.
+Use isolated source builds with GridForge `815f971f`, SwiftCollections
+`825ac4dd`, FixedMathSharp `d35a8113` and Chronicler `9cf9296f`.
+Alternate the starting build in each pair of fresh processes.
+
+**Reproduce.** Follow the [Phase 10 protocol](capacity-startup-evidence.md#phase-10)
+with `sustain measure battle-3d 1024 open reuse digest`, 32 Hz from
+frame 1, 264 rehearsal frames, two waves and frame CSV enabled.
+The script hashes the roster and physics every eighth gameplay tick.
+Compare `off`, 512 bodies, `battle-2d`, direct entry and `sustain replay`
+separately. A tick allows 10 ms of physics and 31.25 ms overall with
+no external reserve. Hashing belongs to the scenario.
+
+**Attribution.** On HEAD the second refill took 30.66 and 31.78 ms
+in the initial two launches. In a separate run bracket `WriteRoster`,
+`ComputeReplayHash` and the native pair section with Stopwatch timestamps.
+At 1,024, frames 32 and 96 spent 0.034 / 0.035 ms on the roster,
+10.47 / 20.41 ms hashing physics and 7.36 / 7.62 ms of that on pairs.
+At 512 the physics figures were 3.34 / 3.37 ms, including 1.85 / 1.88 ms
+on pairs. On direct entry at 1,024 physics hashing took 18.30 / 11.64 ms.
+The later spike was not proportional to the retained work.
+
+In two separate instrumented launches, match CLR method events 145 and
+143 on the simulation thread to precise timestamps around the hash.
+Compiling `GravitasPhysicsService.ContributeReplayHash` occupied
+10.65–11.13 ms inside frame 96 on HEAD and 7.47–8.58 ms on frame 24.
+Sorting just the retained records cut normal digest time but still
+allowed compilation of both spatial loops in a single tick. In the
+first prototype these events cost 6.18 ms on frame 96 in one trace
+and 8.33 ms on frame 104 in the other. Exclude instrumentation from
+the comparisons below.
+
+**Decision.** Replace the two triangular scans and the Mixed cross
+product. Sum native ownership counts and return on zero. Otherwise
+read each owned link once, including retained noncontacts. Mixed
+enumerates its retained dictionary. Sort the replay ordinals as
+(smaller, larger) for native pairs and (spatial, planar) for Mixed.
+Look up only these pairs and pass the original oriented data to the
+unchanged writers. There are no callbacks between selection and
+writing. Keep both registries prepared even when one is suspended.
+
+For P retained pairs, sorting costs O(P log P). Native sections scan
+the live colliders. Dictionary iteration can include holes after
+churn. Registration, retirement and stepping need no new index. A world with nearly every collider touching every other
+collider can still have quadratic output. The dense control below
+uses local groups. It does not test all-to-all contact.
+
+**Storage and first use.** Per-world lists allocated about 65 KB
+on the first two scheduled reads even after disposable practice.
+Renting typed SwiftLists removed that repeat growth but the first
+read of 512 bodies still took 28.70 ms versus 25.18 on HEAD across
+two direct launches. Keeping only packed ordinals halves the bytes
+per entry. In the same screen SwiftList of unsigned keys took 26.10 ms
+and a bucketed array took 23.31 ms. The first packed runs also had
+unusually long loading times. Treat those two launches as screening.
+Use a scoped `ArrayPool<ulong>` rental for variable contact counts.
+SwiftArrayPool uses exact lengths. One shared set of size classes
+can serve all dimensions and holds no actor references. Sort only
+the populated prefix and return the rental even if writing fails.
+Each key uses eight bytes. First use, a larger bucket, a concurrent
+rental or pool trimming can require a new array. The owner accepted
+the measured first-use cost subject to zero warm hash allocations.
+
+**Compilation.** On .NET 10 request optimized compilation on first
+use only for the two spatial service loops where the traces showed
+a later stall. The library leaves application settings alone.
+The 2D and Mixed sections use normal compilation.
+
+**NativeAOT check.** The first version used `Array.Sort` on the
+populated prefix. After the first two spatial reads it still allocated
+48 B on each scheduled digest under Windows NativeAOT. Default JIT
+reported zero. To isolate it, warm each operation 64 times and measure
+256 calls on the first 1,500 elements of a 2,048-element `ulong` array
+using current-thread allocation counters. Default array and span sorts
+each allocated 12,288 B. Renting and returning the array alone took
+zero bytes. Passing a cached `Comparison<ulong>` directly to the span
+sort took zero bytes. Use that overload on .NET 10 for both compilation
+models. The .NET Standard 2.1 fallback keeps the array overload.
+
+The earlier version also had separate timing controls. With competing
+builds the rehearsed spatial battle at 1,024 missed 4 versus 19 scenario
+deadlines. All 19 revised misses fell in the first two launches. A
+planar run missed once. In a quiet repeat all four revised spatial
+launches met the scenario deadline. Over six further quiet pairs with
+the digest disabled, physics misses rose from 4 to 9 while median
+scenario totals were 547.80 and 547.66 ms. Keep this uncertainty in
+the physics controls. The comparisons below use the final sort and
+fresh processes without competing builds.
+
+**Scheduled battle.** Each launch measures 128 ticks after the
+eight setup ticks. Times below are medians across launches in ms
+except for the worst elapsed tick across all launches. Each arrow compares
+HEAD to the revision. The first two times cover frame 96. The digest includes
+the roster. Total digest sums all 16 reads in a launch. Count elapsed
+physics and scenario misses separately from late finishes on the paced
+clock. Practice uses the disposable rehearsal above. Cold starts and
+NativeAOT enter directly. The disabled control runs the same battle
+without periodic hashing.
+
+| Launch and bodies | Launch pairs | Digest | Full tick | Total digest | Worst tick | Physics misses | Scenario misses | Late finishes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| AOT 2D 1024 | 2 | 7.99 → 2.03 | 10.54 → 4.56 | 123.01 → 30.83 | 12.10 → 4.76 | 0 → 0 | 0 → 0 | 0 → 0 |
+| AOT 3D 1024 | 2 | 13.63 → 4.86 | 25.94 → 15.98 | 210.38 → 77.10 | 26.61 → 19.18 | 5 → 6 | 0 → 0 | 0 → 0 |
+| AOT 3D 512 | 2 | 3.90 → 2.42 | 9.53 → 8.04 | 62.01 → 38.50 | 10.16 → 9.39 | 0 → 0 | 0 → 0 | 0 → 0 |
+| Practice 2D 1024 | 2 | 4.86 → 2.27 | 6.96 → 4.48 | 92.83 → 41.53 | 19.27 → 14.70 | 2 → 2 | 0 → 0 | 0 → 0 |
+| Practice 3D 1024 off | 4 | 0.00 → 0.00 | 9.36 → 10.08 | 0.00 → 0.00 | 15.92 → 16.11 | 3 → 3 | 0 → 0 | 0 → 0 |
+| Cold 3D 1024 | 2 | 10.76 → 5.28 | 34.46 → 28.88 | 255.38 → 141.92 | 138.87 → 68.25 | 94 → 96 | 27 → 25 | 80 → 73 |
+| Practice 3D 1024 | 4 | 20.11 → 5.14 | 30.47 → 15.40 | 182.66 → 82.68 | 30.89 → 18.05 | 3 → 2 | 0 → 0 | 0 → 0 |
+| Cold 3D 512 | 2 | 3.46 → 2.61 | 15.87 → 15.05 | 83.40 → 70.54 | 54.62 → 54.02 | 32 → 33 | 10 → 8 | 13 → 12 |
+| Practice 3D 512 | 2 | 3.46 → 2.62 | 8.57 → 7.74 | 62.50 → 41.22 | 15.73 → 10.36 | 1 → 0 | 0 → 0 | 0 → 0 |
+
+**Interpretation.** Across the four rehearsed spatial pairs at
+1,024, every second refill improved. HEAD ranged from 29.70 to
+30.89 ms and the revision from 15.30 to 15.57 ms. Both builds met
+every scenario deadline in this repeat. The initial HEAD misses
+were intermittent. Median physics totals were similar at 511.87
+and 512.37 ms. Median scenario totals fell from 722.89 to 622.96 ms.
+Loading through rehearsal took 3.28 versus 3.23 seconds. The two
+revised physics overruns were both refills in the same launch at
+12.27 and 10.05 ms. This comparison establishes a saving in scheduled
+hashing and leaves the separate physics limits intact.
+
+With scheduled hashing disabled, median scenario totals rose from
+482.98 to 507.96 ms. The first pair took 558.1 and 560.6 ms. In the
+second pair the revision ran first at 536.4 ms and HEAD followed at
+482.8 ms. Both subsequent pairs favored the revision by 3.7–4.7 ms.
+The direction changed and both builds exceeded the physics allowance
+three times. This control cannot establish a change in step cost.
+
+On direct entry with default JIT the first two spatial digest ticks
+together added 13,648 B at 512 and 25,936 B at 1,024 over HEAD. Rehearsed spatial
+digest ticks allocated zero on both builds. Planar digest ticks
+included 31,704 B of scenario allocations per rehearsed run on both
+builds. The fixed reads below isolate hash allocations.
+
+On direct entry, physics misses rose from 32 to 33 at 512 and 94 to
+96 at 1,024. Total scenario misses fell by two at each size. In the
+first 1,024-body launch the HEAD digest alone took 82.04 ms on frame
+32. It did not repeat. Treat cold maxima as observations. Both revised
+second refills at 1,024 took less than 30 ms and both HEAD refills
+exceeded 34 ms. Keep cold startup under 061.
+
+NativeAOT had six physics misses versus five at 1,024 spatial bodies
+and zero scenario misses across the three workloads. After the first
+two spatial reads, every scheduled spatial digest tick allocated zero
+bytes on the revision.
+
+**Repeat the writer comparison.** In separate Windows x64 processes
+run the same Release harness with each Gravitas DLL and identical
+dependencies. Reverse build and dimension order on repeat. Disable
+tiering for this diagnostic only to compare with the historical lattice.
+Each table entry averages two launch medians in ms. First complete
+`Simulate` and `LateSimulate`. Time the authoritative and cache-inclusive
+hash on fixed state, then a complete step alone and a step with the
+authoritative hash. Warm and time each operation separately.
+
+- Run the original bodyless lattice above with 40 warmups and 96
+  samples. Verify zero native and cross pairs. N is per dimension.
+- At 32 Hz run 256 and 1,024 unit-mass movers per enabled dimension,
+  gravity zero, spheres and circles of radius ½. Arrange adjacent
+  pairs in 24 columns on a pitch of four. Separate partners by two
+  units in X with spheres at Y = 3. For occupied groups set X separation
+  to ½ and Y to zero. Occupy none, every sixteenth or all groups.
+  Check enters and retained pairs after the first full step. At
+  1,024 the native counts per dimension are 0, 32 and 512. Mixed
+  adds 0, 128 and 2,048. Use 10 warmups and 20 samples. Advancing
+  bodies can separate, so combined time need not equal the sum.
+- Invoke all [replay benchmark](../../../tests/Gravitas.Benchmarks/Core/ReplayHashBenchmarks.cs)
+  methods at 64 and 256 total colliders. Check post-step pair and
+  contact counts before timing. Retire seven populations as a batch
+  and check that the last registration uses a lower ID than the first.
+  Measure 96 fixed reads after 40 warmups. The cache case uses the
+  same spatial contacts as the dense authoritative case.
+
+| Scene | N each | Authoritative | With caches | Step | Step and hash |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Both lattice | 512 | 3.70 → 0.80 | 4.01 → 1.17 | 0.14 → 0.14 | 3.79 → 0.96 |
+| Mixed lattice | 512 | 4.55 → 0.80 | 4.86 → 1.16 | 0.16 → 0.16 | 4.67 → 0.97 |
+| 3D separated | 1024 | 8.78 → 2.82 | 11.05 → 4.67 | 0.42 → 0.48 | 9.50 → 3.21 |
+| 3D sparse | 1024 | 9.05 → 2.89 | 10.89 → 4.78 | 0.39 → 0.35 | 9.41 → 3.34 |
+| 3D occupied | 1024 | 13.26 → 3.76 | 15.46 → 5.63 | 0.44 → 0.41 | 13.83 → 4.13 |
+| 2D separated | 1024 | 7.80 → 1.85 | 8.74 → 2.73 | 0.42 → 0.42 | 8.17 → 2.29 |
+| 2D sparse | 1024 | 8.05 → 1.93 | 8.96 → 2.79 | 0.44 → 0.43 | 8.45 → 2.34 |
+| 2D occupied | 1024 | 12.16 → 2.53 | 13.19 → 3.40 | 1.17 → 0.95 | 13.44 → 3.49 |
+| Both separated | 1024 | 17.04 → 4.77 | 19.85 → 7.54 | 0.89 → 0.88 | 18.38 → 5.72 |
+| Both sparse | 1024 | 17.03 → 4.78 | 20.42 → 7.79 | 0.92 → 0.90 | 18.16 → 5.77 |
+| Both occupied | 1024 | 25.93 → 6.47 | 28.73 → 9.28 | 1.60 → 1.54 | 27.77 → 7.98 |
+| Mixed separated | 1024 | 20.27 → 4.67 | 22.84 → 7.50 | 1.26 → 1.28 | 21.68 → 6.07 |
+| Mixed sparse | 1024 | 25.51 → 5.01 | 30.39 → 8.00 | 1.44 → 1.30 | 27.23 → 6.34 |
+| Mixed occupied | 1024 | 41.98 → 11.80 | 44.59 → 14.75 | 4.06 → 3.73 | 41.93 → 12.11 |
+
+At 256 total colliders the reused-ID authoritative reads averaged
+0.585 → 0.227 ms in 3D, 0.517 → 0.175 ms in 2D and 0.446 → 0.214 ms
+in Mixed. These bodyless controls exercise empty sections. The
+[ordering tests](../../../tests/Gravitas.Tests/Determinism/ReplayHashBranchCoverageTests.PairOrder.cs)
+also cover contacts after slot reuse in both hash modes. All 50
+fixed-state cases improved on the two-launch average. Step times
+varied in both directions.
+
+**NativeAOT allocation control.** Repeat all 50 cases on Windows x64
+with both builds. Use eight warmups and eight measured calls per
+operation for the lattice and four of each for the movers. Keep the
+benchmark fixture's 40 and 96. Compare the allocation counters only.
+Both fixed hash modes reported zero warm bytes. The six moving Mixed
+cases allocated even on steps without a hash, identically on both
+builds. Four steps allocated 19,584–20,544 B at 256 per dimension and
+59,520–63,552 B at 1,024. Both extremes of occupancy had the same
+cost. The sparse groups were highest. Four later steps with a digest
+allocated 14,688 and 44,640 B respectively. These windows sample
+different states. Pure and Both controls reported zero. Include
+this comparison under [062](../benchmark-signal-hardening-backlog.md#grv-benchmark-062).
+
+**Verification.** Both builds matched on fixture hashes, initial pair
+and contact counts, both fixed-state hash modes and the final advancing
+hash. Every measured warm fixed-state hash allocated zero bytes.
+The battle runs matched on work, final state and per-frame counters.
+Separate replay runs matched across HEAD and revision, default JIT and
+Windows NativeAOT for all three populations. NativeAOT here is a local
+test host with existing trimming and dynamic-code warnings.
+
+On Windows x64, Release and ReleaseLean passed 10,510 and 10,370 tests
+with full reported line, branch and executable method coverage. Linux x64
+under WSL passed 263 and 230 focused replay and checkpoint tests.
+All 14 shared fixtures matched across those four lanes. ARM64 remains
+a CI check. No changes to the replay schema or checkpoint format.
+
+**Close 050.** Reopen for repeated deadline misses attributable to
+scheduled hashing, repeat allocations on stable warmed reads or a
+new contact-density limit. Keep startup and host cadence separate
+under [061](../benchmark-signal-hardening-backlog.md#grv-benchmark-061).
 
 <a id="grv-benchmark-051"></a>
 
