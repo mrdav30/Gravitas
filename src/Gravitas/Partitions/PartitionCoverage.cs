@@ -18,14 +18,18 @@ namespace Gravitas;
 
 /// <summary>
 /// Records the exact resident footprint behind coarse scan-cell nominations.
-/// A full box needs just two corners. Holes, clipped hex rows and overlays
-/// retain the actual address set. Neither representation contains collider IDs.
+/// A full box needs two corners, a dense hex grid needs axial row bounds,
+/// and holes or overlays retain the actual address set.
 /// </summary>
 internal sealed class PartitionCoverage
 {
     private WorldVoxelIndex _min;
     private VoxelIndex _max;
     private int _count;
+    private FootprintKind _kind;
+
+    /// <summary>Identifies the active coverage, independently of retained scratch.</summary>
+    private enum FootprintKind : byte { Box, Hex, Explicit }
 
     // A crossing on two axes can touch four cells. Share the grid identity
     // already in _min and the first materialization sequence across their
@@ -34,8 +38,20 @@ internal sealed class PartitionCoverage
     private int _first, _second, _third, _fourth;
     private SwiftHashSet<WorldVoxelIndex>? _irregular;
     private SwiftHashSet<WorldScanCellIndex>? _seen;
-    private SwiftList<EditGuard>? _guards;
-    private SwiftStack<EditGuard>? _spare;
+    private SparseGuards? _guards;
+    private HexRows? _hex;
+
+    /// <summary>Keeps the return pool with the guards owned by sparse coverage.</summary>
+    private sealed class SparseGuards : SwiftList<EditGuard>
+    {
+        internal SwiftStack<EditGuard>? Spare;
+    }
+
+    /// <summary>Stores the axial interval data only for dense hex footprints.</summary>
+    private sealed class HexRows
+    {
+        internal HexCoverageRange Range;
+    }
 
     internal bool ContainsCell(WorldScanCellIndex index) =>
         _count != 0 && ((HasKey(index.CellKey) && SharesIdentity(index))
@@ -59,22 +75,22 @@ internal sealed class PartitionCoverage
     internal void Clear()
     {
         _count = 0;
+        _kind = FootprintKind.Box;
         _irregular?.Clear();
         if (_guards != null)
         {
             foreach (EditGuard guard in _guards.AsReadOnlySpan())
                 if (guard.Release())
-                    _spare!.Push(guard);
+                    _guards.Spare!.Push(guard);
             _guards.Clear();
+            _guards.Spare = null;
         }
-        _spare = null;
     }
 
     internal void Update(GridWorld world, ReadOnlySpan<Voxel> voxels, SwiftList<ScanCell> cells,
         SwiftStack<EditGuard>? guards = null)
     {
         Clear();
-        _spare = guards;
         cells.FastClear();
         if (voxels.IsEmpty)
             return;
@@ -94,7 +110,7 @@ internal sealed class PartitionCoverage
                 previousKey = -1;
             }
             if (guards != null && grid.StorageKind == GridStorageKind.Sparse)
-                Protect(voxel);
+                Protect(voxel, guards);
 
             Expand(voxel.Index);
             if (previousKey == voxel.ScanCellKey)
@@ -113,6 +129,7 @@ internal sealed class PartitionCoverage
         if (oneGrid && Volume(min, _max) == _count)
             return;
 
+        _kind = FootprintKind.Explicit;
         _irregular ??= new();
         foreach (Voxel voxel in voxels)
             _irregular.Add(voxel.WorldIndex);
@@ -141,9 +158,7 @@ internal sealed class PartitionCoverage
         cells.FastClear();
         _seen?.Clear();
 
-        Fixed64 edge = GridTopologyMetricUtility.GetMaxCellEdge(grid);
-        Vector3d padding = new(edge, edge, edge);
-        var bounds = FixedBoundBox.FromMinMax(min - padding, max + padding);
+        var bounds = SpatialBounds(grid, min, max);
         if (!TryClip(grid, first, last, bounds, out var low, out var high))
             return;
 
@@ -151,7 +166,11 @@ internal sealed class PartitionCoverage
         _min.VoxelIndex = low;
         _max = high;
         _count = (int)Volume(low, high);
+        AddCells(grid, cells, low, high);
+    }
 
+    private void AddCells(VoxelGrid grid, SwiftList<ScanCell> cells, VoxelIndex low, VoxelIndex high)
+    {
         // Jump directly to the next scan cell in the original X/Y/Z
         // traversal order. GridForge clips each range to the grid.
         VoxelIndex end = default;
@@ -162,9 +181,43 @@ internal sealed class PartitionCoverage
                     int key = grid.GetScanCellKey(new VoxelIndex(x, y, z));
                     grid.TryGetScanCellRange(key, out _, out end);
                     grid.TryGetScanCell(key, out var cell);
-                    AddCell(cell!.WorldIndex, cells.Count);
-                    cells.Add(cell);
+                    if (AddCell(cell!.WorldIndex, cells.Count))
+                        cells.Add(cell);
                 }
+    }
+
+    internal static FixedBoundBox SpatialBounds(VoxelGrid grid, Vector3d min, Vector3d max)
+    {
+        Fixed64 edge = GridTopologyMetricUtility.GetMaxCellEdge(grid);
+        Vector3d padding = new(edge, edge, edge);
+        return FixedBoundBox.FromMinMax(min - padding, max + padding);
+    }
+
+    internal void UpdateDenseHex(VoxelGrid grid, SwiftList<ScanCell> cells, in HexCoverageRange range)
+    {
+        Clear();
+        cells.FastClear();
+        _seen?.Clear();
+        if (range.LastQ < 0)
+            return;
+
+        _kind = FootprintKind.Hex;
+        (_hex ??= new()).Range = range;
+        _min = new WorldVoxelIndex(grid.World!.SpawnToken, grid.GridIndex, grid.SpawnToken,
+            new VoxelIndex(range.FirstQ, range.FirstLayer, int.MaxValue));
+        _max = new VoxelIndex(range.LastQ, range.LastLayer, 0);
+        // Adjacent Q rows can enter different R bands within one scan cell.
+        // Walk every Q, jumping over layers and R values in the same cell.
+        for (int q = range.FirstQ; q <= range.LastQ; q++)
+        {
+            if (!range.TryGetRow(q, out int first, out int last))
+                continue;
+            _min.VoxelIndex.z = Math.Min(_min.VoxelIndex.z, first);
+            _max.z = Math.Max(_max.z, last);
+            _count += (last - first + 1) * (range.LastLayer - range.FirstLayer + 1);
+            AddCells(grid, cells, new VoxelIndex(q, range.FirstLayer, first),
+                new VoxelIndex(q, range.LastLayer, last));
+        }
     }
 
     private static long Volume(VoxelIndex low, VoxelIndex high) =>
@@ -220,7 +273,9 @@ internal sealed class PartitionCoverage
         _max = Maximum(_max, index);
     }
 
-    private bool Irregular => _irregular is { Count: > 0 };
+    private bool Irregular => _kind == FootprintKind.Explicit;
+    private bool HasHexRows => _kind == FootprintKind.Hex;
+    private bool IsBox => _kind == FootprintKind.Box;
 
     // Every resident contributes to these extrema, even across grid overlays.
     // Disjoint ranges rule out a shared index. Overlap still needs an exact check.
@@ -247,8 +302,15 @@ internal sealed class PartitionCoverage
 
     internal bool SharesAddress(ReadOnlySpan<Voxel> run, bool complete, VoxelIndex min, VoxelIndex max)
     {
-        if (complete && !Irregular)
-            return _count != 0 && SameGrid(run[0].WorldIndex) && MayShareVoxel(min, max);
+        if (complete)
+        {
+            // Disjoint index ranges cannot share an address even for
+            // overlays. Only a complete box can accept on overlap alone.
+            if (_count == 0 || !MayShareVoxel(min, max))
+                return false;
+            if (IsBox)
+                return SameGrid(run[0].WorldIndex);
+        }
 
         return SharesAnyAddress(run);
     }
@@ -266,6 +328,8 @@ internal sealed class PartitionCoverage
     {
         if (Irregular)
             return _irregular!.Contains(index);
+        if (HasHexRows)
+            return SameGrid(index) && _hex!.Range.Contains(index.VoxelIndex);
 
         VoxelIndex v = index.VoxelIndex;
         VoxelIndex min = _min.VoxelIndex;
@@ -304,8 +368,8 @@ internal sealed class PartitionCoverage
         return TryFirstBox(other, gridIndex, out first);
     }
 
-    // For two complete boxes the componentwise minimum of the intersection
-    // is a real voxel and comes first in both spatial and planar order.
+    // The minimum corner is first in both orders if both footprints cover
+    // it. Hex rows can exclude this corner and require the per-cell search.
     internal bool TryFirstBox(PartitionCoverage other, ushort gridIndex, out WorldVoxelIndex first)
     {
         first = _min;
@@ -350,7 +414,7 @@ internal sealed class PartitionCoverage
             return false;
 
         var address = new WorldVoxelIndex(cell.WorldSpawnToken, cell.GridIndex, cell.GridSpawnToken, min);
-        if (visits == null && !Irregular && !other.Irregular && awake?.Irregular != true)
+        if (visits == null && IsBox && other.IsBox && awake?.IsBox != false)
         {
             first = address;
             return true;
@@ -374,12 +438,20 @@ internal sealed class PartitionCoverage
             return found;
         }
 
+        // Dense footprints contain every layer and R in the intersected
+        // row. Only explicit address sets can have holes inside it.
+        bool explicitAddresses = Irregular || other.Irregular || awake?.Irregular == true;
         ref VoxelIndex v = ref address.VoxelIndex;
         for (v.x = min.x; v.x <= max.x; v.x++)
+        {
+            int low = min.z, high = max.z;
+            if (!ClipRow(v.x, ref low, ref high) || !other.ClipRow(v.x, ref low, ref high)
+                || (awake != null && !awake.ClipRow(v.x, ref low, ref high)))
+                continue;
             for (v.y = min.y; v.y <= max.y; v.y++)
-                for (v.z = min.z; v.z <= max.z; v.z++)
+                for (v.z = low; v.z <= high; v.z++)
                 {
-                    if (!Shared(address))
+                    if (explicitAddresses && !Shared(address))
                         continue;
                     first = address;
                     if (visits == null)
@@ -387,22 +459,35 @@ internal sealed class PartitionCoverage
                     found = true;
                     visits.Add(pair.At(address));
                 }
+        }
         return found;
 
         bool Shared(WorldVoxelIndex index) => CoversVoxel(index) && other.CoversVoxel(index)
             && (awake == null || awake.CoversVoxel(index));
     }
 
-    private void Protect(Voxel voxel)
+    private bool ClipRow(int q, ref int low, ref int high)
+    {
+        if (!HasHexRows)
+            return true;
+        if (!_hex!.Range.TryGetRow(q, out int start, out int end))
+            return false;
+        low = Math.Max(low, start);
+        high = Math.Min(high, end);
+        return low <= high;
+    }
+
+    private void Protect(Voxel voxel, SwiftStack<EditGuard> spare)
     {
         if (!voxel.TryGetPartition(out EditGuard? guard))
         {
-            guard = _spare!.Count > 0 ? _spare.Pop() : new EditGuard();
+            guard = spare.Count > 0 ? spare.Pop() : new EditGuard();
             ChronicleGuard.ThrowIfTrue(!voxel.TryAddPartition(guard), nameof(PartitionCoverage),
                 "Unable to protect a resident sparse voxel.");
         }
         guard!.References++;
-        (_guards ??= new()).Add(guard);
+        (_guards ??= new()).Spare = spare;
+        _guards.Add(guard);
     }
 
     /// <summary>Blocks sparse removal until every dimensional role leaves the address.</summary>

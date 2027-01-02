@@ -13,6 +13,8 @@ using FixedMathSharp.Geometry;
 using Gravitas.Colliders;
 using Gravitas.CollisionHandling;
 using GridForge.Grids;
+using GridForge.Grids.Storage;
+using GridForge.Grids.Topology;
 using GridForge.Spatial;
 using GridForge.Utility;
 using SwiftCollections;
@@ -219,16 +221,27 @@ public sealed class GravitasCollisionService
 
     private void UpdateCoverage(LSCollider collider, GridWorld world)
     {
-        // A single dense rectangular grid needs only its two extreme voxels.
+        // A single dense grid can publish directly from index intervals.
         // Avoid scanning vacant slots to find a lone grid after removals.
         Vector3d min = collider.BoundsMin, max = collider.BoundsMax;
         if (world.ActiveGrids.Count == 1 && world.ActiveGrids.TryGetValue(0, out var grid)
-            && ResidentGridTracer.TryGetDenseVoxelRange(grid, min, max, out var low, out var high, Fixed64.Half))
+            && grid.StorageKind == GridStorageKind.Dense)
         {
-            grid.TryGetVoxel(low, out var first);
-            grid.TryGetVoxel(high, out var last);
-            collider.Coverage.UpdateDenseBox(grid, first!, last!, _coveredCells, min, max);
-            return;
+            if (grid.Configuration.TopologyKind == GridTopologyKind.HexPrism)
+            {
+                // A miss returns an empty range and retires previous coverage.
+                ResidentGridTracer.TryGetDenseHexCoverage(grid, min, max, out var range,
+                    Fixed64.Half, PartitionCoverage.SpatialBounds(grid, min, max));
+                collider.Coverage.UpdateDenseHex(grid, _coveredCells, range);
+                return;
+            }
+            if (ResidentGridTracer.TryGetDenseVoxelRange(grid, min, max, out var low, out var high, Fixed64.Half))
+            {
+                grid.TryGetVoxel(low, out var first);
+                grid.TryGetVoxel(high, out var last);
+                collider.Coverage.UpdateDenseBox(grid, first!, last!, _coveredCells, min, max);
+                return;
+            }
         }
 
         ResidentGridTracer.GetCoveredVoxelsInto(world, min, max, _coveredVoxels, _traceScratch, Fixed64.Half);

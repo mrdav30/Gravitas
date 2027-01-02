@@ -4421,3 +4421,192 @@ ReleaseLean passed 10,495 and 10,355 Gravitas tests and 1,791 and
 method coverage. Both documentation sites passed. Linux x64 ran
 focused tests. All 14 shared fixtures agreed across both profiles
 on Windows and Linux x64. ARM64 was outside this run.
+
+### Dense hex coverage before Phase 10
+
+**2027-01-02.** Compare Gravitas `8bed9c84` and GridForge `239e45fe`
+with the joint candidate. Keep FixedMathSharp `d35a8113`, SwiftCollections
+`825ac4dd` and Chronicler `9cf9296f` fixed. Use the local stack on
+Windows x64, SDK 10.0.405, .NET 10.0.16. GridForge already computed
+the axial intervals. The opportunity was to avoid copying the voxels
+and building a second set of addresses for staggered footprints.
+
+Use a disposable Release host. Alternate process order and keep the
+JIT host binary identical. Publish the same source against each
+revision for NativeAOT. For a single grid in slot zero, use unit
+radius and layer height, 8 × 8 × 8 scan cells and a centered square
+formation. Set body gravity scale, air density and damping to zero.
+Every 16 ticks reverse the commanded velocity between (8, 0, 4)
+and (−8, 0, −4). Time the impulses, `Simulate` and
+`LateSimulate` at a 32 Hz step running flat
+out. Accumulate a checksum of X + Z and ordered cell keys after each
+tick and compare terminal replay hashes. Time first use separately.
+Warm for 128 ticks, then measure 256 for small spheres (radius 0.5,
+pitch 2) and 192 for large spheres (radius 2, pitch 5) and the sparse
+control. Omit every
+fifth address by `(11q + 7y + r) % 5` in the sparse pointy-top grid.
+
+The first version stored compact rows but still checked individual
+addresses across the enclosing box during pair searches. Intersecting
+R intervals once per Q saved a further 10.6% and 14.2% in three
+large-sphere screening pairs (pointy and flat). Small-sphere timings
+overlapped. Keep the interval intersection and emit every required
+sleeping-pair witness in Q, layer, R order.
+
+For a GridForge count-only comparison, move 128 boxes with the same
+centers and half-extents. Use half a unit of padding and no extra
+center filter. Compare `GetCoveredVoxelsInto` with reused scratch
+and output against summing the row lengths times the layer count
+from `TryGetDenseHexCoverage`. Across four alternating JIT pairs of
+512 measured ticks, totals fell 62–63% for small boxes and 70–74%
+for large ones. Both paths returned matching counts and allocated
+zero warm bytes. This comparison applies when the caller only needs
+addresses. The original voxel API remained within 1% on small pointy
+boxes and was faster overall on large flat boxes in six control pairs.
+
+To exercise live pairs, add 64 stationary triggers of radius 9/8 at
+the 64 small spheres' starting positions. Check the number and order
+of `OnTriggerStay` callbacks. In the first version, short-run median
+p99 rose from 8.56 to 11.85 ms (pointy) and 8.41 to 11.03 ms (flat)
+despite lower totals in 19 of 20 comparisons. In a separate pointy
+trace, the runtime began compiling `PhysicsPartition.CollectCandidates`
+on the simulation thread on both slow ticks. With tiering disabled for
+diagnosis, neither build crossed 10 ms on ticks 128–319 in four runs.
+Extract the inner partner loop and keep the existing mask, separation
+checks and nomination order. Leave runtime settings to the host.
+
+One intermediate version still cost about 5% more on NativeAOT in
+the rectangular control. Changing only GridForge did not reproduce
+it. Moving the hex setup, caching box membership and changing the
+clipping rules did not reliably recover it. Discard those experiments.
+In five instrumented pairs at 512 bodies the median time per tick
+through motion and handoffs rose from 1.73 to 1.86 ms. Partition
+preparation followed at 0.331 and 0.325 ms. The moving bodies also
+issue automatic ground probes, so the representation check runs for
+query candidates before the service publishes new memberships.
+
+Record the current footprint kind directly. For a complete query run,
+reject disjoint index bounds before reading grid identity. Require
+matching generations for a box and test exact addresses on possible
+overlap with hex rows or explicit sets. A run with holes still gets
+the exact search. Extending the range calculation to every run,
+including a single candidate, slowed the sparse control. Keep the
+existing run selection.
+
+**Movement results.** Compute the mean step time and p99 in
+milliseconds per run, then take the median of four runs per build.
+The last column counts pairs with lower total time.
+
+| Windows x64 | Movers and grid | Mean step, HEAD → revised | p99, HEAD → revised | Faster pairs |
+| --- | --- | --- | --- | --- |
+| Default JIT | 128 small pointy | 1.38 → 0.76 | 1.94 → 1.35 | 4/4 |
+| Default JIT | 128 small flat | 1.41 → 0.88 | 1.79 → 1.63 | 4/4 |
+| Default JIT | 64 large pointy | 1.15 → 0.67 | 1.77 → 1.31 | 3/4 |
+| Default JIT | 64 large flat | 1.14 → 0.71 | 1.63 → 0.92 | 4/4 |
+| Default JIT | 512 small pointy | 7.02 → 2.03 | 8.56 → 2.63 | 4/4 |
+| Default JIT | 512 small flat | 7.22 → 2.17 | 9.00 → 3.07 | 4/4 |
+| NativeAOT | 128 small pointy | 1.46 → 0.65 | 1.94 → 0.87 | 4/4 |
+| NativeAOT | 128 small flat | 1.51 → 0.65 | 1.83 → 0.76 | 4/4 |
+| NativeAOT | 64 large pointy | 1.36 → 0.59 | 1.95 → 0.70 | 4/4 |
+| NativeAOT | 64 large flat | 1.39 → 0.61 | 1.76 → 0.71 | 4/4 |
+| NativeAOT | 512 small pointy | 7.74 → 3.13 | 9.64 → 3.91 | 4/4 |
+| NativeAOT | 512 small flat | 8.19 → 3.20 | 10.01 → 4.01 | 4/4 |
+
+At 512 movers, the first JIT step after initialization improved
+from 62–63 to 37–38 ms. Both still exceed the 31.25 ms scenario
+window. NativeAOT fell from 8.7–8.8 to 3.4 ms. The measured dense
+hex movement windows allocated zero bytes on the simulation thread.
+These are moving formations with automatic ground checks. They
+establish neither a combat capacity nor a requirement to change
+grid topology.
+
+With triggers, the final default JIT comparison preserved all 32,660
+ordered callbacks through 128 warm and 192 measured ticks. Median
+p99 fell from 8.41 to 2.92 ms pointy and 8.25 to 3.16 ms flat. All
+12 pairs improved in total. With 1,536 measured ticks, all eight
+pairs matched 169,832 callbacks per run. Total time fell 37% and 41%
+and median p99 fell from 3.03 to 2.27 and 3.09 to 2.38 ms respectively.
+
+**Controls.** In eight further NativeAOT pairs each, total step time
+fell 6.7% for 128 rectangular movers, 8.7% for 512 rectangular movers
+and 4.1% for 64 sparse hex movers. Each improved in every pair.
+The 512-body rectangular step fell from 2.09 to 1.91 ms
+and p99 from 2.75 to 2.54 ms. The 64-body sparse first step moved
+from 0.607 to 0.613 ms. The initial four pairs went the other way.
+
+Default JIT showed a timing cost early in the smaller controls. With
+128 warmup ticks, step time rose from 1.01 to 1.07 ms for
+the rectangular grid and 0.93 to 1.08 ms for sparse hex. Median p99
+rose from 2.64 to 2.86 and 1.36 to 1.61 ms respectively. Both
+controls lost three of four pairs. With the first 128 ticks included
+in ten additional pairs, total time rose 1.1% for rectangular and fell
+0.3% for sparse. Extra compiler hints gave mixed results. Keep them out.
+
+With 1,024 warmup ticks, total JIT time fell 4.0% for 128 rectangular
+movers, 5.1% for 512 rectangular movers and 3.5% for 64 sparse hex
+movers. Measure 768 ticks for the smaller cases and 512 for the larger.
+All twelve pairs improved and allocated zero measured bytes. This
+longer warmup isolates sustained work and does not set host policy.
+
+Pacing the original 128-tick warmup and measurement at 32 Hz also
+changed the result. Total step time fell 3.5% for 128 rectangular
+movers and 4.5% for 64 sparse hex movers. Median p99 fell from 0.701
+to 0.618 ms and 0.818 to 0.742 ms respectively. All eight pairs
+improved with zero measured allocations. Keep the unpaced startup
+comparison separate for hosts that run catch-up ticks.
+
+**Game controls.** Run the existing Release JIT benchmark with
+`GRAVITAS_STRATEGY_FRAME_CSV=1`, `GRAVITAS_STRATEGY_SOAK_CYCLES=6`
+and `GRAVITAS_STRATEGY_REHEARSAL_FRAMES=264`. Use `sustain measure` with
+`battle-3d 512 open reuse off`, `melee-3d 512` and `volley-3d 512`.
+All paired work counters, order and terminal state matched. Neither
+build exceeded 31.25 ms in 9,216 measured ticks per build.
+
+| Workload | Pairs | Change in total physics time | Physics ticks over 10 ms, HEAD → revised |
+| --- | ---: | ---: | ---: |
+| Open battle | 10 | −0.02% | 43 → 46 |
+| Melee | 4 | −0.14% | 0 → 0 |
+| Volley | 10 | +4.14% | 50 → 43 |
+
+The volley cost was concentrated in the first two waves, up 17.51
+and 6.09 ms on average. Across six waves, march and settle added
+19.01 and 9.31 ms per launch while flight saved 6.49 ms. Flight
+improved in every pair. Keep the early wave schedule with
+[061](../benchmark-signal-hardening-backlog.md#grv-benchmark-061).
+
+Extend the volley to 24 waves with the same rehearsal. Across
+12 alternating pairs, total physics time improved in eight but the
+mean rose 0.32%. Both builds met every scenario deadline in 18,432
+ticks each. Physics allocations matched and stopped after wave two.
+
+| Waves | Mean physics ms per launch in window, HEAD → revised | Faster pairs | Physics ticks over 10 ms | Impacts over 10 ms |
+| --- | ---: | ---: | ---: | ---: |
+| 1–2 | 195.2 → 213.9 | 2/12 | 31 → 24 | 21 → 24 |
+| 3–8 | 442.5 → 436.9 | 9/12 | 33 → 29 | 31 → 29 |
+| 9–24 | 881.6 → 873.5 | 10/12 | 1 → 3 | 1 → 3 |
+| All | 1,519.3 → 1,524.2 | 8/12 | 65 → 56 | 53 → 56 |
+
+March and settle added 12.70 and 7.53 ms per launch in waves 1–2.
+The two extra late misses came from impacts in waves 9 and 10 of
+one launch. Each build missed once in waves 11–24. The early
+cost repeats even though later waves recover most of it. Keep
+the impact counts separate from overall physics misses.
+
+**Validation.** Compare exact membership and counts against the
+resident trace filtered by voxel center in 60,000 cases with seed
+742. Exercise both orientations, translated origins, corners in
+either order, offsets of one raw unit, padding of zero or one half
+and radii of 3 and 7 raw units, 1/32, 1 and 7. All matched.
+Two 64-tick cycles each of battle and melee in both dimensions
+and the spatial volley at 512 matched replay, work and final state.
+Both builds still reached the 128-handoff limit on frame 29 in
+both 256-body packed battles.
+
+Windows x64 Release and ReleaseLean passed 1,793 and 1,791 GridForge
+tests and 10,506 and 10,366 Gravitas tests, with full reported line,
+branch and executable method coverage. Linux x64 under WSL passed
+13 focused GridForge and 76 focused Gravitas tests per profile.
+All 14 shared fixtures agreed across the four lanes. ARM64 was
+outside this run. Both documentation builds and rendered link
+checks passed. The Windows x64 GridForge NativeAOT consumer passed
+load and save in both profiles and binary round trips in Release.

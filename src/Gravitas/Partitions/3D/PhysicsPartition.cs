@@ -128,17 +128,23 @@ public sealed class PhysicsPartition : ScanCellPartition, IRetainedPhysicsPartit
                     continue;
             }
 
-            ulong retained = source.GetCollisionPartnerMask();
-            for (int j = skipDynamics ? sources : i + 1; j < ordered.Length; j++)
-            {
-                var target = ordered[j];
-                // Retained pairs still need separation updates. IDs 64 apart
-                // share a bit, so check ownership in both directions on a hit.
-                if (CollisionPair.BoundsOverlapInclusive(source, target)
-                    || ((retained & ColliderPairState<CollisionPair>.PartnerBit(target.Id)) != 0
-                        && (source.TryGetCollisionPair(target.Id, out _) || target.TryGetCollisionPair(source.Id, out _))))
-                    Nominate(source, firstAwake, target, j >= sources, candidates);
-            }
+            CollectPartners(source, firstAwake, ordered, skipDynamics ? sources : i + 1, sources, candidates);
+        }
+    }
+
+    private void CollectPartners(LSCollider source, in WorldVoxelIndex firstAwake, ReadOnlySpan<LSCollider> ordered,
+        int start, int sources, SwiftList<PartitionCandidate> candidates)
+    {
+        ulong retained = source.GetCollisionPartnerMask();
+        for (int j = start; j < ordered.Length; j++)
+        {
+            var target = ordered[j];
+            // Retained pairs still need separation updates. IDs 64 apart
+            // share a bit, so check ownership in both directions on a hit.
+            if (CollisionPair.BoundsOverlapInclusive(source, target)
+                || ((retained & ColliderPairState<CollisionPair>.PartnerBit(target.Id)) != 0
+                    && (source.TryGetCollisionPair(target.Id, out _) || target.TryGetCollisionPair(source.Id, out _))))
+                Nominate(source, firstAwake, target, j >= sources, candidates);
         }
     }
 

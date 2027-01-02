@@ -288,6 +288,17 @@ Separate the first move's 1.65 MB of physics allocation from repeat
 wave costs. Revisit if the host loses reserve or misses deadlines
 repeatedly, even when total physics time improves.
 
+The [dense hex check](done/capacity-melee-evidence.md#dense-hex-coverage-before-phase-10)
+extends direct 3D partition refresh to both hex orientations on one
+dense grid in slot zero. Keep the resident trace for sparse grids
+and overlays. These moving formations exercise partition refresh
+separately from the 058 and 059 capacity boundaries.
+Include the first 512-body move and the smaller rectangular and
+sparse startup controls in the [061](benchmark-signal-hardening-backlog.md#grv-benchmark-061)
+host check. Compare automatic ground probes before and after rehearsal.
+Measure march and settle separately from flight and impact in the
+first two 512-shot waves.
+
 **Next is [Phase 10](#phase-10).** Carry the original 058 startup
 schedule into 061. Leave [050](benchmark-signal-hardening-backlog.md#grv-benchmark-050)
 with [parity Phase 14A](2026-12-19-dimensional-physics-parity-and-hardening-plan.md#phase-14a)

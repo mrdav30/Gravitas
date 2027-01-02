@@ -73,6 +73,22 @@ fixed-state spatial hashing alone exceeded a tick. Recheck at host cadence.
 
 [Capacity Phase 10](2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#phase-10) · [Reproduction and evidence](done/capacity-signal-evidence.md#grv-benchmark-061)
 
+**2027-01-02 · Dense hex follow-up.** The [moving formations](done/capacity-melee-evidence.md#dense-hex-coverage-before-phase-10)
+still spend 37–38 ms on the first 512-body JIT step, down from 62–63 ms.
+The smaller rectangular and sparse controls cost 0.06 and 0.15 ms
+more per step after 128 unpaced ticks. Both improved after 1,024 ticks.
+At 32 Hz both improved in all four pairs each after 128 ticks.
+For the 512-shot volley, six waves cost 4.14% more physics time,
+mostly during march and settle in the first two waves. Over 24
+waves, the first two cost 18.68 ms more per launch on average.
+Later waves recovered most of that cost. Across 12 pairs, physics
+misses fell from 65 to 56 but impact misses rose from 53 to 56.
+Neither build missed a scenario deadline. Keep the early cost
+open. Compare first movement, automatic ground probes
+and the first two waves at host cadence and in catch-up runs in
+Phase 10. Revisit if the cost persists after rehearsal or erodes
+the host's reserve.
+
 **2027-01-02.** In the [post-merge comparison](done/capacity-melee-evidence.md#post-merge-impact-and-coverage-check),
 foreground compilation occupied 5.73–6.91 ms of frame 94 before and
 after the receiver corrections. On the subsequent GridForge and Gravitas

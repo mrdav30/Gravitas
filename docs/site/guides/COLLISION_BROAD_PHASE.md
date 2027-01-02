@@ -135,15 +135,20 @@ only for partition coverage; narrow phase always consumes the canonical shape.
 3. uses GridForge traversal state and topology metrics for conservative
    voxel-position padding.
 4. keeps voxels whose centers pass the padded bounds check, in tracer order.
-5. compresses a full footprint to its corners and keeps exact resident
-   addresses for holes, partial rows and overlapping grids.
+5. records exact coverage using box corners, axial row intervals or
+   individual addresses.
 6. publishes one role per distinct `WorldScanCellIndex` in trace order.
 
-When slot zero holds the only grid and it is dense and rectangular,
-`GridTracer.Resident.TryGetDenseVoxelRange` can supply the two corners
-without listing every voxel. Other layouts use
-`GridTracer.Resident.GetCoveredVoxelsInto` to account for all resident
-layers, sparse holes and hex rows.
+When slot zero holds the only grid and storage is dense, 3D collider
+publication can skip the voxel list. Rectangular grids use
+`GridTracer.Resident.TryGetDenseVoxelRange` for the corners. Hex prisms
+use `GridTracer.Resident.TryGetDenseHexCoverage` with the collider's
+padded center bounds. Both hex orientations visit Q, layer, then R.
+Each Q can cover a different R interval, even within one scan cell.
+The service keeps the grid identity alongside the intervals and checks
+exact addresses before accepting a shared voxel. Other layouts use
+`GridTracer.Resident.GetCoveredVoxelsInto` to preserve resident layers
+and sparse holes.
 
 For a complete rectangular box from either path, Gravitas intersects the
 center bounds with the trace before snapping inward. This removes any
